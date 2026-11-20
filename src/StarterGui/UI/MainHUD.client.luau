@@ -107,6 +107,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "MainGameHUD"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false
+gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
@@ -409,24 +410,25 @@ GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(syncTopBarRowPosition
 
 local topLeftRow = Instance.new("Frame")
 topLeftRow.Name = "TopLeftActions"
-topLeftRow.Size = UDim2.fromOffset(120, 36)
+topLeftRow.Size = UDim2.fromOffset(116, 30)
 topLeftRow.Position = UDim2.new(0, 12, 0, 8)
 topLeftRow.BackgroundTransparency = 1
 topLeftRow.Parent = gui
 
 local inviteFriendsBtn = Instance.new("TextButton")
 inviteFriendsBtn.Name = "InviteFriendsButton"
-inviteFriendsBtn.Size = UDim2.fromOffset(112, 34)
+inviteFriendsBtn.Size = UDim2.fromOffset(112, 28)
 inviteFriendsBtn.Position = UDim2.fromOffset(0, 1)
 inviteFriendsBtn.BackgroundColor3 = Color3.fromRGB(72, 152, 248)
 inviteFriendsBtn.Text = "👥 +10% Boost"
 inviteFriendsBtn.TextColor3 = Color3.new(1, 1, 1)
 inviteFriendsBtn.Font = Enum.Font.FredokaOne
-inviteFriendsBtn.TextScaled = true
+inviteFriendsBtn.TextScaled = false
+inviteFriendsBtn.TextSize = 13
 inviteFriendsBtn.Parent = topLeftRow
-makeCorner(inviteFriendsBtn, 10)
-makeStroke(inviteFriendsBtn, 2.5)
-makeTextStroke(inviteFriendsBtn, 2)
+makeCorner(inviteFriendsBtn, 8)
+makeStroke(inviteFriendsBtn, 2)
+makeTextStroke(inviteFriendsBtn, 1.6)
 makeGradient(inviteFriendsBtn, Color3.fromRGB(102, 186, 255), Color3.fromRGB(48, 114, 218))
 inviteFriendsBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
@@ -848,9 +850,9 @@ rescueSuccessLbl.Visible = false
 -- ============================================================================
 local leftStack = Instance.new("Frame")
 leftStack.Name = "LeftActionStack"
-leftStack.AnchorPoint = Vector2.new(0, 0.5)
-leftStack.Size = UDim2.fromOffset(180, 318)
-leftStack.Position = UDim2.new(0, 14, 0.44, 0)
+leftStack.AnchorPoint = Vector2.new(0, 0)
+leftStack.Size = UDim2.fromOffset(142, 260)
+leftStack.Position = UDim2.new(0, 14, 0, 80)
 leftStack.BackgroundTransparency = 1
 leftStack.Parent = gui
 
@@ -871,8 +873,8 @@ do
 	local function makeLeftIconButton(name: string, assetId: string, labelText: string, col: number, row: number, initialBadge: string?): (TextButton, TextLabel?)
 		local btn = Instance.new("TextButton")
 		btn.Name = name
-		btn.Size = UDim2.fromOffset(82, 92)
-		btn.Position = UDim2.fromOffset(col * 88, row * 94)
+		btn.Size = UDim2.fromOffset(66, 74)
+		btn.Position = UDim2.fromOffset(col * 72, row * 76)
 		btn.BackgroundTransparency = 1
 		btn.Text = ""
 		btn.AutoButtonColor = true
@@ -880,24 +882,25 @@ do
 
 		local iconImg = Instance.new("ImageLabel")
 		iconImg.Name = "Icon"
-		iconImg.Size = UDim2.fromOffset(70, 70)
-		iconImg.Position = UDim2.fromOffset(6, 0)
+		iconImg.Size = UDim2.fromOffset(46, 46)
+		iconImg.Position = UDim2.fromOffset(10, 2)
 		iconImg.BackgroundTransparency = 1
 		iconImg.Image = assetId
 		iconImg.ScaleType = Enum.ScaleType.Fit
 		iconImg.Parent = btn
+		makeCorner(iconImg, 6)
 
-		local lbl = makeOutlinedLabel(btn, labelText, UDim2.fromOffset(86, 22), UDim2.fromOffset(-2, 70), Color3.new(1, 1, 1), 2.5)
+		local lbl = makeOutlinedLabel(btn, labelText, UDim2.fromOffset(68, 18), UDim2.fromOffset(-1, 52), Color3.new(1, 1, 1), 2.2)
 		lbl.TextScaled = false
-		lbl.TextSize = 17
+		lbl.TextSize = 13
 		lbl.TextXAlignment = Enum.TextXAlignment.Center
 
 		local badge: TextLabel? = nil
 		if initialBadge ~= nil then
 			local b = Instance.new("TextLabel")
 			b.Name = "Badge"
-			b.Size = UDim2.fromOffset(24, 24)
-			b.Position = UDim2.fromOffset(56, -2)
+			b.Size = UDim2.fromOffset(20, 20)
+			b.Position = UDim2.fromOffset(46, -2)
 			b.BackgroundColor3 = Color3.fromRGB(228, 38, 38)
 			b.Text = initialBadge
 			b.TextColor3 = Color3.new(1, 1, 1)
@@ -905,9 +908,9 @@ do
 			b.TextScaled = true
 			b.ZIndex = 3
 			b.Parent = btn
-			makeCorner(b, 12)
-			makeStroke(b, 2.2)
-			makeTextStroke(b, 1.5)
+			makeCorner(b, 10)
+			makeStroke(b, 1.8)
+			makeTextStroke(b, 1.4)
 			badge = b
 		end
 		return btn, badge
@@ -924,48 +927,48 @@ do
 	-- Live next-gift chip beside AFK Gifts button
 	local afkTimerBtn = Instance.new("TextButton")
 	afkTimerBtn.Name = "AfkTimerChip"
-	afkTimerBtn.Size = UDim2.fromOffset(88, 46)
-	afkTimerBtn.Position = UDim2.fromOffset(88, 206)
+	afkTimerBtn.Size = UDim2.fromOffset(70, 42)
+	afkTimerBtn.Position = UDim2.fromOffset(72, 156)
 	afkTimerBtn.BackgroundColor3 = Color3.fromRGB(36, 30, 56)
 	afkTimerBtn.BackgroundTransparency = 0.12
 	afkTimerBtn.Text = ""
 	afkTimerBtn.Parent = leftStack
-	makeCorner(afkTimerBtn, 10)
-	makeStroke(afkTimerBtn, 2.2, Color3.fromRGB(186, 122, 255))
+	makeCorner(afkTimerBtn, 8)
+	makeStroke(afkTimerBtn, 2.0, Color3.fromRGB(186, 122, 255))
 
-	local afkChipHead = makeOutlinedLabel(afkTimerBtn, "NEXT GIFT", UDim2.fromOffset(82, 16), UDim2.fromOffset(3, 4), Color3.fromRGB(224, 188, 255), 1.6)
+	local afkChipHead = makeOutlinedLabel(afkTimerBtn, "NEXT GIFT", UDim2.fromOffset(66, 14), UDim2.fromOffset(2, 3), Color3.fromRGB(224, 188, 255), 1.5)
 	afkChipHead.TextScaled = false
-	afkChipHead.TextSize = 11
-	local afkTimerLbl = makeOutlinedLabel(afkTimerBtn, "01:00", UDim2.fromOffset(82, 22), UDim2.fromOffset(3, 20), Color3.fromRGB(118, 255, 148), 2.0)
+	afkChipHead.TextSize = 10
+	local afkTimerLbl = makeOutlinedLabel(afkTimerBtn, "01:00", UDim2.fromOffset(66, 18), UDim2.fromOffset(2, 18), Color3.fromRGB(118, 255, 148), 1.8)
 	afkTimerLbl.TextScaled = false
-	afkTimerLbl.TextSize = 16
+	afkTimerLbl.TextSize = 14
 
 	-- Slow Mode Switch Row
 	local slowSwitchTrack = Instance.new("TextButton")
 	slowSwitchTrack.Name = "SlowModeSwitch"
-	slowSwitchTrack.Size = UDim2.fromOffset(64, 28)
-	slowSwitchTrack.Position = UDim2.fromOffset(2, 286)
+	slowSwitchTrack.Size = UDim2.fromOffset(50, 24)
+	slowSwitchTrack.Position = UDim2.fromOffset(4, 232)
 	slowSwitchTrack.BackgroundColor3 = Color3.fromRGB(56, 72, 22)
 	slowSwitchTrack.Text = ""
 	slowSwitchTrack.Parent = leftStack
 	makeCorner(slowSwitchTrack, 6)
-	makeStroke(slowSwitchTrack, 2.5)
+	makeStroke(slowSwitchTrack, 2.0)
 
 	local slowKnob = Instance.new("Frame")
-	slowKnob.Size = UDim2.fromOffset(22, 20)
+	slowKnob.Size = UDim2.fromOffset(18, 16)
 	slowKnob.Position = UDim2.fromOffset(4, 4)
 	slowKnob.BackgroundColor3 = Color3.fromRGB(218, 46, 46)
 	slowKnob.Parent = slowSwitchTrack
 	makeCorner(slowKnob, 4)
-	makeStroke(slowKnob, 2)
+	makeStroke(slowKnob, 1.8)
 
-	local slowText = makeOutlinedLabel(leftStack, "Slow Mode", UDim2.fromOffset(102, 26), UDim2.fromOffset(72, 287), Color3.new(1, 1, 1), 2.2)
+	local slowText = makeOutlinedLabel(leftStack, "Slow Mode", UDim2.fromOffset(80, 24), UDim2.fromOffset(60, 232), Color3.new(1, 1, 1), 1.8)
 	slowText.TextScaled = false
-	slowText.TextSize = 16
+	slowText.TextSize = 13
 	slowText.TextXAlignment = Enum.TextXAlignment.Left
 
 	local function updateSlowModeVisual(on: boolean)
-		slowKnob.Position = if on then UDim2.fromOffset(36, 4) else UDim2.fromOffset(4, 4)
+		slowKnob.Position = if on then UDim2.fromOffset(28, 4) else UDim2.fromOffset(4, 4)
 		slowKnob.BackgroundColor3 = if on then Color3.fromRGB(72, 224, 72) else Color3.fromRGB(218, 46, 46)
 	end
 
@@ -999,9 +1002,9 @@ end
 local statsCorner = Instance.new("Frame")
 statsCorner.Name = "BottomLeftStats"
 statsCorner.AnchorPoint = Vector2.new(0, 1)
-statsCorner.Size = UDim2.fromOffset(0, 150)
+statsCorner.Size = UDim2.fromOffset(0, 110)
 statsCorner.AutomaticSize = Enum.AutomaticSize.XY
-statsCorner.Position = UDim2.new(0, 12, 1, -10)
+statsCorner.Position = UDim2.new(0, 12, 1, -8)
 statsCorner.BackgroundTransparency = 1
 statsCorner.Parent = gui
 
@@ -1011,7 +1014,7 @@ do
 	local statsCornerLayout = Instance.new("UIListLayout")
 	statsCornerLayout.FillDirection = Enum.FillDirection.Vertical
 	statsCornerLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	statsCornerLayout.Padding = UDim.new(0, 3)
+	statsCornerLayout.Padding = UDim.new(0, 2)
 	statsCornerLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	statsCornerLayout.Parent = statsCorner
 
@@ -1019,7 +1022,7 @@ do
 	local friendRow = Instance.new("Frame")
 	friendRow.Name = "FriendBoostRow"
 	friendRow.LayoutOrder = 1
-	friendRow.Size = UDim2.fromOffset(0, 22)
+	friendRow.Size = UDim2.fromOffset(0, 20)
 	friendRow.AutomaticSize = Enum.AutomaticSize.X
 	friendRow.BackgroundTransparency = 1
 	friendRow.Parent = statsCorner
@@ -1029,13 +1032,13 @@ do
 	friendLayout.Padding = UDim.new(0, 4)
 	friendLayout.Parent = friendRow
 
-	local friendLbl = makeOutlinedLabel(friendRow, "Friend Boost: +0%", UDim2.fromOffset(0, 20), UDim2.fromOffset(0, 0), Color3.fromRGB(244, 247, 252), 1.8)
+	local friendLbl = makeOutlinedLabel(friendRow, "Friend Boost: +0%", UDim2.fromOffset(0, 18), UDim2.fromOffset(0, 0), Color3.fromRGB(244, 247, 252), 1.6)
 	friendLbl.AutomaticSize = Enum.AutomaticSize.X
 	friendLbl.TextScaled = false
-	friendLbl.TextSize = 14
+	friendLbl.TextSize = 13
 
 	local friendPlusBtn = Instance.new("TextButton")
-	friendPlusBtn.Size = UDim2.fromOffset(16, 16)
+	friendPlusBtn.Size = UDim2.fromOffset(15, 15)
 	friendPlusBtn.BackgroundColor3 = Color3.fromRGB(56, 212, 78)
 	friendPlusBtn.Text = "+"
 	friendPlusBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -1064,38 +1067,38 @@ do
 	local diamondRow = Instance.new("Frame")
 	diamondRow.Name = "DiamondRow"
 	diamondRow.LayoutOrder = 2
-	diamondRow.Size = UDim2.fromOffset(0, 28)
+	diamondRow.Size = UDim2.fromOffset(0, 26)
 	diamondRow.AutomaticSize = Enum.AutomaticSize.X
 	diamondRow.BackgroundTransparency = 1
 	diamondRow.Parent = statsCorner
 	local diamondLayout = Instance.new("UIListLayout")
 	diamondLayout.FillDirection = Enum.FillDirection.Horizontal
 	diamondLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	diamondLayout.Padding = UDim.new(0, 6)
+	diamondLayout.Padding = UDim.new(0, 5)
 	diamondLayout.Parent = diamondRow
 
-	local diaIcon = makeOutlinedLabel(diamondRow, "💎", UDim2.fromOffset(26, 26), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.5)
+	local diaIcon = makeOutlinedLabel(diamondRow, "💎", UDim2.fromOffset(22, 22), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.4)
 	diaIcon.BackgroundTransparency = 1
 
-	local gemsValLbl = makeOutlinedLabel(diamondRow, "0", UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 0), Color3.fromRGB(92, 218, 255), 2.8)
+	local gemsValLbl = makeOutlinedLabel(diamondRow, "0", UDim2.fromOffset(0, 24), UDim2.fromOffset(0, 0), Color3.fromRGB(92, 218, 255), 2.5)
 	gemsValLbl.Name = "GemsVal"
 	gemsValLbl.AutomaticSize = Enum.AutomaticSize.X
 	gemsValLbl.TextScaled = false
-	gemsValLbl.TextSize = 22
+	gemsValLbl.TextSize = 20
 	gemsValLbl.TextXAlignment = Enum.TextXAlignment.Left
 
-	local gemsMultLbl = makeOutlinedLabel(diamondRow, "x2.25", UDim2.fromOffset(0, 24), UDim2.fromOffset(0, 0), Color3.fromRGB(255, 224, 76), 2.5)
+	local gemsMultLbl = makeOutlinedLabel(diamondRow, "x2.25", UDim2.fromOffset(0, 22), UDim2.fromOffset(0, 0), Color3.fromRGB(255, 224, 76), 2.2)
 	gemsMultLbl.Name = "GemsMult"
 	gemsMultLbl.AutomaticSize = Enum.AutomaticSize.X
 	gemsMultLbl.TextScaled = false
-	gemsMultLbl.TextSize = 20
+	gemsMultLbl.TextSize = 17
 	gemsMultLbl.TextXAlignment = Enum.TextXAlignment.Left
 
 	-- 3. Speed Row (Image 3 & 4)
 	local speedRow = Instance.new("Frame")
 	speedRow.Name = "SpeedRow"
 	speedRow.LayoutOrder = 3
-	speedRow.Size = UDim2.fromOffset(0, 32)
+	speedRow.Size = UDim2.fromOffset(0, 28)
 	speedRow.AutomaticSize = Enum.AutomaticSize.X
 	speedRow.Position = UDim2.fromOffset(0, 0)
 	speedRow.BackgroundTransparency = 1
@@ -1103,20 +1106,20 @@ do
 	local speedRowLayout = Instance.new("UIListLayout")
 	speedRowLayout.FillDirection = Enum.FillDirection.Horizontal
 	speedRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	speedRowLayout.Padding = UDim.new(0, 6)
+	speedRowLayout.Padding = UDim.new(0, 5)
 	speedRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	speedRowLayout.Parent = speedRow
 
 	speedIconBtn = Instance.new("TextButton")
 	speedIconBtn.LayoutOrder = 1
-	speedIconBtn.Size = UDim2.fromOffset(32, 32)
+	speedIconBtn.Size = UDim2.fromOffset(26, 26)
 	speedIconBtn.BackgroundTransparency = 1
 	speedIconBtn.Text = "👟"
 	speedIconBtn.TextScaled = true
 	speedIconBtn.Parent = speedRow
 	local speedPlus = Instance.new("TextLabel")
-	speedPlus.Size = UDim2.fromOffset(13, 13)
-	speedPlus.Position = UDim2.fromOffset(18, 17)
+	speedPlus.Size = UDim2.fromOffset(11, 11)
+	speedPlus.Position = UDim2.fromOffset(15, 14)
 	speedPlus.BackgroundColor3 = Color3.fromRGB(255, 214, 48)
 	speedPlus.Text = "+"
 	speedPlus.TextColor3 = Color3.fromRGB(16, 18, 22)
@@ -1125,27 +1128,27 @@ do
 	speedPlus.ZIndex = 2
 	speedPlus.Parent = speedIconBtn
 	makeCorner(speedPlus, 4)
-	makeStroke(speedPlus, 1.6)
+	makeStroke(speedPlus, 1.4)
 
-	speedValLbl = makeOutlinedLabel(speedRow, "0", UDim2.fromOffset(0, 32), UDim2.fromOffset(0, 0), Color3.fromRGB(98, 108, 255), 3.0)
+	speedValLbl = makeOutlinedLabel(speedRow, "0", UDim2.fromOffset(0, 28), UDim2.fromOffset(0, 0), Color3.fromRGB(98, 108, 255), 2.8)
 	speedValLbl.LayoutOrder = 2
 	speedValLbl.AutomaticSize = Enum.AutomaticSize.X
 	speedValLbl.TextScaled = false
-	speedValLbl.TextSize = 25
+	speedValLbl.TextSize = 21
 	speedValLbl.TextXAlignment = Enum.TextXAlignment.Left
 
-	speedMultLbl = makeOutlinedLabel(speedRow, "(x1.25)", UDim2.fromOffset(0, 30), UDim2.fromOffset(0, 0), Color3.fromRGB(76, 248, 86), 2.8)
+	speedMultLbl = makeOutlinedLabel(speedRow, "(x1.25)", UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 0), Color3.fromRGB(76, 248, 86), 2.5)
 	speedMultLbl.LayoutOrder = 3
 	speedMultLbl.AutomaticSize = Enum.AutomaticSize.X
 	speedMultLbl.TextScaled = false
-	speedMultLbl.TextSize = 22
+	speedMultLbl.TextSize = 18
 	speedMultLbl.TextXAlignment = Enum.TextXAlignment.Left
 
 	-- 4. Cash Row (Image 3 & 4)
 	cashRow = Instance.new("Frame")
 	cashRow.Name = "CashRow"
 	cashRow.LayoutOrder = 4
-	cashRow.Size = UDim2.fromOffset(0, 34)
+	cashRow.Size = UDim2.fromOffset(0, 30)
 	cashRow.AutomaticSize = Enum.AutomaticSize.X
 	cashRow.Position = UDim2.fromOffset(0, 38)
 	cashRow.BackgroundTransparency = 1
@@ -1153,26 +1156,26 @@ do
 	local cashRowLayout = Instance.new("UIListLayout")
 	cashRowLayout.FillDirection = Enum.FillDirection.Horizontal
 	cashRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	cashRowLayout.Padding = UDim.new(0, 6)
+	cashRowLayout.Padding = UDim.new(0, 5)
 	cashRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	cashRowLayout.Parent = cashRow
 
-	local cashIconLbl = makeOutlinedLabel(cashRow, "💵", UDim2.fromOffset(32, 32), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.5)
+	local cashIconLbl = makeOutlinedLabel(cashRow, "💵", UDim2.fromOffset(26, 26), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.4)
 	cashIconLbl.LayoutOrder = 1
 	cashIconLbl.BackgroundTransparency = 1
 
-	cashValLbl = makeOutlinedLabel(cashRow, "$150", UDim2.fromOffset(0, 34), UDim2.fromOffset(0, 0), Color3.fromRGB(76, 248, 86), 3.0)
+	cashValLbl = makeOutlinedLabel(cashRow, "$150", UDim2.fromOffset(0, 30), UDim2.fromOffset(0, 0), Color3.fromRGB(76, 248, 86), 2.8)
 	cashValLbl.LayoutOrder = 2
 	cashValLbl.AutomaticSize = Enum.AutomaticSize.X
 	cashValLbl.TextScaled = false
-	cashValLbl.TextSize = 26
+	cashValLbl.TextSize = 21
 	cashValLbl.TextXAlignment = Enum.TextXAlignment.Left
 
-	cashMultLbl = makeOutlinedLabel(cashRow, "(x1)", UDim2.fromOffset(0, 30), UDim2.fromOffset(0, 0), Color3.fromRGB(250, 204, 21), 2.8)
+	cashMultLbl = makeOutlinedLabel(cashRow, "(x1)", UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 0), Color3.fromRGB(250, 204, 21), 2.5)
 	cashMultLbl.LayoutOrder = 3
 	cashMultLbl.AutomaticSize = Enum.AutomaticSize.X
 	cashMultLbl.TextScaled = false
-	cashMultLbl.TextSize = 22
+	cashMultLbl.TextSize = 18
 	cashMultLbl.TextXAlignment = Enum.TextXAlignment.Left
 
 	-- 5. Ticket / Star Row (Image 3)
@@ -2204,12 +2207,15 @@ local function createHotbarSlot(slotIndex: number, modelBuilder: (() -> Model?)?
 
 	if label ~= "" then
 		local nmLbl = makeOutlinedLabel(slot, label, UDim2.new(1, -6, 0, 16), UDim2.new(0, 3, 1, -18), Color3.new(1, 1, 1), 1.6)
-		nmLbl.TextScaled = false
-		nmLbl.TextSize = 11
+		nmLbl.TextScaled = true
 		nmLbl.Font = Enum.Font.GothamBold
-		nmLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nmLbl.TextTruncate = Enum.TextTruncate.None
 		nmLbl.Interactable = false
 		nmLbl.ZIndex = 3
+		local szConstraint = Instance.new("UITextSizeConstraint")
+		szConstraint.MinTextSize = 8
+		szConstraint.MaxTextSize = 11
+		szConstraint.Parent = nmLbl
 	end
 
 	if slotIndex < CUSTOM_SLOT_MIN then
@@ -6390,27 +6396,70 @@ do
 		if vp.X < 100 or vp.Y < 100 then
 			vp = Vector2.new(1280, 720)
 		end
-		local hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1.15)
+
+		local ti = GuiService.TopbarInset
+		local topbarH = if ti and ti.Height >= 36 then ti.Height else 44
+		local safeLeft = if ti and ti.Min.X >= 20 then math.round(ti.Min.X + 8) else 14
+		local isCompact = (vp.Y < 540) or (UserInputService.TouchEnabled and vp.X < 1100)
+
+		local hudScale: number
+		local leftScale: number
+		local hotbarScale: number
+
+		if isCompact then
+			local hFactor = math.clamp(vp.Y / 440, 0.68, 0.96)
+			local wFactor = math.clamp(vp.X / 920, 0.70, 1.0)
+
+			-- Hotbar: keep large enough for comfortable mobile touch (~48-54px per slot)
+			hotbarScale = math.clamp(math.min(wFactor, hFactor * 1.08), 0.74, 0.90)
+
+			-- Available vertical space for leftStack between topbar and bottom stats
+			local statsEstH = 110 * hFactor
+			local topOffset = topbarH + 38
+			local availH = math.max(120, vp.Y - statsEstH - topOffset - 14)
+			leftScale = math.clamp(math.min(availH / 260, hFactor * 0.92), 0.58, 0.85)
+
+			hudScale = math.clamp(math.min(wFactor, hFactor), 0.70, 0.92)
+		else
+			hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.75, 1.15)
+			leftScale = math.clamp(hudScale, 0.75, 1.05)
+			hotbarScale = math.clamp(hudScale, 0.80, 1.10)
+		end
+
 		local modalScale = math.clamp(math.min((vp.X - 36) / 720, (vp.Y - 36) / 480), 0.44, 1.15)
 
-			for _, target in ipairs(hudScaleTargets) do
-				if target == leftStack then
-					-- Keep LeftActionStack large and crisp even on compact laptop/Studio viewports
-					ensureUiScale(target).Scale = math.clamp(hudScale * 1.18, 0.80, 1.18)
-				else
-					ensureUiScale(target).Scale = hudScale
-				end
+		for _, target in ipairs(hudScaleTargets) do
+			if target == leftStack then
+				ensureUiScale(target).Scale = leftScale
+			elseif target == bottomCenterHud then
+				ensureUiScale(target).Scale = hotbarScale
+			else
+				ensureUiScale(target).Scale = hudScale
 			end
+		end
+
 		for _, modal in ipairs(modalScaleTargets) do
 			ensureUiScale(modal).Scale = modalScale
 		end
 
-		-- Reposition stacked/sibling containers relative to the live HUD scale
+		-- Dynamic responsive positioning
+		topLeftRow.Position = UDim2.fromOffset(safeLeft, topbarH + 4)
+		leftStack.Position = UDim2.fromOffset(safeLeft, topbarH + 38)
+		statsCorner.Position = UDim2.new(0, safeLeft, 1, -8)
+
 		eventBanner.Position = UDim2.new(0.5, 0, 0, math.round(8 + 62 * hudScale))
 		rescueSuccessLbl.Position = UDim2.new(0.5, 0, 0, math.round(8 + 88 * hudScale))
 		toastUI.stack.Position = UDim2.new(0.5, 0, 0, math.round(10 + 36 * hudScale))
-		rightDrawerWrap.Position = UDim2.new(1, -math.round(10 + 52 * hudScale), 0.45, 0)
+		rightEdgeBtns.Position = if isCompact then UDim2.new(1, -8, 0.40, 0) else UDim2.new(1, -10, 0.45, 0)
+		rightDrawerWrap.Position = UDim2.new(1, -math.round(10 + 52 * hudScale), 0.42, 0)
 		invWindow.Position = UDim2.new(0.5, 0, 1, -math.round(22 + 70 * hudScale))
+
+		-- Place event countdown safely away from the mobile Jump Button
+		if UserInputService.TouchEnabled or isCompact then
+			eventTimerBox.Position = UDim2.new(1, -14, 1, -96)
+		else
+			eventTimerBox.Position = UDim2.new(1, -12, 1, -10)
+		end
 	end
 
 	local activeViewportConn: RBXScriptConnection? = nil
