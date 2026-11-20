@@ -803,8 +803,8 @@ function PlotVisualBuilder.BuildTreadmillTier(plotModel: Model, plotCF: CFrame, 
 
 	local beltSurfaceY = surfaceY + 1.325 * treadScale
 
-	-- Invisible solid floor at beltSurfaceY so Humanoid never clips into decorative parts or grass
-	makePart({
+	-- Non-colliding floor marker so the treadmill never blocks players walking over it
+	local beltCollider = makePart({
 		name = "BeltFloorCollider",
 		size = Vector3.new(4.2, 0.3, 8.6),
 		cframe = CFrame.new(treadBaseCF.Position.X, beltSurfaceY - 0.15, treadBaseCF.Position.Z)
@@ -813,10 +813,11 @@ function PlotVisualBuilder.BuildTreadmillTier(plotModel: Model, plotCF: CFrame, 
 		color = Color3.fromRGB(24, 28, 34),
 		material = Enum.Material.SmoothPlastic,
 		transparency = 1,
-		canCollide = true,
-		canQuery = true,
+		canCollide = false,
+		canQuery = false,
 		parent = treadModel,
 	})
+	beltCollider.CanTouch = false
 
 	-- Keep invisible trigger zone for TrainingSystem (NO visible glowing slab on floor!)
 	local oldZone = plotModel:FindFirstChild("TreadmillPad")

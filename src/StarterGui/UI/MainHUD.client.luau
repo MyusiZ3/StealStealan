@@ -5267,6 +5267,17 @@ local function renderSettingsModal()
 		Remotes.Get("UpdateSettings"):FireServer({ hatchCutsceneEnabled = nextVal })
 		renderSettingsModal()
 	end)
+	local dofOn = ((s :: any).depthOfFieldEnabled ~= false)
+	addSwitchRow("Depth of Field", dofOn, function()
+		playClickSFX()
+		local nextVal = not (profile and type(profile.settings) == "table" and (profile.settings :: any).depthOfFieldEnabled ~= false)
+		if profile and type(profile.settings) == "table" then
+			(profile.settings :: any).depthOfFieldEnabled = nextVal
+		end
+		localPlayer:SetAttribute("LocalOverride_depthOfFieldEnabled", nextVal)
+		Remotes.Get("UpdateSettings"):FireServer({ depthOfFieldEnabled = nextVal })
+		renderSettingsModal()
+	end)
 
 	-- Graphics Quality Cyclic Row (Low | Medium | High)
 	local gRow = Instance.new("Frame")
@@ -5296,10 +5307,12 @@ local function renderSettingsModal()
 	makeTextStroke(gBtn, 1.8)
 	gBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
-		local nextVal = if gVal == "Low" then "Medium" elseif gVal == "Medium" then "High" else "Low"
+		local curQ = if profile and type(profile.settings) == "table" then tostring((profile.settings :: any).graphicsQuality or "Medium") else "Medium"
+		local nextVal = if curQ == "Low" then "Medium" elseif curQ == "Medium" then "High" else "Low"
 		if profile and type(profile.settings) == "table" then
 			(profile.settings :: any).graphicsQuality = nextVal
 		end
+		localPlayer:SetAttribute("LocalOverride_graphicsQuality", nextVal)
 		Remotes.Get("UpdateSettings"):FireServer({ graphicsQuality = nextVal })
 		renderSettingsModal()
 	end)
@@ -5517,41 +5530,9 @@ local function spawnFloatingStepPop(gain: number, totalMult: number?, isTreadmil
 	end)
 end
 
-local function spawnFloatingCashPop(amount: number)
-	if amount <= 0 then return end
-	local pop = Instance.new("TextLabel")
-	pop.Name = "FloatingCashPop"
-	pop.Size = UDim2.fromOffset(180, 28)
-	local scaleInst = statsCorner:FindFirstChildOfClass("UIScale")
-	local hudSc = if scaleInst and scaleInst.Scale > 0.1 then scaleInst.Scale else 1
-	local cashRowW = math.max(96, math.round(cashRow.AbsoluteSize.X / hudSc))
-	local startX = cashRowW + 12
-	local ry = math.random(-3, 3)
-	local cashY = math.round((cashRow.AbsolutePosition.Y - statsCorner.AbsolutePosition.Y) / hudSc)
-	if cashY <= 0 then cashY = 74 end
-	pop.Position = UDim2.fromOffset(startX, cashY + ry)
-	pop.BackgroundTransparency = 1
-	pop.Text = "+$" .. FormatUtil.Number(amount)
-	pop.TextColor3 = Color3.fromRGB(134, 239, 172)
-	pop.Font = Enum.Font.FredokaOne
-	pop.TextSize = 22
-	pop.TextXAlignment = Enum.TextXAlignment.Left
-	pop.ZIndex = 12
-	pop.Parent = statsCorner
-	local st = makeTextStroke(pop, 2.4)
-
-	TweenService:Create(pop, TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = UDim2.fromOffset(startX + 22, cashY - 14 + ry),
-		TextTransparency = 1,
-	}):Play()
-	TweenService:Create(st, TweenInfo.new(0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-		Transparency = 1,
-	}):Play()
-	task.delay(0.9, function()
-		if pop.Parent then
-			pop:Destroy()
-		end
-	end)
+local function spawnFloatingCashPop(_amount: number)
+	-- Disabled per UX request: avoid distracting floating +$/s popups on bottom-left HUD
+	return
 end
 
 -- Floating "Your Base" Hologram Marker over Player's Owned Plot
@@ -5631,13 +5612,14 @@ local function computeProfileUISignatures(p: Types.PlayerProfileSchema): (string
 			if v then afkClaimedCount += 1 end
 		end
 	end
-	local modalSig = string.format("%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s",
+	local modalSig = string.format("%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s",
 		p.equippedLasso, p.equippedTrail, p.equippedVehicle, invCount, crateCount, invCrateCount, p.rebirths,
 		discCount, claimedIdxCount, ownedTrailCount,
 		if p.dailyReward then (p.dailyReward.streak or 0) else 0,
 		if p.dailyReward then (p.dailyReward.lastClaimTime or 0) else 0,
 		afkClaimedCount,
-		tostring(p.settings and (p.settings :: any).graphicsQuality), tostring(p.settings and p.settings.lowVFX)
+		tostring(p.settings and (p.settings :: any).graphicsQuality), tostring(p.settings and p.settings.lowVFX),
+		tostring(p.settings and (p.settings :: any).depthOfFieldEnabled)
 	)
 	return drawerSig, hotbarSig, modalSig
 end
@@ -6082,7 +6064,17 @@ do
 	end
 
 	Remotes.Get("CrateSpawnAnnounce").OnClientEvent:Connect(function(payload)
+		local minAnnounceTier = GameConfig.GetRarityTier("Mythic")
 		if type(payload) == "table" and type(payload.items) == "table" and #payload.items > 0 then
+			local filteredItems = {}
+			for _, item in ipairs(payload.items) do
+				if type(item) == "table" and GameConfig.GetRarityTier(tostring(item.rarity or "Common")) >= minAnnounceTier then
+					table.insert(filteredItems, item)
+				end
+			end
+			if #filteredItems == 0 then
+				return
+			end
 			local isReset = (payload.isWaveReset == true)
 			local holdSec = if isReset then 6.8 else 5.5
 
@@ -6127,12 +6119,13 @@ do
 				end)
 			end
 
-			for _, item in ipairs(payload.items) do
-				if type(item) == "table" then
-					pushSpawnLine(buildSpawnLineRichText(item), holdSec)
-				end
+			for _, item in ipairs(filteredItems) do
+				pushSpawnLine(buildSpawnLineRichText(item), holdSec)
 			end
 		else
+			if type(payload) == "table" and payload.rarity ~= nil and GameConfig.GetRarityTier(tostring(payload.rarity)) < minAnnounceTier then
+				return
+			end
 			local rawMsg = if type(payload) == "table" then tostring(payload.message or "") else tostring(payload)
 			if rawMsg ~= "" then
 				pushSpawnLine(escapeXml(rawMsg), 5.5)
@@ -6285,9 +6278,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if secAccum >= 1.0 then
 		secAccum = 0
 		rewardsUI.updateAfkLiveUI()
-		if currentPenIncome > 0 then
-			spawnFloatingCashPop(currentPenIncome)
-		end
 
 		local luckyWidget = bottomCenterHud:FindFirstChild("LuckyCagesWidget")
 		if luckyWidget then

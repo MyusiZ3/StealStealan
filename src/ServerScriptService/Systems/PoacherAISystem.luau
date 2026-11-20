@@ -25,6 +25,7 @@ type PoacherAgent = {
 	isBoss: boolean,
 	baseSpeed: number,
 	recommendedSpeed: number,
+	speedPenalty: number,
 	zMin: number,
 	zMax: number,
 	model: Model,
@@ -373,6 +374,7 @@ function PoacherAISystem.Init()
 			isBoss = isBoss,
 			baseSpeed = baseSpeed,
 			recommendedSpeed = biome.recommendedSpeed,
+			speedPenalty = biome.speedPenalty,
 			zMin = biome.zStart + 8,
 			zMax = biome.zEnd - 8,
 			model = m,
@@ -473,13 +475,20 @@ function PoacherAISystem.Init()
 			local delta = Vector3.new(targetPos.X - currPos.X, 0, targetPos.Z - currPos.Z)
 			local dist = delta.Magnitude
 			local isReturningHome = (not chasingPlayer) and (currPos.Z < ag.zMin - 4 or currPos.Z > ag.zMax + 4)
-			local recWalkSpeed = GameConfig.SPEED.BASE_WALK_SPEED + math.log10(1 + math.max(10, ag.recommendedSpeed)) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
-			local alertChaseSpeed = math.max(ag.baseSpeed * 1.15, recWalkSpeed * (if ag.isBoss then 1.24 else 1.10))
+			local recRawWalk = math.min(
+				GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED,
+				GameConfig.SPEED.BASE_WALK_SPEED + math.log10(1 + math.max(10, ag.recommendedSpeed)) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
+			)
+			local recEffectiveWalk = math.max(14, recRawWalk * (1 - ag.speedPenalty))
+			local alertChaseSpeed = math.min(
+				ag.baseSpeed * 1.05,
+				recEffectiveWalk * (if ag.isBoss then 0.92 else 0.82)
+			)
 			local moveSpeed = if chasingPlayer
 				then (alertChaseSpeed * speedMult)
-				else (ag.baseSpeed * speedMult * (if isReturningHome then 1.65 else 0.65))
-			if chasingPlayer and dist < 16 then
-				moveSpeed *= 1.22 -- Close-range tackle lunge
+				else (ag.baseSpeed * speedMult * (if isReturningHome then 1.55 else 0.65))
+			if chasingPlayer and dist < 10 then
+				moveSpeed = math.min(moveSpeed * 1.04, recEffectiveWalk * 0.96 * speedMult)
 			end
 
 			local movingNow = false

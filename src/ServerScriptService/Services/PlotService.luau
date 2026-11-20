@@ -648,7 +648,13 @@ function PlotService.OpenCrate(player: Player, crateUid: string)
 	local currentOpened = (player:GetAttribute("CratesOpened") or 0) + 1
 	player:SetAttribute("CratesOpened", currentOpened)
 
-	local animal = PlotService.GrantAnimalToPlayer(player, crate.speciesId, crate.customSizeRatio, crate.customMutation, {
+	local targetSpeciesId = crate.speciesId
+	local existingSpec = AnimalConfig.GetById(targetSpeciesId)
+	if not existingSpec or existingSpec.rarity ~= crate.rarity then
+		targetSpeciesId = AnimalConfig.RollSpeciesForRarity(crate.rarity, crate.biomeId).id
+	end
+
+	local animal = PlotService.GrantAnimalToPlayer(player, targetSpeciesId, crate.customSizeRatio, crate.customMutation, {
 		originSource = "Hatch",
 		parentUids = { crateUid },
 	})

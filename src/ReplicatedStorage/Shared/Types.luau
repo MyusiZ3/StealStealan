@@ -104,6 +104,7 @@ export type PlayerSettings = {
 	lowVFX: boolean,
 	graphicsQuality: GraphicsQuality,
 	hatchCutsceneEnabled: boolean?,
+	depthOfFieldEnabled: boolean?,
 }
 
 export type PlayerProfileSchema = {

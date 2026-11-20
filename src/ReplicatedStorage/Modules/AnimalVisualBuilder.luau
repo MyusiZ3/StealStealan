@@ -486,7 +486,7 @@ end
 function AnimalVisualBuilder.BuildBuriedCrate(rarity: Types.AnimalRarity, biomeId: string, sizeScale: number?, variantIndex: number?): Model
 	return AnimalVisualBuilder.BuildCrateModel(rarity, biomeId, sizeScale, {
 		isBuried = true,
-		canCollide = true,
+		canCollide = false,
 		showBeacon = true,
 		variant = variantIndex,
 	})

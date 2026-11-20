@@ -304,6 +304,7 @@ local GameConfig = {
 		lowVFX = false,
 		graphicsQuality = "Medium",
 		hatchCutsceneEnabled = true,
+		depthOfFieldEnabled = true,
 	},
 }
 

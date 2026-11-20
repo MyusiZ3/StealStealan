@@ -17,6 +17,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local localPlayer = Players.LocalPlayer
 local currentQuality: Types.GraphicsQuality = "Medium"
 local lowVFXEnabled = false
+local dofUserEnabled = true
 
 -- Cached decor folders for Predictive Area Render Optimization (Zero pop-in lag!)
 local decorCacheRoot = Instance.new("Folder")
@@ -127,16 +128,22 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 	currentQuality = quality
 	if quality == "Low" then
 		pcall(function() Lighting.GlobalShadows = false end)
+		atmosphere.Glare = 0
 		colorCorr.Enabled = true
 		colorCorr.Brightness = -0.02
 		colorCorr.Contrast = 0.06
 		colorCorr.Saturation = 0.08
-		bloom.Enabled = false
+		-- Keep BloomEffect enabled with Intensity=0 so Roblox doesn't fall back to strong default Neon bloom
+		bloom.Enabled = true
+		bloom.Intensity = 0
+		bloom.Size = 0
+		bloom.Threshold = 4
 		sunRays.Enabled = false
 		depthOfField.Enabled = false
 		ambientEmitter.Enabled = false
 	elseif quality == "Medium" then
 		pcall(function() Lighting.GlobalShadows = true end)
+		atmosphere.Glare = 0.12
 		colorCorr.Enabled = true
 		colorCorr.Brightness = -0.02
 		colorCorr.Contrast = 0.06
@@ -146,7 +153,7 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 		bloom.Size = 14
 		bloom.Threshold = 2.40
 		sunRays.Enabled = false
-		depthOfField.Enabled = true
+		depthOfField.Enabled = dofUserEnabled
 		depthOfField.FocusDistance = 58
 		depthOfField.InFocusRadius = 96
 		depthOfField.NearIntensity = 0
@@ -154,6 +161,7 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 		ambientEmitter.Enabled = false
 	else -- High
 		pcall(function() Lighting.GlobalShadows = true end)
+		atmosphere.Glare = 0.12
 		colorCorr.Enabled = true
 		colorCorr.Brightness = -0.02
 		colorCorr.Contrast = 0.06
@@ -165,7 +173,7 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 		sunRays.Enabled = true
 		sunRays.Intensity = 0.02
 		sunRays.Spread = 0.20
-		depthOfField.Enabled = true
+		depthOfField.Enabled = dofUserEnabled
 		depthOfField.FocusDistance = 68
 		depthOfField.InFocusRadius = 115
 		depthOfField.NearIntensity = 0
@@ -176,15 +184,45 @@ end
 
 applyGraphicsQuality("Medium")
 
+local function reconcileOverride(attrName: string, serverVal: any)
+	local ov = localPlayer:GetAttribute(attrName)
+	if ov ~= nil then
+		if serverVal == ov then
+			localPlayer:SetAttribute(attrName, nil)
+		else
+			return ov
+		end
+	end
+	return serverVal
+end
+
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) == "table" and type(profile.settings) == "table" then
 		lowVFXEnabled = (profile.settings.lowVFX == true)
-		local q = profile.settings.graphicsQuality
-		if q == "Low" or q == "Medium" or q == "High" then
-			if q ~= currentQuality then
-				applyGraphicsQuality(q)
-			end
+		local serverQ = profile.settings.graphicsQuality
+		local serverDof = ((profile.settings :: any).depthOfFieldEnabled ~= false)
+		local nextQ = reconcileOverride("LocalOverride_graphicsQuality", serverQ)
+		local nextDof = reconcileOverride("LocalOverride_depthOfFieldEnabled", serverDof) == true
+		local q: Types.GraphicsQuality = if nextQ == "Low" or nextQ == "Medium" or nextQ == "High" then nextQ else currentQuality
+		if q ~= currentQuality or nextDof ~= dofUserEnabled then
+			dofUserEnabled = nextDof
+			applyGraphicsQuality(q)
 		end
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_graphicsQuality"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_graphicsQuality")
+	if ov == "Low" or ov == "Medium" or ov == "High" then
+		applyGraphicsQuality(ov)
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_depthOfFieldEnabled"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_depthOfFieldEnabled")
+	if type(ov) == "boolean" and ov ~= dofUserEnabled then
+		dofUserEnabled = ov
+		applyGraphicsQuality(currentQuality)
 	end
 end)
 

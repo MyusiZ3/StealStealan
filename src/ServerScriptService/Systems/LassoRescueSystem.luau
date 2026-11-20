@@ -120,7 +120,12 @@ local function makeAnnounceItem(rarity: Types.AnimalRarity, biomeId: string, mut
 	}
 end
 
+local MIN_ANNOUNCE_TIER = GameConfig.GetRarityTier("Mythic")
+
 local function announceCrateSpawn(rarity: Types.AnimalRarity, crateTitle: string, biomeId: string, _mutation: Types.AnimalMutation?)
+	if GameConfig.GetRarityTier(rarity) < MIN_ANNOUNCE_TIER then
+		return
+	end
 	local zoneName = BIOME_ZONE_NAMES[biomeId] or biomeId
 	local icon = RARITY_ANNOUNCE_ICON[rarity] or "📦"
 	local col = GameConfig.RARITY_COLORS[rarity] or Color3.fromRGB(255, 224, 92)
@@ -139,7 +144,13 @@ local function announceCrateSpawn(rarity: Types.AnimalRarity, crateTitle: string
 end
 
 local function announceWaveResetBatch(headerText: string, crates: { WorldCrate })
-	if #crates == 0 then return end
+	local eligible: { WorldCrate } = {}
+	for _, c in ipairs(crates) do
+		if GameConfig.GetRarityTier(c.rarity) >= MIN_ANNOUNCE_TIER then
+			table.insert(eligible, c)
+		end
+	end
+	if #eligible == 0 then return end
 	local function scoreCrate(c: WorldCrate): number
 		local pts = (GameConfig.RARITY_WAVE_POINTS :: any)[c.rarity] or 1
 		local mutBonus = if c.customMutation and c.customMutation ~= "None" then 4.5 else 0
@@ -148,7 +159,7 @@ local function announceWaveResetBatch(headerText: string, crates: { WorldCrate }
 
 	-- Pick the best crate from each biome first for zone variety (up to 5 lines), then fill remaining slots
 	local bestByBiome: { [string]: WorldCrate } = {}
-	local sortedAll = table.clone(crates)
+	local sortedAll = table.clone(eligible)
 	table.sort(sortedAll, function(a, b)
 		return scoreCrate(a) > scoreCrate(b)
 	end)
@@ -283,6 +294,7 @@ local function spawnCrateAt(
 	local customSpec = if forcedSpeciesId then AnimalConfig.GetById(forcedSpeciesId) else nil
 	local spec = if customSpec
 		then customSpec
+		elseif forcedRarity then AnimalConfig.RollSpeciesForRarity(forcedRarity, biomeId)
 		elseif isOnboarding then (AnimalConfig.GetById("RustyFox") or AnimalConfig.ALL[1])
 		else AnimalConfig.RollSpeciesForBiome(biomeId, luckMult, AdminService.GetRarityWeightOverrides())
 	local rarity = forcedRarity or spec.rarity
@@ -1033,7 +1045,7 @@ local function spawnSingleBiomeWaveBatch(biome: Types.BiomeDefinition, announceH
 			return (RARITY_WAVE_POINTS[a.rarity] or 1) > (RARITY_WAVE_POINTS[b.rarity] or 1)
 		end)
 		announceCrateSpawn(spawned[1].rarity, spawned[1].crateTitle, biome.id, spawned[1].customMutation)
-		if spawned[2] and (RARITY_WAVE_POINTS[spawned[2].rarity] or 1) >= (RARITY_WAVE_POINTS.Epic or 7) then
+		if spawned[2] and GameConfig.GetRarityTier(spawned[2].rarity) >= MIN_ANNOUNCE_TIER then
 			announceCrateSpawn(spawned[2].rarity, spawned[2].crateTitle, biome.id, spawned[2].customMutation)
 		end
 	end

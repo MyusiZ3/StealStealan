@@ -185,6 +185,36 @@ function AnimalConfig.GetByBiome(biomeId: string): { Types.AnimalSpeciesDefiniti
 	return out
 end
 
+function AnimalConfig.RollSpeciesForRarity(rarity: Types.AnimalRarity, preferredBiomeId: string?): Types.AnimalSpeciesDefinition
+	local biomeMatches: { Types.AnimalSpeciesDefinition } = {}
+	local allMatches: { Types.AnimalSpeciesDefinition } = {}
+	for _, spec in ipairs(LIST) do
+		if spec.rarity == rarity then
+			table.insert(allMatches, spec)
+			if preferredBiomeId and spec.biomeId == preferredBiomeId then
+				table.insert(biomeMatches, spec)
+			end
+		end
+	end
+	if #biomeMatches > 0 then
+		return biomeMatches[math.random(1, #biomeMatches)]
+	end
+	if #allMatches > 0 then
+		return allMatches[math.random(1, #allMatches)]
+	end
+	local reqTier = GameConfig.GetRarityTier(rarity)
+	local best = LIST[1]
+	local bestDiff = math.huge
+	for _, spec in ipairs(LIST) do
+		local diff = math.abs(GameConfig.GetRarityTier(spec.rarity) - reqTier)
+		if diff < bestDiff then
+			bestDiff = diff
+			best = spec
+		end
+	end
+	return best
+end
+
 function AnimalConfig.ComputeIndexRewards(spec: Types.AnimalSpeciesDefinition): (number, number)
 	local cashReward = math.max(100, math.round(spec.baseIncomePerSec * 120))
 	local biome = BIOME_BY_ID[spec.biomeId]
