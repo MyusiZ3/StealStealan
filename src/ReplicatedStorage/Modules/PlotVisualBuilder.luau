@@ -890,13 +890,14 @@ function PlotVisualBuilder.BuildUpgradeSignboard(opts: {
 	local basePos = Vector3.new(opts.boardCF.Position.X, opts.surfaceY, opts.boardCF.Position.Z)
 	local groundedCF = CFrame.new(basePos) * rotOnly
 
-	-- Wooden base rail & post holding the board cleanly above ground
+	-- Wooden base rail & post holding the board cleanly above ground (non-colliding)
 	makePart({
 		name = opts.name .. "_WoodBase",
 		size = Vector3.new(5.8, 0.55, 1.3),
 		cframe = groundedCF * CFrame.new(0, 0.28, 0),
 		color = Color3.fromRGB(132, 86, 48),
 		material = Enum.Material.Wood,
+		canCollide = false,
 		canQuery = false,
 		parent = opts.parent,
 	})
@@ -905,6 +906,7 @@ function PlotVisualBuilder.BuildUpgradeSignboard(opts: {
 		size = Vector3.new(1.1, 2.2, 0.8),
 		cframe = groundedCF * CFrame.new(0, 1.3, 0),
 		color = Color3.fromRGB(24, 30, 44),
+		canCollide = false,
 		canQuery = false,
 		parent = opts.parent,
 	})
@@ -915,6 +917,7 @@ function PlotVisualBuilder.BuildUpgradeSignboard(opts: {
 		cframe = groundedCF * CFrame.new(0, 3.9, 0),
 		color = Color3.fromRGB(20, 26, 40),
 		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
 		parent = opts.parent,
 	})
 	board:SetAttribute("PlotIndex", opts.plotIndex)
