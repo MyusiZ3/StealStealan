@@ -173,18 +173,19 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 	cashPad:SetAttribute("PlotIndex", 0)
 	PlotVisualBuilder.AddPrompt(cashPad, "Collect Coins", "Zoo Pen Cash", "CollectCashPrompt")
 
-	-- 4. 3D Wooden-Post Pen Upgrade Signboard placed beside CashCollectorPad in front of right fence (Image 1 layout)
+	-- 4. 3D Voxel Wooden Cage Upgrade Signboard placed beside CashCollectorPad in front of right fence
 	PlotVisualBuilder.BuildUpgradeSignboard({
 		name = "PenUpgradeBoard",
+		boardType = "Cage",
 		boardCF = plotCF * CFrame.new(-19.5, surfaceY, -13.5),
 		surfaceY = surfaceY,
-		titleText = "Upgrade Pen",
+		titleText = "Upgrade Cage",
 		subText = "Lv. 1 > Lv. 2 (8 > 9)",
 		priceText = "$600",
-		accentColor = Color3.fromRGB(184, 102, 255),
+		accentColor = Color3.fromRGB(36, 204, 255),
 		promptName = "UpgradePenPrompt",
-		actionText = "Upgrade Pen",
-		objectText = "Pen Upgrade Board",
+		actionText = "Upgrade $600",
+		objectText = "Upgrade Cage • Lv. 1 > Lv. 2 (8 > 9)",
 		plotIndex = 0,
 		parent = prefabModel,
 	})
@@ -217,18 +218,19 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 
 	PlotVisualBuilder.BuildTreadmillTier(prefabModel, plotCF, 1)
 
-	-- 6. 3D Wooden-Post Treadmill Upgrade Signboard angled beside outer edge of Treadmill (Image 1 & 2 layout)
+	-- 6. 3D Voxel Wooden Treadmill Upgrade Signboard angled neatly toward Treadmill & Boulevard entrance
 	PlotVisualBuilder.BuildUpgradeSignboard({
 		name = "TreadmillUpgradeBoard",
-		boardCF = plotCF * CFrame.new(18.8, surfaceY, -22.5) * CFrame.Angles(0, math.rad(-32), 0),
+		boardType = "Treadmill",
+		boardCF = plotCF * CFrame.new(20.0, surfaceY, -22.2) * CFrame.Angles(0, math.rad(24), 0),
 		surfaceY = surfaceY,
 		titleText = "Upgrade Treadmill",
 		subText = "Lv. 1 > Lv. 2 (+2 > +6)",
 		priceText = "$400",
-		accentColor = Color3.fromRGB(48, 212, 255),
+		accentColor = Color3.fromRGB(196, 94, 255),
 		promptName = "UpgradeTreadmillPrompt",
-		actionText = "Upgrade Treadmill",
-		objectText = "Treadmill Board",
+		actionText = "Upgrade $400",
+		objectText = "Upgrade Treadmill • Lv. 1 > Lv. 2 (+2 > +6)",
 		plotIndex = 0,
 		parent = prefabModel,
 	})
@@ -275,6 +277,17 @@ function PlotPrefabSystem.InstantiatePlotFromPrefab(prefab: Model, plotIndex: nu
 	end
 
 	clone.Parent = parent
+	-- Toggle Enabled via task.defer so SurfaceGuis cloned from ReplicatedStorage register cleanly in Workspace
+	for _, desc in ipairs(clone:GetDescendants()) do
+		if desc:IsA("SurfaceGui") and desc.Enabled then
+			desc.Enabled = false
+			task.defer(function()
+				if desc.Parent then
+					desc.Enabled = true
+				end
+			end)
+		end
+	end
 	return clone
 end
 

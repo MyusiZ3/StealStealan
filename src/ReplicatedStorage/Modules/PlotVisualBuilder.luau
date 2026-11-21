@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local VoxelTreadmillBuilder = require(ReplicatedStorage.Modules.VoxelTreadmillBuilder)
+local VoxelUpgradeSignBuilder = require(ReplicatedStorage.Modules.VoxelUpgradeSignBuilder)
 
 local PlotVisualBuilder = {}
 
@@ -874,6 +875,7 @@ end
 
 function PlotVisualBuilder.BuildUpgradeSignboard(opts: {
 	name: string,
+	boardType: ("Cage" | "Treadmill")?,
 	boardCF: CFrame,
 	surfaceY: number,
 	titleText: string,
@@ -889,115 +891,34 @@ function PlotVisualBuilder.BuildUpgradeSignboard(opts: {
 	local rotOnly = opts.boardCF - opts.boardCF.Position
 	local basePos = Vector3.new(opts.boardCF.Position.X, opts.surfaceY, opts.boardCF.Position.Z)
 	local groundedCF = CFrame.new(basePos) * rotOnly
+	local resolvedType: "Cage" | "Treadmill" = opts.boardType
+		or (if string.find(opts.name, "Treadmill") then "Treadmill" else "Cage")
+	local hitboxW = if resolvedType == "Treadmill" then 8.8 else 7.6
 
-	-- Wooden base rail & post holding the board cleanly above ground (non-colliding)
-	makePart({
-		name = opts.name .. "_WoodBase",
-		size = Vector3.new(5.8, 0.55, 1.3),
-		cframe = groundedCF * CFrame.new(0, 0.28, 0),
-		color = Color3.fromRGB(132, 86, 48),
-		material = Enum.Material.Wood,
-		canCollide = false,
-		canQuery = false,
-		parent = opts.parent,
-	})
-	makePart({
-		name = opts.name .. "_Post",
-		size = Vector3.new(1.1, 2.2, 0.8),
-		cframe = groundedCF * CFrame.new(0, 1.3, 0),
-		color = Color3.fromRGB(24, 30, 44),
-		canCollide = false,
-		canQuery = false,
-		parent = opts.parent,
-	})
-
+	-- Transparent clickable hitbox framing the full 3D voxel signboard
 	local board = makePart({
 		name = opts.name,
-		size = Vector3.new(6.8, 4.4, 0.55),
-		cframe = groundedCF * CFrame.new(0, 3.9, 0),
-		color = Color3.fromRGB(20, 26, 40),
+		size = Vector3.new(hitboxW, 6.4, 2.0),
+		cframe = groundedCF * CFrame.new(0, 3.4, 0),
+		color = Color3.fromRGB(198, 112, 42),
 		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
+		transparency = 1,
 		parent = opts.parent,
 	})
+	board.CanTouch = false
+	board.CastShadow = false
 	board:SetAttribute("PlotIndex", opts.plotIndex)
 
-	local function buildBoardGui(face: Enum.NormalId)
-		local gui = Instance.new("SurfaceGui")
-		gui.Name = if face == Enum.NormalId.Front then "SignGui" else "SignGuiBack"
-		gui.Face = face
-		gui.Active = false
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		gui.PixelsPerStud = 46
-		gui.LightInfluence = 0.2
-		gui.Parent = board
-
-		local frame = Instance.new("Frame")
-		frame.Size = UDim2.fromScale(1, 1)
-		frame.BackgroundColor3 = Color3.fromRGB(22, 28, 44)
-		frame.BorderSizePixel = 0
-		frame.Parent = gui
-
-		local st = Instance.new("UIStroke")
-		st.Thickness = 5
-		st.Color = opts.accentColor
-		st.Parent = frame
-
-		local title = Instance.new("TextLabel")
-		title.Name = "Title"
-		title.Size = UDim2.fromScale(0.92, 0.28)
-		title.Position = UDim2.fromScale(0.04, 0.05)
-		title.BackgroundTransparency = 1
-		title.Text = opts.titleText
-		title.TextColor3 = Color3.new(1, 1, 1)
-		title.Font = Enum.Font.FredokaOne
-		title.TextScaled = true
-		title.Parent = frame
-		local ts = Instance.new("UIStroke")
-		ts.Thickness = 2.8
-		ts.Color = Color3.fromRGB(8, 10, 14)
-		ts.Parent = title
-
-		local sub = Instance.new("TextLabel")
-		sub.Name = "Subtitle"
-		sub.Size = UDim2.fromScale(0.92, 0.24)
-		sub.Position = UDim2.fromScale(0.04, 0.34)
-		sub.BackgroundTransparency = 1
-		sub.Text = opts.subText
-		sub.TextColor3 = Color3.fromRGB(132, 238, 255)
-		sub.Font = Enum.Font.FredokaOne
-		sub.TextScaled = true
-		sub.Parent = frame
-		local ss = Instance.new("UIStroke")
-		ss.Thickness = 2.4
-		ss.Color = Color3.fromRGB(8, 10, 14)
-		ss.Parent = sub
-
-		local btnBox = Instance.new("TextLabel")
-		btnBox.Name = "PriceButton"
-		btnBox.Size = UDim2.fromScale(0.84, 0.30)
-		btnBox.Position = UDim2.fromScale(0.08, 0.62)
-		btnBox.BackgroundColor3 = Color3.fromRGB(88, 218, 42)
-		btnBox.Text = opts.priceText
-		btnBox.TextColor3 = Color3.new(1, 1, 1)
-		btnBox.Font = Enum.Font.FredokaOne
-		btnBox.TextScaled = true
-		btnBox.Parent = frame
-		Instance.new("UICorner", btnBox).CornerRadius = UDim.new(0, 12)
-		local bs = Instance.new("UIStroke")
-		bs.Thickness = 3
-		bs.Color = Color3.fromRGB(10, 14, 18)
-		bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		bs.Parent = btnBox
-		local bts = Instance.new("UIStroke")
-		bts.Thickness = 2.5
-		bts.Color = Color3.fromRGB(10, 12, 16)
-		bts.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-		bts.Parent = btnBox
-	end
-
-	buildBoardGui(Enum.NormalId.Front)
-	buildBoardGui(Enum.NormalId.Back)
+	VoxelUpgradeSignBuilder.Build({
+		boardType = resolvedType,
+		groundedCF = groundedCF,
+		subText = opts.subText,
+		priceText = opts.priceText,
+		parent = board,
+		plaqueParent = opts.parent,
+		plaqueName = opts.name .. "_WoodBase",
+	})
 
 	local cd = Instance.new("ClickDetector")
 	cd.Name = opts.promptName .. "_Click"
@@ -1020,24 +941,35 @@ function PlotVisualBuilder.UpdateUpgradeBoardGui(board: Instance?, titleText: st
 	if not board then
 		return
 	end
-	for _, guiName in ipairs({ "SignGui", "SignGuiBack" }) do
-		local gui = board:FindFirstChild(guiName)
-		local frame = if gui then gui:FindFirstChildOfClass("Frame") else nil
-		if frame then
-			local title = frame:FindFirstChild("Title")
-			if title and title:IsA("TextLabel") then
-				title.Text = titleText
-			end
-			local sub = frame:FindFirstChild("Subtitle")
-			if sub and sub:IsA("TextLabel") then
-				sub.Text = subText
-			end
-			local btn = frame:FindFirstChild("PriceButton")
-			if btn and btn:IsA("TextLabel") then
-				btn.Text = priceText
-				btn.BackgroundColor3 = if isMaxed then Color3.fromRGB(245, 194, 48) else Color3.fromRGB(88, 218, 42)
+	local plaqueSibling = if board.Parent then board.Parent:FindFirstChild(board.Name .. "_WoodBase") else nil
+	local targets = { board, plaqueSibling }
+	for _, target in ipairs(targets) do
+		if target then
+			for _, guiName in ipairs({ "SignGui", "SignGuiBack" }) do
+				local gui = target:FindFirstChild(guiName, true)
+				local frame = if gui then gui:FindFirstChildOfClass("Frame") else nil
+				if frame then
+					local title = frame:FindFirstChild("Title")
+					if title and title:IsA("TextLabel") then
+						title.Text = titleText
+					end
+					local sub = frame:FindFirstChild("Subtitle")
+					if sub and sub:IsA("TextLabel") then
+						sub.Text = subText
+					end
+					local btn = frame:FindFirstChild("PriceButton")
+					if btn and btn:IsA("TextLabel") then
+						btn.Text = priceText
+						btn.BackgroundColor3 = if isMaxed then Color3.fromRGB(245, 194, 48) else Color3.fromRGB(78, 214, 48)
+					end
+				end
 			end
 		end
+	end
+	local prompt = board:FindFirstChildOfClass("ProximityPrompt")
+	if prompt then
+		prompt.ActionText = if isMaxed then "MAX LEVEL" else ("Upgrade " .. priceText)
+		prompt.ObjectText = titleText .. " • " .. subText
 	end
 end
 

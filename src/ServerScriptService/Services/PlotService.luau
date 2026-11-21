@@ -239,7 +239,7 @@ function PlotService.RefreshPlotBoardVisuals(player: Player)
 	if profile.penCapacity >= maxCap then
 		PlotVisualBuilder.UpdateUpgradeBoardGui(
 			upgradeBoard,
-			"Upgrade Pen",
+			"Upgrade Cage",
 			string.format("Lv. %d (MAX %d/%d)", profile.penUpgradeLevel, profile.penCapacity, maxCap),
 			"MAX",
 			true
@@ -248,7 +248,7 @@ function PlotService.RefreshPlotBoardVisuals(player: Player)
 		local cost = PlotService.GetPenUpgradeCost(profile)
 		PlotVisualBuilder.UpdateUpgradeBoardGui(
 			upgradeBoard,
-			"Upgrade Pen",
+			"Upgrade Cage",
 			string.format("Lv. %d > Lv. %d (%d > %d)", profile.penUpgradeLevel, profile.penUpgradeLevel + 1, profile.penCapacity, profile.penCapacity + 1),
 			"$" .. FormatUtil.Number(cost),
 			false
@@ -731,7 +731,7 @@ function PlotService.ReleasePlot(player: Player)
 			updateSignGui(model:FindFirstChild("OwnerSignBoard"), "ZOO SANCTUARY #" .. idx, "Vacant Plot")
 			updateSignGui(model:FindFirstChild("CashCollectorPad"), "COLLECT: $0", "$0/s Pen Income")
 			PlotVisualBuilder.UpdateCashPileVisual(model, 0, 0)
-			PlotVisualBuilder.UpdateUpgradeBoardGui(model:FindFirstChild("PenUpgradeBoard"), "Upgrade Pen", "Lv. 1 > Lv. 2 (8 > 9)", "$600", false)
+			PlotVisualBuilder.UpdateUpgradeBoardGui(model:FindFirstChild("PenUpgradeBoard"), "Upgrade Cage", "Lv. 1 > Lv. 2 (8 > 9)", "$600", false)
 			PlotVisualBuilder.UpdateUpgradeBoardGui(model:FindFirstChild("TreadmillUpgradeBoard"), "Upgrade Treadmill", "Lv. 1 > Lv. 2 (+2 > +6)", "$400", false)
 		end
 		PlotService.BroadcastAllPlotsSync()
