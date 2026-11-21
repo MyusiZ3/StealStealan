@@ -1483,21 +1483,21 @@ do
 end
 
 -- ============================================================================
--- 4. RIGHT 3-BUTTON VERTICAL RAIL + "MY PETS" / "CRATES" DRAWER
+-- 4. RIGHT 3-BUTTON VERTICAL RAIL + "MY PETS" / "CAGES" DRAWER
 -- ============================================================================
 local rightEdgeBtns = Instance.new("Frame")
 rightEdgeBtns.Name = "RightEdgeToggles"
 rightEdgeBtns.AnchorPoint = Vector2.new(1, 0.5)
-rightEdgeBtns.Size = UDim2.fromOffset(68, 236)
-rightEdgeBtns.Position = UDim2.new(1, -12, 0.44, 0)
+rightEdgeBtns.Size = UDim2.fromOffset(76, 272)
+rightEdgeBtns.Position = UDim2.new(1, -12, 0.48, 0)
 rightEdgeBtns.BackgroundTransparency = 1
 rightEdgeBtns.Parent = gui
 
 local rightDrawerWrap = Instance.new("Frame")
 rightDrawerWrap.Name = "RightSideDrawer"
 rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
-rightDrawerWrap.Size = UDim2.fromOffset(310, 312)
-rightDrawerWrap.Position = UDim2.new(1, -90, 0.44, 0)
+rightDrawerWrap.Size = UDim2.fromOffset(336, 436)
+rightDrawerWrap.Position = UDim2.new(1, -98, 0.48, 0)
 rightDrawerWrap.BackgroundTransparency = 1
 rightDrawerWrap.Active = false
 rightDrawerWrap.Visible = false
@@ -1509,7 +1509,7 @@ do
 	railLayout.FillDirection = Enum.FillDirection.Vertical
 	railLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	railLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	railLayout.Padding = UDim.new(0, 6)
+	railLayout.Padding = UDim.new(0, 8)
 	railLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	railLayout.Parent = rightEdgeBtns
 
@@ -1517,16 +1517,16 @@ do
 		local btn = Instance.new("TextButton")
 		btn.Name = name
 		btn.LayoutOrder = orderIdx
-		btn.Size = UDim2.fromOffset(68, slotH or 74)
+		btn.Size = UDim2.fromOffset(76, slotH or 82)
 		btn.BackgroundTransparency = 1
 		btn.Text = ""
 		btn.AutoButtonColor = true
 		btn.Parent = rightEdgeBtns
 
-		local lbl = makeOutlinedLabel(btn, labelText, UDim2.fromOffset(68, 18), UDim2.fromOffset(0, 52), Color3.new(1, 1, 1), 2.2)
+		local lbl = makeOutlinedLabel(btn, labelText, UDim2.fromOffset(76, 18), UDim2.fromOffset(0, 58), Color3.new(1, 1, 1), 2.4)
 		lbl.Name = "Label"
 		lbl.TextScaled = false
-		lbl.TextSize = 13
+		lbl.TextSize = 14
 		lbl.TextXAlignment = Enum.TextXAlignment.Center
 		lbl.Interactable = false
 		return btn, lbl
@@ -1535,8 +1535,8 @@ do
 	local function makeRightCircleBadge(btn: TextButton, color: Color3): TextLabel
 		local b = Instance.new("TextLabel")
 		b.Name = "Badge"
-		b.Size = UDim2.fromOffset(20, 20)
-		b.Position = UDim2.fromOffset(44, -2)
+		b.Size = UDim2.fromOffset(22, 22)
+		b.Position = UDim2.fromOffset(50, -2)
 		b.BackgroundColor3 = color
 		b.Text = "0"
 		b.TextColor3 = Color3.new(1, 1, 1)
@@ -1546,33 +1546,33 @@ do
 		b.Visible = false
 		b.Interactable = false
 		b.Parent = btn
-		makeCorner(b, 10)
-		makeStroke(b, 1.8)
-		makeTextStroke(b, 1.4)
+		makeCorner(b, 11)
+		makeStroke(b, 2.0)
+		makeTextStroke(b, 1.5)
 		return b
 	end
 
-	-- 1. Rewards (AFK Time Rewards)
-	local rewardsEdgeBtn, rewardsLbl = makeRightIconSlot("RewardsEdgeButton", "Rewards", 1, 76)
-	rewardsLbl.Position = UDim2.fromOffset(0, 47)
-	rewardsLbl.Size = UDim2.fromOffset(68, 16)
-	rewardsLbl.TextSize = 12
+	-- 1. Reward (AFK Time Rewards)
+	local rewardsEdgeBtn, rewardsLbl = makeRightIconSlot("RewardsEdgeButton", "Reward", 1, 84)
+	rewardsLbl.Position = UDim2.fromOffset(0, 51)
+	rewardsLbl.Size = UDim2.fromOffset(76, 16)
+	rewardsLbl.TextSize = 13
 	do
 		local iconImg = Instance.new("ImageLabel")
 		iconImg.Name = "Icon"
-		iconImg.Size = UDim2.fromOffset(44, 44)
-		iconImg.Position = UDim2.fromOffset(12, 1)
+		iconImg.Size = UDim2.fromOffset(52, 52)
+		iconImg.Position = UDim2.fromOffset(12, 0)
 		iconImg.BackgroundTransparency = 1
 		iconImg.Image = RewardConfig.ICONS.Gift
 		iconImg.ScaleType = Enum.ScaleType.Fit
 		iconImg.Interactable = false
 		iconImg.Parent = rewardsEdgeBtn
-		makeCorner(iconImg, 6)
+		makeCorner(iconImg, 8)
 	end
-	local afkTimerLbl = makeOutlinedLabel(rewardsEdgeBtn, "01:00", UDim2.fromOffset(68, 14), UDim2.fromOffset(0, 61), Color3.fromRGB(255, 224, 98), 1.6)
+	local afkTimerLbl = makeOutlinedLabel(rewardsEdgeBtn, "01:00", UDim2.fromOffset(76, 15), UDim2.fromOffset(0, 67), Color3.fromRGB(255, 224, 98), 1.8)
 	afkTimerLbl.Name = "TimerLabel"
 	afkTimerLbl.TextScaled = false
-	afkTimerLbl.TextSize = 10
+	afkTimerLbl.TextSize = 11
 	afkTimerLbl.Interactable = false
 	local afkBadge = makeRightCircleBadge(rewardsEdgeBtn, Color3.fromRGB(46, 204, 113))
 	leftUI.afkBtn = rewardsEdgeBtn
@@ -1580,114 +1580,121 @@ do
 	leftUI.afkTimerLbl = afkTimerLbl
 	leftUI.afkBadge = afkBadge
 
-	-- 2. Crates (Growing Crates Drawer)
-	local cratesEdgeBtn = makeRightIconSlot("CratesEdgeButton", "Crates", 2, 74)
+	-- 2. Cage (Growing Crates / Cages Drawer)
+	local cratesEdgeBtn = makeRightIconSlot("CratesEdgeButton", "Cage", 2, 82)
 	do
 		local crateEdgeImg = Instance.new("ImageLabel")
 		crateEdgeImg.Name = "CrateIcon"
-		crateEdgeImg.Size = UDim2.fromOffset(46, 46)
+		crateEdgeImg.Size = UDim2.fromOffset(54, 54)
 		crateEdgeImg.Position = UDim2.fromOffset(11, 2)
 		crateEdgeImg.BackgroundTransparency = 1
 		crateEdgeImg.ScaleType = Enum.ScaleType.Fit
 		crateEdgeImg.Image = RewardConfig.ICONS.Crate
 		crateEdgeImg.Interactable = false
 		crateEdgeImg.Parent = cratesEdgeBtn
-		makeCorner(crateEdgeImg, 6)
+		makeCorner(crateEdgeImg, 8)
 	end
 	leftUI.cratesBadge = makeRightCircleBadge(cratesEdgeBtn, Color3.fromRGB(56, 152, 248))
 
 	-- 3. Pets (My Pets Drawer)
-	local petsEdgeBtn = makeRightIconSlot("PetsEdgeButton", "Pets", 3, 74)
+	local petsEdgeBtn = makeRightIconSlot("PetsEdgeButton", "Pets", 3, 82)
 	do
 		local petsPill = Instance.new("Frame")
 		petsPill.Name = "PillBg"
-		petsPill.Size = UDim2.fromOffset(46, 46)
+		petsPill.Size = UDim2.fromOffset(54, 54)
 		petsPill.Position = UDim2.fromOffset(11, 2)
 		petsPill.BackgroundColor3 = Color3.new(1, 1, 1)
 		petsPill.Interactable = false
 		petsPill.Parent = petsEdgeBtn
-		makeCorner(petsPill, 14)
-		makeStroke(petsPill, 2.2)
-		makeGradient(petsPill, Color3.fromRGB(255, 174, 206), Color3.fromRGB(255, 108, 164))
+		makeCorner(petsPill, 27)
+		makeStroke(petsPill, 2.6, Color3.fromRGB(14, 16, 22))
+		makeGradient(petsPill, Color3.fromRGB(255, 250, 252), Color3.fromRGB(255, 214, 232))
 
-		local pawLbl = makeOutlinedLabel(petsPill, "🐾", UDim2.fromOffset(32, 32), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1), 1.8)
+		local pawLbl = makeOutlinedLabel(petsPill, "🐾", UDim2.fromOffset(36, 36), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 132, 178), 2.0)
 		pawLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		pawLbl.Interactable = false
 	end
 	leftUI.petsBadge = makeRightCircleBadge(petsEdgeBtn, Color3.fromRGB(46, 204, 113))
 
-	-- Collapsible "My Pets" / "Crates" Drawer
+	-- Collapsible "My Pets" / "Cages" Drawer (Image 1 Style)
 	local drawerBox = Instance.new("Frame")
 	drawerBox.Name = "DrawerBox"
 	drawerBox.Size = UDim2.fromScale(1, 1)
-	drawerBox.BackgroundColor3 = Color3.fromRGB(28, 34, 46)
-	drawerBox.BackgroundTransparency = 0.03
+	drawerBox.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
+	drawerBox.BackgroundTransparency = 0.02
 	drawerBox.Parent = rightDrawerWrap
 	makeCorner(drawerBox, 12)
-	makeStroke(drawerBox, 3.0, Color3.fromRGB(12, 16, 24))
+	makeStroke(drawerBox, 3.2, Color3.fromRGB(10, 12, 18))
 
 	local drawerHead = Instance.new("Frame")
 	drawerHead.Name = "Header"
-	drawerHead.Size = UDim2.new(1, 0, 0, 42)
+	drawerHead.Size = UDim2.new(1, 0, 0, 48)
 	drawerHead.BackgroundColor3 = Color3.new(1, 1, 1)
 	drawerHead.ClipsDescendants = true
 	drawerHead.Parent = drawerBox
 	makeCorner(drawerHead, 10)
-	makeStroke(drawerHead, 2.2, Color3.fromRGB(12, 16, 24))
-	makeGradient(drawerHead, Color3.fromRGB(69, 190, 255), Color3.fromRGB(24, 124, 230), 90)
+	makeStroke(drawerHead, 2.4, Color3.fromRGB(10, 12, 18))
+	makeGradient(drawerHead, Color3.fromRGB(78, 202, 255), Color3.fromRGB(26, 136, 240), 90)
 
-	local drawerHeadIcon = makeOutlinedLabel(drawerHead, "🐾", UDim2.fromOffset(26, 26), UDim2.fromOffset(8, 8), Color3.new(1, 1, 1), 1.8)
-	local drawerTitleLbl = makeOutlinedLabel(drawerHead, "My Pets", UDim2.fromOffset(108, 28), UDim2.fromOffset(38, 7), Color3.new(1, 1, 1), 2.2)
+	local drawerHeadIcon = makeOutlinedLabel(drawerHead, "🐾", UDim2.fromOffset(32, 32), UDim2.fromOffset(10, 8), Color3.new(1, 1, 1), 2.0)
+	local drawerTitleLbl = makeOutlinedLabel(drawerHead, "My Pets", UDim2.fromOffset(116, 30), UDim2.fromOffset(46, 9), Color3.new(1, 1, 1), 2.6)
 	drawerTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	drawerTitleLbl.TextScaled = false
-	drawerTitleLbl.TextSize = 17
+	drawerTitleLbl.TextSize = 21
 	drawerTitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-	local drawerCountPill = Instance.new("TextLabel")
-	drawerCountPill.Name = "CountPill"
-	drawerCountPill.Size = UDim2.fromOffset(50, 24)
-	drawerCountPill.Position = UDim2.new(1, -150, 0.5, -12)
-	drawerCountPill.BackgroundColor3 = Color3.fromRGB(20, 42, 74)
-	drawerCountPill.Text = "0/8"
-	drawerCountPill.TextColor3 = Color3.new(1, 1, 1)
-	drawerCountPill.Font = Enum.Font.FredokaOne
-	drawerCountPill.TextSize = 13
-	drawerCountPill.Parent = drawerHead
-	makeCorner(drawerCountPill, 7)
-	makeStroke(drawerCountPill, 1.8, Color3.fromRGB(12, 16, 24))
-	makeTextStroke(drawerCountPill, 1.4)
 
 	local drawerTopActionBtn = Instance.new("TextButton")
 	drawerTopActionBtn.Name = "TopActionBtn"
-	drawerTopActionBtn.Size = UDim2.fromOffset(52, 26)
-	drawerTopActionBtn.Position = UDim2.new(1, -94, 0.5, -13)
+	drawerTopActionBtn.Size = UDim2.fromOffset(44, 28)
+	drawerTopActionBtn.Position = UDim2.new(1, -156, 0.5, -14)
 	drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(224, 152, 28)
 	drawerTopActionBtn.Text = "+Cap"
 	drawerTopActionBtn.TextColor3 = Color3.new(1, 1, 1)
 	drawerTopActionBtn.Font = Enum.Font.FredokaOne
-	drawerTopActionBtn.TextSize = 12
+	drawerTopActionBtn.TextScaled = true
 	drawerTopActionBtn.Parent = drawerHead
 	makeCorner(drawerTopActionBtn, 7)
 	makeStroke(drawerTopActionBtn, 1.8)
 	makeTextStroke(drawerTopActionBtn, 1.5)
+	do
+		local c = Instance.new("UITextSizeConstraint")
+		c.MinTextSize = 8
+		c.MaxTextSize = 12
+		c.Parent = drawerTopActionBtn
+	end
+
+	local drawerCountPill = Instance.new("TextLabel")
+	drawerCountPill.Name = "CountPill"
+	drawerCountPill.Size = UDim2.fromOffset(60, 32)
+	drawerCountPill.Position = UDim2.new(1, -106, 0.5, -16)
+	drawerCountPill.BackgroundColor3 = Color3.fromRGB(18, 46, 86)
+	drawerCountPill.Text = "0/8"
+	drawerCountPill.TextColor3 = Color3.fromRGB(255, 214, 64)
+	drawerCountPill.Font = Enum.Font.FredokaOne
+	drawerCountPill.TextSize = 15
+	drawerCountPill.Parent = drawerHead
+	makeCorner(drawerCountPill, 8)
+	makeStroke(drawerCountPill, 2.0, Color3.fromRGB(10, 12, 18))
+	makeTextStroke(drawerCountPill, 1.6)
 
 	local drawerCloseBtn = Instance.new("TextButton")
 	drawerCloseBtn.Name = "CloseBtn"
-	drawerCloseBtn.Size = UDim2.fromOffset(30, 28)
-	drawerCloseBtn.Position = UDim2.new(1, -36, 0.5, -14)
-	drawerCloseBtn.BackgroundColor3 = Color3.fromRGB(238, 62, 62)
+	drawerCloseBtn.Size = UDim2.fromOffset(34, 34)
+	drawerCloseBtn.Position = UDim2.new(1, -40, 0.5, -17)
+	drawerCloseBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 	drawerCloseBtn.Text = "X"
 	drawerCloseBtn.TextColor3 = Color3.new(1, 1, 1)
 	drawerCloseBtn.Font = Enum.Font.FredokaOne
-	drawerCloseBtn.TextSize = 16
+	drawerCloseBtn.TextSize = 18
 	drawerCloseBtn.Parent = drawerHead
-	makeCorner(drawerCloseBtn, 7)
-	makeStroke(drawerCloseBtn, 2.0)
-	makeTextStroke(drawerCloseBtn, 1.6)
+	makeCorner(drawerCloseBtn, 8)
+	makeStroke(drawerCloseBtn, 2.2)
+	makeTextStroke(drawerCloseBtn, 1.8)
+	makeGradient(drawerCloseBtn, Color3.fromRGB(255, 102, 102), Color3.fromRGB(204, 38, 48))
 
 	local drawerScroll = Instance.new("ScrollingFrame")
-	drawerScroll.Size = UDim2.new(1, -12, 1, -108)
-	drawerScroll.Position = UDim2.fromOffset(6, 46)
+	drawerScroll.Size = UDim2.new(1, -14, 1, -126)
+	drawerScroll.Position = UDim2.fromOffset(7, 54)
 	drawerScroll.BackgroundTransparency = 1
 	drawerScroll.ScrollBarThickness = 5
 	drawerScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -1695,28 +1702,28 @@ do
 	drawerScroll.Parent = drawerBox
 
 	local drawerListLayout = Instance.new("UIListLayout")
-	drawerListLayout.Padding = UDim.new(0, 6)
+	drawerListLayout.Padding = UDim.new(0, 8)
 	drawerListLayout.Parent = drawerScroll
 
 	local drawerFooter = Instance.new("Frame")
 	drawerFooter.Name = "Footer"
-	drawerFooter.Size = UDim2.new(1, -12, 0, 56)
-	drawerFooter.Position = UDim2.new(0, 6, 1, -58)
+	drawerFooter.Size = UDim2.new(1, -14, 0, 66)
+	drawerFooter.Position = UDim2.new(0, 7, 1, -68)
 	drawerFooter.BackgroundTransparency = 1
 	drawerFooter.Parent = drawerBox
 
 	do
-		local noteLbl = makeOutlinedLabel(drawerFooter, "Your pet keeps earning money while you ride it!", UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 0), Color3.fromRGB(176, 255, 142), 1.4)
+		local noteLbl = makeOutlinedLabel(drawerFooter, "Your pet keeps earning money while you ride it!", UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 0), Color3.fromRGB(168, 255, 118), 1.6)
 		noteLbl.TextScaled = false
-		noteLbl.TextSize = 10
+		noteLbl.TextSize = 11
 		noteLbl.TextTruncate = Enum.TextTruncate.AtEnd
 		noteLbl.Interactable = false
 	end
 
 	local footerButtons = Instance.new("Frame")
 	footerButtons.Name = "FooterButtons"
-	footerButtons.Position = UDim2.fromOffset(0, 16)
-	footerButtons.Size = UDim2.new(1, 0, 0, 36)
+	footerButtons.Position = UDim2.fromOffset(0, 20)
+	footerButtons.Size = UDim2.new(1, 0, 0, 42)
 	footerButtons.BackgroundTransparency = 1
 	footerButtons.Parent = drawerFooter
 
@@ -1734,20 +1741,20 @@ do
 		local b = Instance.new("TextButton")
 		b.Name = name
 		b.LayoutOrder = orderIdx
-		b.Size = UDim2.fromOffset(70, 36)
+		b.Size = UDim2.fromOffset(76, 40)
 		b.BackgroundColor3 = Color3.new(1, 1, 1)
 		b.Text = text
 		b.TextColor3 = Color3.new(1, 1, 1)
 		b.Font = Enum.Font.FredokaOne
 		b.TextScaled = true
 		b.Parent = footerButtons
-		makeCorner(b, 8)
+		makeCorner(b, 9)
 		makeStroke(b, 2.2)
 		makeTextStroke(b, 1.8)
 		local g = makeGradient(b, cTop, cBot)
 		local c = Instance.new("UITextSizeConstraint")
-		c.MinTextSize = 9
-		c.MaxTextSize = 12
+		c.MinTextSize = 10
+		c.MaxTextSize = 13
 		c.Parent = b
 		return b, g
 	end
@@ -1835,7 +1842,7 @@ do
 		drawerTopActionBtn.Text = "+Cap"
 		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(224, 152, 28)
 		drawerFooter.Visible = true
-		drawerScroll.Size = UDim2.new(1, -12, 1, -108)
+		drawerScroll.Size = UDim2.new(1, -14, 1, -126)
 
 		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
 		for _, uid in ipairs(profile.roamingAnimalUids) do
@@ -1848,77 +1855,54 @@ do
 				local isMounted = (activeMountUid == uid)
 
 				local card = Instance.new("Frame")
-				card.Size = UDim2.new(1, -4, 0, 68)
-				card.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
-				card.BackgroundTransparency = 0.03
+				card.Size = UDim2.new(1, -4, 0, 96)
+				card.BackgroundColor3 = Color3.fromRGB(56, 66, 88)
+				card.BackgroundTransparency = 0.02
 				card.Parent = drawerScroll
-				makeCorner(card, 9)
-				makeStroke(card, 2.0, Color3.fromRGB(58, 72, 102))
-
-				local accent = Instance.new("Frame")
-				accent.Size = UDim2.fromOffset(4, 52)
-				accent.Position = UDim2.fromOffset(4, 8)
-				accent.BackgroundColor3 = rarCol
-				accent.BorderSizePixel = 0
-				accent.Parent = card
-				makeCorner(accent, 2)
+				makeCorner(card, 10)
+				makeStroke(card, 2.2, Color3.fromRGB(14, 18, 28))
 
 				local iconHolder = Instance.new("Frame")
-				iconHolder.Size = UDim2.fromOffset(46, 46)
-				iconHolder.Position = UDim2.fromOffset(11, 11)
-				iconHolder.BackgroundTransparency = 1
+				iconHolder.Size = UDim2.fromOffset(54, 54)
+				iconHolder.Position = UDim2.fromOffset(8, 6)
+				iconHolder.BackgroundColor3 = Color3.new(1, 1, 1)
 				iconHolder.Parent = card
+				makeCorner(iconHolder, 8)
+				makeStroke(iconHolder, 2.0, Color3.fromRGB(14, 18, 28))
+				makeGradient(iconHolder, rarCol, rarCol:Lerp(Color3.fromRGB(14, 18, 28), 0.55))
 				makeAnimalIconFrame(iconHolder, animal.speciesId, animal.mutation, false)
 
-				local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -154, 0, 18), UDim2.fromOffset(62, 5), Color3.fromRGB(244, 247, 252), 1.8)
+				local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -172, 0, 22), UDim2.fromOffset(70, 7), rarCol:Lerp(Color3.new(1, 1, 1), 0.45), 2.2)
 				nLbl.TextXAlignment = Enum.TextXAlignment.Left
 				nLbl.TextScaled = false
-				nLbl.TextSize = 14
+				nLbl.TextSize = 16
 				nLbl.TextTruncate = Enum.TextTruncate.AtEnd
 				if spec and GameConfig.IsCosmicOrAbove(spec.rarity) then
 					require(ReplicatedStorage.Modules.RarityEffects).ApplyTextEffect(nLbl, spec.rarity)
 				end
 
-				local incLbl = makeOutlinedLabel(card, "💵 $" .. FormatUtil.Number(inc) .. "/s", UDim2.new(1, -154, 0, 16), UDim2.fromOffset(62, 24), Color3.fromRGB(126, 245, 162), 1.6)
+				local incLbl = makeOutlinedLabel(card, "💵 " .. FormatUtil.Number(inc) .. "/s", UDim2.new(1, -172, 0, 18), UDim2.fromOffset(70, 31), Color3.fromRGB(122, 248, 128), 1.8)
 				incLbl.TextXAlignment = Enum.TextXAlignment.Left
 				incLbl.TextScaled = false
-				incLbl.TextSize = 12
+				incLbl.TextSize = 13
 				incLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
-				local spdBadge = Instance.new("TextLabel")
-				spdBadge.Size = UDim2.fromOffset(0, 18)
-				spdBadge.AutomaticSize = Enum.AutomaticSize.X
-				spdBadge.Position = UDim2.fromOffset(62, 43)
-				spdBadge.BackgroundColor3 = Color3.fromRGB(32, 118, 224)
-				spdBadge.Text = "👟 x" .. FormatUtil.Multiplier(mountMult) .. " Speed"
-				spdBadge.TextColor3 = Color3.new(1, 1, 1)
-				spdBadge.Font = Enum.Font.FredokaOne
-				spdBadge.TextSize = 11
-				spdBadge.Parent = card
-				makeCorner(spdBadge, 5)
-				makeStroke(spdBadge, 1.4)
-				makeTextStroke(spdBadge, 1.3)
-				local spPad = Instance.new("UIPadding")
-				spPad.PaddingLeft = UDim.new(0, 6)
-				spPad.PaddingRight = UDim.new(0, 6)
-				spPad.Parent = spdBadge
-
 				local rideBtn = Instance.new("TextButton")
-				rideBtn.Size = UDim2.fromOffset(78, 38)
-				rideBtn.Position = UDim2.new(1, -84, 0.5, -19)
+				rideBtn.Size = UDim2.fromOffset(88, 46)
+				rideBtn.Position = UDim2.new(1, -96, 0, 8)
 				rideBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 				rideBtn.Text = if isMounted then "STOP" else "RIDE"
 				rideBtn.TextColor3 = Color3.new(1, 1, 1)
 				rideBtn.Font = Enum.Font.FredokaOne
-				rideBtn.TextSize = 16
+				rideBtn.TextSize = 19
 				rideBtn.Parent = card
-				makeCorner(rideBtn, 8)
-				makeStroke(rideBtn, 2.0)
-				makeTextStroke(rideBtn, 1.8)
+				makeCorner(rideBtn, 9)
+				makeStroke(rideBtn, 2.4)
+				makeTextStroke(rideBtn, 2.4)
 				if isMounted then
-					makeGradient(rideBtn, Color3.fromRGB(255, 102, 102), Color3.fromRGB(196, 34, 44))
+					makeGradient(rideBtn, Color3.fromRGB(255, 102, 102), Color3.fromRGB(204, 38, 48))
 				else
-					makeGradient(rideBtn, Color3.fromRGB(98, 238, 76), Color3.fromRGB(40, 186, 46))
+					makeGradient(rideBtn, Color3.fromRGB(102, 238, 84), Color3.fromRGB(48, 192, 52))
 				end
 				rideBtn.MouseButton1Click:Connect(function()
 					playClickSFX()
@@ -1928,6 +1912,45 @@ do
 						Remotes.Get("MountAnimal"):FireServer(uid)
 					end
 				end)
+
+				local badgeRow = Instance.new("Frame")
+				badgeRow.Name = "BadgeRow"
+				badgeRow.Size = UDim2.new(1, -16, 0, 22)
+				badgeRow.Position = UDim2.fromOffset(8, 66)
+				badgeRow.BackgroundTransparency = 1
+				badgeRow.Parent = card
+				do
+					local brLayout = Instance.new("UIListLayout")
+					brLayout.FillDirection = Enum.FillDirection.Horizontal
+					brLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+					brLayout.Padding = UDim.new(0, 6)
+					brLayout.SortOrder = Enum.SortOrder.LayoutOrder
+					brLayout.Parent = badgeRow
+				end
+
+				local function addStatBadge(order: number, bgCol: Color3, txt: string)
+					local pill = Instance.new("TextLabel")
+					pill.LayoutOrder = order
+					pill.Size = UDim2.fromOffset(0, 22)
+					pill.AutomaticSize = Enum.AutomaticSize.X
+					pill.BackgroundColor3 = bgCol
+					pill.Text = txt
+					pill.TextColor3 = Color3.new(1, 1, 1)
+					pill.Font = Enum.Font.FredokaOne
+					pill.TextSize = 12
+					pill.Parent = badgeRow
+					makeCorner(pill, 6)
+					makeStroke(pill, 1.8)
+					makeTextStroke(pill, 1.4)
+					local pPad = Instance.new("UIPadding")
+					pPad.PaddingLeft = UDim.new(0, 8)
+					pPad.PaddingRight = UDim.new(0, 8)
+					pPad.Parent = pill
+				end
+
+				addStatBadge(1, Color3.fromRGB(46, 152, 255), "👟 " .. FormatUtil.Multiplier(mountMult) .. "x Speed")
+				local traitText = if animal.mutation ~= "None" then ("✨ " .. animal.mutation) else ("⭐ " .. (if spec then spec.rarity else "Common"))
+				addStatBadge(2, Color3.fromRGB(168, 86, 242), traitText)
 			end
 		end
 	else
@@ -1936,12 +1959,12 @@ do
 			table.insert(pendingList, c)
 		end
 		drawerHeadIcon.Text = "📦"
-		drawerTitleLbl.Text = "Crates"
+		drawerTitleLbl.Text = "Cages"
 		drawerCountPill.Text = tostring(#pendingList)
 		drawerTopActionBtn.Text = "Open All"
 		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(202, 138, 24)
 		drawerFooter.Visible = false
-		drawerScroll.Size = UDim2.new(1, -12, 1, -52)
+		drawerScroll.Size = UDim2.new(1, -14, 1, -60)
 
 		for _, crate in ipairs(pendingList) do
 			local rem = math.max(0, crate.unlockAt - os.time())
@@ -2041,7 +2064,7 @@ local function setDrawerCollapsed(collapsed: boolean, mode: string?)
 	rightDrawerWrap.Visible = (not collapsed) and (currentModal == nil)
 	if not collapsed then
 		drawerFooter.Visible = (drawerMode == "Active")
-		drawerScroll.Size = if drawerMode == "Active" then UDim2.new(1, -12, 1, -108) else UDim2.new(1, -12, 1, -52)
+		drawerScroll.Size = if drawerMode == "Active" then UDim2.new(1, -14, 1, -126) else UDim2.new(1, -14, 1, -60)
 	end
 	if not collapsed and (opening or modeChanged or leftUI.drawerDirty) then
 		renderRightDrawer()
@@ -7698,8 +7721,8 @@ do
 	local rightZone = Instance.new("Frame")
 	rightZone.Name = "RightHudZone"
 	rightZone.AnchorPoint = Vector2.new(1, 0.5)
-	rightZone.Position = UDim2.new(1, -12, 0.44, 0)
-	rightZone.Size = UDim2.fromOffset(0, 312)
+	rightZone.Position = UDim2.new(1, -12, 0.48, 0)
+	rightZone.Size = UDim2.fromOffset(0, 436)
 	rightZone.AutomaticSize = Enum.AutomaticSize.X
 	rightZone.BackgroundTransparency = 1
 	rightZone.Active = false
@@ -7715,14 +7738,14 @@ do
 
 	clearLegacyScale(rightDrawerWrap)
 	rightDrawerWrap.LayoutOrder = 1
-	rightDrawerWrap.Size = UDim2.fromOffset(310, 312)
+	rightDrawerWrap.Size = UDim2.fromOffset(336, 436)
 	rightDrawerWrap.Active = false
 	rightDrawerWrap.Visible = (leftUI.drawerOpen == true) and (currentModal == nil)
 	rightDrawerWrap.Parent = rightZone
 
 	clearLegacyScale(rightEdgeBtns)
 	rightEdgeBtns.LayoutOrder = 2
-	rightEdgeBtns.Size = UDim2.fromOffset(68, 236)
+	rightEdgeBtns.Size = UDim2.fromOffset(76, 272)
 	rightEdgeBtns.Active = false
 	rightEdgeBtns.Parent = rightZone
 
@@ -7856,13 +7879,13 @@ do
 			rightZone.AnchorPoint = Vector2.new(1, 0)
 			rightZone.Position = UDim2.new(1, -12, 0, 8)
 			rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Top
-			local maxDrawerH = math.clamp(math.floor(logicalH - math.round(104 / hudScale) - 58), 220, 312)
-			rightDrawerWrap.Size = UDim2.fromOffset(310, maxDrawerH)
+			local maxDrawerH = math.clamp(math.floor(logicalH - math.round(104 / hudScale) - 64), 220, 436)
+			rightDrawerWrap.Size = UDim2.fromOffset(336, maxDrawerH)
 		else
 			rightZone.AnchorPoint = Vector2.new(1, 0.5)
-			rightZone.Position = UDim2.new(1, -12, 0.44, 0)
+			rightZone.Position = UDim2.new(1, -12, 0.48, 0)
 			rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-			rightDrawerWrap.Size = UDim2.fromOffset(310, 312)
+			rightDrawerWrap.Size = UDim2.fromOffset(336, 436)
 		end
 
 		-- Bottom-Right Event Timer clears mobile Jump Button only when TouchEnabled
