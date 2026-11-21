@@ -971,8 +971,9 @@ Remotes.Get("PlayWorldVFX").OnClientEvent:Connect(function(vfxType, data)
 	end
 end)
 
--- Instant local toggle (settings UI sets these attrs) so pets show/hide without waiting for the server round-trip.
+-- Instant local toggle (settings UI sets these attrs) so pets & cutscenes update without waiting for server sync.
 local PET_VIEW_KEYS = { "hideOwnAnimals", "hideOtherAnimals" }
+local CUTSCENE_VIEW_KEY = "hatchCutsceneEnabled"
 local function overrideAttr(key: string): string
 	return "LocalOverride_" .. key
 end
@@ -988,6 +989,14 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 				else
 					merged[key] = ov -- stale sync in flight, keep what the player just chose
 				end
+			end
+		end
+		local cutOv = localPlayer:GetAttribute(overrideAttr(CUTSCENE_VIEW_KEY))
+		if type(cutOv) == "boolean" then
+			if (merged :: any)[CUTSCENE_VIEW_KEY] == cutOv then
+				localPlayer:SetAttribute(overrideAttr(CUTSCENE_VIEW_KEY), nil)
+			else
+				(merged :: any)[CUTSCENE_VIEW_KEY] = cutOv
 			end
 		end
 		local changed = (currentSettings.hideOtherAnimals ~= merged.hideOtherAnimals)
@@ -1010,6 +1019,14 @@ for _, key in ipairs(PET_VIEW_KEYS) do
 		end
 	end)
 end
+
+localPlayer:GetAttributeChangedSignal(overrideAttr(CUTSCENE_VIEW_KEY)):Connect(function()
+	local ov = localPlayer:GetAttribute(overrideAttr(CUTSCENE_VIEW_KEY))
+	if type(ov) == "boolean" and (currentSettings :: any)[CUTSCENE_VIEW_KEY] ~= ov then
+		currentSettings = table.clone(currentSettings)
+		;(currentSettings :: any)[CUTSCENE_VIEW_KEY] = ov
+	end
+end)
 
 Workspace:GetAttributeChangedSignal("TitanicZooActive"):Connect(function()
 	rebuildEntities(true)

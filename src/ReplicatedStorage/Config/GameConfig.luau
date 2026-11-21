@@ -94,6 +94,7 @@ local GameConfig = {
 
 	-- 15-Tier Crate & Pet Rarity Progression + Steal-an-Egg Mutations
 	COSMIC_TIER_THRESHOLD = 7,
+	HATCH_CINEMATIC_MIN_TIER = 6, -- Mythic and above play the full-screen sanctuary reveal
 
 	RARITY_ORDER = {
 		"Common",

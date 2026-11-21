@@ -6381,12 +6381,13 @@ local function renderSettingsModal()
 		renderSettingsModal()
 	end)
 	local cutsceneOn = ((s :: any).hatchCutsceneEnabled ~= false)
-	addSwitchRow("Hatch Cutscene (Epic+)", cutsceneOn, function()
+	addSwitchRow("Hatch Cutscene (Mythic+)", cutsceneOn, function()
 		playClickSFX()
 		local nextVal = not (profile and type(profile.settings) == "table" and (profile.settings :: any).hatchCutsceneEnabled ~= false)
 		if profile and type(profile.settings) == "table" then
 			(profile.settings :: any).hatchCutsceneEnabled = nextVal
 		end
+		localPlayer:SetAttribute("LocalOverride_hatchCutsceneEnabled", nextVal)
 		Remotes.Get("UpdateSettings"):FireServer({ hatchCutsceneEnabled = nextVal })
 		renderSettingsModal()
 	end)

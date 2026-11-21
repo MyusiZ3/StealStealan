@@ -39,6 +39,7 @@ bgmPlayer.Parent = SoundService
 
 local currentTrackId = SoundConfig.BGM.Hub
 local inBossChase = false
+local hatchCutsceneEnabled = true
 
 local function switchBGM(trackId: string)
 	if currentTrackId == trackId and bgmPlayer.IsPlaying then
@@ -81,6 +82,17 @@ applyAudioSettings(GameConfig.DEFAULT_SETTINGS)
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) == "table" and type(profile.settings) == "table" then
 		applyAudioSettings(profile.settings)
+		local cutOv = localPlayer:GetAttribute("LocalOverride_hatchCutsceneEnabled")
+		hatchCutsceneEnabled = if type(cutOv) == "boolean"
+			then cutOv
+			else ((profile.settings :: any).hatchCutsceneEnabled ~= false)
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_hatchCutsceneEnabled"):Connect(function()
+	local cutOv = localPlayer:GetAttribute("LocalOverride_hatchCutsceneEnabled")
+	if type(cutOv) == "boolean" then
+		hatchCutsceneEnabled = cutOv
 	end
 end)
 
@@ -95,6 +107,10 @@ Remotes.Get("CrateHatchReveal").OnClientEvent:Connect(function(data)
 	end
 	local rarity = if type(data) == "table" then tostring(data.rarity or "Common") else "Common"
 	local tier = GameConfig.GetRarityTier(rarity)
+	if tier >= GameConfig.HATCH_CINEMATIC_MIN_TIER and hatchCutsceneEnabled then
+		-- HatchCinematicController handles synchronized & skippable audio for the isolated reveal stage
+		return
+	end
 	local chargeDur = if tier >= 11 then 1.60 elseif tier >= 7 then 1.20 elseif tier >= 4 then 0.90 else 0.65
 
 	-- Scaled multi-stage hatch SFX synchronized cleanly to charge & detonation duration
