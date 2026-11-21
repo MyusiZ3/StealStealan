@@ -105,8 +105,8 @@ function EconomyService.Init()
 		end
 		if profile.ownedTrails[trailId] then
 			profile.equippedTrail = trailId
-			PlotService.RefreshPlotBoardVisuals(player)
 			DataService.SyncProfile(player)
+			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. def.name .. "!", Color3.fromRGB(0, 224, 255))
 			return
 		end
@@ -123,8 +123,8 @@ function EconomyService.Init()
 		profile.ownedTrails[trailId] = true
 		profile.equippedTrail = trailId
 		AnalyticsTracker.LogEconomy(player, false, "Coins", def.cost, profile.coins, "Shop", "Trail_" .. trailId)
-		PlotService.RefreshPlotBoardVisuals(player)
 		DataService.SyncProfile(player)
+		PlotService.RefreshPlotBoardVisuals(player)
 		local msg = if def.cashBonus > 0
 			then string.format("Purchased & Equipped %s (%sx Speed, +%d%% Cash)!", def.name, FormatUtil.Multiplier(def.speedMultiplier), math.round(def.cashBonus * 100))
 			else string.format("Purchased & Equipped %s (%sx Speed)!", def.name, FormatUtil.Multiplier(def.speedMultiplier))
@@ -140,14 +140,14 @@ function EconomyService.Init()
 		end
 		if trailId == "" then
 			profile.equippedTrail = ""
-			PlotService.RefreshPlotBoardVisuals(player)
 			DataService.SyncProfile(player)
+			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "Unequipped Trail.", Color3.fromRGB(200, 212, 230))
 		elseif profile.ownedTrails[trailId] then
 			local def = findById(TrailConfig, trailId)
 			profile.equippedTrail = trailId
-			PlotService.RefreshPlotBoardVisuals(player)
 			DataService.SyncProfile(player)
+			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. (def and def.name or trailId) .. "!", Color3.fromRGB(0, 224, 255))
 		else
 			Remotes.Get("NotifyClient"):FireClient(player, "You don't own that Trail yet — buy it first!", Color3.fromRGB(255, 86, 86))
@@ -167,8 +167,8 @@ function EconomyService.Init()
 		end
 		if profile.ownedVehicles[vehicleId] then
 			profile.equippedVehicle = vehicleId
-			PlotService.RefreshPlotBoardVisuals(player)
 			DataService.SyncProfile(player)
+			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
 			return
 		end
@@ -185,8 +185,8 @@ function EconomyService.Init()
 		profile.ownedVehicles[vehicleId] = true
 		profile.equippedVehicle = vehicleId
 		AnalyticsTracker.LogEconomy(player, false, "Coins", def.cost, profile.coins, "Shop", "Vehicle_" .. vehicleId)
-		PlotService.RefreshPlotBoardVisuals(player)
 		DataService.SyncProfile(player)
+		PlotService.RefreshPlotBoardVisuals(player)
 		Remotes.Get("NotifyClient"):FireClient(player, "Unlocked " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
 	end)
 
@@ -207,8 +207,8 @@ function EconomyService.Init()
 			return
 		end
 		profile.equippedVehicle = vehicleId
-		PlotService.RefreshPlotBoardVisuals(player)
 		DataService.SyncProfile(player)
+		PlotService.RefreshPlotBoardVisuals(player)
 		Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. (def and def.name or vehicleId) .. "!", Color3.fromRGB(84, 245, 148))
 	end)
 

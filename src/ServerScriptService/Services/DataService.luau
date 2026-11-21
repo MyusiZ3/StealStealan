@@ -8,38 +8,56 @@ local Players = game:GetService("Players")
 
 local Types = require(game.ReplicatedStorage.Shared.Types)
 local GameConfig = require(game.ReplicatedStorage.Config.GameConfig)
+local TrailConfig = require(game.ReplicatedStorage.Config.TrailConfig)
 local VehicleConfig = require(game.ReplicatedStorage.Config.VehicleConfig)
 local FormatUtil = require(game.ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
 local DataService = {}
 
+local function getTrailMultiplier(trailId: string?): number
+	if not trailId or trailId == "" then
+		return 1.0
+	end
+	for _, t in ipairs(TrailConfig) do
+		if t.id == trailId then
+			return t.speedMultiplier
+		end
+	end
+	return 1.0
+end
+
 local function getVehicleMultiplier(player: Player, vehicleId: string): number
 	if player:GetAttribute("IsRidingVehicle") ~= true then
-		return 1
+		return 1.0
 	end
 	for _, v in ipairs(VehicleConfig) do
 		if v.id == vehicleId then
 			return v.speedMultiplier
 		end
 	end
-	return 1
+	return 1.0
 end
 
-local speedMetricsFn: ((Player, Types.PlayerProfileSchema) -> (number, number, number, number))? = nil
+local speedMetricsFn: ((Player, Types.PlayerProfileSchema) -> (number, number, number, number, number, number))? = nil
 
-function DataService.RegisterSpeedMetricsGetter(fn: (Player, Types.PlayerProfileSchema) -> (number, number, number, number))
+function DataService.RegisterSpeedMetricsGetter(fn: (Player, Types.PlayerProfileSchema) -> (number, number, number, number, number, number))
 	speedMetricsFn = fn
 end
 
-local function computeSpeedMetricsFallback(player: Player, profile: Types.PlayerProfileSchema): (number, number, number, number)
+local function computeSpeedMetricsFallback(player: Player, profile: Types.PlayerProfileSchema): (number, number, number, number, number, number)
 	if speedMetricsFn then
 		return speedMetricsFn(player, profile)
 	end
+	local trailMult = getTrailMultiplier(profile.equippedTrail)
+	local ridingVeh = player:GetAttribute("IsRidingVehicle") == true
 	local vehMult = getVehicleMultiplier(player, profile.equippedVehicle)
-	local riding = player:GetAttribute("IsRidingVehicle") == true
-	local displayed = profile.speedStat * (if riding then vehMult else 1)
-	return displayed, 1.0, (if riding then 1.0 + vehMult else 1.0), vehMult
+	local mountedUid = tostring(player:GetAttribute("MountedAnimalUid") or "")
+	local ridingPet = (not ridingVeh) and (mountedUid ~= "")
+	local mountMult = if ridingPet then math.max(1.0, tonumber(player:GetAttribute("MountedAnimalSpeedMult")) or 1.0) else 1.0
+	local rideMult = if ridingVeh then vehMult elseif ridingPet then mountMult else 1.0
+	local displayed = math.floor(profile.speedStat * trailMult * rideMult + 0.5)
+	return displayed, trailMult, trailMult * rideMult, vehMult, trailMult, mountMult
 end
 
 local DATASTORE_NAME = "PlayerData_v2"
@@ -656,14 +674,23 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 	if not skipSanitize then
 		DataService.SanitizeProfileIntegrity(player.UserId, profile)
 	end
-	local displayedSpeed, baseMult, totalMult, vehMult = computeSpeedMetricsFallback(player, profile)
+	local displayedSpeed, baseMult, totalMult, vehMult, trailMult, mountMult = computeSpeedMetricsFallback(player, profile)
 	player:SetAttribute("Coins", profile.coins)
 	player:SetAttribute("Rebirths", profile.rebirths)
 	player:SetAttribute("EquippedTrail", profile.equippedTrail or "")
 	player:SetAttribute("EffectiveSpeedStat", displayedSpeed)
 	player:SetAttribute("BaseSpeedMult", baseMult)
 	player:SetAttribute("TotalSpeedMult", totalMult)
+	player:SetAttribute("TrailSpeedMult", trailMult)
 	player:SetAttribute("VehicleSpeedMult", vehMult)
+	player:SetAttribute("MountSpeedMult", mountMult)
+	player:SetAttribute(
+		"ActiveRideMode",
+		if player:GetAttribute("IsRidingVehicle") == true
+			then "Vehicle"
+			elseif tostring(player:GetAttribute("MountedAnimalUid") or "") ~= "" then "Pet"
+			else "Foot"
+	)
 
 	local ls = player:FindFirstChild("leaderstats")
 	local spd = if ls then ls:FindFirstChild("Speed") else nil

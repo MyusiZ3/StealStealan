@@ -52,6 +52,13 @@ local activeMountModel: Model? = nil
 local mountBotRel = 0
 local mountIsWinged = false
 local mountFlightPhase = 0
+local activeMountAnchor: Attachment? = nil
+local activeMountRootJoint: Motor6D? = nil
+local activeMountRootRelPivot: CFrame = CFrame.identity
+local activeMountLegacyAnchorRelPivot: CFrame = CFrame.identity
+local mountLastLook: Vector3 = Vector3.new(0, 0, -1)
+local mountSmoothPitch = 0
+local mountSmoothBank = 0
 local activeHeldModel: Model? = nil
 local activeSitTrack: AnimationTrack? = nil
 local activeHoldTrack: AnimationTrack? = nil
@@ -647,6 +654,13 @@ local function rebuildMountVisual()
 		activeMountModel:Destroy()
 		activeMountModel = nil
 	end
+	activeMountAnchor = nil
+	activeMountRootJoint = nil
+	activeMountRootRelPivot = CFrame.identity
+	activeMountLegacyAnchorRelPivot = CFrame.identity
+	mountSmoothPitch = 0
+	mountSmoothBank = 0
+
 	local uid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
@@ -666,7 +680,7 @@ local function rebuildMountVisual()
 	local sizeRatio = tonumber(localPlayer:GetAttribute("MountedAnimalSize")) or 1.0
 	local vpMod = VoxelPets.GetSpeciesModule(speciesId)
 	local isColossus = (vpMod ~= nil and vpMod.Archetype == "CataclysmColossus")
-	local isWingedVoxel = (vpMod ~= nil and (vpMod.Archetype == "WingedDrake" or vpMod.Archetype == "CataclysmColossus"))
+	local isWingedVoxel = (vpMod ~= nil and (vpMod.Archetype == "WingedDrake" or vpMod.Archetype == "CataclysmColossus" or vpMod.Archetype == "EasternSerpent"))
 	local spec = AnimalConfig.GetById(speciesId)
 	local keepRig = VoxelPets.IsVoxelRigSpecies(speciesId)
 	local isLegacyBird = (not keepRig) and (spec ~= nil and spec.shapeStyle == "Bird")
@@ -674,19 +688,27 @@ local function rebuildMountVisual()
 	mountFlightPhase = 0
 
 	local mountScale = if isColossus
-		then math.clamp(sizeRatio * 1.25, 1.05, 1.85)
-		else math.clamp(sizeRatio * 0.82, 0.80, 1.45)
+		then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
+		else math.clamp(sizeRatio * 0.88, 0.80, 1.85)
 	local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, mountScale, mutation :: any, not keepRig)
 	m.Name = "MountedAnimal"
-	mountBotRel = AnimalVisualBuilder.GetModelVerticalBounds(m)
+	local anchor, anchorAboveFeet, botRel = AnimalVisualBuilder.AttachMountAnchor(m, mountIsWinged)
+	mountBotRel = botRel
+	activeMountAnchor = anchor
+	local rJoint = if m.PrimaryPart then m.PrimaryPart:FindFirstChild("RootJoint") else nil
+	activeMountRootJoint = if rJoint and rJoint:IsA("Motor6D") then rJoint else nil
+	activeMountRootRelPivot = if m.PrimaryPart then m.PrimaryPart.PivotOffset:Inverse() else CFrame.identity
+	activeMountLegacyAnchorRelPivot = m:GetPivot():ToObjectSpace(anchor.WorldCFrame)
 	m.Parent = Workspace
 	activeMountModel = m
 
 	if hum then
-		hum.HipHeight = if isColossus
-			then math.max(defaultHipHeight + 2.0, 3.55 * mountScale)
-			elseif mountIsWinged then math.max(defaultHipHeight + 1.25, 2.75 * mountScale - 0.35)
-			else math.max(defaultHipHeight + 0.55, 2.05 * mountScale - 0.55)
+		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		local rootHalfY = if root and root:IsA("BasePart") then root.Size.Y * 0.5 else 1.0
+		local legBase = if hum.RigType == Enum.HumanoidRigType.R6 then 2.0 else 0.0
+		local seatDropY = 1.05
+		local hoverClearance = if mountIsWinged then math.clamp(1.25 + 0.30 * mountScale, 1.35, 2.5) else 0.0
+		hum.HipHeight = math.max(defaultHipHeight + 0.35, anchorAboveFeet + hoverClearance + seatDropY - legBase - rootHalfY)
 	end
 	setSitAnimation(true)
 end
@@ -929,25 +951,49 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local isVoxelRig = (activeMountModel:GetAttribute("VoxelRig") == true)
 		if isVoxelRig then
 			if mountIsWinged then
-				mountFlightPhase += dt * (if horizSpeed > 2 then 1.35 else 0.90)
+				mountFlightPhase += dt * (if horizSpeed > 2 then 1.40 else 0.92)
 				VoxelPets.StepRig(activeMountModel, "Fly", mountFlightPhase, 0)
 			else
 				VoxelPets.StepRig(activeMountModel, if horizSpeed > 2 then "Ride" else "Idle", now, 0)
 			end
 		end
-		local hopY = if isVoxelRig
-			then (if mountIsWinged then 0 elseif horizSpeed > 2 then math.abs(math.sin(now * 11)) * 0.08 else 0)
-			elseif mountIsWinged then (0.85 + math.sin(now * 4.5) * 0.25)
-			elseif horizSpeed > 2 then math.abs(math.sin(now * 11)) * 0.55
-			else math.abs(math.sin(now * 3)) * 0.05
-		local pitch = if isVoxelRig
-			then 0
-			elseif mountIsWinged then (if horizSpeed > 2 then -0.10 else math.sin(now * 3) * 0.04)
+
+		local groundY, flatLook = resolveGroundAndLook()
+		local signedCrossY = mountLastLook:Cross(flatLook).Y
+		mountLastLook = flatLook
+
+		local targetExtraPitch = if isVoxelRig
+			then (if mountIsWinged and horizSpeed > 2 then math.clamp(-horizSpeed * 0.0022, -0.18, -0.05) else 0)
+			elseif mountIsWinged then (-0.24 + (if horizSpeed > 2 then -0.08 else math.sin(now * 3) * 0.04))
 			elseif horizSpeed > 2 then math.sin(now * 11) * 0.1
 			else 0
-		local groundY, flatLook = resolveGroundAndLook()
-		local footGroundPos = Vector3.new(root.Position.X, groundY + hopY - mountBotRel, root.Position.Z)
-		activeMountModel:PivotTo(CFrame.lookAt(footGroundPos, footGroundPos + flatLook) * CFrame.Angles(pitch, 0, 0))
+		local targetBank = if mountIsWinged
+			then math.clamp(-signedCrossY / math.max(dt, 0.016) * 0.06, -0.26, 0.26)
+			else 0
+
+		local alpha = math.min(1, dt * 8)
+		mountSmoothPitch += (targetExtraPitch - mountSmoothPitch) * alpha
+		mountSmoothBank += (targetBank - mountSmoothBank) * alpha
+
+		local mountRot = CFrame.lookAt(Vector3.zero, flatLook) * CFrame.Angles(mountSmoothPitch, 0, mountSmoothBank)
+		local anchorOffsetWorld: Vector3
+		if isVoxelRig and activeMountRootJoint and activeMountAnchor then
+			local anchorRelPivot = activeMountRootRelPivot * (activeMountRootJoint.C0 * activeMountRootJoint.C1:Inverse()) * activeMountAnchor.CFrame
+			anchorOffsetWorld = (mountRot * anchorRelPivot).Position
+		elseif activeMountAnchor then
+			anchorOffsetWorld = (mountRot * activeMountLegacyAnchorRelPivot).Position
+		else
+			local hoverBob = if mountIsWinged then math.sin(now * 3.5) * 0.22 else 0
+			anchorOffsetWorld = Vector3.new(0, -mountBotRel - hoverBob, 0)
+		end
+
+		local seatDropY = 1.05
+		local targetSeatPos = Vector3.new(root.Position.X, root.Position.Y - seatDropY, root.Position.Z)
+		local pivotPos = targetSeatPos - anchorOffsetWorld
+		if not mountIsWinged then
+			pivotPos = Vector3.new(pivotPos.X, math.max(pivotPos.Y, groundY - mountBotRel - 0.15), pivotPos.Z)
+		end
+		activeMountModel:PivotTo(CFrame.new(pivotPos) * mountRot)
 	end
 
 	if isRidingVehicle and activeVehicleModel then

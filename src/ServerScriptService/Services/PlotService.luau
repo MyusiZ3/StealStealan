@@ -211,17 +211,26 @@ function PlotService.RefreshPlotBoardVisuals(player: Player)
 		sv.Parent = ls
 		speedStat = sv
 	end
-	local speedMult = 1
+	local trailMult = 1.0
+	for _, t in ipairs(TrailConfig) do
+		if t.id == profile.equippedTrail then
+			trailMult = t.speedMultiplier
+			break
+		end
+	end
+	local rideMult = 1.0
 	if player:GetAttribute("IsRidingVehicle") == true then
 		for _, v in ipairs(VehicleConfig) do
 			if v.id == profile.equippedVehicle then
-				speedMult = v.speedMultiplier
+				rideMult = v.speedMultiplier
 				break
 			end
 		end
+	elseif tostring(player:GetAttribute("MountedAnimalUid") or "") ~= "" then
+		rideMult = math.max(1.0, tonumber(player:GetAttribute("MountedAnimalSpeedMult")) or 1.0)
 	end
 	local attrEffective = tonumber(player:GetAttribute("EffectiveSpeedStat"))
-	local effectiveSpeedVal = if attrEffective ~= nil then attrEffective else (profile.speedStat * speedMult)
+	local effectiveSpeedVal = if attrEffective ~= nil then attrEffective else math.floor(profile.speedStat * trailMult * rideMult + 0.5)
 	local speedValObj = speedStat :: StringValue
 	speedValObj.Value = FormatUtil.Number(effectiveSpeedVal)
 
@@ -1035,6 +1044,9 @@ function PlotService.Init()
 			player:SetAttribute("MountedAnimalMutation", "None")
 			player:SetAttribute("MountedAnimalSize", 1)
 			player:SetAttribute("MountedAnimalSpeedBonus", 0)
+			player:SetAttribute("MountedAnimalSpeedMult", 1)
+			DataService.SyncProfile(player)
+			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "Dismounted animal.", Color3.fromRGB(200, 210, 225))
 			return
 		end
@@ -1043,14 +1055,16 @@ function PlotService.Init()
 		if not animal or not spec then return end
 		-- Dismount vehicle if active
 		player:SetAttribute("IsRidingVehicle", false)
-		local rarityIdx = GameConfig.GetRarityTier(spec.rarity)
-		local speedBonus = 12 + rarityIdx * 7 + math.floor(animal.sizeRatio * 4)
+		local mountMult, speedBonus = AnimalConfig.ComputeMountSpeedStats(spec.id, animal.sizeRatio, animal.mutation)
 		player:SetAttribute("MountedAnimalUid", animalUid)
 		player:SetAttribute("MountedAnimalId", spec.id)
 		player:SetAttribute("MountedAnimalMutation", animal.mutation)
 		player:SetAttribute("MountedAnimalSize", animal.sizeRatio)
 		player:SetAttribute("MountedAnimalSpeedBonus", speedBonus)
-		Remotes.Get("NotifyClient"):FireClient(player, string.format("Riding %s (+%d Speed)!", spec.name, speedBonus), Color3.fromRGB(84, 245, 148))
+		player:SetAttribute("MountedAnimalSpeedMult", mountMult)
+		DataService.SyncProfile(player)
+		PlotService.RefreshPlotBoardVisuals(player)
+		Remotes.Get("NotifyClient"):FireClient(player, string.format("Riding %s (x%s Speed, +%d WalkSpeed)!", spec.name, FormatUtil.Multiplier(mountMult), speedBonus), Color3.fromRGB(84, 245, 148))
 	end)
 
 	-- Responsive step-on CashCollectorPad check (sucks up VoxelCashPile cleanly when stepping on pad)

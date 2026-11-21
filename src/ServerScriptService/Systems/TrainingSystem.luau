@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 local GameConfig = require(game.ReplicatedStorage.Config.GameConfig)
 local BiomeConfig = require(game.ReplicatedStorage.Config.BiomeConfig)
+local AnimalConfig = require(game.ReplicatedStorage.Config.AnimalConfig)
 local TrailConfig = require(game.ReplicatedStorage.Config.TrailConfig)
 local VehicleConfig = require(game.ReplicatedStorage.Config.VehicleConfig)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
@@ -38,7 +39,25 @@ local function getVehicleDef(vehicleId: string)
 	return VehicleConfig[1]
 end
 
-local function computeBaseAndTotalMultiplier(player: Player, profile: any): (number, number, number)
+local function getMountedPetStats(player: Player, profile: any): (boolean, number, number)
+	if player:GetAttribute("IsRidingVehicle") == true then
+		return false, 1.0, 0
+	end
+	local uid = tostring(player:GetAttribute("MountedAnimalUid") or "")
+	if uid == "" then
+		return false, 1.0, 0
+	end
+	local animal = if profile and profile.inventoryAnimals then profile.inventoryAnimals[uid] else nil
+	if animal then
+		local mult, bonus = AnimalConfig.ComputeMountSpeedStats(animal.speciesId, animal.sizeRatio, animal.mutation)
+		return true, mult, bonus
+	end
+	local attrMult = math.max(1.0, tonumber(player:GetAttribute("MountedAnimalSpeedMult")) or 1.0)
+	local attrBonus = math.max(0, tonumber(player:GetAttribute("MountedAnimalSpeedBonus")) or 0)
+	return true, attrMult, attrBonus
+end
+
+local function computeBaseAndTotalMultiplier(player: Player, profile: any): (number, number, number, number, number, number)
 	local trailMult = getTrailSpeedMult(profile.equippedTrail)
 	local passMult = if PassManager.OwnsPass(player, "DoubleSpeed") then 2.0 else 1.0
 	local vipMult = if PassManager.OwnsPass(player, "VIP") then 1.5 else 1.0
@@ -49,21 +68,21 @@ local function computeBaseAndTotalMultiplier(player: Player, profile: any): (num
 	local bubbleMult = if os.clock() < (bubbleBoostUntil[player.UserId] or 0) then 3.0 else 1.0
 	local baseMult = trailMult * passMult * vipMult * indexMult * AdminService.GetSpeedMultiplier() * bubbleMult
 	local vehicleDef = getVehicleDef(profile.equippedVehicle)
-	local totalMult = baseMult
-	if player:GetAttribute("IsRidingVehicle") == true then
-		totalMult += vehicleDef.speedMultiplier
-	end
-	return baseMult, totalMult, vehicleDef.speedMultiplier
+	local ridingVehicle = player:GetAttribute("IsRidingVehicle") == true
+	local ridingPet, activeMountMult = getMountedPetStats(player, profile)
+	local activeVehMult = if ridingVehicle then vehicleDef.speedMultiplier else 1.0
+	local rideMult = if ridingVehicle then activeVehMult elseif ridingPet then activeMountMult else 1.0
+	local totalMult = baseMult * rideMult
+	return baseMult, totalMult, activeVehMult, trailMult, activeMountMult, rideMult
 end
 
-function TrainingSystem.ComputeSpeedMetrics(player: Player, profile: any): (number, number, number, number)
-	local baseMult, totalMult, vehMult = computeBaseAndTotalMultiplier(player, profile)
-	local riding = player:GetAttribute("IsRidingVehicle") == true
-	local displayedSpeed = profile.speedStat * (if riding then vehMult else 1)
+function TrainingSystem.ComputeSpeedMetrics(player: Player, profile: any): (number, number, number, number, number, number)
+	local baseMult, totalMult, vehMult, trailMult, mountMult, rideMult = computeBaseAndTotalMultiplier(player, profile)
+	local displayedSpeed = math.floor(profile.speedStat * trailMult * rideMult + 0.5)
 	local baseStep = GameConfig.GetTreadmillBaseStep(profile.treadmillLevel)
 	local stepGain = math.max(1, math.floor(baseStep * totalMult))
 	player:SetAttribute("StepGainPerPulse", stepGain)
-	return displayedSpeed, baseMult, totalMult, vehMult
+	return displayedSpeed, baseMult, totalMult, vehMult, trailMult, mountMult
 end
 
 local function computeSpeedGainPerPulse(player: Player): (number, number)
@@ -89,15 +108,19 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	if not profile then
 		return GameConfig.SPEED.BASE_WALK_SPEED
 	end
+	local trailMult = getTrailSpeedMult(profile.equippedTrail)
 	local vehicleDef = getVehicleDef(profile.equippedVehicle)
 	local ridingVehicle = player:GetAttribute("IsRidingVehicle") == true
-	local effectiveSpeedStat = profile.speedStat * (if ridingVehicle then vehicleDef.speedMultiplier else 1)
+	local ridingPet, mountMult, mountWalkBonus = getMountedPetStats(player, profile)
+	local rideMult = if ridingVehicle then vehicleDef.speedMultiplier elseif ridingPet then mountMult else 1.0
+	local effectiveSpeedStat = profile.speedStat * trailMult * rideMult
 	local statBonus = if effectiveSpeedStat > 0
 		then math.log10(1 + effectiveSpeedStat) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
 		else 0
+	local trailWalkBonus = if trailMult > 1 then math.log10(trailMult) * 14 else 0
 	local vehicleBonus = if ridingVehicle then vehicleDef.baseSpeedBonus else 0
-	local mountBonus = tonumber(player:GetAttribute("MountedAnimalSpeedBonus")) or 0
-	local total = math.min(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED, GameConfig.SPEED.BASE_WALK_SPEED + statBonus + vehicleBonus + mountBonus)
+	local mountBonus = if ridingPet then mountWalkBonus else 0
+	local total = math.min(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED, GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus)
 
 	-- Terrain penalty unless riding a terrain-ignoring vehicle
 	if zPos > GameConfig.WORLD.SAFE_ZONE_Z_MAX and not (ridingVehicle and vehicleDef.ignoresTerrainPenalty) then
@@ -127,8 +150,22 @@ function TrainingSystem.Init()
 		end
 		if stateKey == "SlowMode" or stateKey == "IsRidingVehicle" then
 			player:SetAttribute(stateKey, stateVal)
-			PlotService.RefreshPlotBoardVisuals(player)
+			if stateKey == "IsRidingVehicle" and stateVal == true then
+				player:SetAttribute("MountedAnimalUid", "")
+				player:SetAttribute("MountedAnimalId", "")
+				player:SetAttribute("MountedAnimalMutation", "None")
+				player:SetAttribute("MountedAnimalSize", 1)
+				player:SetAttribute("MountedAnimalSpeedBonus", 0)
+				player:SetAttribute("MountedAnimalSpeedMult", 1)
+			end
 			DataService.SyncProfile(player)
+			PlotService.RefreshPlotBoardVisuals(player)
+			local char = player.Character
+			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+			if hum and root and root:IsA("BasePart") then
+				hum.WalkSpeed = TrainingSystem.ComputeEffectiveWalkSpeed(player, root.Position.Z)
+			end
 		end
 	end)
 
@@ -149,8 +186,8 @@ function TrainingSystem.Init()
 			if profile then
 				TrainingSystem.ComputeSpeedMetrics(player, profile)
 			end
-			PlotService.RefreshPlotBoardVisuals(player)
 			DataService.SyncProfile(player)
+			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "⚡ x3 TREADMILL SPEED BOOST ACTIVE (15s)!", Color3.fromRGB(58, 228, 255))
 			return
 		end
@@ -213,9 +250,11 @@ function TrainingSystem.Init()
 							-- Set OnTreadmill BEFORE dismounting so client mount handler skips +0.8 hop-up!
 							treadmillEnteredAt[player.UserId] = now
 							player:SetAttribute("OnTreadmill", true)
+							local dismountedOnEntry = false
 							if player:GetAttribute("IsRidingVehicle") == true then
 								player:SetAttribute("IsRidingVehicle", false)
 								Remotes.Get("SpawnVehicle"):FireClient(player, false)
+								dismountedOnEntry = true
 							end
 							if tostring(player:GetAttribute("MountedAnimalUid") or "") ~= "" then
 								player:SetAttribute("MountedAnimalUid", "")
@@ -223,6 +262,12 @@ function TrainingSystem.Init()
 								player:SetAttribute("MountedAnimalMutation", "None")
 								player:SetAttribute("MountedAnimalSize", 1)
 								player:SetAttribute("MountedAnimalSpeedBonus", 0)
+								player:SetAttribute("MountedAnimalSpeedMult", 1)
+								dismountedOnEntry = true
+							end
+							if dismountedOnEntry then
+								DataService.SyncProfile(player, true)
+								PlotService.RefreshPlotBoardVisuals(player)
 							end
 							local snapCF = if treadAnchor and treadAnchor:IsA("BasePart")
 								then treadAnchor.CFrame

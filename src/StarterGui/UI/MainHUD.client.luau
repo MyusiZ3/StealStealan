@@ -218,44 +218,53 @@ end
 local function makeWindowHeader(parent: Frame, titleText: string, topCol: Color3, botCol: Color3, onClose: () -> ()): Frame
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Size = UDim2.new(1, 0, 0, 48)
+	header.Size = UDim2.new(1, 0, 0, 50)
 	header.BackgroundColor3 = Color3.new(1, 1, 1)
 	header.ClipsDescendants = true
 	header.Parent = parent
-	makeCorner(header, 10)
-	makeStroke(header, 3)
+	makeCorner(header, 12)
+	makeStroke(header, 2, Color3.fromRGB(48, 62, 92))
 	makeGradient(header, topCol, botCol, 90)
 
-	-- Diagonal subtle glossy stripes matching reference Shop / Index / Settings headers
+	-- Subtle glossy accents along header bar
 	for i = 1, 4 do
 		local stripe = Instance.new("Frame")
 		stripe.Size = UDim2.new(0, 34, 2, 0)
 		stripe.Position = UDim2.new(0.28 + i * 0.16, 0, -0.5, 0)
 		stripe.Rotation = 22
 		stripe.BackgroundColor3 = Color3.new(1, 1, 1)
-		stripe.BackgroundTransparency = 0.80
+		stripe.BackgroundTransparency = 0.88
 		stripe.BorderSizePixel = 0
 		stripe.Parent = header
 	end
 
-	local title = makeOutlinedLabel(header, titleText, UDim2.new(1, -68, 0.82, 0), UDim2.new(0, 14, 0.09, 0), Color3.new(1, 1, 1), 3)
+	local title = makeOutlinedLabel(header, titleText, UDim2.new(1, -68, 0.80, 0), UDim2.new(0, 16, 0.10, 0), Color3.new(1, 1, 1), 2.2)
 	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.ZIndex = 2
+	local titleCap = Instance.new("UITextSizeConstraint")
+	titleCap.MinTextSize = 14
+	titleCap.MaxTextSize = 24
+	titleCap.Parent = title
 
 	local closeBtn = Instance.new("TextButton")
-	closeBtn.Size = UDim2.fromOffset(38, 38)
-	closeBtn.Position = UDim2.new(1, -44, 0, 5)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(224, 34, 34)
-	closeBtn.Text = "X"
+	closeBtn.Size = UDim2.fromOffset(34, 34)
+	closeBtn.Position = UDim2.new(1, -42, 0, 8)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(224, 42, 54)
+	closeBtn.Text = "×"
 	closeBtn.TextColor3 = Color3.new(1, 1, 1)
 	closeBtn.Font = Enum.Font.FredokaOne
 	closeBtn.TextScaled = true
 	closeBtn.ZIndex = 3
 	closeBtn.Parent = header
-	makeCorner(closeBtn, 8)
-	makeStroke(closeBtn, 2.5)
-	makeTextStroke(closeBtn, 2.2)
-	makeGradient(closeBtn, Color3.fromRGB(255, 78, 78), Color3.fromRGB(186, 18, 24))
+	makeCorner(closeBtn, 9)
+	makeStroke(closeBtn, 2, Color3.fromRGB(20, 24, 34))
+	makeTextStroke(closeBtn, 1.8)
+	makeGradient(closeBtn, Color3.fromRGB(252, 86, 94), Color3.fromRGB(192, 26, 38))
+	local closeCap = Instance.new("UITextSizeConstraint")
+	closeCap.MinTextSize = 14
+	closeCap.MaxTextSize = 22
+	closeCap.Parent = closeBtn
 	closeBtn.MouseButton1Click:Connect(onClose)
 
 	return header
@@ -1058,16 +1067,26 @@ statsCorner.AnchorPoint = Vector2.new(0, 1)
 statsCorner.Size = UDim2.fromOffset(0, 110)
 statsCorner.AutomaticSize = Enum.AutomaticSize.XY
 statsCorner.Position = UDim2.new(0, 12, 1, -8)
-statsCorner.BackgroundTransparency = 1
+statsCorner.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
+statsCorner.BackgroundTransparency = 0.24
 statsCorner.Parent = gui
+makeCorner(statsCorner, 12)
+makeStroke(statsCorner, 1.6, Color3.fromRGB(56, 72, 104))
 
 local speedIconBtn: TextButton, speedValLbl: TextLabel, speedMultLbl: TextLabel
 local cashRow: Frame, cashValLbl: TextLabel, cashMultLbl: TextLabel
 do
+	local statsPad = Instance.new("UIPadding")
+	statsPad.PaddingTop = UDim.new(0, 8)
+	statsPad.PaddingBottom = UDim.new(0, 8)
+	statsPad.PaddingLeft = UDim.new(0, 12)
+	statsPad.PaddingRight = UDim.new(0, 12)
+	statsPad.Parent = statsCorner
+
 	local statsCornerLayout = Instance.new("UIListLayout")
 	statsCornerLayout.FillDirection = Enum.FillDirection.Vertical
 	statsCornerLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	statsCornerLayout.Padding = UDim.new(0, 2)
+	statsCornerLayout.Padding = UDim.new(0, 4)
 	statsCornerLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	statsCornerLayout.Parent = statsCorner
 
@@ -1196,6 +1215,29 @@ do
 	speedMultLbl.TextScaled = false
 	speedMultLbl.TextSize = 18
 	speedMultLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+	do
+		local srcPill = Instance.new("TextLabel")
+		srcPill.Name = "SpeedSourcePill"
+		srcPill.LayoutOrder = 4
+		srcPill.Size = UDim2.fromOffset(0, 22)
+		srcPill.AutomaticSize = Enum.AutomaticSize.X
+		srcPill.BackgroundColor3 = Color3.fromRGB(28, 88, 168)
+		srcPill.BackgroundTransparency = 0.12
+		srcPill.Text = "⚡ x1"
+		srcPill.TextColor3 = Color3.new(1, 1, 1)
+		srcPill.Font = Enum.Font.FredokaOne
+		srcPill.TextSize = 12
+		srcPill.Visible = false
+		srcPill.Parent = speedRow
+		makeCorner(srcPill, 11)
+		makeStroke(srcPill, 1.4, Color3.fromRGB(110, 220, 255))
+		makeTextStroke(srcPill, 1.4)
+		local pPad = Instance.new("UIPadding")
+		pPad.PaddingLeft = UDim.new(0, 8)
+		pPad.PaddingRight = UDim.new(0, 8)
+		pPad.Parent = srcPill
+	end
 
 	-- 4. Cash Row (Image 3 & 4)
 	cashRow = Instance.new("Frame")
@@ -2682,46 +2724,52 @@ local function makeDedicatedModal(modalName: string, titleText: string, topCol: 
 	local win = Instance.new("Frame")
 	win.Name = modalName
 	win.AnchorPoint = Vector2.new(0.5, 0.5)
-	win.Size = UDim2.fromOffset(670, 435)
+	win.Size = UDim2.fromOffset(686, 456)
 	win.Position = UDim2.fromScale(0.5, 0.5)
-	win.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
+	win.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
 	win.Visible = false
 	win.Parent = gui
-	makeCorner(win, 12)
-	makeStroke(win, 3)
+	makeCorner(win, 14)
+	makeStroke(win, 2.2, Color3.fromRGB(54, 68, 98))
 
 	makeWindowHeader(win, titleText, topCol, botCol, function()
 		openModal(nil)
 	end)
 
 	local scroll = Instance.new("ScrollingFrame")
-	scroll.Size = UDim2.new(1, -24, 1, -64)
-	scroll.Position = UDim2.fromOffset(12, 54)
-	scroll.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
-	scroll.ScrollBarThickness = 8
+	scroll.Name = "ModalScroll"
+	scroll.Size = UDim2.new(1, -24, 1, -68)
+	scroll.Position = UDim2.fromOffset(12, 58)
+	scroll.BackgroundColor3 = Color3.fromRGB(11, 14, 22)
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 6
+	scroll.ScrollBarImageColor3 = Color3.fromRGB(92, 118, 162)
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.fromScale(0, 0)
 	scroll.Parent = win
-	makeCorner(scroll, 8)
+	makeCorner(scroll, 10)
+	makeStroke(scroll, 1.2, Color3.fromRGB(34, 44, 66))
 
 	if useGrid then
 		local gl = Instance.new("UIGridLayout")
-		gl.CellSize = UDim2.fromOffset(cellW or 196, cellH or 220)
+		gl.CellSize = UDim2.fromOffset(cellW or 206, cellH or 232)
 		gl.CellPadding = UDim2.fromOffset(10, 10)
+		gl.SortOrder = Enum.SortOrder.LayoutOrder
 		gl.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		gl.Parent = scroll
 	else
 		local ll = Instance.new("UIListLayout")
 		ll.Padding = UDim.new(0, 10)
+		ll.SortOrder = Enum.SortOrder.LayoutOrder
 		ll.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		ll.Parent = scroll
 	end
 
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 10)
-	pad.PaddingBottom = UDim.new(0, 10)
-	pad.PaddingLeft = UDim.new(0, 8)
-	pad.PaddingRight = UDim.new(0, 8)
+	pad.PaddingBottom = UDim.new(0, 12)
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
 	pad.Parent = scroll
 
 	return win, scroll
@@ -2773,44 +2821,76 @@ local function addShopGridCard(
 	btnText: string,
 	btnCol: Color3,
 	previewBuilder: ((Frame) -> ())?,
-	onBuyClick: () -> ()
+	onBuyClick: () -> (),
+	layoutOrder: number?
 )
 	local card = Instance.new("Frame")
-	card.BackgroundColor3 = Color3.fromRGB(38, 42, 52)
+	card.BackgroundColor3 = Color3.new(1, 1, 1)
+	card.ClipsDescendants = true
+	if layoutOrder then
+		card.LayoutOrder = layoutOrder
+	end
 	card.Parent = scroll
-	makeCorner(card, 10)
-	makeStroke(card, 2.5, Color3.fromRGB(18, 20, 26))
-	makeGradient(card, Color3.fromRGB(54, 58, 70), Color3.fromRGB(30, 34, 42))
+	makeCorner(card, 12)
+	makeStroke(card, 1.6, accentCol:Lerp(Color3.fromRGB(48, 60, 88), 0.45))
+	makeGradient(card, Color3.fromRGB(24, 29, 44), Color3.fromRGB(15, 19, 29), 90)
 
-	local tLbl = makeOutlinedLabel(card, cardTitle, UDim2.new(1, -12, 0, 28), UDim2.fromOffset(6, 6), Color3.new(1, 1, 1), 2.2)
+	local topBar = Instance.new("Frame")
+	topBar.Size = UDim2.new(1, 0, 0, 4)
+	topBar.BackgroundColor3 = accentCol
+	topBar.BorderSizePixel = 0
+	topBar.Parent = card
+
+	local tLbl = makeOutlinedLabel(card, cardTitle, UDim2.new(1, -16, 0, 24), UDim2.fromOffset(8, 8), Color3.new(1, 1, 1), 1.6)
 	tLbl.TextXAlignment = Enum.TextXAlignment.Center
+	tLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	local tCap = Instance.new("UITextSizeConstraint")
+	tCap.MinTextSize = 11
+	tCap.MaxTextSize = 16
+	tCap.Parent = tLbl
 
 	local previewFrame = Instance.new("Frame")
-	previewFrame.Size = UDim2.new(1, -24, 0, 96)
-	previewFrame.Position = UDim2.fromOffset(12, 36)
-	previewFrame.BackgroundColor3 = Color3.fromRGB(24, 28, 36)
+	previewFrame.Size = UDim2.new(1, -20, 0, 92)
+	previewFrame.Position = UDim2.fromOffset(10, 34)
+	previewFrame.BackgroundColor3 = Color3.fromRGB(12, 16, 25)
 	previewFrame.Parent = card
-	makeCorner(previewFrame, 8)
-	makeStroke(previewFrame, 2, accentCol)
+	makeCorner(previewFrame, 9)
+	makeStroke(previewFrame, 1.4, accentCol:Lerp(Color3.fromRGB(38, 48, 70), 0.45))
 	if previewBuilder then
 		previewBuilder(previewFrame)
 	end
 
-	makeOutlinedLabel(card, statLine1, UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 136), accentCol, 2)
-	makeOutlinedLabel(card, statLine2, UDim2.new(1, -12, 0, 18), UDim2.fromOffset(6, 158), Color3.fromRGB(220, 232, 248), 1.6)
+	local s1 = makeOutlinedLabel(card, statLine1, UDim2.new(1, -16, 0, 20), UDim2.fromOffset(8, 130), accentCol:Lerp(Color3.new(1, 1, 1), 0.25), 1.5)
+	s1.TextTruncate = Enum.TextTruncate.AtEnd
+	local s1Cap = Instance.new("UITextSizeConstraint")
+	s1Cap.MinTextSize = 10
+	s1Cap.MaxTextSize = 14
+	s1Cap.Parent = s1
+
+	local s2 = makeOutlinedLabel(card, statLine2, UDim2.new(1, -16, 0, 18), UDim2.fromOffset(8, 151), Color3.fromRGB(194, 212, 236), 1.4)
+	s2.TextTruncate = Enum.TextTruncate.AtEnd
+	local s2Cap = Instance.new("UITextSizeConstraint")
+	s2Cap.MinTextSize = 10
+	s2Cap.MaxTextSize = 12
+	s2Cap.Parent = s2
 
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -18, 0, 34)
-	btn.Position = UDim2.new(0, 9, 1, -41)
+	btn.Size = UDim2.new(1, -20, 0, 38)
+	btn.Position = UDim2.new(0, 10, 1, -46)
 	btn.BackgroundColor3 = btnCol
 	btn.Text = btnText
 	btn.TextColor3 = Color3.new(1, 1, 1)
 	btn.Font = Enum.Font.FredokaOne
 	btn.TextScaled = true
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
 	btn.Parent = card
-	makeCorner(btn, 8)
-	makeStroke(btn, 2)
-	makeTextStroke(btn, 1.8)
+	makeCorner(btn, 9)
+	makeStroke(btn, 1.8, Color3.fromRGB(16, 20, 28))
+	makeTextStroke(btn, 1.6)
+	local bCap = Instance.new("UITextSizeConstraint")
+	bCap.MinTextSize = 11
+	bCap.MaxTextSize = 16
+	bCap.Parent = btn
 	btn.MouseButton1Click:Connect(function()
 		playClickSFX()
 		onBuyClick()
@@ -2976,23 +3056,37 @@ do
 	end
 end
 
--- A2. DEDICATED TRAILS SHOP MODAL (Rarity Tabs, Live Preview, Affordability & Zero-Blink Updates)
-local trailsWindow, trailsScroll = makeDedicatedModal("TrailsModal", "Trails Shop", Color3.fromRGB(58, 224, 255), Color3.fromRGB(22, 138, 228), true, 198, 298)
+-- A2. DEDICATED TRAILS SHOP MODAL (Strict Rarity Ordering, Responsive Grid, Live Preview & Clean Modern UX)
+local trailsWindow, trailsScroll = makeDedicatedModal("TrailsModal", "Trails Shop", Color3.fromRGB(48, 212, 255), Color3.fromRGB(22, 118, 224), true, 206, 296)
 local renderTrailsModal: () -> ()
 do
-	trailsWindow.Size = UDim2.fromOffset(670, 468)
-	trailsScroll.Position = UDim2.fromOffset(12, 128)
-	trailsScroll.Size = UDim2.new(1, -24, 1, -138)
+	trailsWindow.Size = UDim2.fromOffset(686, 492)
+	trailsScroll.Position = UDim2.fromOffset(12, 142)
+	trailsScroll.Size = UDim2.new(1, -24, 1, -152)
+
+	local sortedTrails: { Types.TrailDefinition } = table.clone(TrailConfig)
+	table.sort(sortedTrails, function(a, b)
+		local ra = GameConfig.GetRarityTier((a.rarity or "Common") :: any)
+		local rb = GameConfig.GetRarityTier((b.rarity or "Common") :: any)
+		if ra ~= rb then
+			return ra < rb
+		end
+		if a.tier ~= b.tier then
+			return a.tier < b.tier
+		end
+		return a.cost < b.cost
+	end)
 
 	local TRAIL_CATEGORIES: { string } = { "All", "Owned", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
 	local TRAIL_CAT_COLORS: { [string]: Color3 } = {
 		All = Color3.fromRGB(48, 186, 255),
-		Owned = Color3.fromRGB(74, 214, 112),
+		Owned = Color3.fromRGB(58, 204, 118),
 	}
 	local selectedTrailCategory = "All"
 
 	type TrailCardRefs = {
 		card: Frame,
+		cardStroke: UIStroke,
 		statusBadge: TextLabel,
 		prevBtn: TextButton,
 		eqBtn: TextButton,
@@ -3005,45 +3099,57 @@ do
 	-- Top Status Bar inside TrailsModal: Cash balance, Equipped summary & quick Unequip button
 	local trailStatusBar = Instance.new("Frame")
 	trailStatusBar.Name = "TrailStatusBar"
-	trailStatusBar.Size = UDim2.new(1, -24, 0, 34)
-	trailStatusBar.Position = UDim2.fromOffset(12, 54)
-	trailStatusBar.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+	trailStatusBar.Size = UDim2.new(1, -24, 0, 38)
+	trailStatusBar.Position = UDim2.fromOffset(12, 58)
+	trailStatusBar.BackgroundColor3 = Color3.fromRGB(18, 23, 35)
 	trailStatusBar.Parent = trailsWindow
-	makeCorner(trailStatusBar, 8)
-	makeStroke(trailStatusBar, 1.8, Color3.fromRGB(46, 56, 76))
+	makeCorner(trailStatusBar, 9)
+	makeStroke(trailStatusBar, 1.5, Color3.fromRGB(48, 62, 92))
 
 	local trailCashPill = Instance.new("Frame")
-	trailCashPill.Size = UDim2.fromOffset(156, 26)
-	trailCashPill.Position = UDim2.fromOffset(6, 4)
-	trailCashPill.BackgroundColor3 = Color3.fromRGB(26, 48, 32)
+	trailCashPill.Size = UDim2.fromOffset(132, 28)
+	trailCashPill.Position = UDim2.fromOffset(6, 5)
+	trailCashPill.BackgroundColor3 = Color3.fromRGB(20, 46, 32)
 	trailCashPill.Parent = trailStatusBar
-	makeCorner(trailCashPill, 6)
-	makeStroke(trailCashPill, 1.6, Color3.fromRGB(78, 212, 114))
-	local trailCashLbl = makeOutlinedLabel(trailCashPill, "💵 $0", UDim2.new(1, -8, 1, -4), UDim2.fromOffset(4, 2), Color3.fromRGB(132, 255, 148), 1.8)
+	makeCorner(trailCashPill, 7)
+	makeStroke(trailCashPill, 1.4, Color3.fromRGB(68, 212, 118))
+	local trailCashLbl = makeOutlinedLabel(trailCashPill, "💵 $0", UDim2.new(1, -10, 1, -4), UDim2.fromOffset(5, 2), Color3.fromRGB(132, 255, 148), 1.6)
+	trailCashLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	local cashCap = Instance.new("UITextSizeConstraint")
+	cashCap.MinTextSize = 10
+	cashCap.MaxTextSize = 15
+	cashCap.Parent = trailCashLbl
 
 	local trailEqLbl = makeOutlinedLabel(
 		trailStatusBar,
 		"Equipped: None",
-		UDim2.new(1, -274, 1, -4),
-		UDim2.fromOffset(168, 2),
+		UDim2.new(1, -152, 1, -6),
+		UDim2.fromOffset(146, 3),
 		Color3.fromRGB(220, 236, 255),
-		1.8
+		1.5
 	)
+	trailEqLbl.TextScaled = false
+	trailEqLbl.TextSize = 14
 	trailEqLbl.TextXAlignment = Enum.TextXAlignment.Left
+	trailEqLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local trailUnequipTopBtn = Instance.new("TextButton")
-	trailUnequipTopBtn.Size = UDim2.fromOffset(96, 26)
-	trailUnequipTopBtn.Position = UDim2.new(1, -102, 0, 4)
-	trailUnequipTopBtn.BackgroundColor3 = Color3.fromRGB(224, 72, 66)
+	trailUnequipTopBtn.Size = UDim2.fromOffset(88, 28)
+	trailUnequipTopBtn.Position = UDim2.new(1, -94, 0, 5)
+	trailUnequipTopBtn.BackgroundColor3 = Color3.fromRGB(214, 62, 72)
 	trailUnequipTopBtn.Text = "Unequip"
 	trailUnequipTopBtn.TextColor3 = Color3.new(1, 1, 1)
 	trailUnequipTopBtn.Font = Enum.Font.FredokaOne
 	trailUnequipTopBtn.TextScaled = true
 	trailUnequipTopBtn.Visible = false
 	trailUnequipTopBtn.Parent = trailStatusBar
-	makeCorner(trailUnequipTopBtn, 6)
-	makeStroke(trailUnequipTopBtn, 1.8)
-	makeTextStroke(trailUnequipTopBtn, 1.6)
+	makeCorner(trailUnequipTopBtn, 7)
+	makeStroke(trailUnequipTopBtn, 1.5, Color3.fromRGB(18, 22, 30))
+	makeTextStroke(trailUnequipTopBtn, 1.5)
+	local unqCap = Instance.new("UITextSizeConstraint")
+	unqCap.MinTextSize = 10
+	unqCap.MaxTextSize = 14
+	unqCap.Parent = trailUnequipTopBtn
 	trailUnequipTopBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
 		Remotes.Get("EquipTrail"):FireServer("")
@@ -3052,8 +3158,8 @@ do
 	-- Rarity Filter Bar inside TrailsModal
 	local trailRarityBar = Instance.new("ScrollingFrame")
 	trailRarityBar.Name = "TrailRarityBar"
-	trailRarityBar.Size = UDim2.new(1, -24, 0, 32)
-	trailRarityBar.Position = UDim2.fromOffset(12, 92)
+	trailRarityBar.Size = UDim2.new(1, -24, 0, 34)
+	trailRarityBar.Position = UDim2.fromOffset(12, 102)
 	trailRarityBar.BackgroundTransparency = 1
 	trailRarityBar.BorderSizePixel = 0
 	trailRarityBar.ScrollBarThickness = 0
@@ -3061,6 +3167,13 @@ do
 	trailRarityBar.AutomaticCanvasSize = Enum.AutomaticSize.X
 	trailRarityBar.CanvasSize = UDim2.fromScale(0, 0)
 	trailRarityBar.Parent = trailsWindow
+
+	local trailRarityPad = Instance.new("UIPadding")
+	trailRarityPad.PaddingLeft = UDim.new(0, 2)
+	trailRarityPad.PaddingRight = UDim.new(0, 4)
+	trailRarityPad.PaddingTop = UDim.new(0, 2)
+	trailRarityPad.PaddingBottom = UDim.new(0, 2)
+	trailRarityPad.Parent = trailRarityBar
 
 	local trailRarityList = Instance.new("UIListLayout")
 	trailRarityList.FillDirection = Enum.FillDirection.Horizontal
@@ -3073,45 +3186,55 @@ do
 	local trailPreviewBar = Instance.new("Frame")
 	trailPreviewBar.Name = "TrailPreviewBar"
 	trailPreviewBar.AnchorPoint = Vector2.new(0.5, 0)
-	trailPreviewBar.Size = UDim2.fromOffset(540, 54)
+	trailPreviewBar.Size = UDim2.fromOffset(520, 50)
 	trailPreviewBar.Position = UDim2.new(0.5, 0, 0, 14)
-	trailPreviewBar.BackgroundColor3 = Color3.fromRGB(22, 28, 42)
+	trailPreviewBar.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
 	trailPreviewBar.Visible = false
 	trailPreviewBar.ZIndex = 40
 	trailPreviewBar.Parent = gui
-	makeCorner(trailPreviewBar, 10)
-	makeStroke(trailPreviewBar, 2.6, Color3.fromRGB(58, 224, 255))
+	makeCorner(trailPreviewBar, 12)
+	makeStroke(trailPreviewBar, 2.0, Color3.fromRGB(58, 224, 255))
 	trailState.previewBar = trailPreviewBar
 
 	local previewInfoLbl = makeOutlinedLabel(
 		trailPreviewBar,
-		"👁 Previewing Trail • Run to test!",
-		UDim2.new(1, -264, 1, -8),
-		UDim2.fromOffset(10, 4),
+		"👁 Previewing Trail • Run!",
+		UDim2.new(1, -252, 1, -8),
+		UDim2.fromOffset(12, 4),
 		Color3.new(1, 1, 1),
-		2.0
+		1.8
 	)
 	previewInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
+	previewInfoLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	previewInfoLbl.ZIndex = 41
+	local pInfoCap = Instance.new("UITextSizeConstraint")
+	pInfoCap.MinTextSize = 10
+	pInfoCap.MaxTextSize = 15
+	pInfoCap.Parent = previewInfoLbl
 
 	local previewActionBtn = Instance.new("TextButton")
-	previewActionBtn.Size = UDim2.fromOffset(106, 36)
-	previewActionBtn.Position = UDim2.new(1, -250, 0, 9)
-	previewActionBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
+	previewActionBtn.Size = UDim2.fromOffset(100, 34)
+	previewActionBtn.Position = UDim2.new(1, -236, 0, 8)
+	previewActionBtn.BackgroundColor3 = Color3.fromRGB(64, 206, 98)
 	previewActionBtn.Text = "Buy"
 	previewActionBtn.TextColor3 = Color3.new(1, 1, 1)
 	previewActionBtn.Font = Enum.Font.FredokaOne
 	previewActionBtn.TextScaled = true
+	previewActionBtn.TextTruncate = Enum.TextTruncate.AtEnd
 	previewActionBtn.ZIndex = 41
 	previewActionBtn.Parent = trailPreviewBar
 	makeCorner(previewActionBtn, 8)
-	makeStroke(previewActionBtn, 2.0)
-	makeTextStroke(previewActionBtn, 1.8)
+	makeStroke(previewActionBtn, 1.6, Color3.fromRGB(16, 20, 28))
+	makeTextStroke(previewActionBtn, 1.6)
+	local pActCap = Instance.new("UITextSizeConstraint")
+	pActCap.MinTextSize = 10
+	pActCap.MaxTextSize = 14
+	pActCap.Parent = previewActionBtn
 
 	local previewShopBtn = Instance.new("TextButton")
-	previewShopBtn.Size = UDim2.fromOffset(68, 36)
-	previewShopBtn.Position = UDim2.new(1, -138, 0, 9)
-	previewShopBtn.BackgroundColor3 = Color3.fromRGB(48, 178, 248)
+	previewShopBtn.Size = UDim2.fromOffset(64, 34)
+	previewShopBtn.Position = UDim2.new(1, -130, 0, 8)
+	previewShopBtn.BackgroundColor3 = Color3.fromRGB(48, 168, 242)
 	previewShopBtn.Text = "Shop"
 	previewShopBtn.TextColor3 = Color3.new(1, 1, 1)
 	previewShopBtn.Font = Enum.Font.FredokaOne
@@ -3119,13 +3242,17 @@ do
 	previewShopBtn.ZIndex = 41
 	previewShopBtn.Parent = trailPreviewBar
 	makeCorner(previewShopBtn, 8)
-	makeStroke(previewShopBtn, 2.0)
-	makeTextStroke(previewShopBtn, 1.8)
+	makeStroke(previewShopBtn, 1.6, Color3.fromRGB(16, 20, 28))
+	makeTextStroke(previewShopBtn, 1.6)
+	local pShopCap = Instance.new("UITextSizeConstraint")
+	pShopCap.MinTextSize = 10
+	pShopCap.MaxTextSize = 14
+	pShopCap.Parent = previewShopBtn
 
 	local previewStopBtn = Instance.new("TextButton")
-	previewStopBtn.Size = UDim2.fromOffset(60, 36)
-	previewStopBtn.Position = UDim2.new(1, -64, 0, 9)
-	previewStopBtn.BackgroundColor3 = Color3.fromRGB(224, 72, 66)
+	previewStopBtn.Size = UDim2.fromOffset(56, 34)
+	previewStopBtn.Position = UDim2.new(1, -62, 0, 8)
+	previewStopBtn.BackgroundColor3 = Color3.fromRGB(214, 62, 72)
 	previewStopBtn.Text = "Stop"
 	previewStopBtn.TextColor3 = Color3.new(1, 1, 1)
 	previewStopBtn.Font = Enum.Font.FredokaOne
@@ -3133,8 +3260,12 @@ do
 	previewStopBtn.ZIndex = 41
 	previewStopBtn.Parent = trailPreviewBar
 	makeCorner(previewStopBtn, 8)
-	makeStroke(previewStopBtn, 2.0)
-	makeTextStroke(previewStopBtn, 1.8)
+	makeStroke(previewStopBtn, 1.6, Color3.fromRGB(16, 20, 28))
+	makeTextStroke(previewStopBtn, 1.6)
+	local pStopCap = Instance.new("UITextSizeConstraint")
+	pStopCap.MinTextSize = 10
+	pStopCap.MaxTextSize = 14
+	pStopCap.Parent = previewStopBtn
 
 	local previewEndsAt = 0
 	local previewToken = 0
@@ -3159,7 +3290,7 @@ do
 			return
 		end
 		local rem = math.max(0, math.ceil(previewEndsAt - os.clock()))
-		previewInfoLbl.Text = string.format("👁 PREVIEW: %s (%s) • Run! %ds", def.name, def.rarity or "Common", rem)
+		previewInfoLbl.Text = string.format("👁 PREVIEW: %s (%s) • %ds", def.name, def.rarity or "Common", rem)
 
 		local owned = profile ~= nil and profile.ownedTrails[def.id] == true
 		local isEq = profile ~= nil and profile.equippedTrail == def.id
@@ -3169,13 +3300,13 @@ do
 			else
 				previewActionBtn.Visible = true
 				previewActionBtn.Text = "Equip"
-				previewActionBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
+				previewActionBtn.BackgroundColor3 = Color3.fromRGB(64, 206, 98)
 			end
 		else
 			previewActionBtn.Visible = true
 			previewActionBtn.Text = if def.cost == 0 then "FREE" else ("Buy $" .. FormatUtil.Number(def.cost))
 			local canAfford = profile ~= nil and (profile.coins >= def.cost)
-			previewActionBtn.BackgroundColor3 = if canAfford then Color3.fromRGB(88, 224, 52) else Color3.fromRGB(116, 66, 72)
+			previewActionBtn.BackgroundColor3 = if canAfford then Color3.fromRGB(64, 206, 98) else Color3.fromRGB(116, 66, 72)
 		end
 		trailPreviewBar.Visible = true
 	end
@@ -3185,24 +3316,31 @@ do
 		local owned = profile.ownedTrails[t.id] == true
 		local eq = profile.equippedTrail == t.id
 		local isPreviewing = (trailState.activePreviewId == t.id)
+		local rarityName = t.rarity or "Common"
+		local rarityCol = (GameConfig.RARITY_COLORS :: any)[rarityName] or Color3.fromRGB(168, 182, 172)
 
 		refs.statusBadge.Visible = owned
 		if owned then
 			refs.statusBadge.Text = if eq then "EQUIPPED" else "OWNED"
-			refs.statusBadge.BackgroundColor3 = if eq then Color3.fromRGB(248, 194, 46) else Color3.fromRGB(48, 186, 255)
+			refs.statusBadge.BackgroundColor3 = if eq then Color3.fromRGB(242, 182, 36) else Color3.fromRGB(48, 174, 245)
 		end
+		refs.cardStroke.Color = if eq
+			then Color3.fromRGB(255, 214, 72)
+			elseif isPreviewing then Color3.fromRGB(72, 224, 255)
+			else rarityCol:Lerp(Color3.fromRGB(48, 60, 88), 0.45)
+		refs.cardStroke.Thickness = if eq or isPreviewing then 2.4 else 1.6
 
-		refs.prevBtn.BackgroundColor3 = if isPreviewing then Color3.fromRGB(248, 178, 46) else Color3.fromRGB(54, 152, 245)
-		refs.prevBtn.Text = if isPreviewing then "👁 Previewing..." else "👁 Preview"
+		refs.prevBtn.BackgroundColor3 = if isPreviewing then Color3.fromRGB(238, 168, 38) else Color3.fromRGB(36, 126, 224)
+		refs.prevBtn.Text = if isPreviewing then "👁 Previewing" else "👁 Live Preview"
 
 		refs.eqBtn.Visible = owned
-		refs.eqBtn.BackgroundColor3 = if eq then Color3.fromRGB(226, 78, 68) else Color3.fromRGB(88, 224, 52)
+		refs.eqBtn.BackgroundColor3 = if eq then Color3.fromRGB(214, 66, 74) else Color3.fromRGB(64, 206, 98)
 		refs.eqBtn.Text = if eq then "Unequip" else "Equip"
 
 		refs.cashBtn.Visible = not owned
 		if not owned then
 			local canAfford = profile.coins >= t.cost
-			refs.cashBtn.BackgroundColor3 = if canAfford then Color3.fromRGB(88, 224, 52) else Color3.fromRGB(116, 66, 72)
+			refs.cashBtn.BackgroundColor3 = if canAfford then Color3.fromRGB(64, 206, 98) else Color3.fromRGB(96, 54, 62)
 		end
 		if refs.rbxBtn then
 			refs.rbxBtn.Visible = not owned
@@ -3216,12 +3354,14 @@ do
 		local eqDef = if profile.equippedTrail ~= "" then findTrailConfigById(profile.equippedTrail) else nil
 		if eqDef then
 			local cashText = if eqDef.cashBonus > 0 then string.format(" • +%d%% $", math.round(eqDef.cashBonus * 100)) else ""
-			trailEqLbl.Text = string.format("Equipped: %s (x%s Spd%s)", eqDef.name, FormatUtil.Multiplier(eqDef.speedMultiplier), cashText)
+			trailEqLbl.Size = UDim2.new(1, -248, 1, -6)
+			trailEqLbl.Text = string.format("%s (x%s Spd%s)", eqDef.name, FormatUtil.Multiplier(eqDef.speedMultiplier), cashText)
 			trailEqLbl.TextColor3 = Color3.fromRGB(142, 255, 168)
 			trailUnequipTopBtn.Visible = true
 		else
+			trailEqLbl.Size = UDim2.new(1, -156, 1, -6)
 			trailEqLbl.Text = "Equipped: None"
-			trailEqLbl.TextColor3 = Color3.fromRGB(205, 214, 230)
+			trailEqLbl.TextColor3 = Color3.fromRGB(192, 206, 228)
 			trailUnequipTopBtn.Visible = false
 		end
 
@@ -3241,13 +3381,13 @@ do
 				local baseCol = TRAIL_CAT_COLORS[cat] or (GameConfig.RARITY_COLORS :: any)[cat] or Color3.fromRGB(168, 182, 172)
 				local isSel = (selectedTrailCategory == cat)
 				tabRefs.btn.Text = string.format("%s (%d)", cat, counts[cat] or 0)
-				tabRefs.btn.BackgroundColor3 = if isSel then baseCol else baseCol:Lerp(Color3.fromRGB(24, 28, 38), 0.58)
-				tabRefs.stroke.Color = if isSel then Color3.new(1, 1, 1) else Color3.fromRGB(18, 20, 26)
-				tabRefs.stroke.Thickness = if isSel then 2.4 else 1.5
+				tabRefs.btn.BackgroundColor3 = if isSel then baseCol else Color3.fromRGB(24, 30, 44)
+				tabRefs.stroke.Color = if isSel then Color3.new(1, 1, 1) else baseCol:Lerp(Color3.fromRGB(54, 68, 96), 0.45)
+				tabRefs.stroke.Thickness = if isSel then 2.0 else 1.4
 			end
 		end
 
-		for _, t in ipairs(TrailConfig) do
+		for _, t in ipairs(sortedTrails) do
 			local refs = trailCardCache[t.id]
 			if refs then
 				local owned = profile.ownedTrails[t.id] == true
@@ -3266,7 +3406,7 @@ do
 		localPlayer:SetAttribute("PreviewTrailId", "")
 		trailPreviewBar.Visible = false
 		if currentModal == "Trails" and profile then
-			for _, t in ipairs(TrailConfig) do
+			for _, t in ipairs(sortedTrails) do
 				local refs = trailCardCache[t.id]
 				if refs then
 					refreshTrailCardState(t, refs)
@@ -3339,20 +3479,20 @@ do
 		local btn = Instance.new("TextButton")
 		btn.Name = "RarityTab_" .. cat
 		btn.LayoutOrder = idx
-		btn.Size = UDim2.fromOffset(0, 26)
+		btn.Size = UDim2.fromOffset(0, 28)
 		btn.AutomaticSize = Enum.AutomaticSize.X
-		btn.BackgroundColor3 = TRAIL_CAT_COLORS[cat] or (GameConfig.RARITY_COLORS :: any)[cat] or Color3.fromRGB(168, 182, 172)
+		btn.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
 		btn.Text = cat
 		btn.TextColor3 = Color3.new(1, 1, 1)
 		btn.Font = Enum.Font.FredokaOne
-		btn.TextSize = 14
+		btn.TextSize = 13
 		btn.Parent = trailRarityBar
-		makeCorner(btn, 7)
-		local tabStroke = makeStroke(btn, 1.8)
-		makeTextStroke(btn, 1.6)
+		makeCorner(btn, 14)
+		local tabStroke = makeStroke(btn, 1.4)
+		makeTextStroke(btn, 1.4)
 		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
+		pad.PaddingLeft = UDim.new(0, 12)
+		pad.PaddingRight = UDim.new(0, 12)
 		pad.Parent = btn
 
 		trailCategoryBtns[cat] = { btn = btn, stroke = tabStroke }
@@ -3371,7 +3511,7 @@ do
 		end
 		refreshTrailPreviewBar()
 		if currentModal == "Trails" and next(trailCardCache) ~= nil then
-			for _, t in ipairs(TrailConfig) do
+			for _, t in ipairs(sortedTrails) do
 				local refs = trailCardCache[t.id]
 				if refs then
 					refreshTrailCardState(t, refs)
@@ -3384,7 +3524,7 @@ do
 	renderTrailsModal = function()
 		if not profile then return end
 		if next(trailCardCache) ~= nil then
-			for _, t in ipairs(TrailConfig) do
+			for _, t in ipairs(sortedTrails) do
 				local refs = trailCardCache[t.id]
 				if refs then
 					refreshTrailCardState(t, refs)
@@ -3395,84 +3535,140 @@ do
 		end
 
 		clearScrollItems(trailsScroll)
-		for _, t in ipairs(TrailConfig) do
+		for idx, t in ipairs(sortedTrails) do
 			local robuxCost = t.robuxPrice or 0
 			local rarityName = t.rarity or "Common"
 			local rarityCol = (GameConfig.RARITY_COLORS :: any)[rarityName] or Color3.fromRGB(168, 182, 172)
 
 			local card = Instance.new("Frame")
 			card.Name = "TrailCard_" .. t.id
+			card.LayoutOrder = idx
+			card.ClipsDescendants = true
 			card.BackgroundColor3 = Color3.new(1, 1, 1)
 			card.Parent = trailsScroll
-			makeCorner(card, 10)
-			makeStroke(card, 2.8, Color3.fromRGB(16, 18, 24))
-			makeGradient(card, t.colorPrimary:Lerp(Color3.new(1, 1, 1), 0.45), t.colorSecondary:Lerp(Color3.fromRGB(18, 22, 34), 0.15), 90)
+			makeCorner(card, 12)
+			local cardStroke = makeStroke(card, 1.6, rarityCol:Lerp(Color3.fromRGB(48, 60, 88), 0.45))
+			makeGradient(card, Color3.fromRGB(24, 29, 44), Color3.fromRGB(14, 18, 28), 90)
 
-			-- Bold Trail Name
-			makeOutlinedLabel(card, t.name, UDim2.new(1, -10, 0, 26), UDim2.fromOffset(5, 5), Color3.new(1, 1, 1), 2.4)
+			-- Top Rarity + Trail Color Accent Strip
+			do
+				local topStripe = Instance.new("Frame")
+				topStripe.Size = UDim2.new(1, 0, 0, 4)
+				topStripe.BackgroundColor3 = Color3.new(1, 1, 1)
+				topStripe.BorderSizePixel = 0
+				topStripe.Parent = card
+				makeGradient(topStripe, t.colorPrimary, t.colorSecondary, 0)
+			end
 
-			-- Rarity Pill + Owned/Equipped Status Pill
-			local rarBadge = makeOutlinedLabel(card, rarityName, UDim2.fromOffset(92, 18), UDim2.fromOffset(8, 33), Color3.new(1, 1, 1), 1.6)
-			rarBadge.BackgroundTransparency = 0.15
-			rarBadge.BackgroundColor3 = rarityCol
-			makeCorner(rarBadge, 5)
-			makeStroke(rarBadge, 1.4, Color3.fromRGB(16, 18, 24))
+			-- Trail Name (Left-aligned, clamped so never wraps/clips)
+			do
+				local nameLbl = makeOutlinedLabel(card, t.name, UDim2.new(1, -18, 0, 22), UDim2.fromOffset(9, 8), Color3.new(1, 1, 1), 1.6)
+				nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+				nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+				local nameCap = Instance.new("UITextSizeConstraint")
+				nameCap.MinTextSize = 11
+				nameCap.MaxTextSize = 16
+				nameCap.Parent = nameLbl
+			end
 
-			local statusBadge = makeOutlinedLabel(card, "OWNED", UDim2.fromOffset(78, 18), UDim2.new(1, -86, 0, 33), Color3.new(1, 1, 1), 1.6)
-			statusBadge.BackgroundTransparency = 0.1
-			statusBadge.BackgroundColor3 = Color3.fromRGB(48, 186, 255)
+			-- Rarity Badge (Left) + Status Badge (Right) using AutomaticSize so zero collision!
+			do
+				local rarBadge = makeOutlinedLabel(card, string.upper(rarityName), UDim2.fromOffset(0, 19), UDim2.fromOffset(9, 33), Color3.new(1, 1, 1), 1.3)
+				rarBadge.TextScaled = false
+				rarBadge.TextSize = 10
+				rarBadge.AutomaticSize = Enum.AutomaticSize.X
+				rarBadge.BackgroundTransparency = 0.14
+				rarBadge.BackgroundColor3 = rarityCol:Lerp(Color3.fromRGB(16, 20, 30), 0.25)
+				makeCorner(rarBadge, 6)
+				makeStroke(rarBadge, 1.2, rarityCol)
+				local rPad = Instance.new("UIPadding")
+				rPad.PaddingLeft = UDim.new(0, 7)
+				rPad.PaddingRight = UDim.new(0, 7)
+				rPad.Parent = rarBadge
+			end
+
+			local statusBadge = makeOutlinedLabel(card, "OWNED", UDim2.fromOffset(0, 19), UDim2.new(1, -9, 0, 33), Color3.new(1, 1, 1), 1.3)
+			statusBadge.AnchorPoint = Vector2.new(1, 0)
+			statusBadge.TextScaled = false
+			statusBadge.TextSize = 10
+			statusBadge.AutomaticSize = Enum.AutomaticSize.X
+			statusBadge.BackgroundTransparency = 0.08
+			statusBadge.BackgroundColor3 = Color3.fromRGB(48, 174, 245)
 			statusBadge.Visible = false
-			makeCorner(statusBadge, 5)
-			makeStroke(statusBadge, 1.4, Color3.fromRGB(16, 18, 24))
+			makeCorner(statusBadge, 6)
+			makeStroke(statusBadge, 1.2, Color3.fromRGB(16, 20, 28))
+			do
+				local sPad = Instance.new("UIPadding")
+				sPad.PaddingLeft = UDim.new(0, 7)
+				sPad.PaddingRight = UDim.new(0, 7)
+				sPad.Parent = statusBadge
+			end
 
-			-- Stylized Running Silhouette + Sweeping Cape Preview
-			local vpBox = Instance.new("Frame")
-			vpBox.Size = UDim2.new(1, -16, 0, 120)
-			vpBox.Position = UDim2.fromOffset(8, 54)
-			vpBox.BackgroundTransparency = 1
-			vpBox.Parent = card
-			setViewportThumbnail(vpBox, function()
-				return AnimalVisualBuilder.BuildTrailRunnerPreview(t.colorPrimary, t.colorSecondary, t.isRainbow)
-			end)
+			-- Stylized Running Silhouette + Sweeping Cape Preview inside dark stage
+			do
+				local vpBox = Instance.new("Frame")
+				vpBox.Size = UDim2.new(1, -18, 0, 104)
+				vpBox.Position = UDim2.fromOffset(9, 57)
+				vpBox.BackgroundColor3 = Color3.fromRGB(12, 16, 26)
+				vpBox.Parent = card
+				makeCorner(vpBox, 10)
+				makeStroke(vpBox, 1.2, t.colorPrimary:Lerp(Color3.fromRGB(36, 46, 70), 0.65))
+				setViewportThumbnail(vpBox, function()
+					return AnimalVisualBuilder.BuildTrailRunnerPreview(t.colorPrimary, t.colorSecondary, t.isRainbow)
+				end)
+			end
 
-			-- Dark Translucent Stat Pill Badge (Speed + Cash Bonus)
-			local pill = Instance.new("Frame")
-			pill.Size = UDim2.new(1, -16, 0, 28)
-			pill.Position = UDim2.fromOffset(8, 176)
-			pill.BackgroundColor3 = Color3.fromRGB(18, 22, 28)
-			pill.BackgroundTransparency = 0.22
-			pill.ZIndex = 4
-			pill.Parent = card
-			makeCorner(pill, 6)
-			makeStroke(pill, 1.8)
-			local cashText = if (t.cashBonus or 0) > 0
-				then string.format("  <font color=\"#FFE048\">+%d%% Cash</font>", math.round(t.cashBonus * 100))
-				else ""
-			local speedLbl = makeOutlinedLabel(
-				pill,
-				string.format("<font color=\"#78FF4A\">x%s Spd</font>%s", FormatUtil.Multiplier(t.speedMultiplier), cashText),
-				UDim2.new(1, -8, 1, -4),
-				UDim2.fromOffset(4, 2),
-				Color3.new(1, 1, 1),
-				2.0
-			)
-			speedLbl.RichText = true
-			speedLbl.ZIndex = 5
+			-- Dark Stat Pill Badge (Speed + Cash Bonus)
+			do
+				local pill = Instance.new("Frame")
+				pill.Size = UDim2.new(1, -18, 0, 28)
+				pill.Position = UDim2.fromOffset(9, 166)
+				pill.BackgroundColor3 = Color3.fromRGB(12, 16, 26)
+				pill.ZIndex = 4
+				pill.Parent = card
+				makeCorner(pill, 8)
+				makeStroke(pill, 1.2, Color3.fromRGB(44, 58, 88))
+				local cashText = if (t.cashBonus or 0) > 0
+					then string.format("  <font color=\"#FFE048\">+%d%% Cash</font>", math.round(t.cashBonus * 100))
+					else ""
+				local speedLbl = makeOutlinedLabel(
+					pill,
+					string.format("<font color=\"#78FF4A\">⚡ x%s Spd</font>%s", FormatUtil.Multiplier(t.speedMultiplier), cashText),
+					UDim2.new(1, -10, 1, -4),
+					UDim2.fromOffset(5, 2),
+					Color3.new(1, 1, 1),
+					1.5
+				)
+				speedLbl.RichText = true
+				speedLbl.TextTruncate = Enum.TextTruncate.AtEnd
+				speedLbl.ZIndex = 5
+				local spdCap = Instance.new("UITextSizeConstraint")
+				spdCap.MinTextSize = 10
+				spdCap.MaxTextSize = 13
+				spdCap.Parent = speedLbl
+			end
 
 			-- Live In-World Preview Button (test trail while running before buying!)
 			local prevBtn = Instance.new("TextButton")
-			prevBtn.Size = UDim2.new(1, -16, 0, 28)
-			prevBtn.Position = UDim2.fromOffset(8, 210)
-			prevBtn.BackgroundColor3 = Color3.fromRGB(54, 152, 245)
-			prevBtn.Text = "👁 Preview"
+			prevBtn.Size = UDim2.new(1, -18, 0, 30)
+			prevBtn.Position = UDim2.fromOffset(9, 199)
+			prevBtn.BackgroundColor3 = Color3.fromRGB(36, 126, 224)
+			prevBtn.Text = "👁 Live Preview"
 			prevBtn.TextColor3 = Color3.new(1, 1, 1)
 			prevBtn.Font = Enum.Font.FredokaOne
 			prevBtn.TextScaled = true
+			prevBtn.TextTruncate = Enum.TextTruncate.AtEnd
 			prevBtn.ZIndex = 4
 			prevBtn.Parent = card
-			makeCorner(prevBtn, 7)
-			makeStroke(prevBtn, 1.8)
-			makeTextStroke(prevBtn, 1.6)
+			makeCorner(prevBtn, 8)
+			makeStroke(prevBtn, 1.4, Color3.fromRGB(16, 20, 28))
+			makeTextStroke(prevBtn, 1.4)
+			do
+				local pvCap = Instance.new("UITextSizeConstraint")
+				pvCap.MinTextSize = 10
+				pvCap.MaxTextSize = 13
+				pvCap.Parent = prevBtn
+			end
 			prevBtn.MouseButton1Click:Connect(function()
 				playClickSFX()
 				startTrailPreview(t.id)
@@ -3480,23 +3676,29 @@ do
 
 			-- Bottom Action Row: Equip/Unequip OR Cash + Robux side-by-side
 			local actRow = Instance.new("Frame")
-			actRow.Size = UDim2.new(1, -16, 0, 42)
-			actRow.Position = UDim2.new(0, 8, 1, -49)
+			actRow.Size = UDim2.new(1, -18, 0, 42)
+			actRow.Position = UDim2.fromOffset(9, 236)
 			actRow.BackgroundTransparency = 1
 			actRow.ZIndex = 4
 			actRow.Parent = card
 
 			local eqBtn = Instance.new("TextButton")
 			eqBtn.Size = UDim2.fromScale(1, 1)
-			eqBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
+			eqBtn.BackgroundColor3 = Color3.fromRGB(64, 206, 98)
 			eqBtn.Text = "Equip"
 			eqBtn.TextColor3 = Color3.new(1, 1, 1)
 			eqBtn.Font = Enum.Font.FredokaOne
 			eqBtn.TextScaled = true
 			eqBtn.Parent = actRow
-			makeCorner(eqBtn, 8)
-			makeStroke(eqBtn, 2.2)
-			makeTextStroke(eqBtn, 2.0)
+			makeCorner(eqBtn, 9)
+			makeStroke(eqBtn, 1.6, Color3.fromRGB(16, 20, 28))
+			makeTextStroke(eqBtn, 1.6)
+			do
+				local eqCap = Instance.new("UITextSizeConstraint")
+				eqCap.MinTextSize = 11
+				eqCap.MaxTextSize = 15
+				eqCap.Parent = eqBtn
+			end
 			eqBtn.MouseButton1Click:Connect(function()
 				playClickSFX()
 				local isEqNow = profile and profile.equippedTrail == t.id
@@ -3506,15 +3708,22 @@ do
 			local hasRobux = robuxCost > 0
 			local cashBtn = Instance.new("TextButton")
 			cashBtn.Size = if hasRobux then UDim2.new(0.58, -3, 1, 0) else UDim2.fromScale(1, 1)
-			cashBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
+			cashBtn.BackgroundColor3 = Color3.fromRGB(64, 206, 98)
 			cashBtn.Text = if t.cost == 0 then "FREE" else ("$" .. FormatUtil.Number(t.cost))
 			cashBtn.TextColor3 = Color3.new(1, 1, 1)
 			cashBtn.Font = Enum.Font.FredokaOne
 			cashBtn.TextScaled = true
+			cashBtn.TextTruncate = Enum.TextTruncate.AtEnd
 			cashBtn.Parent = actRow
-			makeCorner(cashBtn, 8)
-			makeStroke(cashBtn, 2.2)
-			makeTextStroke(cashBtn, 2.0)
+			makeCorner(cashBtn, 9)
+			makeStroke(cashBtn, 1.6, Color3.fromRGB(16, 20, 28))
+			makeTextStroke(cashBtn, 1.6)
+			do
+				local cbCap = Instance.new("UITextSizeConstraint")
+				cbCap.MinTextSize = 11
+				cbCap.MaxTextSize = 15
+				cbCap.Parent = cashBtn
+			end
 			cashBtn.MouseButton1Click:Connect(function()
 				playClickSFX()
 				Remotes.Get("BuyTrail"):FireServer(t.id)
@@ -3525,15 +3734,19 @@ do
 				local rb = Instance.new("TextButton")
 				rb.Size = UDim2.new(0.42, -3, 1, 0)
 				rb.Position = UDim2.new(0.58, 3, 0, 0)
-				rb.BackgroundColor3 = Color3.fromRGB(168, 72, 245)
+				rb.BackgroundColor3 = Color3.fromRGB(152, 68, 232)
 				rb.Text = "⏣ " .. tostring(robuxCost)
 				rb.TextColor3 = Color3.new(1, 1, 1)
 				rb.Font = Enum.Font.FredokaOne
 				rb.TextScaled = true
 				rb.Parent = actRow
-				makeCorner(rb, 8)
-				makeStroke(rb, 2.2)
-				makeTextStroke(rb, 2.0)
+				makeCorner(rb, 9)
+				makeStroke(rb, 1.6, Color3.fromRGB(16, 20, 28))
+				makeTextStroke(rb, 1.6)
+				local rbCap = Instance.new("UITextSizeConstraint")
+				rbCap.MinTextSize = 10
+				rbCap.MaxTextSize = 14
+				rbCap.Parent = rb
 				rb.MouseButton1Click:Connect(function()
 					playClickSFX()
 					Remotes.Get("PromptProduct"):FireServer(t.id)
@@ -3543,6 +3756,7 @@ do
 
 			local refs: TrailCardRefs = {
 				card = card,
+				cardStroke = cardStroke,
 				statusBadge = statusBadge,
 				prevBtn = prevBtn,
 				eqBtn = eqBtn,
@@ -3557,7 +3771,7 @@ do
 end
 
 -- A3. DEDICATED LASSO SHOP MODAL (Zero-Blink In-Place Updates!)
-local lassosWindow, lassosScroll = makeDedicatedModal("LassosModal", "Lasso Shop", Color3.fromRGB(255, 198, 64), Color3.fromRGB(218, 118, 24), true, 196, 222)
+local lassosWindow, lassosScroll = makeDedicatedModal("LassosModal", "Lasso Shop", Color3.fromRGB(255, 198, 64), Color3.fromRGB(218, 118, 24), true, 206, 232)
 local lassoCardBtns: { [string]: TextButton } = {}
 
 local function renderLassosModal()
@@ -3569,13 +3783,13 @@ local function renderLassosModal()
 				local owned = profile.ownedLassos[l.id] == true
 				local eq = profile.equippedLasso == l.id
 				btn.Text = if eq then "EQUIPPED" elseif owned then "EQUIP" elseif l.cost == 0 then "FREE" else "$" .. FormatUtil.Number(l.cost)
-				btn.BackgroundColor3 = if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) else Color3.fromRGB(72, 214, 52)
+				btn.BackgroundColor3 = if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) else Color3.fromRGB(64, 206, 98)
 			end
 		end
 		return
 	end
 	clearScrollItems(lassosScroll)
-	for _, l in ipairs(LassoConfig) do
+	for idx, l in ipairs(LassoConfig) do
 		local owned = profile.ownedLassos[l.id] == true
 		local eq = profile.equippedLasso == l.id
 		local lassoRef = l
@@ -3586,7 +3800,7 @@ local function renderLassosModal()
 			"Range: " .. tostring(l.maxRange) .. " studs",
 			l.beamColor,
 			if eq then "EQUIPPED" elseif owned then "EQUIP" elseif l.cost == 0 then "FREE" else "$" .. FormatUtil.Number(l.cost),
-			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) else Color3.fromRGB(72, 214, 52),
+			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) else Color3.fromRGB(64, 206, 98),
 			function(previewFrame)
 				setViewportThumbnail(previewFrame, function()
 					return AnimalVisualBuilder.BuildLassoModel(lassoRef.beamColor, 1.35)
@@ -3596,14 +3810,15 @@ local function renderLassosModal()
 				local isOwned = profile and profile.ownedLassos[lassoRef.id] == true
 				if isOwned then Remotes.Get("EquipLasso"):FireServer(lassoRef.id)
 				else Remotes.Get("BuyLasso"):FireServer(lassoRef.id) end
-			end
+			end,
+			idx
 		)
 		lassoCardBtns[l.id] = btn
 	end
 end
 
 -- A4. DEDICATED VEHICLE GARAGE MODAL (Zero-Blink In-Place Updates!)
-local vehiclesWindow, vehiclesScroll = makeDedicatedModal("VehiclesModal", "Vehicle Garage", Color3.fromRGB(72, 238, 148), Color3.fromRGB(28, 156, 86), true, 196, 222)
+local vehiclesWindow, vehiclesScroll = makeDedicatedModal("VehiclesModal", "Vehicle Garage", Color3.fromRGB(72, 238, 148), Color3.fromRGB(28, 156, 86), true, 206, 232)
 local vehicleCardBtns: { [string]: TextButton } = {}
 
 local function renderVehiclesModal()
@@ -3621,7 +3836,7 @@ local function renderVehiclesModal()
 		return
 	end
 	clearScrollItems(vehiclesScroll)
-	for _, v in ipairs(VehicleConfig) do
+	for idx, v in ipairs(VehicleConfig) do
 		local owned = profile.ownedVehicles[v.id] == true
 		local eq = profile.equippedVehicle == v.id
 		local vRef = v
@@ -3642,7 +3857,8 @@ local function renderVehiclesModal()
 				local isOwned = profile and profile.ownedVehicles[vRef.id] == true
 				if isOwned then Remotes.Get("EquipVehicle"):FireServer(vRef.id)
 				else Remotes.Get("BuyVehicle"):FireServer(vRef.id) end
-			end
+			end,
+			idx
 		)
 		vehicleCardBtns[v.id] = btn
 	end
@@ -6249,7 +6465,19 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		if msg ~= "" then
 			toastUI.show(msg, Color3.fromRGB(255, 196, 62))
 		end
-	elseif attrName == "EffectiveSpeedStat" or attrName == "TotalSpeedMult" or attrName == "BaseSpeedMult" or attrName == "VehicleSpeedMult" or attrName == "CashMult" or attrName == "IncomePerSec" or attrName == "Coins" or attrName == "Rebirths" then
+	elseif attrName == "EffectiveSpeedStat"
+		or attrName == "TotalSpeedMult"
+		or attrName == "BaseSpeedMult"
+		or attrName == "TrailSpeedMult"
+		or attrName == "VehicleSpeedMult"
+		or attrName == "MountSpeedMult"
+		or attrName == "MountedAnimalSpeedMult"
+		or attrName == "ActiveRideMode"
+		or attrName == "EquippedTrail"
+		or attrName == "CashMult"
+		or attrName == "IncomePerSec"
+		or attrName == "Coins"
+		or attrName == "Rebirths" then
 		if attrName == "IncomePerSec" then
 			local srvInc = tonumber(localPlayer:GetAttribute("IncomePerSec"))
 			if srvInc ~= nil then
@@ -6451,21 +6679,45 @@ refreshSpeedAndCashDisplay = function()
 	if not profile then return end
 	local trailMult = 1.0
 	for _, t in ipairs(TrailConfig) do
-		if t.id == profile.equippedTrail then trailMult = t.speedMultiplier break end
+		if t.id == profile.equippedTrail then
+			trailMult = t.speedMultiplier
+			break
+		end
 	end
 	local isRidingVeh = localPlayer:GetAttribute("IsRidingVehicle") == true
-	local vehMult = findVehicleDefById(profile.equippedVehicle).speedMultiplier
+	local vehMult = if isRidingVeh then findVehicleDefById(profile.equippedVehicle).speedMultiplier else 1.0
 
+	local mountedUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+	local isRidingPet = (not isRidingVeh) and (mountedUid ~= "")
+	local mountMult = 1.0
+	if isRidingPet then
+		local attrMountMult = tonumber(localPlayer:GetAttribute("MountSpeedMult")) or tonumber(localPlayer:GetAttribute("MountedAnimalSpeedMult"))
+		if attrMountMult and attrMountMult > 0 then
+			mountMult = attrMountMult
+		else
+			local mountedAnimal = profile.inventoryAnimals and profile.inventoryAnimals[mountedUid]
+			if mountedAnimal then
+				mountMult = AnimalConfig.ComputeMountSpeedStats(mountedAnimal.speciesId, mountedAnimal.sizeRatio, mountedAnimal.mutation)
+			else
+				local sId = tostring(localPlayer:GetAttribute("MountedAnimalId") or "")
+				if sId ~= "" then
+					mountMult = AnimalConfig.ComputeMountSpeedStats(sId, tonumber(localPlayer:GetAttribute("MountedAnimalSize")) or 1, tostring(localPlayer:GetAttribute("MountedAnimalMutation") or "None"))
+				end
+			end
+		end
+	end
+
+	local rideMult = if isRidingVeh then vehMult elseif isRidingPet then mountMult else 1.0
 	local baseMultAttr = tonumber(localPlayer:GetAttribute("BaseSpeedMult"))
 	local baseMult = if baseMultAttr and baseMultAttr > 0 then baseMultAttr else trailMult
-	local effectiveMult = baseMult + (if isRidingVeh then vehMult else 0)
-	local displayedSpeed = profile.speedStat * (if isRidingVeh then vehMult else 1)
+	local fallbackMult = baseMult * rideMult
+	local fallbackDisplayed = math.floor(profile.speedStat * trailMult * rideMult + 0.5)
 
-	-- Prefer authoritative server EffectiveSpeedStat when vehicle state matches
+	-- Trust authoritative server-computed EffectiveSpeedStat & TotalSpeedMult
 	local srvEffective = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat"))
-	if srvEffective and math.abs(srvEffective - displayedSpeed) <= math.max(1, displayedSpeed * 0.01) then
-		displayedSpeed = srvEffective
-	end
+	local srvTotalMult = tonumber(localPlayer:GetAttribute("TotalSpeedMult"))
+	local displayedSpeed = if srvEffective ~= nil then srvEffective else fallbackDisplayed
+	local effectiveMult = if srvTotalMult and srvTotalMult > 0 then srvTotalMult else fallbackMult
 
 	local cashMultAttr = tonumber(localPlayer:GetAttribute("CashMult"))
 	local cashMult = if cashMultAttr and cashMultAttr > 0 then cashMultAttr else 1
@@ -6475,6 +6727,32 @@ refreshSpeedAndCashDisplay = function()
 	speedMultLbl.Text = "(x" .. FormatUtil.Multiplier(effectiveMult) .. ")"
 	cashValLbl.Text = "$" .. FormatUtil.Number(profile.coins)
 	cashMultLbl.Text = "(x" .. FormatUtil.Multiplier(cashMult) .. ")"
+
+	do
+		local speedRowObj = statsCorner:FindFirstChild("SpeedRow")
+		local srcPill = if speedRowObj then speedRowObj:FindFirstChild("SpeedSourcePill") else nil
+		if srcPill and srcPill:IsA("TextLabel") then
+			local st = srcPill:FindFirstChildOfClass("UIStroke")
+			if isRidingVeh then
+				srcPill.Text = "🚙 x" .. FormatUtil.Multiplier(vehMult)
+				srcPill.BackgroundColor3 = Color3.fromRGB(24, 128, 82)
+				if st then st.Color = Color3.fromRGB(94, 248, 168) end
+				srcPill.Visible = true
+			elseif isRidingPet then
+				srcPill.Text = "🐾 x" .. FormatUtil.Multiplier(mountMult)
+				srcPill.BackgroundColor3 = Color3.fromRGB(24, 124, 148)
+				if st then st.Color = Color3.fromRGB(102, 242, 232) end
+				srcPill.Visible = true
+			elseif trailMult > 1.0 then
+				srcPill.Text = "⚡ x" .. FormatUtil.Multiplier(trailMult)
+				srcPill.BackgroundColor3 = Color3.fromRGB(32, 92, 178)
+				if st then st.Color = Color3.fromRGB(110, 220, 255) end
+				srcPill.Visible = true
+			else
+				srcPill.Visible = false
+			end
+		end
+	end
 
 	local diaRow = statsCorner:FindFirstChild("DiamondRow")
 	if diaRow then
@@ -7281,7 +7559,8 @@ do
 		local ti = GuiService.TopbarInset
 		local topbarH = if ti and ti.Height >= 36 then ti.Height else 44
 		local safeLeft = if ti and ti.Min.X >= 20 then math.round(ti.Min.X + 8) else 14
-		local isCompact = (vp.Y < 540) or (UserInputService.TouchEnabled and vp.X < 1100)
+		local isPortraitPhone = (vp.X < 620)
+		local isCompact = (vp.Y < 540) or isPortraitPhone or (UserInputService.TouchEnabled and vp.X < 1050)
 
 		local hudScale: number
 		local leftScale: number
@@ -7289,25 +7568,52 @@ do
 
 		if isCompact then
 			local hFactor = math.clamp(vp.Y / 440, 0.68, 0.96)
-			local wFactor = math.clamp(vp.X / 920, 0.70, 1.0)
+			local wFactor = math.clamp(vp.X / 920, 0.66, 1.0)
 
 			-- Hotbar: keep large enough for comfortable mobile touch (~48-54px per slot)
-			hotbarScale = math.clamp(math.min(wFactor, hFactor * 1.08), 0.74, 0.90)
+			hotbarScale = math.clamp(math.min(wFactor, hFactor * 1.08), 0.70, 0.90)
 
 			-- Available vertical space for leftStack between topbar and bottom stats
-			local statsEstH = 110 * hFactor
+			local statsEstH = 120 * hFactor
 			local topOffset = topbarH + 38
 			local availH = math.max(120, vp.Y - statsEstH - topOffset - 14)
-			leftScale = math.clamp(math.min(availH / 260, hFactor * 0.92), 0.58, 0.85)
+			leftScale = math.clamp(math.min(availH / 260, hFactor * 0.92), 0.56, 0.85)
 
-			hudScale = math.clamp(math.min(wFactor, hFactor), 0.70, 0.92)
+			hudScale = math.clamp(math.min(wFactor, hFactor), 0.66, 0.92)
 		else
 			hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.75, 1.15)
 			leftScale = math.clamp(hudScale, 0.75, 1.05)
 			hotbarScale = math.clamp(hudScale, 0.80, 1.10)
 		end
 
-		local modalScale = math.clamp(math.min((vp.X - 36) / 720, (vp.Y - 36) / 480), 0.44, 1.15)
+		-- Adaptive 2-col (narrow portrait phone) vs 3-col (landscape phone / tablet / desktop) grid modals
+		do
+			local trailGl = trailsScroll:FindFirstChildOfClass("UIGridLayout")
+			local lassoGl = lassosScroll:FindFirstChildOfClass("UIGridLayout")
+			local vehGl = vehiclesScroll:FindFirstChildOfClass("UIGridLayout")
+			if isPortraitPhone then
+				trailsWindow.Size = UDim2.fromOffset(456, 520)
+				lassosWindow.Size = UDim2.fromOffset(456, 480)
+				vehiclesWindow.Size = UDim2.fromOffset(456, 480)
+				if trailGl then trailGl.CellSize = UDim2.fromOffset(200, 294) end
+				if lassoGl then lassoGl.CellSize = UDim2.fromOffset(200, 228) end
+				if vehGl then vehGl.CellSize = UDim2.fromOffset(200, 228) end
+			elseif isCompact then
+				trailsWindow.Size = UDim2.fromOffset(652, 446)
+				lassosWindow.Size = UDim2.fromOffset(652, 420)
+				vehiclesWindow.Size = UDim2.fromOffset(652, 420)
+				if trailGl then trailGl.CellSize = UDim2.fromOffset(196, 294) end
+				if lassoGl then lassoGl.CellSize = UDim2.fromOffset(196, 226) end
+				if vehGl then vehGl.CellSize = UDim2.fromOffset(196, 226) end
+			else
+				trailsWindow.Size = UDim2.fromOffset(686, 492)
+				lassosWindow.Size = UDim2.fromOffset(686, 456)
+				vehiclesWindow.Size = UDim2.fromOffset(686, 456)
+				if trailGl then trailGl.CellSize = UDim2.fromOffset(206, 296) end
+				if lassoGl then lassoGl.CellSize = UDim2.fromOffset(206, 232) end
+				if vehGl then vehGl.CellSize = UDim2.fromOffset(206, 232) end
+			end
+		end
 
 		for _, target in ipairs(hudScaleTargets) do
 			if target == leftStack then
@@ -7320,7 +7626,22 @@ do
 		end
 
 		for _, modal in ipairs(modalScaleTargets) do
-			ensureUiScale(modal).Scale = modalScale
+			local mw = math.max(360, modal.Size.X.Offset)
+			local mh = math.max(320, modal.Size.Y.Offset)
+			local perModalScale = math.clamp(math.min((vp.X - 24) / mw, (vp.Y - topbarH - 26) / mh), 0.50, 1.12)
+			ensureUiScale(modal).Scale = perModalScale
+			if modal ~= invWindow then
+				modal.Position = UDim2.new(0.5, 0, 0.5, math.round(topbarH * 0.35))
+			end
+		end
+
+		do
+			local pBar = trailState.previewBar
+			if pBar then
+				local pWidth = math.clamp(math.floor((vp.X - 28) / math.max(0.65, hudScale)), 330, 520)
+				pBar.Size = UDim2.fromOffset(pWidth, 50)
+				pBar.Position = UDim2.new(0.5, 0, 0, math.round(topbarH + 8))
+			end
 		end
 
 		-- Dynamic responsive positioning

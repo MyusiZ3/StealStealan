@@ -372,4 +372,31 @@ function AnimalConfig.ComputeIncomePerSec(animal: Types.AnimalInstance): number
 	return spec.baseIncomePerSec * sizeFactor * mutInfo.multiplier
 end
 
+local MOUNT_RARITY_MULTS: { number } = {
+	1.5,   -- 1: Common
+	2.5,   -- 2: Uncommon
+	4.5,   -- 3: Rare
+	8.0,   -- 4: Epic
+	16.0,  -- 5: Legendary
+	35.0,  -- 6: Mythic
+	65.0,  -- 7: Secret
+	110.0, -- 8: Cosmic
+	160.0, -- 9: Divine
+	220.0, -- 10: Infinity
+	300.0, -- 11: Primordial
+}
+
+function AnimalConfig.ComputeMountSpeedStats(speciesId: string, sizeRatio: number?, mutation: string?): (number, number)
+	local spec = AnimalConfig.BY_ID[speciesId]
+	local rarityIdx = if spec then GameConfig.GetRarityTier(spec.rarity) else 1
+	local baseMult = MOUNT_RARITY_MULTS[math.clamp(rarityIdx, 1, #MOUNT_RARITY_MULTS)] or 1.5
+	local sz = math.clamp(tonumber(sizeRatio) or 1.0, 0.45, 5.5)
+	local sizeFactor = 1 + math.clamp((sz - 1.0) * 0.18, -0.10, 0.70)
+	local mutInfo = (GameConfig.MUTATIONS :: any)[mutation or "None"] or GameConfig.MUTATIONS.None
+	local mutFactor = 1 + math.min(0.60, math.log10(math.max(1, mutInfo.multiplier or 1)) * 0.30)
+	local mountMult = math.max(1.2, math.floor(baseMult * sizeFactor * mutFactor * 10 + 0.5) / 10)
+	local flatWalkBonus = math.floor(10 + rarityIdx * 5 + sz * 3)
+	return mountMult, flatWalkBonus
+end
+
 return AnimalConfig

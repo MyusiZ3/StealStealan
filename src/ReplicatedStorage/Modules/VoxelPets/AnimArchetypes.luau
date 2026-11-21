@@ -165,25 +165,25 @@ function AnimArchetypes.SamplePoseDeltas(mode: AnimMode, u: number, s: number, a
 			out.Tail2Joint = CFrame.Angles(c1 * 0.18, s1 * 0.28, 0)
 			out.Tail3Joint = CFrame.Angles(s1 * 0.20, c1 * 0.34, 0)
 			return out
-		else -- "Fly" (Sky-God Cataclysm Hover + Wing Beat + Roar)
-			local hover = math.sin(u) * 0.28 * s
+		else -- "Fly" (Aerodynamic Cataclysm Swoop + Wing Beat + Roar)
+			local hover = math.sin(u) * 0.24 * s
 			local beat = math.sin(u * 2)
 			local tipLag = math.sin(u * 2 - 0.7)
-			out.RootJoint = CFrame.new(0, (0.95 * s) + hover, 0) * CFrame.Angles(0.10 + math.sin(u) * 0.07, sway * 0.06, 0)
-			out.NeckJoint = CFrame.Angles(-0.08 + math.sin(u * 2 - 0.4) * 0.06, 0, 0)
-			out.HeadJoint = CFrame.Angles(-0.06 + math.sin(u - 0.8) * 0.05, sway * 0.10, 0)
+			out.RootJoint = CFrame.new(0, (0.90 * s) + hover, 0) * CFrame.Angles(math.rad(-44) + math.sin(u * 2 - 0.5) * 0.07, sway * 0.05, sway * 0.04)
+			out.NeckJoint = CFrame.Angles(math.rad(24) + math.sin(u * 2 - 0.4) * 0.06, 0, 0)
+			out.HeadJoint = CFrame.Angles(math.rad(18) + math.sin(u - 0.8) * 0.05, sway * 0.08, 0)
 			out.JawJoint = CFrame.Angles(-(0.18 + math.max(0, beat) * 0.12), 0, 0)
-			out.WingLJoint = CFrame.Angles(0.08, -0.06, -(0.22 + beat * 0.52))
-			out.WingRJoint = CFrame.Angles(0.08, 0.06, 0.22 + beat * 0.52)
-			out.WingTipLJoint = CFrame.Angles(0, 0, -tipLag * 0.40)
-			out.WingTipRJoint = CFrame.Angles(0, 0, tipLag * 0.40)
-			out.LegFLJoint = CFrame.Angles(-0.22 + beat * 0.08, 0, -0.18)
-			out.LegFRJoint = CFrame.Angles(-0.22 + beat * 0.08, 0, 0.18)
-			out.LegBLJoint = CFrame.Angles(-0.28 - beat * 0.08, 0, 0)
-			out.LegBRJoint = CFrame.Angles(-0.28 - beat * 0.08, 0, 0)
-			out.Tail1Joint = CFrame.Angles(0.08 + beat * 0.10, sway * 0.16, 0)
-			out.Tail2Joint = CFrame.Angles(0.08 + math.sin(u * 2 - 0.7) * 0.14, math.sin(u * 0.5 - 0.6) * 0.22, 0)
-			out.Tail3Joint = CFrame.Angles(0.10 + math.sin(u * 2 - 1.3) * 0.18, math.sin(u * 0.5 - 1.2) * 0.28, 0)
+			out.WingLJoint = CFrame.Angles(math.rad(18), -0.10 + beat * 0.08, -(0.20 + beat * 0.64))
+			out.WingRJoint = CFrame.Angles(math.rad(18), 0.10 - beat * 0.08, 0.20 + beat * 0.64)
+			out.WingTipLJoint = CFrame.Angles(0, 0, -(0.10 + tipLag * 0.48))
+			out.WingTipRJoint = CFrame.Angles(0, 0, 0.10 + tipLag * 0.48)
+			out.LegFLJoint = CFrame.Angles(math.rad(-54) + beat * 0.07, 0, -0.22)
+			out.LegFRJoint = CFrame.Angles(math.rad(-54) + beat * 0.07, 0, 0.22)
+			out.LegBLJoint = CFrame.Angles(math.rad(-62) - beat * 0.07, 0, -0.06)
+			out.LegBRJoint = CFrame.Angles(math.rad(-62) - beat * 0.07, 0, 0.06)
+			out.Tail1Joint = CFrame.Angles(math.rad(34) + beat * 0.10, sway * 0.18, 0)
+			out.Tail2Joint = CFrame.Angles(math.rad(12) + math.sin(u * 2 - 0.7) * 0.14, math.sin(u * 0.5 - 0.6) * 0.24, 0)
+			out.Tail3Joint = CFrame.Angles(math.rad(6) + math.sin(u * 2 - 1.3) * 0.18, math.sin(u * 0.5 - 1.2) * 0.30, 0)
 			return out
 		end
 	end
@@ -434,35 +434,49 @@ function AnimArchetypes.SamplePoseDeltas(mode: AnimMode, u: number, s: number, a
 		local hover = math.sin(u) * 0.26 * s
 		local flap = math.sin(u * 2)
 		local tipLag = math.sin(u * 2 - 0.75)
-		out.RootJoint = CFrame.new(0, (0.72 * s) + hover, 0) * CFrame.Angles(math.sin(u) * 0.08, math.cos(u * 0.5) * 0.07, 0)
-		out.NeckJoint = CFrame.Angles(math.rad(6) + math.sin(u * 2 - 0.4) * 0.07, 0, 0)
-		out.HeadJoint = CFrame.Angles(math.rad(-4) + math.sin(u - 0.8) * 0.06, math.sin(u * 0.5) * 0.12, 0)
-		if isBeast then
-			-- Sky-gallop pose for Kirin & Moonhorn Steeds
-			local gallopF = math.sin(u * 2) * 0.48
-			local gallopB = math.sin(u * 2 + 0.9) * 0.52
-			out.LegFLJoint = CFrame.Angles(math.rad(-20) + gallopF, 0, 0)
-			out.LegFRJoint = CFrame.Angles(math.rad(-20) + math.sin(u * 2 + 0.4) * 0.48, 0, 0)
-			out.LegBLJoint = CFrame.Angles(math.rad(14) + gallopB, 0, 0)
-			out.LegBRJoint = CFrame.Angles(math.rad(14) + math.sin(u * 2 + 1.3) * 0.52, 0, 0)
+		if hasWings then
+			-- Aerodynamic crouched dragon glide/flight posture
+			local pitchCrouch = math.rad(-24) + math.sin(u * 2 - 0.5) * 0.08
+			out.RootJoint = CFrame.new(0, (0.68 * s) + hover, 0) * CFrame.Angles(pitchCrouch, math.cos(u * 0.5) * 0.05, math.sin(u * 0.5) * 0.04)
+			out.NeckJoint = CFrame.Angles(math.rad(16) + math.sin(u * 2 - 0.4) * 0.06, math.sin(u * 0.5) * 0.06, 0)
+			out.HeadJoint = CFrame.Angles(math.rad(10) + math.sin(u - 0.8) * 0.05, math.sin(u * 0.5) * 0.08, 0)
+			out.LegFLJoint = CFrame.Angles(math.rad(-64) + flap * 0.08, 0, -0.08)
+			out.LegFRJoint = CFrame.Angles(math.rad(-64) - flap * 0.08, 0, 0.08)
+			out.LegBLJoint = CFrame.Angles(math.rad(-72) - flap * 0.07, 0, -0.06)
+			out.LegBRJoint = CFrame.Angles(math.rad(-72) + flap * 0.07, 0, 0.06)
+			out.WingLJoint = CFrame.Angles(math.rad(14), -0.10 + flap * 0.08, -(0.22 + flap * 0.68))
+			out.WingRJoint = CFrame.Angles(math.rad(14), 0.10 - flap * 0.08, 0.22 + flap * 0.68)
+			out.WingTipLJoint = CFrame.Angles(0, -0.06, -(0.12 + tipLag * 0.52))
+			out.WingTipRJoint = CFrame.Angles(0, 0.06, 0.12 + tipLag * 0.52)
+			out.Tail1Joint = CFrame.Angles(math.rad(20) + math.sin(u * 2) * 0.12, math.sin(u) * 0.22, 0)
+			out.Tail2Joint = CFrame.Angles(math.rad(8) + math.sin(u * 2 - 0.7) * 0.16, math.sin(u - 0.7) * 0.28, 0)
+			out.Tail3Joint = CFrame.Angles(math.rad(4) + math.sin(u * 2 - 1.4) * 0.20, math.sin(u - 1.4) * 0.34, 0)
 		else
-			out.LegFLJoint = CFrame.Angles(math.rad(-28) + flap * 0.08, 0, 0)
-			out.LegFRJoint = CFrame.Angles(math.rad(-28) - flap * 0.08, 0, 0)
-			out.LegBLJoint = CFrame.Angles(math.rad(-34) - flap * 0.08, 0, 0)
-			out.LegBRJoint = CFrame.Angles(math.rad(-34) + flap * 0.08, 0, 0)
-		end
-		out.Tail1Joint = CFrame.Angles(math.sin(u * 2) * 0.14, math.sin(u) * 0.22, 0)
-		out.Tail2Joint = CFrame.Angles(math.sin(u * 2 - 0.7) * 0.18, math.sin(u - 0.7) * 0.28, 0)
-		out.Tail3Joint = CFrame.Angles(math.sin(u * 2 - 1.4) * 0.22, math.sin(u - 1.4) * 0.34, 0)
-		if isCat or isBeast then
-			out.EarLJoint = CFrame.Angles(math.rad(-14) + flap * 0.12, 0, 0.10)
-			out.EarRJoint = CFrame.Angles(math.rad(-14) + flap * 0.12, 0, -0.10)
-			out.BowJoint = CFrame.Angles(math.rad(18) + flap * 0.18, 0, math.sin(u) * 0.16)
-		elseif hasWings then
-			out.WingLJoint = CFrame.Angles(math.rad(6), -0.05, -(0.28 + flap * 0.55))
-			out.WingRJoint = CFrame.Angles(math.rad(6), 0.05, 0.28 + flap * 0.55)
-			out.WingTipLJoint = CFrame.Angles(0, 0, -(tipLag * 0.42))
-			out.WingTipRJoint = CFrame.Angles(0, 0, tipLag * 0.42)
+			out.RootJoint = CFrame.new(0, (0.72 * s) + hover, 0) * CFrame.Angles(math.sin(u) * 0.08, math.cos(u * 0.5) * 0.07, 0)
+			out.NeckJoint = CFrame.Angles(math.rad(6) + math.sin(u * 2 - 0.4) * 0.07, 0, 0)
+			out.HeadJoint = CFrame.Angles(math.rad(-4) + math.sin(u - 0.8) * 0.06, math.sin(u * 0.5) * 0.12, 0)
+			if isBeast then
+				-- Sky-gallop pose for Kirin & Moonhorn Steeds
+				local gallopF = math.sin(u * 2) * 0.48
+				local gallopB = math.sin(u * 2 + 0.9) * 0.52
+				out.LegFLJoint = CFrame.Angles(math.rad(-20) + gallopF, 0, 0)
+				out.LegFRJoint = CFrame.Angles(math.rad(-20) + math.sin(u * 2 + 0.4) * 0.48, 0, 0)
+				out.LegBLJoint = CFrame.Angles(math.rad(14) + gallopB, 0, 0)
+				out.LegBRJoint = CFrame.Angles(math.rad(14) + math.sin(u * 2 + 1.3) * 0.52, 0, 0)
+			else
+				out.LegFLJoint = CFrame.Angles(math.rad(-28) + flap * 0.08, 0, 0)
+				out.LegFRJoint = CFrame.Angles(math.rad(-28) - flap * 0.08, 0, 0)
+				out.LegBLJoint = CFrame.Angles(math.rad(-34) - flap * 0.08, 0, 0)
+				out.LegBRJoint = CFrame.Angles(math.rad(-34) + flap * 0.08, 0, 0)
+			end
+			out.Tail1Joint = CFrame.Angles(math.sin(u * 2) * 0.14, math.sin(u) * 0.22, 0)
+			out.Tail2Joint = CFrame.Angles(math.sin(u * 2 - 0.7) * 0.18, math.sin(u - 0.7) * 0.28, 0)
+			out.Tail3Joint = CFrame.Angles(math.sin(u * 2 - 1.4) * 0.22, math.sin(u - 1.4) * 0.34, 0)
+			if isCat or isBeast then
+				out.EarLJoint = CFrame.Angles(math.rad(-14) + flap * 0.12, 0, 0.10)
+				out.EarRJoint = CFrame.Angles(math.rad(-14) + flap * 0.12, 0, -0.10)
+				out.BowJoint = CFrame.Angles(math.rad(18) + flap * 0.18, 0, math.sin(u) * 0.16)
+			end
 		end
 	end
 	return out

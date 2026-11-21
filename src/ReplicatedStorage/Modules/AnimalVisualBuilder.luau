@@ -560,6 +560,241 @@ function AnimalVisualBuilder.GetModelVerticalBounds(model: Model): (number, numb
 	return minY - pivY, maxY - pivY
 end
 
+local function getTransformedPartBounds(partCF: CFrame, sz: Vector3): (number, number, number, number, number, number)
+	local hx, hy, hz = sz.X * 0.5, sz.Y * 0.5, sz.Z * 0.5
+	local minX, maxX = math.huge, -math.huge
+	local minY, maxY = math.huge, -math.huge
+	local minZ, maxZ = math.huge, -math.huge
+	for sx = -1, 1, 2 do
+		for sy = -1, 1, 2 do
+			for szSign = -1, 1, 2 do
+				local pt = partCF:PointToWorldSpace(Vector3.new(sx * hx, sy * hy, szSign * hz))
+				if pt.X < minX then minX = pt.X end
+				if pt.X > maxX then maxX = pt.X end
+				if pt.Y < minY then minY = pt.Y end
+				if pt.Y > maxY then maxY = pt.Y end
+				if pt.Z < minZ then minZ = pt.Z end
+				if pt.Z > maxZ then maxZ = pt.Z end
+			end
+		end
+	end
+	return minX, maxX, minY, maxY, minZ, maxZ
+end
+
+local EXCLUDED_BONE_CLUSTERS: { [string]: boolean } = {
+	WingL = true,
+	WingR = true,
+	WingTipL = true,
+	WingTipR = true,
+	Head = true,
+	Neck = true,
+	Tail1 = true,
+	Tail2 = true,
+	Tail3 = true,
+	EarL = true,
+	EarR = true,
+	Jaw = true,
+}
+
+function AnimalVisualBuilder.AttachMountAnchor(model: Model, isFlying: boolean?): (Attachment, number, number)
+	model:PivotTo(CFrame.identity)
+	local restMinY, _ = AnimalVisualBuilder.GetModelVerticalBounds(model)
+
+	local torsoInst = model:FindFirstChild("Torso")
+	if model:GetAttribute("VoxelRig") == true and torsoInst and torsoInst:IsA("BasePart") then
+		local root = model.PrimaryPart
+		local torso = torsoInst :: BasePart
+		local s = math.max(0.42, tonumber(model:GetAttribute("SizeRatio")) or 1.0)
+		local torsoRestCF = torso.CFrame
+		local rootRestCF = if root then root.CFrame else CFrame.identity
+
+		VoxelPets.StepRig(model, if isFlying then "Fly" else "Idle", 0, 0)
+
+		local rootJoint = if root then root:FindFirstChild("RootJoint") else nil
+		local torsoPoseCF = if rootJoint and rootJoint:IsA("Motor6D")
+			then (rootRestCF * rootJoint.C0 * rootJoint.C1:Inverse())
+			else torsoRestCF
+
+		local candidateParts: { BasePart } = {}
+		local fallbackParts: { BasePart } = {}
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") and d.Transparency < 1 and d ~= root and d ~= torso then
+				local bc = d:GetAttribute("BoneCluster")
+				if bc == "Torso" then
+					table.insert(candidateParts, d)
+				elseif bc == nil or not EXCLUDED_BONE_CLUSTERS[tostring(bc)] then
+					if not string.find(d.Name, "Wing", 1, true) and not string.find(d.Name, "Tail", 1, true) then
+						table.insert(fallbackParts, d)
+					end
+				end
+			end
+		end
+		if #candidateParts == 0 then
+			candidateParts = fallbackParts
+		end
+		if #candidateParts == 0 then
+			table.insert(candidateParts, torso)
+		end
+
+		local corePart = candidateParts[1]
+		local maxVol = -1
+		for _, p in ipairs(candidateParts) do
+			local vol = p.Size.X * p.Size.Y * p.Size.Z
+			if vol > maxVol then
+				maxVol = vol
+				corePart = p
+			end
+		end
+		local coreRestRel = torsoRestCF:ToObjectSpace(corePart.CFrame)
+		local coreLocalMinX, coreLocalMaxX, _, coreLocalMaxY, coreLocalMinZ, coreLocalMaxZ = getTransformedPartBounds(coreRestRel, corePart.Size)
+		local coreSizeZ = math.max(0.5 * s, coreLocalMaxZ - coreLocalMinZ)
+		local coreVol = math.max(0.01, maxVol)
+
+		type PosedBound = {
+			minX: number,
+			maxX: number,
+			minY: number,
+			maxY: number,
+			minZ: number,
+			maxZ: number,
+			centerZ: number,
+			vol: number,
+		}
+		local retained: { PosedBound } = {}
+		local zVolSum = 0
+		local volSum = 0
+		local globalMaxY = -math.huge
+
+		for _, p in ipairs(candidateParts) do
+			local restRel = torsoRestCF:ToObjectSpace(p.CFrame)
+			local _, _, localMinY, localMaxY, _, _ = getTransformedPartBounds(restRel, p.Size)
+			local vol = math.max(0.01, p.Size.X * p.Size.Y * p.Size.Z)
+			local isCrestHaloOrSpire = (localMinY > coreLocalMaxY + 0.25 * s)
+				or (localMaxY > coreLocalMaxY + 0.45 * s and vol < 0.45 * coreVol)
+			if not isCrestHaloOrSpire then
+				local poseCF = torsoPoseCF * restRel
+				local minX, maxX, minY, maxY, minZ, maxZ = getTransformedPartBounds(poseCF, p.Size)
+				local centerZ = (minZ + maxZ) * 0.5
+				table.insert(retained, {
+					minX = minX,
+					maxX = maxX,
+					minY = minY,
+					maxY = maxY,
+					minZ = minZ,
+					maxZ = maxZ,
+					centerZ = centerZ,
+					vol = vol,
+				})
+				zVolSum += centerZ * vol
+				volSum += vol
+				if maxY > globalMaxY then
+					globalMaxY = maxY
+				end
+			end
+		end
+
+		local saddleZ = if volSum > 0 then (zVolSum / volSum) else torsoPoseCF.Position.Z
+		local maxBackY = -math.huge
+		local spanZ = math.max(0.45 * s, coreSizeZ * 0.42)
+		local spanX = math.max(0.45 * s, (coreLocalMaxX - coreLocalMinX) * 0.50)
+		for _, rb in ipairs(retained) do
+			if rb.maxZ >= (saddleZ - spanZ) and rb.minZ <= (saddleZ + spanZ) and rb.maxX >= -spanX and rb.minX <= spanX then
+				if rb.maxY > maxBackY then
+					maxBackY = rb.maxY
+				end
+			end
+		end
+		if maxBackY == -math.huge then
+			maxBackY = if globalMaxY ~= -math.huge then globalMaxY else torsoPoseCF.Position.Y
+		end
+
+		local clearance = math.clamp(0.16 * s, 0.14, 0.35)
+		local posedAnchorWorld = Vector3.new(0, maxBackY + clearance, saddleZ)
+		local localAnchorPos = torsoPoseCF:PointToObjectSpace(posedAnchorWorld)
+
+		local existing = torso:FindFirstChild("MountAnchor")
+		if existing then
+			existing:Destroy()
+		end
+		local mountAnchor = Instance.new("Attachment")
+		mountAnchor.Name = "MountAnchor"
+		mountAnchor.CFrame = CFrame.new(localAnchorPos)
+		mountAnchor.Parent = torso
+
+		local anchorHeightAboveFeet = math.max(1.0, posedAnchorWorld.Y - restMinY)
+		if not isFlying then
+			VoxelPets.ResetRig(model)
+		end
+		model:SetAttribute("MountAnchorHeight", anchorHeightAboveFeet)
+		return mountAnchor, anchorHeightAboveFeet, restMinY
+	end
+
+	-- Legacy non-VoxelRig model fallback
+	local anchorPart = (model:FindFirstChild("Body") or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)) :: BasePart
+	local zVolSum = 0
+	local volSum = 0
+	type LegacyBound = { minY: number, maxY: number, minZ: number, maxZ: number }
+	local legacyBounds: { LegacyBound } = {}
+	local LEGACY_EXCLUDED_PATTERNS = {
+		"Wing", "Tail", "Horn", "Antler", "Ear", "Halo", "Crest",
+		"Head", "Neck", "Snout", "Muzzle", "Eye", "Jaw", "Beak",
+		"Leg", "Paw", "Foot", "Orbit", "Bloom", "Fracture", "Parasite", "Monster",
+	}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 1 and d:GetAttribute("MutationPart") ~= true and d:GetAttribute("OrbitRing") ~= true then
+			local n = d.Name
+			local excluded = false
+			for _, pat in ipairs(LEGACY_EXCLUDED_PATTERNS) do
+				if string.find(n, pat, 1, true) then
+					excluded = true
+					break
+				end
+			end
+			if not excluded then
+				local _, _, minY, maxY, minZ, maxZ = getTransformedPartBounds(d.CFrame, d.Size)
+				local vol = math.max(0.01, d.Size.X * d.Size.Y * d.Size.Z)
+				zVolSum += ((minZ + maxZ) * 0.5) * vol
+				volSum += vol
+				table.insert(legacyBounds, { minY = minY, maxY = maxY, minZ = minZ, maxZ = maxZ })
+			end
+		end
+	end
+
+	local saddleZ = if volSum > 0 then (zVolSum / volSum) else anchorPart.Position.Z
+	local maxBodyTopY = -math.huge
+	for _, lb in ipairs(legacyBounds) do
+		if lb.maxZ >= (saddleZ - 1.2) and lb.minZ <= (saddleZ + 1.2) then
+			if lb.maxY > maxBodyTopY then
+				maxBodyTopY = lb.maxY
+			end
+		end
+	end
+	if maxBodyTopY == -math.huge then
+		for _, lb in ipairs(legacyBounds) do
+			if lb.maxY > maxBodyTopY then
+				maxBodyTopY = lb.maxY
+			end
+		end
+	end
+	if maxBodyTopY == -math.huge then
+		maxBodyTopY = anchorPart.Position.Y + anchorPart.Size.Y * 0.5
+	end
+
+	local anchorWorld = Vector3.new(0, maxBodyTopY + 0.18, saddleZ)
+	local existing = anchorPart:FindFirstChild("MountAnchor")
+	if existing then
+		existing:Destroy()
+	end
+	local mountAnchor = Instance.new("Attachment")
+	mountAnchor.Name = "MountAnchor"
+	mountAnchor.CFrame = CFrame.new(anchorPart.CFrame:PointToObjectSpace(anchorWorld))
+	mountAnchor.Parent = anchorPart
+
+	local anchorHeightAboveFeet = math.max(1.0, anchorWorld.Y - restMinY)
+	model:SetAttribute("MountAnchorHeight", anchorHeightAboveFeet)
+	return mountAnchor, anchorHeightAboveFeet, restMinY
+end
+
 function AnimalVisualBuilder.BuildLassoModel(beamColor: Color3, scaleFactor: number?): Model
 	local sc = scaleFactor or 1.0
 	local m = Instance.new("Model")
