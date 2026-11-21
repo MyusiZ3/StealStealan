@@ -350,7 +350,7 @@ local function makeAnimalIconFrame(parent: Instance, speciesId: string, mutation
 end
 
 -- ============================================================================
--- 1. NATIVE-STYLE TOPBAR SETTINGS CONTROL (TopbarSafeInsets beside Roblox Backpack)
+-- 1. NATIVE-STYLE TOPBAR CONTROLS (Backpack & Settings beside Unibar)
 -- ============================================================================
 local topBarGui = Instance.new("ScreenGui")
 topBarGui.Name = "TopBarControlsGui"
@@ -364,35 +364,100 @@ topBarGui.Parent = playerGui
 local topBarPillRow = Instance.new("Frame")
 topBarPillRow.Name = "TopBarCustomButtons"
 topBarPillRow.AnchorPoint = Vector2.new(0, 0)
-topBarPillRow.Size = UDim2.fromOffset(38, 38)
+topBarPillRow.Size = UDim2.fromOffset(84, 38)
 topBarPillRow.Position = UDim2.fromOffset(6, 4)
 topBarPillRow.BackgroundTransparency = 1
 topBarPillRow.Parent = topBarGui
 
+do
+	local rowLayout = Instance.new("UIListLayout")
+	rowLayout.FillDirection = Enum.FillDirection.Horizontal
+	rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	rowLayout.Padding = UDim.new(0, 8)
+	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rowLayout.Parent = topBarPillRow
+end
+
 local settingsTopBtn: TextButton
 do
-	local btn = Instance.new("TextButton")
-	btn.Name = "TopBarSettingsButton"
-	btn.AnchorPoint = Vector2.new(0, 0)
-	btn.Size = UDim2.fromOffset(38, 38)
-	btn.Position = UDim2.fromOffset(0, 0)
-	btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-	btn.BackgroundTransparency = 0.30
+	local function makeTopBarCircleButton(name: string, orderIdx: number): TextButton
+		local btn = Instance.new("TextButton")
+		btn.Name = name
+		btn.LayoutOrder = orderIdx
+		btn.AnchorPoint = Vector2.new(0, 0)
+		btn.Size = UDim2.fromOffset(38, 38)
+		btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		btn.BackgroundTransparency = 0.30
+		btn.Text = ""
+		btn.AutoButtonColor = false
+		btn.Parent = topBarPillRow
+		makeCorner(btn, 999)
+		local ring = makeStroke(btn, 1.4, Color3.new(1, 1, 1))
+		ring.Transparency = 0.85
+
+		btn.MouseEnter:Connect(function()
+			btn.BackgroundTransparency = 0.16
+		end)
+		btn.MouseLeave:Connect(function()
+			btn.BackgroundTransparency = 0.30
+		end)
+		return btn
+	end
+
+	local bpBtn = makeTopBarCircleButton("TopBarBackpackButton", 1)
+	do
+		local handle = Instance.new("Frame")
+		handle.Name = "Handle"
+		handle.Size = UDim2.fromScale(0.24, 0.14)
+		handle.Position = UDim2.fromScale(0.38, 0.19)
+		handle.BackgroundTransparency = 1
+		handle.Active = false
+		handle.Interactable = false
+		handle.Parent = bpBtn
+		makeCorner(handle, 3)
+		makeStroke(handle, 1.8, Color3.new(1, 1, 1))
+
+		local packBody = Instance.new("Frame")
+		packBody.Name = "PackBody"
+		packBody.Size = UDim2.fromScale(0.44, 0.48)
+		packBody.Position = UDim2.fromScale(0.28, 0.30)
+		packBody.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+		packBody.BackgroundTransparency = 0.55
+		packBody.Active = false
+		packBody.Interactable = false
+		packBody.Parent = bpBtn
+		makeCorner(packBody, 5)
+		makeStroke(packBody, 1.8, Color3.new(1, 1, 1))
+
+		local clasp = Instance.new("Frame")
+		clasp.Name = "Clasp"
+		clasp.Size = UDim2.fromScale(0.32, 0.12)
+		clasp.Position = UDim2.fromScale(0.34, 0.24)
+		clasp.BackgroundColor3 = Color3.new(1, 1, 1)
+		clasp.BackgroundTransparency = 0.10
+		clasp.BorderSizePixel = 0
+		clasp.Active = false
+		clasp.Interactable = false
+		clasp.Parent = packBody
+		makeCorner(clasp, 2)
+
+		local pocket = Instance.new("Frame")
+		pocket.Name = "Pocket"
+		pocket.Size = UDim2.fromScale(0.66, 0.42)
+		pocket.Position = UDim2.fromScale(0.17, 0.48)
+		pocket.BackgroundTransparency = 1
+		pocket.Active = false
+		pocket.Interactable = false
+		pocket.Parent = packBody
+		makeCorner(pocket, 3)
+		makeStroke(pocket, 1.6, Color3.new(1, 1, 1))
+	end
+
+	local btn = makeTopBarCircleButton("TopBarSettingsButton", 2)
 	btn.Text = "⚙️"
 	btn.TextColor3 = Color3.fromRGB(238, 244, 255)
 	btn.TextSize = 20
-	btn.AutoButtonColor = false
-	btn.Parent = topBarPillRow
-	makeCorner(btn, 999)
-	local ring = makeStroke(btn, 1.4, Color3.new(1, 1, 1))
-	ring.Transparency = 0.85
-
-	btn.MouseEnter:Connect(function()
-		btn.BackgroundTransparency = 0.16
-	end)
-	btn.MouseLeave:Connect(function()
-		btn.BackgroundTransparency = 0.30
-	end)
 	settingsTopBtn = btn
 end
 
@@ -405,10 +470,13 @@ do
 			else 46
 		local sz = math.clamp(math.floor(barH - 8), 32, 42)
 		local topY = math.clamp(math.round((barH - sz) * 0.5), 4, 10)
-		topBarPillRow.Size = UDim2.fromOffset(sz, sz)
+		topBarPillRow.Size = UDim2.fromOffset(sz * 2 + 8, sz)
 		topBarPillRow.Position = UDim2.fromOffset(6, topY)
+		local bpBtn = topBarPillRow:FindFirstChild("TopBarBackpackButton")
+		if bpBtn and bpBtn:IsA("GuiObject") then
+			bpBtn.Size = UDim2.fromOffset(sz, sz)
+		end
 		settingsTopBtn.Size = UDim2.fromOffset(sz, sz)
-		settingsTopBtn.Position = UDim2.fromOffset(0, 0)
 		settingsTopBtn.TextSize = math.round(sz * 0.52)
 	end
 	syncTopBarButtonSize()
@@ -893,6 +961,8 @@ local leftUI: {
 	refreshRideBest: (() -> ())?,
 	clearInvPool: (() -> ())?,
 	drawerDirty: boolean?,
+	drawerOpen: boolean?,
+	syncTopCenterOffset: (() -> ())?,
 }
 do
 	local function makeLeftIconButton(name: string, assetId: string, labelText: string, col: number, row: number, initialBadge: string?): (TextButton, TextLabel?)
@@ -1215,6 +1285,7 @@ do
 		onTreadmillLocal = false,
 		refreshRebirthBadge = refreshRebirthBadge,
 		drawerDirty = true,
+		drawerOpen = false,
 	}
 end
 
@@ -1430,6 +1501,8 @@ rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
 rightDrawerWrap.Size = UDim2.fromOffset(276, 312)
 rightDrawerWrap.Position = UDim2.new(1, -162, 0.44, 0)
 rightDrawerWrap.BackgroundTransparency = 1
+rightDrawerWrap.Active = false
+rightDrawerWrap.Visible = false
 rightDrawerWrap.Parent = gui
 
 local renderRightDrawer: () -> ()
@@ -2022,7 +2095,9 @@ local function setDrawerCollapsed(collapsed: boolean, mode: string?)
 	if mode then drawerMode = mode end
 	local opening = drawerCollapsed and (not collapsed)
 	drawerCollapsed = collapsed
+	leftUI.drawerOpen = not collapsed
 	drawerBox.Visible = not collapsed
+	rightDrawerWrap.Visible = (not collapsed) and (currentModal == nil)
 	if not collapsed then
 		drawerFooter.Visible = (drawerMode == "Active")
 		drawerScroll.Size = if drawerMode == "Active" then UDim2.new(1, -12, 1, -108) else UDim2.new(1, -12, 1, -52)
@@ -6489,7 +6564,7 @@ renderActiveModal = function()
 	else
 		leftStack.Visible = showSideHud
 	end
-	rightDrawerWrap.Visible = showSideHud
+	rightDrawerWrap.Visible = showSideHud and (leftUI.drawerOpen == true)
 	rightEdgeBtns.Visible = showSideHud
 
 	if currentModal == "Shop" then renderShopModal()
@@ -6549,6 +6624,15 @@ if leftUI.managePetsBtn then
 		playClickSFX()
 		openModal("Inventory")
 	end)
+end
+do
+	local bpBtn = topBarPillRow:FindFirstChild("TopBarBackpackButton")
+	if bpBtn and bpBtn:IsA("TextButton") then
+		bpBtn.MouseButton1Click:Connect(function()
+			playClickSFX()
+			openModal("Inventory")
+		end)
+	end
 end
 settingsTopBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
@@ -7074,16 +7158,9 @@ Remotes.Get("GlobalEventBanner").OnClientEvent:Connect(function(msg, color, dura
 end)
 
 local function updateCrateAnnouncePosition()
-	if not crateAnnounceFeed.Visible then return end
-	local targetY = 56
-	if rescueSuccessLbl.Visible or (eventBanner.Visible and toastUI.isVisible()) then
-		targetY = 142
-	elseif runAlertBanner.Visible then
-		targetY = 128
-	elseif eventBanner.Visible or toastUI.isVisible() then
-		targetY = 108
+	if leftUI.syncTopCenterOffset then
+		leftUI.syncTopCenterOffset()
 	end
-	crateAnnounceFeed.Position = UDim2.new(0.5, 0, 0, targetY)
 end
 
 do
@@ -7640,25 +7717,218 @@ script.Destroying:Connect(function()
 end)
 
 -- ============================================================================
--- 10. RESPONSIVE UI SCALING (Prevents Overlap & Oversized HUD Across Screens)
+-- 10. UNIFIED RESPONSIVE HUD ARCHITECTURE (1 Global UIScale + 5 Zones)
 -- ============================================================================
 do
-	local hudScaleTargets: { GuiObject } = {
-		topLeftRow,
-		biomeBanner,
-		eventBanner,
-		crateAnnounceFeed,
-		runAlertBanner,
-		rescueSuccessLbl,
-		toastUI.stack,
-		leftStack,
-		statsCorner,
-		rightEdgeBtns,
-		rightDrawerWrap,
-		bottomCenterHud,
-		eventTimerBox,
-		trailState.previewBar :: GuiObject,
-	}
+	local function clearLegacyScale(obj: GuiObject)
+		for _, ch in ipairs(obj:GetChildren()) do
+			if ch:IsA("UIScale") then
+				ch:Destroy()
+			end
+		end
+	end
+
+	local function ensureUiScale(target: GuiObject): UIScale
+		local existing = target:FindFirstChildOfClass("UIScale")
+		if existing then
+			return existing
+		end
+		local s = Instance.new("UIScale")
+		s.Name = "ResponsiveScale"
+		s.Parent = target
+		return s
+	end
+
+	-- Root scaled canvas matching 100% of MainGameHUD regardless of GlobalHudScale
+	local hudRoot = Instance.new("Frame")
+	hudRoot.Name = "HudRoot"
+	hudRoot.AnchorPoint = Vector2.new(0, 0)
+	hudRoot.Position = UDim2.fromScale(0, 0)
+	hudRoot.Size = UDim2.fromScale(1, 1)
+	hudRoot.BackgroundTransparency = 1
+	hudRoot.Active = false
+	hudRoot.ZIndex = 1
+	hudRoot.Parent = gui
+
+	local globalScale = Instance.new("UIScale")
+	globalScale.Name = "GlobalHudScale"
+	globalScale.Parent = hudRoot
+
+	-- ZONE 1: Left Column (LeftActionSlot + Spacer + BottomLeftStats)
+	local leftZone = Instance.new("Frame")
+	leftZone.Name = "LeftHudZone"
+	leftZone.AnchorPoint = Vector2.new(0, 1)
+	leftZone.Position = UDim2.new(0, 12, 1, -8)
+	leftZone.Size = UDim2.new(0, 260, 1, -16)
+	leftZone.BackgroundTransparency = 1
+	leftZone.Active = false
+	leftZone.ClipsDescendants = false
+	leftZone.Parent = hudRoot
+
+	local leftZoneLayout = Instance.new("UIListLayout")
+	leftZoneLayout.FillDirection = Enum.FillDirection.Vertical
+	leftZoneLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	leftZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	leftZoneLayout.Padding = UDim.new(0, 0)
+	leftZoneLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	leftZoneLayout.Parent = leftZone
+
+	local leftActionSlot = Instance.new("Frame")
+	leftActionSlot.Name = "LeftActionSlot"
+	leftActionSlot.LayoutOrder = 1
+	leftActionSlot.Size = UDim2.fromOffset(174, 186)
+	leftActionSlot.BackgroundTransparency = 1
+	leftActionSlot.Active = false
+	leftActionSlot.Parent = leftZone
+
+	clearLegacyScale(leftStack)
+	leftStack.AnchorPoint = Vector2.new(0, 0.5)
+	leftStack.Position = UDim2.fromScale(0, 0.5)
+	leftStack.Size = UDim2.fromOffset(142, 186)
+	leftStack.Parent = leftActionSlot
+
+	if leftUI.treadPromoStack then
+		clearLegacyScale(leftUI.treadPromoStack)
+		leftUI.treadPromoStack.AnchorPoint = Vector2.new(0, 0.5)
+		leftUI.treadPromoStack.Position = UDim2.fromScale(0, 0.5)
+		leftUI.treadPromoStack.Size = UDim2.fromOffset(174, 184)
+		leftUI.treadPromoStack.Parent = leftActionSlot
+	end
+
+	local leftMidSpacer = Instance.new("Frame")
+	leftMidSpacer.Name = "LeftMidSpacer"
+	leftMidSpacer.LayoutOrder = 2
+	leftMidSpacer.Size = UDim2.fromOffset(1, 20)
+	leftMidSpacer.BackgroundTransparency = 1
+	leftMidSpacer.Active = false
+	leftMidSpacer.Parent = leftZone
+
+	clearLegacyScale(statsCorner)
+	statsCorner.LayoutOrder = 3
+	statsCorner.Size = UDim2.fromOffset(0, 78)
+	statsCorner.AutomaticSize = Enum.AutomaticSize.XY
+	statsCorner.Active = false
+	statsCorner.Parent = leftZone
+	do
+		local stLayout = statsCorner:FindFirstChildOfClass("UIListLayout")
+		local fRow = statsCorner:FindFirstChild("FriendBoostRow")
+		if stLayout then
+			stLayout.FillDirection = Enum.FillDirection.Vertical
+			stLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+			stLayout.Padding = UDim.new(0, 2)
+		end
+		if fRow and fRow:IsA("GuiObject") then
+			fRow.Visible = true
+		end
+	end
+
+	-- ZONE 2: Right Rail + Collapsible Drawer
+	local rightZone = Instance.new("Frame")
+	rightZone.Name = "RightHudZone"
+	rightZone.AnchorPoint = Vector2.new(1, 0.5)
+	rightZone.Position = UDim2.new(1, -12, 0.44, 0)
+	rightZone.Size = UDim2.fromOffset(0, 312)
+	rightZone.AutomaticSize = Enum.AutomaticSize.X
+	rightZone.BackgroundTransparency = 1
+	rightZone.Active = false
+	rightZone.Parent = hudRoot
+
+	local rightZoneLayout = Instance.new("UIListLayout")
+	rightZoneLayout.FillDirection = Enum.FillDirection.Horizontal
+	rightZoneLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	rightZoneLayout.Padding = UDim.new(0, 10)
+	rightZoneLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rightZoneLayout.Parent = rightZone
+
+	clearLegacyScale(rightDrawerWrap)
+	rightDrawerWrap.LayoutOrder = 1
+	rightDrawerWrap.Size = UDim2.fromOffset(276, 312)
+	rightDrawerWrap.Active = false
+	rightDrawerWrap.Visible = (leftUI.drawerOpen == true) and (currentModal == nil)
+	rightDrawerWrap.Parent = rightZone
+
+	clearLegacyScale(rightEdgeBtns)
+	rightEdgeBtns.LayoutOrder = 2
+	rightEdgeBtns.Size = UDim2.fromOffset(142, 156)
+	rightEdgeBtns.Active = false
+	rightEdgeBtns.Parent = rightZone
+
+	-- ZONE 3: Top-Center Auto-Stack (Banners & Announcements)
+	local topCenterZone = Instance.new("Frame")
+	topCenterZone.Name = "TopCenterHudZone"
+	topCenterZone.AnchorPoint = Vector2.new(0.5, 0)
+	topCenterZone.Position = UDim2.new(0.5, 0, 0, 6)
+	topCenterZone.Size = UDim2.new(1, -24, 0, 0)
+	topCenterZone.AutomaticSize = Enum.AutomaticSize.Y
+	topCenterZone.BackgroundTransparency = 1
+	topCenterZone.Active = false
+	topCenterZone.ZIndex = 18
+	topCenterZone.Parent = hudRoot
+
+	local topCenterConstraint = Instance.new("UISizeConstraint")
+	topCenterConstraint.MaxSize = Vector2.new(700, 9999)
+	topCenterConstraint.Parent = topCenterZone
+
+	local topCenterLayout = Instance.new("UIListLayout")
+	topCenterLayout.FillDirection = Enum.FillDirection.Vertical
+	topCenterLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	topCenterLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+	topCenterLayout.Padding = UDim.new(0, 6)
+	topCenterLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	topCenterLayout.Parent = topCenterZone
+
+	local function placeTopBanner(obj: GuiObject, order: number, idealW: number, fixedH: number?)
+		clearLegacyScale(obj)
+		obj.LayoutOrder = order
+		obj.AnchorPoint = Vector2.new(0.5, 0)
+		if fixedH then
+			obj.Size = UDim2.new(1, 0, 0, fixedH)
+			obj.AutomaticSize = Enum.AutomaticSize.None
+		else
+			obj.Size = UDim2.new(1, 0, 0, 0)
+			obj.AutomaticSize = Enum.AutomaticSize.Y
+		end
+		local c = obj:FindFirstChildOfClass("UISizeConstraint")
+		if not c then
+			c = Instance.new("UISizeConstraint")
+			c.Parent = obj
+		end
+		c.MaxSize = Vector2.new(idealW, fixedH or 9999)
+		obj.Parent = topCenterZone
+	end
+
+	placeTopBanner(biomeBanner, 1, 400, 58)
+	if trailState.previewBar then
+		placeTopBanner(trailState.previewBar, 2, 520, 50)
+	end
+	placeTopBanner(eventBanner, 3, 560, 34)
+	placeTopBanner(rescueSuccessLbl, 4, 580, 44)
+	placeTopBanner(crateAnnounceFeed, 5, 680, nil)
+
+	do
+		local lastTopOffset = -1
+		leftUI.syncTopCenterOffset = function()
+			local wantY = if runAlertBanner.Visible then 66 else 6
+			if wantY ~= lastTopOffset then
+				lastTopOffset = wantY
+				topCenterZone.Position = UDim2.new(0.5, 0, 0, wantY)
+			end
+		end
+		leftUI.syncTopCenterOffset()
+	end
+
+	-- ZONE 4: Bottom-Center HUD (Lucky Cages + Ride/Drop)
+	clearLegacyScale(bottomCenterHud)
+	bottomCenterHud.AnchorPoint = Vector2.new(0.5, 1)
+	bottomCenterHud.Size = UDim2.fromOffset(340, 104)
+	bottomCenterHud.Parent = hudRoot
+
+	-- ZONE 5: Bottom-Right Event Countdown
+	clearLegacyScale(eventTimerBox)
+	eventTimerBox.AnchorPoint = Vector2.new(1, 1)
+	eventTimerBox.Size = UDim2.fromOffset(164, 40)
+	eventTimerBox.Parent = hudRoot
 
 	local modalScaleTargets: { GuiObject } = {
 		shopWindow,
@@ -7674,17 +7944,6 @@ do
 		settingsWindow,
 	}
 
-	local function ensureUiScale(target: GuiObject): UIScale
-		local existing = target:FindFirstChildOfClass("UIScale")
-		if existing then
-			return existing
-		end
-		local s = Instance.new("UIScale")
-		s.Name = "ResponsiveScale"
-		s.Parent = target
-		return s
-	end
-
 	local function updateResponsiveScales()
 		local cam = Workspace.CurrentCamera
 		local vp = gui.AbsoluteSize
@@ -7695,60 +7954,64 @@ do
 			vp = Vector2.new(1280, 720)
 		end
 
+		topLeftRow.Visible = false
+
+		local hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1.12)
+		globalScale.Scale = hudScale
+		hudRoot.Size = UDim2.fromScale(1 / hudScale, 1 / hudScale)
+		local logicalW = vp.X / hudScale
+		local logicalH = vp.Y / hudScale
+
 		local isTouch = UserInputService.TouchEnabled
 		local isPortraitPhone = (vp.X < 620)
 		local isCompact = (vp.Y < 540) or isPortraitPhone or (isTouch and vp.X < 1050)
-		local padX = if isCompact then 6 else 12
-		local padTop = if isCompact then 4 else 8
+		local isShortOrTouch = isTouch or (logicalH < 640)
 
-		local hudScale: number
-		local leftScale: number
-		local hotbarScale: number
-		local statsScale: number
-		local rightScale: number
-		local drawerScale: number
+		topCenterConstraint.MaxSize = Vector2.new(if isPortraitPhone then 370 else 700, 9999)
 
-		topLeftRow.Visible = false
-
-		if isCompact then
-			hudScale = math.clamp(math.min(vp.X / 920, vp.Y / 440), 0.58, 0.88)
-
-			local availH = vp.Y - padTop - 8
-			leftScale = math.clamp(math.min(hudScale, (availH * 0.54) / 186), 0.48, 0.82)
-			local leftH = math.round(186 * leftScale)
-			statsScale = math.clamp(math.min(hudScale, (availH - leftH - 8) / 76), 0.56, 0.88)
-			if isPortraitPhone then
-				statsScale = math.min(statsScale, 0.60)
-			end
-
-			-- Keep right 2x2 grid cleanly above bottom-right Jump Button & BottomRightTimer
-			rightScale = math.clamp(math.min(hudScale, (vp.Y - 134) / 160), 0.52, 0.82)
-			drawerScale = math.clamp(math.min((vp.X - math.round(148 * rightScale) - 16) / 276, (vp.Y - 12) / 312), 0.52, 0.90)
-
-			-- Keep Lucky Cages / Mount Action strictly between bottom-left stats and jump button, above mobile hotbar
-			hotbarScale = math.clamp(math.min((vp.X - 260) / 340, vp.Y / 440), 0.54, 0.80)
+		-- Left Column vertical spacing: Touch/short pushes actions to top-left above thumbstick; Desktop centers them
+		local midSpacerH: number
+		if isShortOrTouch then
+			midSpacerH = math.max(14, math.floor(logicalH - 16 - 186 - 80 - 6))
 		else
-			hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.78, 1.15)
-			leftScale = math.clamp(hudScale, 0.80, 1.05)
-			hotbarScale = math.clamp(hudScale, 0.82, 1.10)
-			statsScale = hudScale
-			rightScale = hudScale
-			drawerScale = hudScale
+			local maxMid = math.max(16, math.floor(logicalH - 16 - 186 - 80 - 12))
+			midSpacerH = math.clamp(math.floor(logicalH * 0.58 - 93 - 80 - 8), 16, maxMid)
+		end
+		leftMidSpacer.Size = UDim2.fromOffset(1, midSpacerH)
+
+		-- Right Zone positioning + defensive drawer height clamp on ultra-short touch screens
+		if isShortOrTouch then
+			rightZone.AnchorPoint = Vector2.new(1, 0)
+			rightZone.Position = UDim2.new(1, -12, 0, 8)
+			rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+			local maxDrawerH = math.clamp(math.floor(logicalH - math.round(104 / hudScale) - 58), 220, 312)
+			rightDrawerWrap.Size = UDim2.fromOffset(276, maxDrawerH)
+		else
+			rightZone.AnchorPoint = Vector2.new(1, 0.5)
+			rightZone.Position = UDim2.new(1, -12, 0.44, 0)
+			rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+			rightDrawerWrap.Size = UDim2.fromOffset(276, 312)
 		end
 
-		-- BottomLeftStats ALWAYS stays clean vertical floating text at bottom-left
-		do
-			local stLayout = statsCorner:FindFirstChildOfClass("UIListLayout")
-			local fRow = statsCorner:FindFirstChild("FriendBoostRow")
-			if stLayout then
-				stLayout.FillDirection = Enum.FillDirection.Vertical
-				stLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-				stLayout.Padding = UDim.new(0, 2)
-			end
-			if fRow and fRow:IsA("GuiObject") then fRow.Visible = true end
-			statsCorner.Size = UDim2.fromOffset(0, 76)
-			statsCorner.AnchorPoint = Vector2.new(0, 1)
-			statsCorner.Position = UDim2.new(0, padX, 1, if isCompact then -4 else -10)
+		-- Bottom-Right Event Timer clears mobile Jump Button only when TouchEnabled
+		if isTouch then
+			eventTimerBox.Position = UDim2.new(1, -12, 1, -math.round(104 / hudScale))
+		else
+			eventTimerBox.Position = UDim2.new(1, -14, 1, -12)
+		end
+
+		-- Bottom-Center HUD clears Roblox 3-slot (touch) or 10-slot (desktop) CoreGui hotbar
+		local physHotbarOffset = if isTouch then (if vp.X < 520 then 104 else 66) else 74
+		bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -math.round(physHotbarOffset / hudScale))
+
+		-- High-DisplayOrder Overlays (PopupToastGui & DangerOverlayHUD) share global hudScale
+		ensureUiScale(toastUI.stack).Scale = hudScale
+		toastUI.stack.Size = UDim2.fromOffset(math.min(620, math.max(300, math.floor(logicalW - 24))), 150)
+		toastUI.stack.Position = UDim2.new(0.5, 0, 0, math.round(10 * hudScale))
+		ensureUiScale(runAlertBanner).Scale = hudScale
+		runAlertBanner.Position = UDim2.new(0.5, 0, 0, math.round(8 * hudScale))
+		if leftUI.syncTopCenterOffset then
+			leftUI.syncTopCenterOffset()
 		end
 
 		-- Adaptive 2-col (narrow portrait phone) vs 3-col (landscape phone / tablet / desktop) grid modals
@@ -7780,85 +8043,26 @@ do
 			end
 		end
 
-		for _, target in ipairs(hudScaleTargets) do
-			if target == leftStack then
-				ensureUiScale(target).Scale = leftScale
-			elseif target == bottomCenterHud then
-				ensureUiScale(target).Scale = hotbarScale
-			elseif target == statsCorner then
-				ensureUiScale(target).Scale = statsScale
-			elseif target == rightEdgeBtns then
-				ensureUiScale(target).Scale = rightScale
-			elseif target == rightDrawerWrap then
-				ensureUiScale(target).Scale = drawerScale
-			else
-				ensureUiScale(target).Scale = hudScale
-			end
-		end
-
+		-- Fit centered modals including external protruding tabs (Index right tabs, Inventory left tabs + top Sell)
 		for _, modal in ipairs(modalScaleTargets) do
 			local mw = math.max(360, modal.Size.X.Offset)
-			local mh = math.max(320, modal.Size.Y.Offset)
-			local perModalScale = math.clamp(math.min((vp.X - 20) / mw, (vp.Y - 20) / mh), 0.48, 1.12)
-			ensureUiScale(modal).Scale = perModalScale
-			modal.Position = UDim2.fromScale(0.5, 0.5)
-		end
-
-		do
-			local pBar = trailState.previewBar
-			if pBar then
-				local pWidth = math.clamp(math.floor((vp.X - 24) / math.max(0.62, hudScale)), 330, 520)
-				pBar.Size = UDim2.fromOffset(pWidth, 50)
-				pBar.Position = UDim2.new(0.5, 0, 0, if isCompact then (padTop + 4) else 10)
+			local mh = math.max(300, modal.Size.Y.Offset)
+			local effW = mw
+			local effH = mh
+			local shiftX = 0
+			local shiftY = 0
+			if modal == indexWindow then
+				effW = mw + 114
+				shiftX = -57
+			elseif modal == invWindow then
+				effW = mw + 68
+				effH = mh + 46
+				shiftX = 34
+				shiftY = 23
 			end
-		end
-
-		-- Clean sky at top-center; side controls pinned to edges matching Images 2–7
-		if isCompact then
-			leftStack.AnchorPoint = Vector2.new(0, 0)
-			leftStack.Position = UDim2.fromOffset(padX, padTop + 4)
-
-			toastUI.stack.Position = UDim2.new(0.5, 0, 0, padTop + 4)
-			biomeBanner.Position = UDim2.new(0.5, 0, 0, padTop + 2)
-			eventBanner.Position = UDim2.new(0.5, 0, 0, padTop + math.round(44 * hudScale))
-			rescueSuccessLbl.Position = UDim2.new(0.5, 0, 0, padTop + math.round(68 * hudScale))
-
-			rightEdgeBtns.AnchorPoint = Vector2.new(1, 0)
-			rightEdgeBtns.Position = UDim2.new(1, -padX, 0, padTop + 4)
-			rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
-			rightDrawerWrap.Position = UDim2.new(1, -math.round(padX + 148 * rightScale), 0.5, 0)
-
-			-- BottomRightTimer cleanly above Jump Button
-			eventTimerBox.AnchorPoint = Vector2.new(1, 1)
-			eventTimerBox.Position = UDim2.new(1, -padX, 1, -104)
-
-			-- Lucky Cages + Mount Action cleanly above Roblox's 3-slot mobile CoreGui hotbar
-			bottomCenterHud.Position = UDim2.new(0.5, 0, 1, if vp.X < 520 then -108 else -62)
-		else
-			leftStack.AnchorPoint = Vector2.new(0, 0.5)
-			leftStack.Position = UDim2.new(0, 14, 0.44, 0)
-
-			toastUI.stack.Position = UDim2.new(0.5, 0, 0, 14)
-			biomeBanner.Position = UDim2.new(0.5, 0, 0, 8)
-			eventBanner.Position = UDim2.new(0.5, 0, 0, math.round(8 + 62 * hudScale))
-			rescueSuccessLbl.Position = UDim2.new(0.5, 0, 0, math.round(8 + 88 * hudScale))
-
-			rightEdgeBtns.AnchorPoint = Vector2.new(1, 0.5)
-			rightEdgeBtns.Position = UDim2.new(1, -12, 0.44, 0)
-			rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
-			rightDrawerWrap.Position = UDim2.new(1, -math.round(12 + 150 * rightScale), 0.44, 0)
-
-			eventTimerBox.AnchorPoint = Vector2.new(1, 1)
-			eventTimerBox.Position = UDim2.new(1, -14, 1, -12)
-
-			-- Place Lucky Cages + Mount Action cleanly above Roblox's 10-slot desktop CoreGui hotbar
-			bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -74)
-		end
-
-		if leftUI.treadPromoStack then
-			ensureUiScale(leftUI.treadPromoStack).Scale = leftScale
-			leftUI.treadPromoStack.AnchorPoint = leftStack.AnchorPoint
-			leftUI.treadPromoStack.Position = leftStack.Position
+			local perModalScale = math.clamp(math.min((vp.X - 24) / effW, (vp.Y - 24) / effH), 0.44, 1.12)
+			ensureUiScale(modal).Scale = perModalScale
+			modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round(shiftY * perModalScale))
 		end
 	end
 

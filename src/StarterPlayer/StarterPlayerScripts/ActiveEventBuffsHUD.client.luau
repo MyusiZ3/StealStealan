@@ -66,9 +66,28 @@ local function formatLongCountdown(sec: number): string
 	return string.format("%02d:%02d", m, remS)
 end
 
--- Locate MainGameHUD.BottomCenterHUD so we share its exact bottom anchoring & ResponsiveScale
+local function findBottomCenterHud(root: Instance, timeoutSec: number): GuiObject?
+	local found = root:FindFirstChild("BottomCenterHUD", true)
+	if found and found:IsA("GuiObject") then
+		return found
+	end
+	local deadline = os.clock() + timeoutSec
+	while os.clock() < deadline and root.Parent do
+		local desc = root.DescendantAdded:Wait()
+		if desc.Name == "BottomCenterHUD" and desc:IsA("GuiObject") then
+			return desc
+		end
+		local retry = root:FindFirstChild("BottomCenterHUD", true)
+		if retry and retry:IsA("GuiObject") then
+			return retry
+		end
+	end
+	return nil
+end
+
+-- Locate MainGameHUD.HudRoot.BottomCenterHUD (recursive) so we share its exact bottom anchoring & GlobalHudScale
 local mainHud = playerGui:FindFirstChild("MainGameHUD") or playerGui:WaitForChild("MainGameHUD", 25)
-local bottomCenterHud = if mainHud then (mainHud:FindFirstChild("BottomCenterHUD") or mainHud:WaitForChild("BottomCenterHUD", 25)) else nil
+local bottomCenterHud: GuiObject? = if mainHud then findBottomCenterHud(mainHud, 25) else nil
 
 local oldFallback = playerGui:FindFirstChild("ActiveEventBuffsFallbackGui")
 if oldFallback then
@@ -77,7 +96,7 @@ end
 
 local parentContainer: Instance
 local fallbackGui: ScreenGui? = nil
-if bottomCenterHud and bottomCenterHud:IsA("GuiObject") then
+if bottomCenterHud then
 	local oldBar = bottomCenterHud:FindFirstChild("ActiveEventBuffsBar")
 	if oldBar then
 		oldBar:Destroy()
@@ -105,12 +124,36 @@ trayFrame.ZIndex = 25
 trayFrame.Visible = false
 trayFrame.Parent = parentContainer
 
+local luckyWidget: Instance? = nil
+local mountActionBtn: Instance? = nil
+local dropCrateBtn: Instance? = nil
+local watchConns: { RBXScriptConnection } = {}
+local updateTrayPosition: () -> () = function() end
+
+local function bindBottomCenterChildren(bc: GuiObject)
+	for _, conn in ipairs(watchConns) do
+		conn:Disconnect()
+	end
+	table.clear(watchConns)
+	luckyWidget = bc:FindFirstChild("LuckyCagesWidget")
+	mountActionBtn = bc:FindFirstChild("MountActionButton")
+	dropCrateBtn = bc:FindFirstChild("DropCrateButton")
+	for _, watchObj in ipairs({ luckyWidget, mountActionBtn, dropCrateBtn }) do
+		if watchObj and watchObj:IsA("GuiObject") then
+			table.insert(watchConns, watchObj:GetPropertyChangedSignal("Visible"):Connect(function()
+				updateTrayPosition()
+			end))
+		end
+	end
+	updateTrayPosition()
+end
+
 -- Re-anchor cleanly if MainGameHUD is recreated at any point
 playerGui.ChildAdded:Connect(function(ch)
 	if ch.Name == "MainGameHUD" then
-		task.defer(function()
-			local bc = ch:FindFirstChild("BottomCenterHUD") or ch:WaitForChild("BottomCenterHUD", 10)
-			if bc and bc:IsA("GuiObject") and trayFrame.Parent ~= bc then
+		task.spawn(function()
+			local bc = findBottomCenterHud(ch, 10)
+			if bc and trayFrame.Parent ~= bc then
 				local dup = bc:FindFirstChild("ActiveEventBuffsBar")
 				if dup and dup ~= trayFrame then
 					dup:Destroy()
@@ -120,6 +163,7 @@ playerGui.ChildAdded:Connect(function(ch)
 					fallbackGui:Destroy()
 					fallbackGui = nil
 				end
+				bindBottomCenterChildren(bc)
 			end
 		end)
 	end
@@ -211,11 +255,7 @@ ttDetail.Text = ""
 ttDetail.ZIndex = 61
 ttDetail.Parent = tooltip
 
-local luckyWidget = if bottomCenterHud then bottomCenterHud:FindFirstChild("LuckyCagesWidget") else nil
-local mountActionBtn = if bottomCenterHud then bottomCenterHud:FindFirstChild("MountActionButton") else nil
-local dropCrateBtn = if bottomCenterHud then bottomCenterHud:FindFirstChild("DropCrateButton") else nil
-
-local function updateTrayPosition()
+updateTrayPosition = function()
 	if fallbackGui then
 		trayFrame.Position = UDim2.new(0.5, 0, 1, -86)
 		return
@@ -234,12 +274,11 @@ local function updateTrayPosition()
 	end
 end
 
-for _, watchObj in ipairs({ luckyWidget, mountActionBtn, dropCrateBtn }) do
-	if watchObj and watchObj:IsA("GuiObject") then
-		watchObj:GetPropertyChangedSignal("Visible"):Connect(updateTrayPosition)
-	end
+if bottomCenterHud then
+	bindBottomCenterChildren(bottomCenterHud)
+else
+	updateTrayPosition()
 end
-updateTrayPosition()
 
 local function getActiveTooltipBuffId(): string?
 	if heldBuffId and iconWidgets[heldBuffId] then

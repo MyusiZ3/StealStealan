@@ -147,9 +147,15 @@ local function ensureHopOffUI()
 	bSt.Parent = badge
 	boostBadge = badge
 
+	local badgeScale = Instance.new("UIScale")
+	badgeScale.Name = "ResponsiveScale"
+	badgeScale.Parent = badge
+
 	local btn = Instance.new("TextButton")
+	btn.Name = "HopOffButton"
+	btn.AnchorPoint = Vector2.new(0.5, 1)
 	btn.Size = UDim2.fromOffset(240, 40)
-	btn.Position = UDim2.new(0.5, -120, 0.78, 0)
+	btn.Position = UDim2.new(0.5, 0, 1, -142)
 	btn.BackgroundColor3 = Color3.fromRGB(224, 58, 52)
 	btn.Text = "JUMP / CLICK TO HOP OFF"
 	btn.TextColor3 = Color3.new(1, 1, 1)
@@ -162,6 +168,50 @@ local function ensureHopOffUI()
 	st.Thickness = 2.5
 	st.Color = Color3.fromRGB(14, 15, 18)
 	st.Parent = btn
+
+	local btnScale = Instance.new("UIScale")
+	btnScale.Name = "ResponsiveScale"
+	btnScale.Parent = btn
+
+	local function updateHopOffResponsive()
+		local cam = Workspace.CurrentCamera
+		local vp = sg.AbsoluteSize
+		if vp.X < 100 or vp.Y < 100 then
+			vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+		end
+		if vp.X < 100 or vp.Y < 100 then
+			vp = Vector2.new(1280, 720)
+		end
+		local sc = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1.12)
+		badgeScale.Scale = sc
+		btnScale.Scale = sc
+		badge.Position = UDim2.new(0.5, 0, 0, math.round(74 * sc))
+		local isTouch = UserInputService.TouchEnabled
+		local bottomOffset = if isTouch then (if vp.X < 520 then 166 else 128) else 142
+		btn.Position = UDim2.new(0.5, 0, 1, -bottomOffset)
+	end
+
+	local vpConn: RBXScriptConnection? = nil
+	local function bindHopOffCamera()
+		if vpConn then
+			vpConn:Disconnect()
+			vpConn = nil
+		end
+		local cam = Workspace.CurrentCamera
+		if cam then
+			vpConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(updateHopOffResponsive)
+		end
+		updateHopOffResponsive()
+	end
+	sg:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateHopOffResponsive)
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindHopOffCamera)
+	sg:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if sg.Enabled then
+			updateHopOffResponsive()
+		end
+	end)
+	bindHopOffCamera()
+	task.defer(updateHopOffResponsive)
 
 	btn.MouseButton1Click:Connect(function()
 		if onTreadmill then
