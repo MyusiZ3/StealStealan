@@ -11,6 +11,7 @@ local DefaultBiomeBuilder = require(ReplicatedStorage.Modules.ClassicStudBiomeBu
 local VoxelFusionMachineBuilder = require(ReplicatedStorage.Modules.VoxelFusionMachineBuilder)
 local VoxelTrailShopBuilder = require(ReplicatedStorage.Modules.VoxelTrailShopBuilder)
 local VoxelLassoShopBuilder = require(ReplicatedStorage.Modules.VoxelLassoShopBuilder)
+local VoxelVehicleShopBuilder = require(ReplicatedStorage.Modules.VoxelVehicleShopBuilder)
 local VoxelFloatingIslandBuilder = require(ReplicatedStorage.Modules.VoxelFloatingIslandBuilder)
 
 local SanctuarySixPlotGenerator = {}
@@ -465,13 +466,10 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 	})
 
 	-- 5. MID-HUB BOULEVARD STATIONS (Green Light/VFX Stand Zones, NO Stand Here Text!)
-	-- Vehicle Garage (Right side mid-hub)
-	local garageZone = Instance.new("Model")
-	garageZone.Name = "VehicleGaragePlaza"
-	garageZone.Parent = hub
-	cloneCuratedModel("Hero_VehicleGarage", CFrame.new(19, 6.0, 68) * CFrame.Angles(0, math.rad(-90), 0), 1.15, garageZone, 0.45, true)
-	cloneCuratedModel("Hero_SafariATV", CFrame.new(15.5, 3.0, 60.5) * CFrame.Angles(0, math.rad(-145), 0), 1.0, garageZone, 0.45, true)
-	addFloatingBoothLabel(Vector3.new(18.3, 15.2, 66.5), "🚙 CAR SHOP", Color3.fromRGB(110, 248, 128))
+	-- Full 3D Voxel Vehicle Shop (Right side mid-hub, preserving VehicleShopZone & economy)
+	VoxelVehicleShopBuilder.Build(CFrame.new(21.8, 0.55, 68.0) * CFrame.Angles(0, math.rad(-90), 0), {
+		parent = hub,
+	})
 	makeGreenStandZone({
 		name = "VehicleShopZone",
 		pos = Vector3.new(8.5, 0.42, 68),
