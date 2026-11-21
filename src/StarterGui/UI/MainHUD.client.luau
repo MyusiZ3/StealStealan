@@ -1032,7 +1032,7 @@ end
 local statsCorner = Instance.new("Frame")
 statsCorner.Name = "BottomLeftStats"
 statsCorner.AnchorPoint = Vector2.new(0, 1)
-statsCorner.Size = UDim2.fromOffset(0, 124)
+statsCorner.Size = UDim2.fromOffset(0, 76)
 statsCorner.AutomaticSize = Enum.AutomaticSize.XY
 statsCorner.Position = UDim2.new(0, 12, 1, -8)
 statsCorner.BackgroundTransparency = 1
@@ -1100,52 +1100,10 @@ do
 		end
 	end)
 
-	-- 2. Diamond / Gems Row
-	local diamondRow = Instance.new("Frame")
-	diamondRow.Name = "DiamondRow"
-	diamondRow.LayoutOrder = 2
-	diamondRow.Size = UDim2.fromOffset(0, 24)
-	diamondRow.AutomaticSize = Enum.AutomaticSize.X
-	diamondRow.BackgroundTransparency = 1
-	diamondRow.Active = false
-	diamondRow.Parent = statsCorner
-	local diamondLayout = Instance.new("UIListLayout")
-	diamondLayout.FillDirection = Enum.FillDirection.Horizontal
-	diamondLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	diamondLayout.Padding = UDim.new(0, 5)
-	diamondLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	diamondLayout.Parent = diamondRow
-
-	local diaIcon = makeOutlinedLabel(diamondRow, "💎", UDim2.fromOffset(22, 22), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.4)
-	diaIcon.LayoutOrder = 1
-	diaIcon.BackgroundTransparency = 1
-	diaIcon.Active = false
-	diaIcon.Interactable = false
-
-	local gemsValLbl = makeOutlinedLabel(diamondRow, "0", UDim2.fromOffset(0, 24), UDim2.fromOffset(0, 0), Color3.fromRGB(92, 218, 255), 2.5)
-	gemsValLbl.Name = "GemsVal"
-	gemsValLbl.LayoutOrder = 2
-	gemsValLbl.AutomaticSize = Enum.AutomaticSize.X
-	gemsValLbl.TextScaled = false
-	gemsValLbl.TextSize = 20
-	gemsValLbl.TextXAlignment = Enum.TextXAlignment.Left
-	gemsValLbl.Active = false
-	gemsValLbl.Interactable = false
-
-	local gemsMultLbl = makeOutlinedLabel(diamondRow, "x2.25", UDim2.fromOffset(0, 22), UDim2.fromOffset(0, 0), Color3.fromRGB(255, 224, 76), 2.2)
-	gemsMultLbl.Name = "GemsMult"
-	gemsMultLbl.LayoutOrder = 3
-	gemsMultLbl.AutomaticSize = Enum.AutomaticSize.X
-	gemsMultLbl.TextScaled = false
-	gemsMultLbl.TextSize = 16
-	gemsMultLbl.TextXAlignment = Enum.TextXAlignment.Left
-	gemsMultLbl.Active = false
-	gemsMultLbl.Interactable = false
-
-	-- 3. Speed Row
+	-- 2. Speed Row
 	local speedRow = Instance.new("Frame")
 	speedRow.Name = "SpeedRow"
-	speedRow.LayoutOrder = 3
+	speedRow.LayoutOrder = 2
 	speedRow.Size = UDim2.fromOffset(0, 26)
 	speedRow.AutomaticSize = Enum.AutomaticSize.X
 	speedRow.BackgroundTransparency = 1
@@ -1222,10 +1180,10 @@ do
 		pPad.Parent = srcPill
 	end
 
-	-- 4. Cash Row
+	-- 3. Cash Row
 	cashRow = Instance.new("Frame")
 	cashRow.Name = "CashRow"
-	cashRow.LayoutOrder = 4
+	cashRow.LayoutOrder = 3
 	cashRow.Size = UDim2.fromOffset(0, 26)
 	cashRow.AutomaticSize = Enum.AutomaticSize.X
 	cashRow.BackgroundTransparency = 1
@@ -1261,38 +1219,6 @@ do
 	cashMultLbl.TextXAlignment = Enum.TextXAlignment.Left
 	cashMultLbl.Active = false
 	cashMultLbl.Interactable = false
-
-	-- 5. Ticket / Star Row
-	local ticketRow = Instance.new("Frame")
-	ticketRow.Name = "TicketRow"
-	ticketRow.LayoutOrder = 5
-	ticketRow.Size = UDim2.fromOffset(0, 22)
-	ticketRow.AutomaticSize = Enum.AutomaticSize.X
-	ticketRow.BackgroundTransparency = 1
-	ticketRow.Active = false
-	ticketRow.Parent = statsCorner
-	local ticketLayout = Instance.new("UIListLayout")
-	ticketLayout.FillDirection = Enum.FillDirection.Horizontal
-	ticketLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	ticketLayout.Padding = UDim.new(0, 5)
-	ticketLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	ticketLayout.Parent = ticketRow
-
-	local tickIcon = makeOutlinedLabel(ticketRow, "⭐", UDim2.fromOffset(22, 22), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.5)
-	tickIcon.LayoutOrder = 1
-	tickIcon.BackgroundTransparency = 1
-	tickIcon.Active = false
-	tickIcon.Interactable = false
-
-	local ticketValLbl = makeOutlinedLabel(ticketRow, "1.1K", UDim2.fromOffset(0, 22), UDim2.fromOffset(0, 0), Color3.fromRGB(255, 218, 62), 2.6)
-	ticketValLbl.Name = "TicketVal"
-	ticketValLbl.LayoutOrder = 2
-	ticketValLbl.AutomaticSize = Enum.AutomaticSize.X
-	ticketValLbl.TextScaled = false
-	ticketValLbl.TextSize = 19
-	ticketValLbl.TextXAlignment = Enum.TextXAlignment.Left
-	ticketValLbl.Active = false
-	ticketValLbl.Interactable = false
 end
 
 -- ============================================================================
@@ -6753,13 +6679,6 @@ refreshSpeedAndCashDisplay = function()
 		end
 	end
 
-	local diaRow = statsCorner:FindFirstChild("DiamondRow")
-	if diaRow then
-		local gLbl = diaRow:FindFirstChild("GemsVal") :: TextLabel?
-		if gLbl then
-			gLbl.Text = FormatUtil.Number(profile.gems or 0)
-		end
-	end
 	if leftUI.refreshRebirthBadge then
 		leftUI.refreshRebirthBadge()
 	end
@@ -7581,9 +7500,9 @@ do
 			local availH = vp.Y - padTop - 8
 			leftScale = math.clamp(math.min(hudScale, (availH * 0.54) / 186), 0.48, 0.82)
 			local leftH = math.round(186 * leftScale)
-			statsScale = math.clamp(math.min(hudScale, (availH - leftH - 8) / 124), 0.50, 0.82)
+			statsScale = math.clamp(math.min(hudScale, (availH - leftH - 8) / 76), 0.56, 0.88)
 			if isPortraitPhone then
-				statsScale = math.min(statsScale, 0.54)
+				statsScale = math.min(statsScale, 0.60)
 			end
 
 			-- Keep right 2x2 grid cleanly above bottom-right Jump Button & BottomRightTimer
@@ -7601,19 +7520,17 @@ do
 			drawerScale = hudScale
 		end
 
-		-- BottomLeftStats ALWAYS stays clean vertical floating text at bottom-left (Images 2–7)
+		-- BottomLeftStats ALWAYS stays clean vertical floating text at bottom-left
 		do
 			local stLayout = statsCorner:FindFirstChildOfClass("UIListLayout")
 			local fRow = statsCorner:FindFirstChild("FriendBoostRow")
-			local tRow = statsCorner:FindFirstChild("TicketRow")
 			if stLayout then
 				stLayout.FillDirection = Enum.FillDirection.Vertical
 				stLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
 				stLayout.Padding = UDim.new(0, 2)
 			end
 			if fRow and fRow:IsA("GuiObject") then fRow.Visible = true end
-			if tRow and tRow:IsA("GuiObject") then tRow.Visible = true end
-			statsCorner.Size = UDim2.fromOffset(0, 124)
+			statsCorner.Size = UDim2.fromOffset(0, 76)
 			statsCorner.AnchorPoint = Vector2.new(0, 1)
 			statsCorner.Position = UDim2.new(0, padX, 1, if isCompact then -4 else -10)
 		end
