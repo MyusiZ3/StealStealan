@@ -9,6 +9,7 @@ local PlotVisualBuilder = require(ReplicatedStorage.Modules.PlotVisualBuilder)
 local PlotPrefabSystem = require(ReplicatedStorage.Modules.PlotPrefabSystem)
 local DefaultBiomeBuilder = require(ReplicatedStorage.Modules.ClassicStudBiomeBuilder)
 local VoxelFusionMachineBuilder = require(ReplicatedStorage.Modules.VoxelFusionMachineBuilder)
+local VoxelTrailShopBuilder = require(ReplicatedStorage.Modules.VoxelTrailShopBuilder)
 local VoxelFloatingIslandBuilder = require(ReplicatedStorage.Modules.VoxelFloatingIslandBuilder)
 
 local SanctuarySixPlotGenerator = {}
@@ -449,9 +450,10 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 		accentColor = Color3.fromRGB(84, 255, 132),
 	})
 
-	-- 4. FRONT-RIGHT PLAZA (Z ~ 120..132): Trail Shop + 3-Board Leaderboard Wall!
-	cloneCuratedModel("Hero_ShopBooth", CFrame.new(34, 6, 132) * CFrame.Angles(0, math.rad(180), 0), 0.95, hub, 0.45, true)
-	addFloatingBoothLabel(Vector3.new(34, 14.5, 132), "⚡ TRAIL SHOP", Color3.fromRGB(78, 226, 255))
+	-- 4. FRONT-RIGHT PLAZA (Z ~ 120..133.5): Full 3D Voxel Trail Shop + 3-Board Leaderboard Wall!
+	VoxelTrailShopBuilder.Build(CFrame.new(34, 0, 133.5) * CFrame.Angles(0, math.rad(180), 0), {
+		parent = hub,
+	})
 	makeGreenStandZone({
 		name = "TrailShopZone",
 		pos = Vector3.new(34, 0.42, 122),
