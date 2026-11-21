@@ -55,47 +55,115 @@ local function populateBoard(boardName: string, entries: { any }, iconStr: strin
 	local count = math.min(100, #entries)
 	for i = 1, count do
 		local entry = entries[i]
+		local isTop3 = (i <= 3)
 		local row = Instance.new("Frame")
 		row.Name = "Row_" .. tostring(i)
 		row.LayoutOrder = i
-		row.Size = UDim2.new(1, -8, 0, 68)
-		row.BackgroundColor3 = if i % 2 == 1 then Color3.fromRGB(48, 56, 72) else Color3.fromRGB(60, 70, 88)
-		row.BackgroundTransparency = 0.06
+		row.Size = UDim2.new(1, -8, 0, if isTop3 then 62 else 54)
+		row.BackgroundColor3 = if isTop3
+			then Color3.fromRGB(255, 248, 234)
+			elseif i % 2 == 1 then Color3.fromRGB(246, 232, 206)
+			else Color3.fromRGB(236, 218, 188)
+		row.BackgroundTransparency = 0.04
 		row.Parent = scroll
 
 		local rc = Instance.new("UICorner")
 		rc.CornerRadius = UDim.new(0, 10)
 		rc.Parent = row
-		makeStroke(row, if i <= 3 then 2.6 else 1.8, if i == 1 then Color3.fromRGB(255, 214, 54) elseif i == 2 then Color3.fromRGB(210, 224, 240) elseif i == 3 then Color3.fromRGB(224, 138, 72) else accentColor)
+		makeStroke(
+			row,
+			if isTop3 then 2.8 else 1.5,
+			if i == 1 then Color3.fromRGB(244, 186, 42)
+				elseif i == 2 then Color3.fromRGB(172, 186, 206)
+				elseif i == 3 then Color3.fromRGB(214, 126, 62)
+				else Color3.fromRGB(212, 186, 146)
+		)
 
-		-- Player Avatar Headshot (Clean Left Padding)
+		-- Rank Badge: Gold/Silver/Bronze Crown Pill for 1-3, crisp bold number for 4-100
+		if isTop3 then
+			local rankPill = Instance.new("Frame")
+			rankPill.Name = "RankPill"
+			rankPill.Size = UDim2.fromOffset(48, 44)
+			rankPill.Position = UDim2.fromOffset(8, 9)
+			rankPill.BackgroundColor3 = Color3.new(1, 1, 1)
+			rankPill.Parent = row
+			local rpc = Instance.new("UICorner")
+			rpc.CornerRadius = UDim.new(0, 9)
+			rpc.Parent = rankPill
+			makeStroke(rankPill, 2.2, Color3.fromRGB(72, 46, 24))
+
+			local rpg = Instance.new("UIGradient")
+			rpg.Rotation = 90
+			if i == 1 then
+				rpg.Color = ColorSequence.new(Color3.fromRGB(255, 228, 78), Color3.fromRGB(228, 152, 22))
+			elseif i == 2 then
+				rpg.Color = ColorSequence.new(Color3.fromRGB(238, 244, 252), Color3.fromRGB(164, 178, 198))
+			else
+				rpg.Color = ColorSequence.new(Color3.fromRGB(248, 168, 98), Color3.fromRGB(186, 94, 34))
+			end
+			rpg.Parent = rankPill
+
+			local rankLbl = Instance.new("TextLabel")
+			rankLbl.Size = UDim2.fromScale(0.92, 0.88)
+			rankLbl.Position = UDim2.fromScale(0.04, 0.06)
+			rankLbl.BackgroundTransparency = 1
+			rankLbl.Text = "👑" .. tostring(i)
+			rankLbl.TextColor3 = Color3.new(1, 1, 1)
+			rankLbl.Font = Enum.Font.FredokaOne
+			rankLbl.TextScaled = true
+			rankLbl.Parent = rankPill
+			makeStroke(rankLbl, 2.0, Color3.fromRGB(48, 28, 14))
+		else
+			local rankLbl = Instance.new("TextLabel")
+			rankLbl.Size = UDim2.fromOffset(44, 34)
+			rankLbl.Position = UDim2.fromOffset(8, 10)
+			rankLbl.BackgroundTransparency = 1
+			rankLbl.Text = tostring(i)
+			rankLbl.TextColor3 = Color3.fromRGB(92, 54, 26)
+			rankLbl.Font = Enum.Font.FredokaOne
+			rankLbl.TextScaled = true
+			rankLbl.Parent = row
+			local rtsc = Instance.new("UITextSizeConstraint")
+			rtsc.MinTextSize = 14
+			rtsc.MaxTextSize = 26
+			rtsc.Parent = rankLbl
+		end
+
+		-- Player Avatar Headshot
+		local avSz = if isTop3 then 44 else 38
 		local avatar = Instance.new("ImageLabel")
-		avatar.Size = UDim2.fromOffset(52, 52)
-		avatar.Position = UDim2.fromOffset(8, 8)
-		avatar.BackgroundColor3 = Color3.fromRGB(24, 28, 36)
+		avatar.Size = UDim2.fromOffset(avSz, avSz)
+		avatar.Position = UDim2.fromOffset(if isTop3 then 64 else 58, if isTop3 then 9 else 8)
+		avatar.BackgroundColor3 = Color3.fromRGB(218, 196, 164)
 		avatar.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=100&h=100", tonumber(entry.userId) or 1)
 		avatar.Parent = row
 		local ac = Instance.new("UICorner")
 		ac.CornerRadius = UDim.new(0, 8)
 		ac.Parent = avatar
-		makeStroke(avatar, 1.8)
+		makeStroke(avatar, 1.8, Color3.fromRGB(118, 78, 44))
 
-		-- Rank Badge (#1, #2, #3...) neatly to the right of Avatar without overlapping face or text
-		local rankLbl = Instance.new("TextLabel")
-		rankLbl.Size = UDim2.fromOffset(44, 26)
-		rankLbl.Position = UDim2.fromOffset(66, 21)
-		rankLbl.BackgroundTransparency = 1
-		rankLbl.Text = "#" .. tostring(i)
-		rankLbl.TextColor3 = if i == 1 then Color3.fromRGB(255, 224, 62) elseif i == 2 then Color3.fromRGB(222, 232, 248) elseif i == 3 then Color3.fromRGB(238, 152, 82) else Color3.new(1, 1, 1)
-		rankLbl.Font = Enum.Font.FredokaOne
-		rankLbl.TextScaled = true
-		rankLbl.Parent = row
-		makeStroke(rankLbl, 2.2)
+		local leftX = if isTop3 then 116 else 104
+		-- Player Username (Left-Middle, High-Contrast Dark Brown on Cream)
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Size = UDim2.new(0.48, -leftX * 0.45, 1, -10)
+		nameLbl.Position = UDim2.fromOffset(leftX, 5)
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Text = "@" .. tostring(entry.username or "Ranger")
+		nameLbl.TextColor3 = Color3.fromRGB(64, 36, 18)
+		nameLbl.Font = Enum.Font.FredokaOne
+		nameLbl.TextScaled = true
+		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.Parent = row
+		local ntsc = Instance.new("UITextSizeConstraint")
+		ntsc.MinTextSize = 13
+		ntsc.MaxTextSize = if isTop3 then 24 else 21
+		ntsc.Parent = nameLbl
 
-		-- Value (Top Right with breathing margin)
+		-- Ranked Stat Value (Right-Aligned, Rich Saturated Theme Color)
 		local valLbl = Instance.new("TextLabel")
-		valLbl.Size = UDim2.new(1, -124, 0, 28)
-		valLbl.Position = UDim2.fromOffset(112, 6)
+		valLbl.Size = UDim2.new(0.48, -14, 1, -10)
+		valLbl.Position = UDim2.new(0.52, 0, 0, 5)
 		valLbl.BackgroundTransparency = 1
 		valLbl.Text = iconStr .. " " .. formatFn(tonumber(entry.value) or 0)
 		valLbl.TextColor3 = accentColor
@@ -103,20 +171,11 @@ local function populateBoard(boardName: string, entries: { any }, iconStr: strin
 		valLbl.TextScaled = true
 		valLbl.TextXAlignment = Enum.TextXAlignment.Right
 		valLbl.Parent = row
-		makeStroke(valLbl, 2.2)
-
-		-- Username (Bottom Right with clean spacing)
-		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Size = UDim2.new(1, -124, 0, 24)
-		nameLbl.Position = UDim2.fromOffset(112, 36)
-		nameLbl.BackgroundTransparency = 1
-		nameLbl.Text = "@" .. tostring(entry.username or "Ranger")
-		nameLbl.TextColor3 = if i <= 3 then Color3.fromRGB(255, 226, 98) else Color3.new(1, 1, 1)
-		nameLbl.Font = Enum.Font.FredokaOne
-		nameLbl.TextScaled = true
-		nameLbl.TextXAlignment = Enum.TextXAlignment.Right
-		nameLbl.Parent = row
-		makeStroke(nameLbl, 2.2)
+		local vtsc = Instance.new("UITextSizeConstraint")
+		vtsc.MinTextSize = 14
+		vtsc.MaxTextSize = if isTop3 then 26 else 22
+		vtsc.Parent = valLbl
+		makeStroke(valLbl, 1.4, Color3.fromRGB(40, 24, 12))
 	end
 end
 
@@ -124,13 +183,13 @@ local function renderAllBoards()
 	if type(currentPayload) ~= "table" then
 		return
 	end
-	populateBoard("TopMoneyBoard", currentPayload.moneyPerSec or {}, "💵", Color3.fromRGB(108, 255, 118), function(v)
+	populateBoard("TopMoneyBoard", currentPayload.moneyPerSec or {}, "💵", Color3.fromRGB(28, 162, 62), function(v)
 		return "$" .. FormatUtil.Number(v) .. "/s"
 	end)
-	populateBoard("TopSpeedBoard", currentPayload.speed or {}, "👟", Color3.fromRGB(96, 214, 255), function(v)
+	populateBoard("TopSpeedBoard", currentPayload.speed or {}, "👟", Color3.fromRGB(24, 118, 228), function(v)
 		return FormatUtil.Number(v)
 	end)
-	populateBoard("TopPlaytimeBoard", currentPayload.playtime or {}, "🕒", Color3.fromRGB(255, 132, 168), function(v)
+	populateBoard("TopPlaytimeBoard", currentPayload.playtime or {}, "🕒", Color3.fromRGB(154, 42, 192), function(v)
 		return formatPlaytime(v)
 	end)
 end
