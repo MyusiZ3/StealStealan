@@ -35,8 +35,17 @@ function PlotPrefabSystem.EnsureClassicStudsVariant(): MaterialVariant
 end
 
 PlotPrefabSystem.PLOT_BASE_Y = -0.98 -- PlotBase Size.Y = 2 -> top at +0.02 (flush with HubFloor Y=0 without Z-fighting)
-PlotPrefabSystem.Z_POSITIONS = { -82, -4, 74 }
+PlotPrefabSystem.Z_POSITIONS = { -84, -6, 72 }
 PlotPrefabSystem.PREFAB_ORIGIN_CF = CFrame.new(0, PlotPrefabSystem.PLOT_BASE_Y, 0)
+
+local SHALLOW_ARC_SLOTS: { { x: number, z: number, yawDeg: number } } = {
+	[1] = { x = -62, z = -84, yawDeg = -96 },
+	[2] = { x = -72, z = -6, yawDeg = -90 },
+	[3] = { x = -62, z = 72, yawDeg = -84 },
+	[4] = { x = 62, z = -84, yawDeg = 96 },
+	[5] = { x = 72, z = -6, yawDeg = 90 },
+	[6] = { x = 62, z = 72, yawDeg = 84 },
+}
 
 local PLOT_INDEX_PARTS = {
 	OpenPaddockFloor = true,
@@ -48,11 +57,14 @@ local PLOT_INDEX_PARTS = {
 }
 
 function PlotPrefabSystem.GetPlotSlotCFrame(plotIndex: number): CFrame
+	local slot = SHALLOW_ARC_SLOTS[plotIndex]
+	if slot then
+		return CFrame.new(Vector3.new(slot.x, PlotPrefabSystem.PLOT_BASE_Y, slot.z)) * CFrame.Angles(0, math.rad(slot.yawDeg), 0)
+	end
 	local col = if plotIndex <= 3 then 1 else 2
 	local row = ((plotIndex - 1) % 3) + 1
 	local x = if col == 1 then -62 else 62
-	local facingDirX = if col == 1 then 1 else -1
-	local yaw = if facingDirX > 0 then -math.pi / 2 else math.pi / 2
+	local yaw = if col == 1 then -math.pi / 2 else math.pi / 2
 	local z = PlotPrefabSystem.Z_POSITIONS[row] or 0
 	return CFrame.new(Vector3.new(x, PlotPrefabSystem.PLOT_BASE_Y, z)) * CFrame.Angles(0, yaw, 0)
 end
@@ -266,7 +278,7 @@ function PlotPrefabSystem.InstantiatePlotFromPrefab(prefab: Model, plotIndex: nu
 	return clone
 end
 
-function PlotPrefabSystem.SyncAllPlotsFromPrefab(worldFolder: Instance?, createIfMissing: boolean?): number
+function PlotPrefabSystem.SyncAllPlotsFromPrefab(worldFolder: Instance?, createIfMissing: boolean?, useDefaultSlots: boolean?): number
 	if not worldFolder then
 		return 0
 	end
@@ -289,13 +301,15 @@ function PlotPrefabSystem.SyncAllPlotsFromPrefab(worldFolder: Instance?, createI
 	end
 
 	local existingSlots: { [number]: CFrame } = {}
-	for _, child in ipairs(plotsFolder:GetChildren()) do
-		if child:IsA("Model") then
-			local pIdx = tonumber(child:GetAttribute("PlotIndex"))
-			if pIdx then
-				local base = child.PrimaryPart or child:FindFirstChild("PlotBase")
-				if base and base:IsA("BasePart") then
-					existingSlots[pIdx] = base.CFrame
+	if not useDefaultSlots then
+		for _, child in ipairs(plotsFolder:GetChildren()) do
+			if child:IsA("Model") then
+				local pIdx = tonumber(child:GetAttribute("PlotIndex"))
+				if pIdx then
+					local base = child.PrimaryPart or child:FindFirstChild("PlotBase")
+					if base and base:IsA("BasePart") then
+						existingSlots[pIdx] = base.CFrame
+					end
 				end
 			end
 		end
@@ -304,7 +318,9 @@ function PlotPrefabSystem.SyncAllPlotsFromPrefab(worldFolder: Instance?, createI
 	local synced = 0
 	for i = 1, 6 do
 		local oldPlot = plotsFolder:FindFirstChild("Plot_" .. tostring(i))
-		local targetCF = existingSlots[i] or PlotPrefabSystem.GetPlotSlotCFrame(i)
+		local targetCF = if useDefaultSlots
+			then PlotPrefabSystem.GetPlotSlotCFrame(i)
+			else (existingSlots[i] or PlotPrefabSystem.GetPlotSlotCFrame(i))
 		if oldPlot then
 			oldPlot:Destroy()
 		end

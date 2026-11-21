@@ -13,6 +13,7 @@ local VoxelTrailShopBuilder = require(ReplicatedStorage.Modules.VoxelTrailShopBu
 local VoxelLassoShopBuilder = require(ReplicatedStorage.Modules.VoxelLassoShopBuilder)
 local VoxelVehicleShopBuilder = require(ReplicatedStorage.Modules.VoxelVehicleShopBuilder)
 local VoxelFloatingIslandBuilder = require(ReplicatedStorage.Modules.VoxelFloatingIslandBuilder)
+local SanctuaryHubLandscapeBuilder = require(ReplicatedStorage.Modules.SanctuaryHubLandscapeBuilder)
 
 local SanctuarySixPlotGenerator = {}
 
@@ -119,22 +120,10 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 		name = "CentralBoulevard",
 		size = Vector3.new(44, 0.6, 290),
 		cframe = CFrame.new(0, 0.25, 5),
-		color = Color3.fromRGB(162, 158, 148),
-		material = Enum.Material.Plastic,
-		materialVariant = "Studs",
+		color = Color3.fromRGB(184, 178, 168),
+		material = Enum.Material.SmoothPlastic,
 		parent = hub,
 	})
-
-	for _, side in { -22.5, 22.5 } do
-		makePart({
-			name = "BoulevardCurb_" .. tostring(side),
-			size = Vector3.new(2, 1.0, 290),
-			cframe = CFrame.new(side, 0.5, 5),
-			color = Color3.fromRGB(238, 224, 178),
-			studded = true,
-			parent = hub,
-		})
-	end
 
 	-- SpawnPlaza & RangerSpawn removed: players spawn/teleport directly onto their Sanctuary Plot
 
@@ -466,29 +455,35 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 	})
 
 	-- 5. MID-HUB BOULEVARD STATIONS (Green Light/VFX Stand Zones, NO Stand Here Text!)
-	-- Full 3D Voxel Vehicle Shop (Right side mid-hub, preserving VehicleShopZone & economy)
-	VoxelVehicleShopBuilder.Build(CFrame.new(21.8, 0.55, 68.0) * CFrame.Angles(0, math.rad(-90), 0), {
+	-- Full 3D Voxel Vehicle Shop (Right side mid-hub, neatly framed between Plot_5 & Plot_6 shallow-arc gap)
+	VoxelVehicleShopBuilder.Build(CFrame.new(22.5, 0.55, 36.0) * CFrame.Angles(0, math.rad(-90), 0), {
 		parent = hub,
 	})
 	makeGreenStandZone({
 		name = "VehicleShopZone",
-		pos = Vector3.new(8.5, 0.42, 68),
+		pos = Vector3.new(9.5, 0.42, 36),
 		radius = 5.8,
 		modalName = "Vehicles",
 		accentColor = Color3.fromRGB(84, 255, 132),
 	})
 
 	-- Rebirth is accessed directly from the HUD button (former 3D Portal asset is now the Merge Machine)
-	-- Animal Index & Merchant Booth (Right side boulevard)
-	cloneCuratedModel("Hero_ShopBooth", CFrame.new(18, 6, 12) * CFrame.Angles(0, math.rad(-90), 0), 0.95, hub, 0.45, true)
-	addFloatingBoothLabel(Vector3.new(18, 14.5, 12), "📖 ANIMAL INDEX", Color3.fromRGB(218, 162, 255))
+	-- Animal Index & Merchant Stand Zone (Right side of widened Central Plaza)
 	makeGreenStandZone({
 		name = "IndexMerchantZone",
-		pos = Vector3.new(8.5, 0.42, 12),
+		pos = Vector3.new(8.5, 0.58, 12),
 		radius = 5.5,
 		modalName = "Index",
 		accentColor = Color3.fromRGB(84, 255, 132),
 	})
+	local imz = hub:FindFirstChild("IndexMerchantZone")
+	if imz and imz:IsA("BasePart") then
+		imz.Position = Vector3.new(8.5, 0.58, 12)
+	end
+	local imzIn = hub:FindFirstChild("IndexMerchantZone_Inner")
+	if imzIn and imzIn:IsA("BasePart") then
+		imzIn.Position = Vector3.new(8.5, 0.59, 12)
+	end
 
 	-- 6. Grand Sanctuary Safe-Zone Exit Barrier at Z = 148.5 (Open Horizon — NO Gapura!)
 	local gateFolder = Instance.new("Model")
@@ -541,27 +536,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 			parent = hub,
 		})
 		sideWall.CastShadow = false
-
-		-- Crisp Low Rim Trim along cliff dropoff edge
-		makePart({
-			name = "HubEdgeTrim_" .. tostring(xSide),
-			size = Vector3.new(3.2, 0.9, 294),
-			cframe = CFrame.new(xSide - (if xSide > 0 then 1.5 else -1.5), 0.35, 5),
-			color = Color3.fromRGB(226, 214, 184),
-			material = Enum.Material.Cobblestone,
-			studded = true,
-			parent = hub,
-		})
 	end
-	makePart({
-		name = "HubEdgeTrim_Back",
-		size = Vector3.new(264, 0.9, 3.2),
-		cframe = CFrame.new(0, 0.35, -139),
-		color = Color3.fromRGB(226, 214, 184),
-		material = Enum.Material.Cobblestone,
-		studded = true,
-		parent = hub,
-	})
 
 	-- Floating Island Rock Underside & Cliff Dropoff Hull beneath SanctuaryHub
 	local islandHullSpecs = {
@@ -612,155 +587,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 		end
 	end
 
-	-- Stepped Voxel Hub Perimeter Nature, Mosaic & Showroom/Plaza Surroundings (Zero Colliders! Safely outside Plots!)
-	local hubDecorFolder = Instance.new("Folder")
-	hubDecorFolder.Name = "HubPerimeterNature"
-	hubDecorFolder.Parent = hub
-
-	local hubRng = Random.new(90210)
-	local hubShades = {
-		Color3.fromRGB(104, 186, 82),
-		Color3.fromRGB(84, 158, 72),
-		Color3.fromRGB(118, 198, 90),
-	}
-	-- Subtle Studded Mosaic Turf along Outer Hub Lawn (|X| = 108..126 and Back Lawn Z = -134..-120)
-	for z = -126, 134, 24 do
-		for _, xSide in ipairs({ -118, 118 }) do
-			local turf = makePart({
-				name = "HubMosaicTurf",
-				size = Vector3.new(18, 0.14, 22),
-				cframe = CFrame.new(xSide, 0.06, z),
-				color = hubShades[hubRng:NextInteger(1, #hubShades)],
-				material = Enum.Material.Plastic,
-				materialVariant = "Studs",
-				studded = true,
-				canCollide = false,
-				canQuery = false,
-				parent = hubDecorFolder,
-			})
-			turf.CanTouch = false
-		end
-	end
-
-	-- Outer Perimeter Voxel Forest, Stepped Lawn Mounds, Wildflowers, Boulders & Berry Bushes (|X| = 112..126)
-	local perimeterTrees = {
-		biomeBuilder.BuildLushVoxelTreeWithVines,
-		biomeBuilder.BuildPineTreeTall,
-		biomeBuilder.BuildOakTreeBroad,
-		biomeBuilder.BuildBirchTreeForest,
-	}
-	local perimeterFlora = {
-		biomeBuilder.BuildWildflowerPatch,
-		biomeBuilder.BuildBerryBush,
-		biomeBuilder.BuildFernCluster,
-		biomeBuilder.BuildMushroomCluster,
-		biomeBuilder.BuildMossyBoulder,
-	}
-
-	for _, xSide in ipairs({ -1, 1 }) do
-		for z = -130, 136, 28 do
-			local tx = xSide * hubRng:NextNumber(112, 124)
-			local moundH = hubRng:NextNumber(1.2, 2.6)
-			local mound = makePart({
-				name = "PerimeterSteppedMound",
-				size = Vector3.new(16, moundH, 20),
-				cframe = CFrame.new(xSide * 120, moundH * 0.5, z),
-				color = hubShades[hubRng:NextInteger(1, #hubShades)],
-				material = Enum.Material.Plastic,
-				materialVariant = "Studs",
-				studded = true,
-				canCollide = false,
-				canQuery = false,
-				parent = hubDecorFolder,
-			})
-			mound.CanTouch = false
-			mound.CastShadow = false
-
-			local treeFn = perimeterTrees[hubRng:NextInteger(1, #perimeterTrees)]
-			local sc = hubRng:NextNumber(0.95, 1.48)
-			local yaw = (if xSide > 0 then 0.5 else -0.5) + z * 0.03
-			placeDecorModel(treeFn(CFrame.new(tx, moundH * 0.85, z) * CFrame.Angles(0, yaw, 0), sc, hubDecorFolder), hubDecorFolder)
-
-			local flFn = perimeterFlora[hubRng:NextInteger(1, #perimeterFlora)]
-			placeDecorModel(flFn(CFrame.new(xSide * hubRng:NextNumber(109, 117), 0, z + 11) * CFrame.Angles(0, yaw + 1.0, 0), hubRng:NextNumber(0.85, 1.25), hubDecorFolder), hubDecorFolder)
-		end
-	end
-
-	-- Rear Hub Horizon Edge Decor (Z = -134..-124, safely behind Plot_1 & Plot_4)
-	for x = -114, 114, 38 do
-		if math.abs(x) > 28 then
-			local tFn = perimeterTrees[hubRng:NextInteger(1, #perimeterTrees)]
-			placeDecorModel(tFn(CFrame.new(x, 0, -129) * CFrame.Angles(0, hubRng:NextNumber(0, 6.28), 0), hubRng:NextNumber(1.05, 1.55), hubDecorFolder), hubDecorFolder)
-			placeDecorModel(biomeBuilder.BuildWildflowerPatch(CFrame.new(x + 8, 0, -123), 1.15, hubDecorFolder), hubDecorFolder)
-		end
-	end
-
-	-- Boulevard Curb Lantern Fences & Flower Clusters in the clean spaces between Plot rows (Z = -124, -43, 35, 110)
-	for _, zGap in ipairs({ -124, -43, 35, 110 }) do
-		for _, xSide in ipairs({ -1, 1 }) do
-			placeDecorModel(
-				biomeBuilder.BuildVoxelFenceWithLantern(CFrame.new(xSide * 25.5, 0.2, zGap) * CFrame.Angles(0, math.rad(90), 0), 0.88, hubDecorFolder),
-				hubDecorFolder
-			)
-			placeDecorModel(
-				biomeBuilder.BuildWildflowerPatch(CFrame.new(xSide * 27.5, 0, zGap + 6), 1.05, hubDecorFolder),
-				hubDecorFolder
-			)
-		end
-	end
-
-	-- Showroom / Shop Plaza Framing Surroundings (All CanCollide = false, zero interference with Stand Zones or Prompts!)
-	-- 1. Fuse & Merge Plaza (-56, 128) + Lasso Shop (-34, 132) Framing
-	placeDecorModel(biomeBuilder.BuildLushVoxelTreeWithVines(CFrame.new(-74, 0, 134), 1.25, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildMossyBoulder(CFrame.new(-66, 0, 136), 1.2, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildBerryBush(CFrame.new(-44, 0, 135), 1.1, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildWildflowerPatch(CFrame.new(-26, 0, 135), 1.15, hubDecorFolder), hubDecorFolder)
-
-	-- 2. Trail Shop (34, 132) + Leaderboard Wall (68, 128) Framing
-	placeDecorModel(biomeBuilder.BuildWildflowerPatch(CFrame.new(25, 0, 135), 1.15, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildBerryBush(CFrame.new(44, 0, 135), 1.1, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildPineTreeTwin(CFrame.new(98, 0, 134), 1.32, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildRangerLanternPost(CFrame.new(48, 0, 118) * CFrame.Angles(0, math.rad(-145), 0), 0.92, hubDecorFolder), hubDecorFolder)
-
-	-- 3. Vehicle Garage (19, 68) & Index Merchant Booth (18, 12) Framing (tucked neatly along X = 26 gap)
-	placeDecorModel(biomeBuilder.BuildVoxelFenceWithLantern(CFrame.new(26, 0, 61) * CFrame.Angles(0, math.rad(90), 0), 0.85, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildFernCluster(CFrame.new(26.5, 0, 76), 1.05, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildVoxelFenceWithLantern(CFrame.new(26, 0, 18) * CFrame.Angles(0, math.rad(90), 0), 0.85, hubDecorFolder), hubDecorFolder)
-	placeDecorModel(biomeBuilder.BuildWildflowerPatch(CFrame.new(26.5, 0, 5), 1.0, hubDecorFolder), hubDecorFolder)
-
-	-- Flagship Hero Voxel Floating Island with Dynamic Waterfall visible from Spawn, Boulevard, & Showroom Plaza
-	placeDecorModel(
-		VoxelFloatingIslandBuilder.Build(
-			CFrame.lookAt(Vector3.new(-192, 54, 148), Vector3.new(0, 48, 60)),
-			1.48,
-			{
-				biomeId = "PineWoods",
-				detailLevel = "Hero",
-				hasWaterfall = true,
-				modelName = "FloatingIsland_Waterfall",
-				parent = skyIslands,
-			}
-		),
-		skyIslands
-	)
-
-	-- Classic Studs Floating Sky Islands around the SanctuaryHub Horizon (PrimaryPart set for client distance streaming!)
-	local hubSkySpots = {
-		{ name = "SkyIsland_1", pos = Vector3.new(-188, 38, -62), sc = 1.15, biome = "PineWoods", fall = true, fallSide = 1, detail = "Hero" :: "Hero" | "Standard" },
-		{ name = "SkyIsland_2", pos = Vector3.new(186, 44, -35), sc = 1.2, biome = "PineWoods", fall = true, fallSide = -1, detail = "Hero" :: "Hero" | "Standard" },
-		{ name = "SkyIsland_3", pos = Vector3.new(-220, 46, 52), sc = 1.25, biome = "PineWoods", fall = true, fallSide = 1, detail = "Hero" :: "Hero" | "Standard" },
-		{ name = "SkyIsland_4", pos = Vector3.new(190, 42, 92), sc = 1.18, biome = "PineWoods", fall = true, fallSide = -1, detail = "Hero" :: "Hero" | "Standard" },
-		{ name = "SkyIsland_5", pos = Vector3.new(-320, 48, -150), sc = 1.4, biome = "PineWoods", fall = true, fallSide = 1, detail = "Standard" :: "Hero" | "Standard" },
-		{ name = "SkyIsland_6", pos = Vector3.new(310, 54, -95), sc = 1.35, biome = "PineWoods", fall = true, fallSide = -1, detail = "Standard" :: "Hero" | "Standard" },
-	}
-	for _, sp in ipairs(hubSkySpots) do
-		placeDecorModel(
-			biomeBuilder.BuildBiomeFloatingSkyIsland(CFrame.new(sp.pos), sp.sc, skyIslands, sp.biome, sp.fall, sp.fallSide, sp.detail, sp.name),
-			skyIslands
-		)
-	end
-
-	-- 7. Build All 6 Pre-Allocated Open-Pen Plots from Single Editable OpenPlotPrefab
+	-- 7. Build All 6 Pre-Allocated Shallow-Arc Open-Pen Plots from Single Editable OpenPlotPrefab
 	local plotsFolder = Instance.new("Folder")
 	plotsFolder.Name = "Plots"
 	plotsFolder.Parent = hub
@@ -769,6 +596,9 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 	for i = 1, 6 do
 		PlotPrefabSystem.InstantiatePlotFromPrefab(openPlotPrefab, i, PlotPrefabSystem.GetPlotSlotCFrame(i), plotsFolder)
 	end
+
+	-- 8. Build Redesigned Lush Voxel Landscape, Plazas, Landmark, Fences, Paths, Gate & Cliffs
+	SanctuaryHubLandscapeBuilder.BuildAll(hub)
 
 	return hub
 end
