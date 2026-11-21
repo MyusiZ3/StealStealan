@@ -12,6 +12,7 @@ local Services = script.Parent.Parent.Services
 local Systems = script.Parent
 
 local DataService = require(Services.DataService)
+local BackpackToolService = require(Services.BackpackToolService)
 local PassManager = require(Services.PassManager)
 local PlotService = require(Services.PlotService)
 local EconomyService = require(Services.EconomyService)
@@ -29,6 +30,7 @@ local sessionStartTimes: { [number]: number } = {}
 -- Initialize Services & Systems
 PassManager.Init()
 PlotService.Init()
+BackpackToolService.Init()
 PassManager.RegisterRewardCallbacks({
 	addCrateToInventory = function(p, biomeId, rarity, speciesId, sizeScale, customStats)
 		return PlotService.AddCrateToInventory(p, biomeId, rarity, speciesId, sizeScale, customStats)
@@ -73,6 +75,7 @@ local function onPlayerAdded(player: Player)
 	local function onCharacterAdded(character: Model)
 		PoacherAISystem.ResetShieldsForPlayer(player)
 		AdminService.ApplyCharacterTag(player, character)
+		BackpackToolService.BindCharacter(player, character)
 		local hum = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
 		if hum and hum:IsA("Humanoid") then
 			hum.Died:Connect(function()

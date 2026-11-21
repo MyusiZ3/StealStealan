@@ -225,12 +225,12 @@ local function updateTrayPosition()
 	local dropVis = dropCrateBtn ~= nil and dropCrateBtn:IsA("GuiObject") and dropCrateBtn.Visible
 	local topActionVis = mountVis or dropVis
 
-	if luckyVis and topActionVis then
-		trayFrame.Position = UDim2.new(0.5, 0, 1, -184)
+	if topActionVis then
+		trayFrame.Position = UDim2.new(0.5, 0, 1, -112)
 	elseif luckyVis then
-		trayFrame.Position = UDim2.new(0.5, 0, 1, -130)
+		trayFrame.Position = UDim2.new(0.5, 0, 1, -60)
 	else
-		trayFrame.Position = UDim2.new(0.5, 0, 1, -74)
+		trayFrame.Position = UDim2.new(0.5, 0, 1, -8)
 	end
 end
 

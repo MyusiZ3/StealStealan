@@ -127,11 +127,15 @@ end
 local gui: ScreenGui
 if script.Parent and script.Parent:IsA("ScreenGui") then
 	gui = script.Parent
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.IgnoreGuiInset = false
 	gui.DisplayOrder = 20
 else
 	gui = Instance.new("ScreenGui")
 	gui.Name = "AdminControlPanel"
 	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 20
 	gui.Parent = playerGui
@@ -141,7 +145,7 @@ local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "AdminToggleButton"
 toggleBtn.AnchorPoint = Vector2.new(1, 0)
 toggleBtn.Size = UDim2.fromOffset(132, 32)
-toggleBtn.Position = UDim2.new(1, -12, 0, 10)
+toggleBtn.Position = UDim2.new(1, -8, 0, 4)
 toggleBtn.BackgroundColor3 = C.AccentPink
 toggleBtn.Text = "ADMIN (F2)"
 toggleBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -181,8 +185,8 @@ do
 		if vp.X < 100 or vp.Y < 100 then
 			vp = Vector2.new(1280, 720)
 		end
-		toggleScale.Scale = math.clamp(math.min(vp.X / 1366, vp.Y / 768), 0.45, 1.15)
-		frameScale.Scale = math.clamp(math.min((vp.X - 36) / 770, (vp.Y - 36) / 576), 0.45, 1.12)
+		toggleScale.Scale = math.clamp(math.min(vp.X / 1100, vp.Y / 560), 0.56, 1.05)
+		frameScale.Scale = math.clamp(math.min((vp.X - 24) / 760, (vp.Y - 24) / 568), 0.45, 1.12)
 	end
 	local function bindAdminCamera()
 		if vpConn then

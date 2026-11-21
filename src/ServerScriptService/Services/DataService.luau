@@ -40,9 +40,14 @@ local function getVehicleMultiplier(player: Player, vehicleId: string): number
 end
 
 local speedMetricsFn: ((Player, Types.PlayerProfileSchema) -> (number, number, number, number, number, number))? = nil
+local profileSyncHooks: { (Player, Types.PlayerProfileSchema) -> () } = {}
 
 function DataService.RegisterSpeedMetricsGetter(fn: (Player, Types.PlayerProfileSchema) -> (number, number, number, number, number, number))
 	speedMetricsFn = fn
+end
+
+function DataService.RegisterProfileSyncHook(fn: (Player, Types.PlayerProfileSchema) -> ())
+	table.insert(profileSyncHooks, fn)
 end
 
 local function computeSpeedMetricsFallback(player: Player, profile: Types.PlayerProfileSchema): (number, number, number, number, number, number)
@@ -696,6 +701,12 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 	local spd = if ls then ls:FindFirstChild("Speed") else nil
 	if spd and spd:IsA("StringValue") then
 		spd.Value = FormatUtil.Number(displayedSpeed)
+	end
+	for _, hook in ipairs(profileSyncHooks) do
+		local ok, hookErr = pcall(hook, player, profile)
+		if not ok then
+			warn("[DataService] ProfileSyncHook error:", hookErr)
+		end
 	end
 	Remotes.Get("ProfileSync"):FireClient(player, profile)
 end
