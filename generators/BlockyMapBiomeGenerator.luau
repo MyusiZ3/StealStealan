@@ -14,6 +14,7 @@ local JungleBiomeAssetBuilder = require(ReplicatedStorage.Modules.JungleBiomeAss
 local MudBiomeAssetBuilder = require(ReplicatedStorage.Modules.MudBiomeAssetBuilder)
 local DesertBiomeAssetBuilder = require(ReplicatedStorage.Modules.DesertBiomeAssetBuilder)
 local WinterBiomeAssetBuilder = require(ReplicatedStorage.Modules.WinterBiomeAssetBuilder)
+local LavaBiomeAssetBuilder = require(ReplicatedStorage.Modules.LavaBiomeAssetBuilder)
 
 local BlockyMapBiomeGenerator = {}
 
@@ -1804,32 +1805,226 @@ local function populateAlpinePeaksDecor(
 	end
 end
 
-local function populateVolcanicJungleDecor(propsFolder: Folder, biome: any, segMap: { [number]: { TerraceSeg } }, builder: any, rng: Random)
-	local lenZ = biome.zEnd - biome.zStart
+local function populateVolcanicJungleDecor(
+	propsFolder: Folder,
+	biome: any,
+	segMap: { [number]: { TerraceSeg } },
+	builder: any,
+	rng: Random,
+	crateCoordsOverride: { Vector3 }?,
+	lavaBuilderOverride: any?
+)
+	local lbab = lavaBuilderOverride or LavaBiomeAssetBuilder
+	lbab.EnsureLibrary()
 
-	placeDecorModel(builder.BuildBiomeHorizonArchway(CFrame.new(0, 0.25, biome.zStart + 10), 1.0, propsFolder, "VolcanicJungle"), propsFolder)
+	local biomeModel = propsFolder.Parent
+	local crateCoords = crateCoordsOverride or collectPineWoodsCrates(biomeModel, biome)
 
-	-- Hero Left: Basalt Gate Ruin + Volcano Crater Landmark
-	local gateZ = biome.zStart + lenZ * 0.30
-	placeDecorModel(builder.BuildVolcanicBasaltGateRuin(CFrame.new(-36, 0, gateZ) * CFrame.Angles(0, math.rad(18), 0), 1.32, propsFolder), propsFolder)
-	local craterZ = biome.zStart + lenZ * 0.62
-	placeDecorModel(builder.BuildVolcanoCraterLandmark(CFrame.new(-44, 0, craterZ), 1.38, propsFolder), propsFolder)
-
-	-- Hero Right: Obsidian Monolith Ruins
-	local monoZ = biome.zStart + lenZ * 0.56
-	placeDecorModel(builder.BuildObsidianMonolithRuins(CFrame.new(40, 0, monoZ) * CFrame.Angles(0, math.rad(-22), 0), 1.35, propsFolder), propsFolder)
-
-	-- Roadside Foreground: Blazing Fire Brazier Pillars & Glowing Crimson Crystals
-	for z = biome.zStart + 26, biome.zEnd - 22, 48 do
-		placeDecorModel(builder.BuildVolcanicFireBrazierPillar(CFrame.new(-20.5, 0.25, z), 0.96, propsFolder), propsFolder)
-		placeDecorModel(builder.BuildVolcanicFireBrazierPillar(CFrame.new(20.5, 0.25, z + 24), 0.96, propsFolder), propsFolder)
-		placeDecorModel(builder.BuildCrimsonCrystalCluster(CFrame.new(-24.5, 0, z + 10) * CFrame.Angles(0, rng:NextNumber(0, 6), 0), randFloraScale(rng), propsFolder), propsFolder)
-		placeDecorModel(builder.BuildCrimsonCrystalCluster(CFrame.new(24.5, 0, z - 8) * CFrame.Angles(0, rng:NextNumber(0, 6), 0), randFloraScale(rng), propsFolder), propsFolder)
+	local patrolCoords: { Vector3 } = {
+		Vector3.new(-30, 3, biome.zStart + (biome.zEnd - biome.zStart) * 0.25),
+		Vector3.new(30, 3, biome.zStart + (biome.zEnd - biome.zStart) * 0.45),
+		Vector3.new(-28, 3, biome.zStart + (biome.zEnd - biome.zStart) * 0.70),
+		Vector3.new(28, 3, biome.zStart + (biome.zEnd - biome.zStart) * 0.85),
+	}
+	if biomeModel then
+		local patrol = biomeModel:FindFirstChild("PoacherPatrol")
+		if patrol then
+			local liveWps: { Vector3 } = {}
+			for _, wp in ipairs(patrol:GetChildren()) do
+				if wp:IsA("BasePart") then
+					table.insert(liveWps, wp.Position)
+				end
+			end
+			if #liveWps > 0 then
+				patrolCoords = liveWps
+			end
+		end
 	end
 
-	local trees = { builder.BuildVoxelCrimsonCanopyTree, builder.BuildCharredCrimsonTree, builder.BuildObsidianDeadTree, builder.BuildMagmaPalmTree }
-	local flora = { builder.BuildCrimsonCrystalCluster, builder.BuildFirebloomFlowerPatch, builder.BuildAshEmberGrassTuft, builder.BuildScorchedThornBush }
-	local props = { builder.BuildMagmaVentGeyser, builder.BuildLavaCrackedBoulder, builder.BuildVolcanicSkullBrazier }
+	-- Collect live or canonical FlankLavaChannels (24x48 centered at X = +/-36)
+	local lavaChannels: { { x: number, z: number } } = {}
+	local terrainGroup = if biomeModel then biomeModel:FindFirstChild("BlockyTerrain") else nil
+	if terrainGroup then
+		for _, ch in ipairs(terrainGroup:GetChildren()) do
+			if ch:IsA("BasePart") and ch.Name == "FlankLavaChannel" then
+				table.insert(lavaChannels, { x = ch.Position.X, z = ch.Position.Z })
+			end
+		end
+	end
+	if #lavaChannels == 0 then
+		for z = biome.zStart + 50, biome.zEnd - 50, 82 do
+			table.insert(lavaChannels, { x = -36, z = z })
+			table.insert(lavaChannels, { x = 36, z = z })
+		end
+	end
+
+	local function isInLavaChannel(x: number, z: number, pad: number): boolean
+		for _, lc in ipairs(lavaChannels) do
+			if math.abs(x - lc.x) < (12 + pad) and math.abs(z - lc.z) < (24 + pad) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function isNearBlockedSpot(x: number, z: number, minCrateDist: number): boolean
+		local minCSq = minCrateDist * minCrateDist
+		for _, c in ipairs(crateCoords) do
+			local dx = x - c.X
+			local dz = z - c.Z
+			if dx * dx + dz * dz < minCSq then
+				return true
+			end
+		end
+		for _, wp in ipairs(patrolCoords) do
+			local dx = x - wp.X
+			local dz = z - wp.Z
+			if dx * dx + dz * dz < 25 then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function spawnAsset(category: string, assetName: string, cframe: CFrame, scale: number?): Model
+		return lbab.SpawnFromLibrary(category, assetName, cframe, scale, propsFolder)
+	end
+
+	local cursors: { [string]: number } = {}
+	local function pickNext(key: string, list: { string }): string
+		local idx = ((cursors[key] or 0) % #list) + 1
+		cursors[key] = idx
+		return list[idx]
+	end
+
+	local lenZ = biome.zEnd - biome.zStart
+	local archZ1 = biome.zStart + 20
+	local archZ2 = biome.zStart + math.floor(lenZ * 0.54)
+
+	-- 1. Hero Volcanic Lava Archways framing the Main Pathway (clear width 33+, clear height 14+)
+	spawnAsset("VolcanicRocks", "VolcanicLavaArch", CFrame.new(0, 0.25, archZ1), 1.0)
+	spawnAsset("VolcanicRocks", "VolcanicLavaArch", CFrame.new(0, 0.25, archZ2), 0.96)
+
+	-- 2. Outer Flank Landmarks (well clear of central road, CrateSpawns & FlankLavaChannels)
+	local gateZ = biome.zStart + lenZ * 0.30
+	local craterZ = biome.zStart + lenZ * 0.64
+	local monoZ = biome.zStart + lenZ * 0.58
+	placeDecorModel(builder.BuildVolcanicBasaltGateRuin(CFrame.new(-36, 0, gateZ) * CFrame.Angles(0, math.rad(18), 0), 1.28, propsFolder), propsFolder)
+	placeDecorModel(builder.BuildVolcanoCraterLandmark(CFrame.new(-44, 0, craterZ), 1.32, propsFolder), propsFolder)
+	placeDecorModel(builder.BuildObsidianMonolithRuins(CFrame.new(41, 0, monoZ) * CFrame.Angles(0, math.rad(-22), 0), 1.28, propsFolder), propsFolder)
+
+	-- 3. Modular Pathway Edge Tiles & Borders (70% Dark Basalt / 20% Flora+Crystal / 10% Lava Cracks)
+	-- Placed cleanly on outer road edge (|X| = 16.0..19.2), keeping central |X| < 15.5 unobstructed!
+	local pathCurbIdx = 0
+	for z = biome.zStart + 28, biome.zEnd - 24, 18 do
+		if math.abs(z - archZ1) >= 8 and math.abs(z - archZ2) >= 8 then
+			pathCurbIdx += 1
+			for _, side in ipairs({ -1, 1 }) do
+				local roll = (pathCurbIdx + (if side > 0 then 2 else 0)) % 7
+				local borderX = side * 18.4
+				local shoulderTileX = side * 15.8
+				local yaw = if side < 0 then 0 else math.pi
+				if roll == 0 then
+					spawnAsset("PathAssets", "LavaEdgePiece", CFrame.new(borderX, 0.24, z) * CFrame.Angles(0, yaw, 0), 0.95)
+				elseif roll == 1 or roll == 3 or roll == 5 then
+					spawnAsset("PathAssets", "RaisedStoneBorder", CFrame.new(borderX, 0.24, z) * CFrame.Angles(0, yaw, 0), 0.95)
+				elseif roll == 2 then
+					spawnAsset("PathAssets", "BrokenStonePavement", CFrame.new(borderX + side * 0.6, 0.24, z) * CFrame.Angles(0, yaw, 0), 0.85)
+				elseif roll == 4 then
+					spawnAsset("PathAssets", "CrackedVolcanicStoneTile", CFrame.new(shoulderTileX, 0.43, z), 0.52)
+				else
+					local tileName = if pathCurbIdx % 3 == 0 then "LavaCrackTile" else "DarkBasaltPathTile"
+					spawnAsset("PathAssets", tileName, CFrame.new(shoulderTileX, 0.43, z), 0.52)
+				end
+			end
+		end
+	end
+
+	-- 4. Alternating Main Pathway Roadside Vignettes (X = ±20.5 .. ±24.8, zero clutter, strong volcanic rhythm)
+	local crystalColors = { "RedMagmaCrystal", "OrangeGlowingCrystal", "MagentaMagmaCrystal" }
+	local midRocks = { "SmallVolcanicRock", "MediumBasaltFormation", "LavaCrackedRock" }
+	local roadsideProps = { "WoodenCrate", "WoodenBarrel", "VolcanicWarningSign", "SmallVolcanicProps" }
+
+	local vigIdx = 0
+	for z = biome.zStart + 38, biome.zEnd - 26, 26 do
+		if math.abs(z - archZ1) >= 10 and math.abs(z - archZ2) >= 10 then
+			vigIdx += 1
+			for _, side in ipairs({ -1, 1 }) do
+				local vz = z + (if side > 0 then 12 else 0)
+				local edgeX = side * 20.8
+				local outerX = side * 23.6
+				local inwardYaw = if side < 0 then math.rad(90) else math.rad(-90)
+				local roadFaceYaw = if side < 0 then math.rad(180) else 0
+				local pat = (vigIdx + (if side > 0 then 1 else 0)) % 4
+
+				if not isNearBlockedSpot(edgeX, vz, 6.2) then
+					if pat == 0 then
+						-- Focal Red Paw Banner + Fence + Glowing Crystal Cluster
+						spawnAsset("DecorativeObjects", "RedPawBannerPost", CFrame.new(edgeX, 0.25, vz) * CFrame.Angles(0, roadFaceYaw, 0), 0.92)
+						if not isNearBlockedSpot(edgeX, vz + 6.5, 6.8) then
+							spawnAsset("DecorativeObjects", "DarkWoodenFence", CFrame.new(edgeX, 0.22, vz + 6.5) * CFrame.Angles(0, inwardYaw, 0), 0.92)
+						end
+						if not isNearBlockedSpot(outerX, vz - 4.2, 5.2) then
+							spawnAsset("Crystals", "SmallCrystalCluster", CFrame.new(outerX, 0.20, vz - 4.2) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), 1.0)
+						end
+					elseif pat == 1 then
+						-- Warm Lantern Post + Basalt Formation + Dark Red Bush
+						spawnAsset("DecorativeObjects", "VolcanicLanternPost", CFrame.new(edgeX, 0.25, vz), 0.96)
+						if not isNearBlockedSpot(outerX, vz + 4.0, 5.8) then
+							spawnAsset("VolcanicRocks", pickNext("rRock", midRocks), CFrame.new(outerX, 0.15, vz + 4.0) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), 0.92)
+						end
+						if not isNearBlockedSpot(edgeX, vz - 3.8, 5.0) then
+							spawnAsset("Vegetation", "DarkRedBush", CFrame.new(edgeX, 0.20, vz - 3.8) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), 0.88)
+						end
+					elseif pat == 2 then
+						-- Dark Wooden Fence + Dead Tree + Red/Orange Crystal + Crates/Cones
+						if not isNearBlockedSpot(edgeX, vz, 6.8) then
+							spawnAsset("DecorativeObjects", "DarkWoodenFence", CFrame.new(edgeX, 0.22, vz) * CFrame.Angles(0, inwardYaw, 0), 0.95)
+						end
+						if not isNearBlockedSpot(outerX, vz - 2.5, 6.2) then
+							spawnAsset("Vegetation", "DeadVoxelTree", CFrame.new(outerX, 0.15, vz - 2.5) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.92, 1.12))
+						end
+						if not isNearBlockedSpot(edgeX + side * 1.4, vz + 4.2, 5.4) then
+							spawnAsset("Crystals", pickNext("rCrys", crystalColors), CFrame.new(edgeX + side * 1.4, 0.18, vz + 4.2) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), 0.85)
+						end
+						if not isNearBlockedSpot(edgeX, vz - 4.4, 5.0) then
+							spawnAsset("DecorativeObjects", pickNext("rProp", roadsideProps), CFrame.new(edgeX, 0.24, vz - 4.4) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), 0.95)
+						end
+					else
+						-- Stone Pillar / Banner Wall Post + Low Plant + Magma Vent / Stepping Stones
+						local pillarOrBan = if vigIdx % 2 == 0 then "BasaltStonePillar" else "VolcanicBannerWallPost"
+						spawnAsset("DecorativeObjects", pillarOrBan, CFrame.new(edgeX, 0.24, vz) * CFrame.Angles(0, inwardYaw, 0), 0.92)
+						if not isNearBlockedSpot(outerX, vz + 3.8, 5.8) then
+							local ventOrRock = if vigIdx % 3 == 0 then "SmallMagmaVent" else "SmallVolcanicRock"
+							spawnAsset("VolcanicRocks", ventOrRock, CFrame.new(outerX, 0.15, vz + 3.8) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), 0.92)
+						end
+						if not isNearBlockedSpot(edgeX, vz - 3.6, 4.8) then
+							spawnAsset("Vegetation", "SmallRedVolcanicPlant", CFrame.new(edgeX, 0.22, vz - 3.6), 0.96)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	-- 5. Dress FlankLavaChannels with clean Basalt SteppingStones & Shoreline Crystal Spires
+	for lcIdx, lc in ipairs(lavaChannels) do
+		local side = if lc.x < 0 then -1 else 1
+		local bankX = lc.x - side * 12.6
+		local bankZ = lc.z + (if lcIdx % 2 == 0 then -8 else 8)
+		if not isNearBlockedSpot(bankX, bankZ, 4.5) then
+			spawnAsset("PathAssets", "SteppingStones", CFrame.new(bankX, 0.12, bankZ) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), 1.0)
+		end
+		local shoreRockZ = lc.z + (if lcIdx % 2 == 0 then 14 else -14)
+		if not isNearBlockedSpot(bankX, shoreRockZ, 5.2) then
+			spawnAsset("Crystals", if lcIdx % 2 == 0 then "OrangeGlowingCrystal" else "RedMagmaCrystal", CFrame.new(bankX, 0.12, shoreRockZ), 0.92)
+		end
+	end
+
+	-- 6. Midground & 3-Tier Volcanic Terrace Skyline
+	local allRocks = { "MediumBasaltFormation", "LargeVolcanicBoulder", "LayeredRockCluster", "LavaCrackedRock", "SmallMagmaVent" }
+	local allVeg = { "DeadVoxelTree", "TallDeadVolcanicTree", "DarkRedBush", "ScatteredDeadBranches" }
+	local allCrystals = { "RedMagmaCrystal", "OrangeGlowingCrystal", "LargeCrystalFormation" }
 
 	for _, sideSign in ipairs({ -1, 1 }) do
 		for i, seg in ipairs(segMap[sideSign]) do
@@ -1838,26 +2033,36 @@ local function populateVolcanicJungleDecor(propsFolder: Folder, biome: any, segM
 
 			if not skipHero then
 				local fx = sideSign * rng:NextNumber(27, 46)
-				local fz = seg.zCenter + rng:NextNumber(-8, 8)
-				if i % 3 == 0 then
-					local pFn = props[rng:NextInteger(1, #props)]
-					placeDecorModel(pFn(CFrame.new(fx, 0, fz) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), randRockScale(rng), propsFolder), propsFolder)
-				else
-					local tFn = trees[rng:NextInteger(1, #trees)]
-					placeDecorModel(tFn(CFrame.new(fx, 0, fz) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), randTreeScale(rng), propsFolder), propsFolder)
+				local fz = seg.zCenter + rng:NextNumber(-7, 7)
+				if not isInLavaChannel(fx, fz, 1.5) and not isNearBlockedSpot(fx, fz, 6.5) then
+					if i % 3 == 0 then
+						spawnAsset("VolcanicRocks", pickNext("fgRock", allRocks), CFrame.new(fx, 0, fz) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.92, 1.18))
+					elseif i % 3 == 1 then
+						spawnAsset("Vegetation", pickNext("fgVeg", allVeg), CFrame.new(fx, 0, fz) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.95, 1.20))
+					else
+						spawnAsset("Crystals", pickNext("fgCry", allCrystals), CFrame.new(fx, 0, fz) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.88, 1.12))
+					end
 				end
-				local flFn = flora[rng:NextInteger(1, #flora)]
-				placeDecorModel(flFn(CFrame.new(sideSign * rng:NextNumber(22, 47), 0, seg.zCenter + rng:NextNumber(-8, 8)), randFloraScale(rng), propsFolder), propsFolder)
 			end
 
-			-- Tier 1..3 Crimson Trees, Monoliths & Magma Geysers
-			local t1 = trees[rng:NextInteger(1, #trees)]
-			placeDecorModel(t1(CFrame.new(seg.t1X, seg.t1Y, seg.zCenter + rng:NextNumber(-6, 6)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), randTreeScale(rng), propsFolder), propsFolder)
-			local t2 = if i % 4 == 0 then builder.BuildMagmaVentGeyser else trees[rng:NextInteger(1, #trees)]
-			placeDecorModel(t2(CFrame.new(seg.t2X, seg.t2Y, seg.zCenter + rng:NextNumber(-6, 6)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), randTreeScale(rng) * 1.15, propsFolder), propsFolder)
+			-- Tier 1..3 Skyline Silhouettes (70% basalt / 20% crystal-flora / 10% lava cascade)
+			local t1Asset = if i % 4 == 0 then pickNext("t1Rock", allRocks) else pickNext("t1Veg", { "DeadVoxelTree", "DarkRedBush", "TallDeadVolcanicTree" })
+			local t1Cat = if i % 4 == 0 then "VolcanicRocks" else "Vegetation"
+			spawnAsset(t1Cat, t1Asset, CFrame.new(seg.t1X, seg.t1Y, seg.zCenter + rng:NextNumber(-5, 5)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(0.96, 1.24))
+
+			local t2Rot = if sideSign < 0 then math.rad(90) else math.rad(-90)
+			if i % 6 == 0 then
+				spawnAsset("VolcanicRocks", "LavaCascadeRock", CFrame.new(seg.t2X, seg.t2Y, seg.zCenter) * CFrame.Angles(0, t2Rot, 0), 1.08)
+			elseif i % 4 == 2 then
+				spawnAsset("Crystals", "LargeCrystalFormation", CFrame.new(seg.t2X, seg.t2Y, seg.zCenter + rng:NextNumber(-4, 4)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(1.0, 1.22))
+			else
+				spawnAsset("VolcanicRocks", pickNext("t2Rock", { "LargeVolcanicBoulder", "LayeredRockCluster", "LavaCrackedRock" }), CFrame.new(seg.t2X, seg.t2Y, seg.zCenter + rng:NextNumber(-4, 4)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(1.05, 1.32))
+			end
+
 			if i % 2 == 0 then
-				local t3 = builder.BuildVoxelCrimsonCanopyTree
-				placeDecorModel(t3(CFrame.new(seg.t3X, seg.t3Y, seg.zCenter + rng:NextNumber(-6, 6)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), randTreeScale(rng) * 1.25, propsFolder), propsFolder)
+				local t3Cat = if i % 4 == 0 then "Vegetation" else "VolcanicRocks"
+				local t3Name = if i % 4 == 0 then "TallDeadVolcanicTree" else "LayeredRockCluster"
+				spawnAsset(t3Cat, t3Name, CFrame.new(seg.t3X, seg.t3Y, seg.zCenter + rng:NextNumber(-5, 5)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rng:NextNumber(1.15, 1.38))
 			end
 		end
 	end
@@ -2192,7 +2397,7 @@ local function rebuildSingleBiomeDecor(
 
 	local preservedWaterfalls: { Instance } = {}
 	for _, ch in ipairs(propsFolder:GetChildren()) do
-		if ch.Name == "TerraceWaterfall" or ch.Name == "WaterfallSplashFoam" then
+		if ch.Name == "TerraceWaterfall" or ch.Name == "WaterfallSplashFoam" or ch.Name == "TerraceLavaCascade" then
 			ch.Parent = nil
 			table.insert(preservedWaterfalls, ch)
 		end
@@ -2292,6 +2497,15 @@ function BlockyMapBiomeGenerator.RebuildAlpinePeaksDecor(worldFolder: Folder, bu
 	wbab.EnsureLibrary()
 	return rebuildSingleBiomeDecor(worldFolder, 4, builderOverride, function(propsFolder, biome, segMap, builder, rng, crates)
 		populateAlpinePeaksDecor(propsFolder, biome, segMap, builder, rng, crates, wbab)
+	end)
+end
+
+-- Rebuilds ONLY VolcanicJungle.CuratedDecor in-place without disturbing BlockyTerrain, CrateSpawns, PoacherPatrol, Biomes 1-4, or SkyIslands.
+function BlockyMapBiomeGenerator.RebuildVolcanicJungleDecor(worldFolder: Folder, builderOverride: any?, lavaBuilderOverride: any?): Folder
+	local lbab = lavaBuilderOverride or LavaBiomeAssetBuilder
+	lbab.EnsureLibrary()
+	return rebuildSingleBiomeDecor(worldFolder, 5, builderOverride, function(propsFolder, biome, segMap, builder, rng, crates)
+		populateVolcanicJungleDecor(propsFolder, biome, segMap, builder, rng, crates, lbab)
 	end)
 end
 
