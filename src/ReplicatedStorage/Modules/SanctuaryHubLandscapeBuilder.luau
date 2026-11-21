@@ -24,7 +24,7 @@ local makePart = PlotVisualBuilder.MakePart
 
 local MANAGED_CONTAINERS = {
 	"SanctuaryRoadAndPlazas",
-	"CentralPlazaLandmark",
+	"CentralLandmark",
 	"PlotTerritoryFences",
 	"PlotConnectingPaths",
 	"HubPerimeterNature",
@@ -38,6 +38,7 @@ local LEGACY_PARTS_TO_REMOVE = {
 	"HubEdgeTrim_-131",
 	"HubEdgeTrim_131",
 	"HubEdgeTrim_Back",
+	"CentralPlazaLandmark",
 }
 
 -- Color Palette (Warm Wild Rescue Voxel Aesthetic)
@@ -537,207 +538,673 @@ local function buildRoadAndPlazas(hub: Instance)
 end
 
 -- ============================================================================
--- 2. CENTRAL LANDMARK: GLOWING 3D VOXEL PAW CRYSTAL MONUMENT
+-- 2. CENTRAL LANDMARK: COMPACT VOXEL SANCTUARY PAW CRYSTAL MONUMENT
 -- ============================================================================
 local function buildCentralLandmark(hub: Instance)
-	local m = Instance.new("Model")
-	m.Name = "CentralPlazaLandmark"
-	local existing = hub:FindFirstChild(m.Name)
-	if existing then
-		existing:Destroy()
+	for _, oldName in ipairs({ "CentralPlazaLandmark", "CentralLandmark" }) do
+		local existing = hub:FindFirstChild(oldName)
+		if existing then
+			existing:Destroy()
+		end
 	end
+
+	local m = Instance.new("Model")
+	m.Name = "CentralLandmark"
 
 	local cx, cz = 0, CENTRAL_PLAZA_Z
-	local floorY = 0.55
+	local floorY = 0.61 -- Flush atop PlazaMedallionInner (topY = 0.61)
 
-	-- Non-colliding center pivot core of octagonal fountain (walk-through friendly)
-	local coreCollider = makePart({
-		name = "FountainCoreCollider",
-		size = Vector3.new(11.6, 5.5, 11.6),
-		cframe = CFrame.new(cx, floorY + 2.75, cz),
+	-- Non-colliding center pivot core (walk-through friendly SafeZone monument)
+	local coreCollider = makeNonCollidePart({
+		name = "LandmarkPivotCore",
+		size = Vector3.new(2, 2, 2),
+		cframe = CFrame.new(cx, floorY + 2.5, cz),
 		color = STONE_DARK,
 		transparency = 1,
-		canCollide = false,
-		canQuery = false,
 		parent = m,
 	})
-	coreCollider.CastShadow = false
 	m.PrimaryPart = coreCollider
 
-	makeNonCollidePart({
-		name = "BaseStepOuterA",
-		size = Vector3.new(14.8, 0.6, 10.6),
-		cframe = CFrame.new(cx, floorY + 0.3, cz),
-		color = STONE_MID,
-		material = Enum.Material.Cobblestone,
-		parent = m,
-	})
-	makeNonCollidePart({
-		name = "BaseStepOuterB",
-		size = Vector3.new(10.6, 0.6, 14.8),
-		cframe = CFrame.new(cx, floorY + 0.3, cz),
-		color = STONE_MID,
-		material = Enum.Material.Cobblestone,
-		parent = m,
-	})
-	makeNonCollidePart({
-		name = "BaseStepDiagA",
-		size = Vector3.new(13.0, 0.6, 13.0),
-		cframe = CFrame.new(cx, floorY + 0.28, cz) * CFrame.Angles(0, math.rad(45), 0),
-		color = STONE_DARK,
-		material = Enum.Material.Cobblestone,
-		parent = m,
-	})
-	makeNonCollidePart({
-		name = "BasinRim",
-		size = Vector3.new(12.0, 0.9, 12.0),
-		cframe = CFrame.new(cx, floorY + 0.9, cz),
-		color = STONE_CREAM,
-		material = Enum.Material.Cobblestone,
-		parent = m,
-	})
-	makeNonCollidePart({
-		name = "WaterBasin",
-		size = Vector3.new(10.4, 0.45, 10.4),
-		cframe = CFrame.new(cx, floorY + 1.18, cz),
-		color = WATER_AQUA,
-		material = Enum.Material.Glass,
-		transparency = 0.22,
-		parent = m,
-	})
+	-- Palette accents matched to Wild Rescue Sanctuary Concept
+	local STONE_LIGHT_RIM = Color3.fromRGB(196, 192, 184)
+	local GOLD_RING_TOP = Color3.fromRGB(255, 206, 56)
+	local GOLD_RING_BOT = Color3.fromRGB(222, 134, 24)
+	local CRYSTAL_OUTER = Color3.fromRGB(34, 158, 255)
+	local CRYSTAL_CORE = Color3.fromRGB(98, 248, 255)
+	local CRYSTAL_HIGHLIGHT = Color3.fromRGB(178, 252, 255)
+	local WHITE_PAW = Color3.fromRGB(252, 248, 240)
+	local WOOD_CAP_GOLD = Color3.fromRGB(238, 158, 46)
+	local WOOD_CAP_TOP = Color3.fromRGB(255, 204, 76)
 
-	-- Four mossy stone corner piers + glowing amber altar lanterns
-	for i, corner in ipairs({
-		Vector3.new(-4.8, 0, -4.8),
-		Vector3.new(4.8, 0, -4.8),
-		Vector3.new(-4.8, 0, 4.8),
-		Vector3.new(4.8, 0, 4.8),
-	}) do
-		local cPos = Vector3.new(cx, floorY, cz) + corner
-		makeNonCollidePart({
-			name = "CornerPier_" .. i,
-			size = Vector3.new(2.0, 3.2, 2.0),
-			cframe = CFrame.new(cPos + Vector3.new(0, 1.6, 0)),
-			color = STONE_DARK,
-			material = Enum.Material.Cobblestone,
-			parent = m,
+	local function addStoneBlock(name: string, size: Vector3, localCF: CFrame, col: Color3?, mat: Enum.Material?, target: Instance?)
+		return makeNonCollidePart({
+			name = name,
+			size = size,
+			cframe = CFrame.new(cx, floorY, cz) * localCF,
+			color = col or STONE_MID,
+			material = mat or Enum.Material.Cobblestone,
+			parent = target or m,
 		})
-		makeNonCollidePart({
-			name = "CornerPierMoss_" .. i,
-			size = Vector3.new(1.8, 0.55, 1.8),
-			cframe = CFrame.new(cPos + Vector3.new(0, 1.35, 0)),
-			color = LEAF_MID,
-			parent = m,
-		})
-		local cLan = makeNonCollidePart({
-			name = "CornerAltarLantern_" .. i,
-			size = Vector3.new(1.1, 1.1, 1.1),
-			cframe = CFrame.new(cPos + Vector3.new(0, 3.85, 0)),
-			color = LANTERN_GLOW,
-			material = Enum.Material.Neon,
-			parent = m,
-		})
-		makeNonCollidePart({
-			name = "CornerAltarCap_" .. i,
-			size = Vector3.new(1.5, 0.35, 1.5),
-			cframe = CFrame.new(cPos + Vector3.new(0, 4.55, 0)),
-			color = STONE_GOLD_TRIM,
-			parent = m,
-		})
-		addWarmPointLight(cLan, 20, 0.85, LANTERN_GLOW, "LandmarkLantern")
 	end
 
-	-- Central Stone Pedestal + Golden Sanctuary Trim + 4-Sided Sculpted 3D Voxel Paw Reliefs
-	makeNonCollidePart({
-		name = "AltarPedestalLower",
-		size = Vector3.new(5.8, 2.2, 5.8),
-		cframe = CFrame.new(cx, floorY + 2.3, cz),
-		color = STONE_DEEP,
+	local function isStairCorridor(xOff: number, zOff: number): boolean
+		return math.abs(xOff) < 2.65 and math.abs(zOff) > 4.2
+	end
+
+	-- ------------------------------------------------------------------------
+	-- LAYER 1: CIRCULAR STEPPED STONE PLAZA (~18.2 x 18.2 studs) + LUSH BORDER
+	-- ------------------------------------------------------------------------
+	local baseDisc = makeNonCollidePart({
+		name = "PlazaSolidFloor",
+		size = Vector3.new(0.44, 17.0, 17.0),
+		cframe = CFrame.new(cx, floorY + 0.22, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		color = STONE_DARK,
 		material = Enum.Material.Cobblestone,
+		shape = Enum.PartType.Cylinder,
 		parent = m,
 	})
-	makeNonCollidePart({
-		name = "AltarGoldCollar",
-		size = Vector3.new(6.2, 0.55, 6.2),
-		cframe = CFrame.new(cx, floorY + 3.65, cz),
-		color = STONE_GOLD_TRIM,
-		parent = m,
-	})
-	makeNonCollidePart({
-		name = "AltarPedestalUpper",
-		size = Vector3.new(4.4, 4.4, 4.4),
-		cframe = CFrame.new(cx, floorY + 6.1, cz),
-		color = STONE_DEEP,
-		material = Enum.Material.Cobblestone,
-		parent = m,
-	})
-	makeNonCollidePart({
-		name = "AltarCrown",
-		size = Vector3.new(5.0, 0.75, 5.0),
-		cframe = CFrame.new(cx, floorY + 8.65, cz),
-		color = STONE_GOLD_TRIM,
-		parent = m,
-	})
+	baseDisc.CastShadow = true
 
-	-- Large 3D Glowing Golden Paw Emblem on South (-Z) and North (+Z) + Smaller on West/East!
-	local pawY = floorY + 6.2
-	buildVoxelPawRel(CFrame.new(cx, pawY, cz + 2.35), 1.45, GOLD_GLOW, Enum.Material.Neon, m, "NorthPaw", 0.55)
-	buildVoxelPawRel(CFrame.new(cx, pawY, cz - 2.35) * CFrame.Angles(0, math.pi, 0), 1.45, GOLD_GLOW, Enum.Material.Neon, m, "SouthPaw", 0.55)
-	buildVoxelPawRel(CFrame.new(cx - 2.35, pawY, cz) * CFrame.Angles(0, math.rad(-90), 0), 1.15, GOLD_GLOW, Enum.Material.Neon, m, "WestPaw", 0.45)
-	buildVoxelPawRel(CFrame.new(cx + 2.35, pawY, cz) * CFrame.Angles(0, math.rad(90), 0), 1.15, GOLD_GLOW, Enum.Material.Neon, m, "EastPaw", 0.45)
-
-	-- Floating Magical Sanctuary Crystal Core + Orbiting Rune Cubes
-	local crystalY = floorY + 13.8
-	local crystalCore = makeNonCollidePart({
-		name = "LandmarkCrystalCore",
-		size = Vector3.new(2.6, 5.2, 2.6),
-		cframe = CFrame.new(cx, crystalY, cz) * CFrame.Angles(0, math.rad(45), 0),
-		color = CRYSTAL_CYAN,
-		material = Enum.Material.Neon,
+	-- Inner paved cream walkway ring + recessed warm gold curb ring
+	local walkwayDisc = makeNonCollidePart({
+		name = "PlazaWalkwayRing",
+		size = Vector3.new(0.32, 12.2, 12.2),
+		cframe = CFrame.new(cx, floorY + 0.62, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		color = STONE_CREAM,
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Cylinder,
 		parent = m,
 	})
-	crystalCore:SetAttribute("BaseCFrame", crystalCore.CFrame)
-	addWarmPointLight(crystalCore, 34, 1.7, CRYSTAL_CYAN, "LandmarkCrystalLight")
+	walkwayDisc.CastShadow = false
 
-	makeNonCollidePart({
-		name = "LandmarkCrystalTipTop",
-		size = Vector3.new(1.5, 2.2, 1.5),
-		cframe = CFrame.new(cx, crystalY + 3.4, cz) * CFrame.Angles(0, math.rad(45), 0),
-		color = CRYSTAL_EMERALD,
-		material = Enum.Material.Glass,
-		transparency = 0.25,
-		parent = m,
-	})
-	makeNonCollidePart({
-		name = "LandmarkCrystalTipBot",
-		size = Vector3.new(1.5, 2.0, 1.5),
-		cframe = CFrame.new(cx, crystalY - 3.3, cz) * CFrame.Angles(0, math.rad(45), 0),
-		color = CRYSTAL_EMERALD,
-		material = Enum.Material.Glass,
-		transparency = 0.25,
-		parent = m,
-	})
+	for segIdx = 1, 20 do
+		local ang = math.rad((segIdx - 1) * 18)
+		local gx = math.sin(ang) * 5.98
+		local gz = math.cos(ang) * 5.98
+		addStoneBlock(
+			"PlazaGoldTrim_" .. segIdx,
+			Vector3.new(1.92, 0.22, 0.36),
+			CFrame.new(gx, 0.72, gz) * CFrame.Angles(0, ang, 0),
+			STONE_GOLD_TRIM,
+			Enum.Material.SmoothPlastic
+		)
+	end
 
-	for i = 1, 4 do
-		local ang = math.rad((i - 1) * 90 + 45)
-		local r = 4.6
-		local orbCF = CFrame.new(cx + math.cos(ang) * r, crystalY + (if i % 2 == 0 then 0.8 else -0.8), cz + math.sin(ang) * r)
-			* CFrame.Angles(math.rad(35), ang, math.rad(25))
-		local orb = makeNonCollidePart({
-			name = "LandmarkRuneOrb_" .. i,
-			size = Vector3.new(1.1, 1.1, 1.1),
-			cframe = orbCF,
-			color = if i % 2 == 0 then GOLD_GLOW else CRYSTAL_EMERALD,
+	-- 24 chunky voxel outer stone border blocks forming a ~18.2 stud circular rim
+	local rimColors = { STONE_LIGHT_RIM, STONE_WARM, STONE_MID }
+	for i = 1, 24 do
+		local ang = math.rad((i - 1) * 15)
+		local r = 8.48 + (if i % 2 == 0 then 0.08 else -0.05)
+		local h = 0.54 + (if i % 3 == 0 then 0.08 else 0)
+		local block = addStoneBlock(
+			"PlazaRimBrick_" .. i,
+			Vector3.new(2.38, h, 1.38),
+			CFrame.new(math.sin(ang) * r, h * 0.5, math.cos(ang) * r) * CFrame.Angles(0, ang, 0),
+			rimColors[((i - 1) % #rimColors) + 1],
+			Enum.Material.Cobblestone
+		)
+		block.CastShadow = true
+	end
+
+	-- Front (+Z) & Back (-Z) stepped stone entrances + glowing cyan threshold tiles
+	for sIdx, zSign in ipairs({ 1, -1 }) do
+		local tag = if zSign > 0 then "Front" else "Back"
+		addStoneBlock(tag .. "Step_1", Vector3.new(4.8, 0.40, 1.45), CFrame.new(0, 0.20, zSign * 8.15), STONE_LIGHT_RIM, Enum.Material.Cobblestone)
+		addStoneBlock(tag .. "Step_2", Vector3.new(4.4, 0.42, 1.35), CFrame.new(0, 0.56, zSign * 6.95), STONE_WARM, Enum.Material.Cobblestone)
+		addStoneBlock(tag .. "Step_3", Vector3.new(4.0, 0.40, 1.25), CFrame.new(0, 0.88, zSign * 5.75), STONE_CREAM, Enum.Material.SmoothPlastic)
+		addStoneBlock(tag .. "CyanTile", Vector3.new(2.15, 0.14, 1.05), CFrame.new(0, 0.82, zSign * 5.80), CRYSTAL_CORE, Enum.Material.Neon)
+		-- Curb cheek stones framing the steps
+		for _, xSide in ipairs({ -2.45, 2.45 }) do
+			addStoneBlock(string.format("%sCheek_%d_%d", tag, sIdx, xSide), Vector3.new(0.85, 0.72, 2.2), CFrame.new(xSide, 0.68, zSign * 6.5), STONE_MID, Enum.Material.Cobblestone)
+		end
+	end
+
+	-- Lush voxel grass patches, moss rocks & wildflowers along Left/Right plaza arcs
+	local plazaRng = Random.new(54321)
+	local grassClusterAngles = {
+		38, 52, 68, 82, 98, 114, 130, 144,
+		-38, -52, -68, -82, -98, -114, -130, -144,
+	}
+	for idx, deg in ipairs(grassClusterAngles) do
+		local rad = math.rad(deg)
+		local rBase = 6.95 + (idx % 2) * 0.42
+		local gx, gz = math.sin(rad) * rBase, math.cos(rad) * rBase
+		if not isStairCorridor(gx, gz) then
+			local gCol = GRASS_SHADES[((idx - 1) % #GRASS_SHADES) + 1]
+			local bushH = 0.65 + (idx % 3) * 0.28
+			addStoneBlock("PlazaGrass_" .. idx, Vector3.new(1.75, bushH, 1.65), CFrame.new(gx, 0.42 + bushH * 0.5, gz) * CFrame.Angles(0, rad, 0), gCol, Enum.Material.SmoothPlastic)
+			if idx % 2 == 1 then
+				local topCol = if idx % 4 == 1 then LEAF_LIME else LEAF_MID
+				addStoneBlock("PlazaShrubTop_" .. idx, Vector3.new(1.05, 0.62, 1.05), CFrame.new(gx * 0.96, 0.92 + bushH * 0.4, gz * 0.96), topCol, Enum.Material.SmoothPlastic)
+			end
+			-- Voxel wildflowers (white & warm yellow)
+			if idx % 3 ~= 0 then
+				local fx = gx + plazaRng:NextNumber(-0.45, 0.45)
+				local fz = gz + plazaRng:NextNumber(-0.45, 0.45)
+				local stemH = 0.35
+				addStoneBlock("PlazaStem_" .. idx, Vector3.new(0.14, stemH, 0.14), CFrame.new(fx, 0.95 + bushH * 0.45, fz), LEAF_DEEP, Enum.Material.SmoothPlastic)
+				addStoneBlock("PlazaPetal_" .. idx, Vector3.new(0.42, 0.18, 0.42), CFrame.new(fx, 1.15 + bushH * 0.45, fz), if idx % 2 == 0 then WHITE_PAW else Color3.fromRGB(255, 224, 78), Enum.Material.SmoothPlastic)
+			end
+		end
+	end
+	-- Decorative blocky boulders around the perimeter greenery
+	for rIdx, spec in ipairs({
+		{ deg = 45, r = 7.65, s = Vector3.new(1.25, 0.95, 1.15) },
+		{ deg = -45, r = 7.65, s = Vector3.new(1.15, 0.90, 1.25) },
+		{ deg = 132, r = 7.55, s = Vector3.new(1.30, 0.95, 1.15) },
+		{ deg = -132, r = 7.55, s = Vector3.new(1.20, 0.88, 1.20) },
+	}) do
+		local rad = math.rad(spec.deg)
+		addStoneBlock("PlazaBoulder_" .. rIdx, spec.s, CFrame.new(math.sin(rad) * spec.r, 0.45 + spec.s.Y * 0.5, math.cos(rad) * spec.r) * CFrame.Angles(0, rad * 0.6, 0), STONE_MID, Enum.Material.Cobblestone)
+	end
+
+	-- ------------------------------------------------------------------------
+	-- LAYER 2: 6 WOODEN PAW-PRINT POSTS & SIDE TIMBER FENCE RAILS
+	-- ------------------------------------------------------------------------
+	local postSpecs = {
+		{ tag = "FR", angDeg = 28, faceDeg = 18 },
+		{ tag = "ER", angDeg = 90, faceDeg = 90 },
+		{ tag = "BR", angDeg = 152, faceDeg = 162 },
+		{ tag = "FL", angDeg = -28, faceDeg = -18 },
+		{ tag = "WL", angDeg = -90, faceDeg = -90 },
+		{ tag = "BL", angDeg = -152, faceDeg = -162 },
+	}
+	local postPositions: { [string]: Vector3 } = {}
+	for _, ps in ipairs(postSpecs) do
+		local aRad = math.rad(ps.angDeg)
+		local pLocal = Vector3.new(math.sin(aRad) * 7.25, 0.45, math.cos(aRad) * 7.25)
+		postPositions[ps.tag] = pLocal
+		local postCF = CFrame.new(cx + pLocal.X, floorY + pLocal.Y, cz + pLocal.Z) * CFrame.Angles(0, math.rad(ps.faceDeg), 0)
+
+		makeNonCollidePart({
+			name = "PostPlinth_" .. ps.tag,
+			size = Vector3.new(1.68, 0.50, 1.68),
+			cframe = postCF * CFrame.new(0, 0.25, 0),
+			color = WOOD_DARK,
+			material = Enum.Material.Wood,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "PostBody_" .. ps.tag,
+			size = Vector3.new(1.44, 1.95, 1.44),
+			cframe = postCF * CFrame.new(0, 1.45, 0),
+			color = Color3.fromRGB(178, 102, 42),
+			material = Enum.Material.Wood,
+			parent = m,
+		}).CastShadow = true
+		makeNonCollidePart({
+			name = "PostCap_" .. ps.tag,
+			size = Vector3.new(1.66, 0.34, 1.66),
+			cframe = postCF * CFrame.new(0, 2.58, 0),
+			color = WOOD_CAP_GOLD,
+			material = Enum.Material.Wood,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "PostFinial_" .. ps.tag,
+			size = Vector3.new(1.10, 0.20, 1.10),
+			cframe = postCF * CFrame.new(0, 2.85, 0),
+			color = WOOD_CAP_TOP,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+		-- Outward-facing 3D white voxel paw print on each post (+Z face in local postCF)
+		buildVoxelPawRel(postCF * CFrame.new(0, 1.45, 0.74), 0.44, WHITE_PAW, Enum.Material.SmoothPlastic, m, "PostPaw_" .. ps.tag, 0.14)
+	end
+
+	-- Connect posts into tidy Left & Right fence arcs
+	local railPairs = {
+		{ "FR", "ER" },
+		{ "ER", "BR" },
+		{ "FL", "WL" },
+		{ "WL", "BL" },
+	}
+	for rIdx, pair in ipairs(railPairs) do
+		local pA = Vector3.new(cx, floorY, cz) + postPositions[pair[1]]
+		local pB = Vector3.new(cx, floorY, cz) + postPositions[pair[2]]
+		local dist = (pB - pA).Magnitude
+		local mid = (pA + pB) * 0.5
+		local railCF = CFrame.lookAt(mid, pB)
+		makeNonCollidePart({
+			name = "FenceRailTop_" .. rIdx,
+			size = Vector3.new(0.36, 0.34, dist),
+			cframe = railCF * CFrame.new(0, 1.85, 0),
+			color = Color3.fromRGB(178, 102, 42),
+			material = Enum.Material.Wood,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "FenceRailBot_" .. rIdx,
+			size = Vector3.new(0.30, 0.28, dist),
+			cframe = railCF * CFrame.new(0, 0.95, 0),
+			color = WOOD_DARK,
+			material = Enum.Material.Wood,
+			parent = m,
+		})
+	end
+
+	-- ------------------------------------------------------------------------
+	-- LAYER 3: MULTI-TIERED CARVED STONE PEDESTAL TOWER + MOSSY VINES
+	-- ------------------------------------------------------------------------
+	-- Tier 1 Stepped Base Plinth (localY = 0.85 .. 2.25)
+	addStoneBlock("PedestalPlinthA", Vector3.new(6.8, 0.72, 4.8), CFrame.new(0, 1.20, 0), STONE_MID, Enum.Material.Cobblestone)
+	addStoneBlock("PedestalPlinthB", Vector3.new(4.8, 0.72, 6.8), CFrame.new(0, 1.20, 0), STONE_MID, Enum.Material.Cobblestone)
+	addStoneBlock("PedestalPlinthCore", Vector3.new(6.1, 0.85, 6.1), CFrame.new(0, 1.35, 0), STONE_LIGHT_RIM, Enum.Material.Cobblestone)
+	addStoneBlock("PedestalStepRing", Vector3.new(5.5, 0.65, 5.5), CFrame.new(0, 2.05, 0), STONE_WARM, Enum.Material.Cobblestone)
+
+	-- Tier 2 Tapering Stone Shaft + Corner Quoins (localY = 2.35 .. 7.75)
+	local towerShaft = addStoneBlock("PedestalShaftMain", Vector3.new(4.7, 5.3, 4.7), CFrame.new(0, 5.0, 0), STONE_MID, Enum.Material.Cobblestone)
+	towerShaft.CastShadow = true
+	addStoneBlock("PedestalShaftLower", Vector3.new(5.15, 2.3, 5.15), CFrame.new(0, 3.45, 0), STONE_WARM, Enum.Material.Cobblestone)
+	addStoneBlock("PedestalGoldCollar", Vector3.new(5.35, 0.34, 5.35), CFrame.new(0, 4.65, 0), STONE_GOLD_TRIM, Enum.Material.SmoothPlastic)
+
+	-- Alternating voxel corner masonry stones for rich temple silhouette
+	for _, cornerSign in ipairs({
+		Vector2.new(-1, -1),
+		Vector2.new(1, -1),
+		Vector2.new(-1, 1),
+		Vector2.new(1, 1),
+	}) do
+		for qIdx, qSpec in ipairs({
+			{ y = 2.9, sz = 1.15, out = 2.15, col = STONE_DARK },
+			{ y = 4.1, sz = 1.05, out = 2.10, col = STONE_LIGHT_RIM },
+			{ y = 5.4, sz = 1.05, out = 1.98, col = STONE_WARM },
+			{ y = 6.7, sz = 1.15, out = 2.02, col = STONE_DARK },
+		}) do
+			addStoneBlock(
+				string.format("Quoin_%d_%d_%d", cornerSign.X, cornerSign.Y, qIdx),
+				Vector3.new(qSpec.sz, 1.05, qSpec.sz),
+				CFrame.new(cornerSign.X * qSpec.out, qSpec.y, cornerSign.Y * qSpec.out),
+				qSpec.col,
+				Enum.Material.Cobblestone
+			)
+		end
+	end
+
+	-- Tier 3 Overhanging Crenellated Stone Capital & Top Plinth (localY = 7.65 .. 10.0)
+	addStoneBlock("PedestalCorniceUnder", Vector3.new(5.5, 0.55, 5.5), CFrame.new(0, 7.85, 0), STONE_DARK, Enum.Material.Cobblestone)
+	addStoneBlock("PedestalCorniceTop", Vector3.new(6.15, 0.72, 6.15), CFrame.new(0, 8.45, 0), STONE_LIGHT_RIM, Enum.Material.Cobblestone).CastShadow = true
+	addStoneBlock("PedestalTopGoldRim", Vector3.new(5.65, 0.24, 5.65), CFrame.new(0, 8.88, 0), GOLD_RING_BOT, Enum.Material.SmoothPlastic)
+	addStoneBlock("PedestalAltarPad", Vector3.new(2.8, 0.78, 2.8), CFrame.new(0, 9.25, 0), STONE_MID, Enum.Material.Cobblestone)
+
+	for bIdx, cs in ipairs({
+		Vector2.new(-2.35, -2.35),
+		Vector2.new(2.35, -2.35),
+		Vector2.new(-2.35, 2.35),
+		Vector2.new(2.35, 2.35),
+	}) do
+		addStoneBlock("BattlementBlock_" .. bIdx, Vector3.new(1.50, 0.85, 1.50), CFrame.new(cs.X, 9.18, cs.Y), STONE_WARM, Enum.Material.Cobblestone)
+	end
+
+	-- Lush moss tufts & hanging vines along top edges of pedestal
+	for vIdx, vs in ipairs({
+		{ pos = Vector3.new(-2.65, 8.55, 1.4), sz = Vector3.new(0.75, 1.15, 1.35), col = LEAF_LIME },
+		{ pos = Vector3.new(2.65, 8.45, 1.5), sz = Vector3.new(0.70, 1.35, 1.25), col = LEAF_MID },
+		{ pos = Vector3.new(1.85, 7.75, 2.48), sz = Vector3.new(0.65, 1.85, 0.42), col = LEAF_LIME },
+		{ pos = Vector3.new(-1.85, 7.85, 2.48), sz = Vector3.new(0.62, 1.55, 0.42), col = LEAF_MID },
+		{ pos = Vector3.new(2.15, 7.80, -2.48), sz = Vector3.new(0.70, 1.75, 0.42), col = LEAF_LIME },
+		{ pos = Vector3.new(-2.15, 7.90, -2.48), sz = Vector3.new(0.65, 1.45, 0.42), col = LEAF_MID },
+		{ pos = Vector3.new(-1.6, 2.55, 2.55), sz = Vector3.new(1.15, 0.68, 0.85), col = LEAF_LIME },
+		{ pos = Vector3.new(1.6, 2.55, 2.55), sz = Vector3.new(1.10, 0.68, 0.85), col = LEAF_MID },
+		{ pos = Vector3.new(-1.6, 2.55, -2.55), sz = Vector3.new(1.10, 0.68, 0.85), col = LEAF_LIME },
+		{ pos = Vector3.new(1.6, 2.55, -2.55), sz = Vector3.new(1.15, 0.68, 0.85), col = LEAF_MID },
+	}) do
+		addStoneBlock("PedestalMoss_" .. vIdx, vs.sz, CFrame.new(vs.pos), vs.col, Enum.Material.SmoothPlastic)
+	end
+
+	-- ------------------------------------------------------------------------
+	-- LAYER 4: RED VERTICAL PAW BANNERS (FRONT +Z & BACK -Z) + SIDE PLAQUES
+	-- ------------------------------------------------------------------------
+	for _, bSpec in ipairs({
+		{ name = "FrontPawBanner", zSign = 1, yaw = 0 },
+		{ name = "BackPawBanner", zSign = -1, yaw = math.pi },
+	}) do
+		local mountZ = cz + bSpec.zSign * 2.84
+		local pivCF = CFrame.new(cx, floorY + 7.65, mountZ) * CFrame.Angles(0, bSpec.yaw, 0)
+		local banModel = Instance.new("Model")
+		banModel.Name = bSpec.name
+		banModel:SetAttribute("LandmarkBanner", true)
+		banModel:SetAttribute("PivotCFrame", pivCF)
+		banModel.Parent = m
+
+		-- Static wood hanger dowel + gold end caps
+		local rod = makeNonCollidePart({
+			name = "BannerRod",
+			size = Vector3.new(2.95, 0.36, 0.36),
+			cframe = pivCF,
+			color = WOOD_DARK,
+			material = Enum.Material.Wood,
+			parent = banModel,
+		})
+		rod:SetAttribute("StaticHanger", true)
+		for _, capX in ipairs({ -1.52, 1.52 }) do
+			makeNonCollidePart({
+				name = "BannerRodCap",
+				size = Vector3.new(0.24, 0.46, 0.46),
+				cframe = pivCF * CFrame.new(capX, 0, 0),
+				color = GOLD_RING_TOP,
+				material = Enum.Material.SmoothPlastic,
+				parent = banModel,
+			}):SetAttribute("StaticHanger", true)
+		end
+
+		-- Crimson banner cloth + dark red border + swallowtail split tips + gold accent
+		makeNonCollidePart({
+			name = "BannerCloth",
+			size = Vector3.new(2.22, 3.35, 0.20),
+			cframe = pivCF * CFrame.new(0, -1.85, 0),
+			color = Color3.fromRGB(220, 34, 42),
+			material = Enum.Material.SmoothPlastic,
+			parent = banModel,
+		})
+		for _, trimX in ipairs({ -1.16, 1.16 }) do
+			makeNonCollidePart({
+				name = "BannerEdgeTrim",
+				size = Vector3.new(0.18, 3.25, 0.24),
+				cframe = pivCF * CFrame.new(trimX, -1.80, 0),
+				color = BANNER_RED_DARK,
+				material = Enum.Material.SmoothPlastic,
+				parent = banModel,
+			})
+		end
+		-- Forked swallowtail bottom
+		makeNonCollidePart({
+			name = "BannerTailL",
+			size = Vector3.new(0.88, 0.65, 0.20),
+			cframe = pivCF * CFrame.new(-0.67, -3.82, 0),
+			color = BANNER_RED_DARK,
+			material = Enum.Material.SmoothPlastic,
+			parent = banModel,
+		})
+		makeNonCollidePart({
+			name = "BannerTailR",
+			size = Vector3.new(0.88, 0.65, 0.20),
+			cframe = pivCF * CFrame.new(0.67, -3.82, 0),
+			color = BANNER_RED_DARK,
+			material = Enum.Material.SmoothPlastic,
+			parent = banModel,
+		})
+		makeNonCollidePart({
+			name = "BannerGoldTip",
+			size = Vector3.new(0.62, 0.28, 0.24),
+			cframe = pivCF * CFrame.new(0, -3.55, 0),
+			color = BANNER_GOLD,
+			material = Enum.Material.SmoothPlastic,
+			parent = banModel,
+		})
+
+		-- Crisp white 3D voxel paw print facing outward (+Z in pivCF)
+		buildVoxelPawRel(pivCF * CFrame.new(0, -1.65, 0.14), 0.72, WHITE_PAW, Enum.Material.SmoothPlastic, banModel, "BannerPaw", 0.14)
+	end
+
+	-- Left (-X) & Right (+X) upper wooden paw plaques (matching Left & Right concept views)
+	for _, xSign in ipairs({ -1, 1 }) do
+		local sideTag = if xSign < 0 then "Left" else "Right"
+		local plaqueCF = CFrame.new(cx + xSign * 2.48, floorY + 6.45, cz) * CFrame.Angles(0, math.rad(xSign * 90), 0)
+		makeNonCollidePart({
+			name = sideTag .. "SidePlaque",
+			size = Vector3.new(1.55, 1.35, 0.26),
+			cframe = plaqueCF,
+			color = Color3.fromRGB(168, 94, 40),
+			material = Enum.Material.Wood,
+			parent = m,
+		})
+		buildVoxelPawRel(plaqueCF * CFrame.new(0, 0, 0.16), 0.36, Color3.fromRGB(255, 224, 152), Enum.Material.SmoothPlastic, m, sideTag .. "PlaquePaw", 0.12)
+	end
+
+	-- ------------------------------------------------------------------------
+	-- LAYER 5: TWO WARM GLOWING HANGING VOXEL LANTERNS (-X & +X)
+	-- ------------------------------------------------------------------------
+	for _, xSign in ipairs({ -1, 1 }) do
+		local sideTag = if xSign < 0 then "Left" else "Right"
+		-- Cantilever wooden support arm + angled brace
+		addStoneBlock(sideTag .. "LanternArm", Vector3.new(2.7, 0.72, 0.72), CFrame.new(xSign * 3.15, 7.82, 0), WOOD_WARM, Enum.Material.Wood)
+		addStoneBlock(sideTag .. "ArmEndCap", Vector3.new(0.28, 0.86, 0.86), CFrame.new(xSign * 4.52, 7.82, 0), WOOD_CAP_GOLD, Enum.Material.Wood)
+		addStoneBlock(sideTag .. "ArmStrap", Vector3.new(0.32, 0.82, 0.82), CFrame.new(xSign * 2.75, 7.82, 0), STONE_DEEP, Enum.Material.SmoothPlastic)
+		addStoneBlock(
+			sideTag .. "ArmBrace",
+			Vector3.new(1.7, 0.42, 0.46),
+			CFrame.new(xSign * 2.85, 7.02, 0) * CFrame.Angles(0, 0, math.rad(xSign * 38)),
+			WOOD_DARK,
+			Enum.Material.Wood
+		)
+
+		local lx = xSign * 4.05
+		addStoneBlock(sideTag .. "LanternChain", Vector3.new(0.32, 0.50, 0.32), CFrame.new(lx, 7.35, 0), STONE_DEEP, Enum.Material.SmoothPlastic)
+		addStoneBlock(sideTag .. "LanternRoofTop", Vector3.new(1.20, 0.28, 1.20), CFrame.new(lx, 7.05, 0), WOOD_CAP_GOLD, Enum.Material.Wood)
+		addStoneBlock(sideTag .. "LanternRoof", Vector3.new(1.82, 0.32, 1.82), CFrame.new(lx, 6.78, 0), WOOD_DARK, Enum.Material.Wood)
+
+		local lanCore = addStoneBlock(sideTag .. "LanternGlowCore", Vector3.new(1.18, 1.38, 1.18), CFrame.new(lx, 5.95, 0), Color3.fromRGB(255, 224, 96), Enum.Material.Neon)
+		addWarmPointLight(lanCore, 22, 1.25, LANTERN_GLOW, "LandmarkLanternLight")
+
+		for mIdx, corner in ipairs({
+			Vector2.new(-0.56, -0.56),
+			Vector2.new(0.56, -0.56),
+			Vector2.new(-0.56, 0.56),
+			Vector2.new(0.56, 0.56),
+		}) do
+			addStoneBlock(string.format("%sLanternPost_%d", sideTag, mIdx), Vector3.new(0.22, 1.44, 0.22), CFrame.new(lx + corner.X, 5.95, corner.Y), WOOD_DARK, Enum.Material.Wood)
+		end
+		addStoneBlock(sideTag .. "LanternTray", Vector3.new(1.62, 0.28, 1.62), CFrame.new(lx, 5.14, 0), WOOD_CAP_GOLD, Enum.Material.Wood)
+	end
+
+	-- ------------------------------------------------------------------------
+	-- LAYER 6: SMALL GLOWING BLUE CRYSTALS AROUND PEDESTAL BASE
+	-- ------------------------------------------------------------------------
+	local groundClusters = {
+		{ pos = Vector3.new(-4.35, 1.0, 3.25), yaw = 32, scale = 1.0 },
+		{ pos = Vector3.new(4.35, 1.0, 3.25), yaw = -32, scale = 1.0 },
+		{ pos = Vector3.new(-4.35, 1.0, -3.25), yaw = 148, scale = 1.0 },
+		{ pos = Vector3.new(4.35, 1.0, -3.25), yaw = -148, scale = 1.0 },
+		{ pos = Vector3.new(-2.35, 0.95, 4.75), yaw = 18, scale = 0.58 },
+		{ pos = Vector3.new(2.35, 0.95, 4.75), yaw = -18, scale = 0.58 },
+		{ pos = Vector3.new(-2.35, 0.95, -4.75), yaw = 162, scale = 0.58 },
+		{ pos = Vector3.new(2.35, 0.95, -4.75), yaw = -162, scale = 0.58 },
+	}
+	for cIdx, gc in ipairs(groundClusters) do
+		local cCF = CFrame.new(cx + gc.pos.X, floorY + gc.pos.Y, cz + gc.pos.Z) * CFrame.Angles(0, math.rad(gc.yaw), 0)
+		local s = gc.scale
+		local mainTilt = cCF * CFrame.Angles(math.rad(-14), 0, math.rad(10))
+		makeNonCollidePart({
+			name = "BaseCrystalMainOuter_" .. cIdx,
+			size = Vector3.new(0.86 * s, 2.35 * s, 0.86 * s),
+			cframe = mainTilt * CFrame.new(0, 1.05 * s, 0),
+			color = CRYSTAL_OUTER,
+			material = Enum.Material.Glass,
+			transparency = 0.22,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "BaseCrystalMainCore_" .. cIdx,
+			size = Vector3.new(0.50 * s, 1.95 * s, 0.50 * s),
+			cframe = mainTilt * CFrame.new(0, 1.0 * s, 0),
+			color = CRYSTAL_CORE,
 			material = Enum.Material.Neon,
 			parent = m,
 		})
-		orb:SetAttribute("OrbitAngle", ang)
-		orb:SetAttribute("OrbitRadius", r)
-		orb:SetAttribute("BaseY", orbCF.Position.Y)
-		orb:SetAttribute("CenterPos", Vector3.new(cx, crystalY, cz))
+		local sideTilt = cCF * CFrame.new(0.55 * s, 0, -0.25 * s) * CFrame.Angles(math.rad(12), 0, math.rad(-22))
+		makeNonCollidePart({
+			name = "BaseCrystalSide_" .. cIdx,
+			size = Vector3.new(0.56 * s, 1.45 * s, 0.56 * s),
+			cframe = sideTilt * CFrame.new(0, 0.65 * s, 0),
+			color = CRYSTAL_OUTER,
+			material = Enum.Material.Neon,
+			parent = m,
+		})
+	end
+
+	-- ------------------------------------------------------------------------
+	-- LAYER 7: FLOATING 3D VOXEL CYAN PAW CRYSTAL + GOLDEN RING + 4 SHARDS
+	-- ------------------------------------------------------------------------
+	-- 7A. Tilted Golden Halo Ring (rotates slowly in HubLandmarkAnimatorClient)
+	local ringPivotCF = CFrame.new(cx, floorY + 11.45, cz) * CFrame.Angles(math.rad(13), 0, 0)
+	local ringModel = Instance.new("Model")
+	ringModel.Name = "GoldenHaloRing"
+	ringModel:SetAttribute("PivotCFrame", ringPivotCF)
+	ringModel.Parent = m
+
+	local ringPivot = makeNonCollidePart({
+		name = "GoldenRingPivot",
+		size = Vector3.new(0.6, 0.6, 0.6),
+		cframe = ringPivotCF,
+		color = GOLD_RING_TOP,
+		transparency = 1,
+		parent = ringModel,
+	})
+	ringPivot:SetAttribute("BaseCFrame", ringPivotCF)
+
+	local ringRadius = 3.55
+	for i = 1, 16 do
+		local theta = math.rad((i - 1) * 22.5)
+		local segPos = Vector3.new(math.cos(theta) * ringRadius, 0, math.sin(theta) * ringRadius)
+		local segCF = ringPivotCF * CFrame.lookAt(segPos, Vector3.zero)
+		makeNonCollidePart({
+			name = "GoldRingTop_" .. i,
+			size = Vector3.new(1.48, 0.56, 0.68),
+			cframe = segCF,
+			color = GOLD_RING_TOP,
+			material = Enum.Material.SmoothPlastic,
+			parent = ringModel,
+		})
+		makeNonCollidePart({
+			name = "GoldRingBot_" .. i,
+			size = Vector3.new(1.44, 0.24, 0.72),
+			cframe = segCF * CFrame.new(0, -0.34, 0),
+			color = GOLD_RING_BOT,
+			material = Enum.Material.SmoothPlastic,
+			parent = ringModel,
+		})
+		if i % 4 == 1 then
+			makeNonCollidePart({
+				name = "GoldRingStud_" .. i,
+				size = Vector3.new(0.46, 0.22, 0.78),
+				cframe = segCF * CFrame.new(0, 0.28, 0),
+				color = Color3.fromRGB(255, 228, 102),
+				material = Enum.Material.SmoothPlastic,
+				parent = ringModel,
+			})
+		end
+	end
+
+	-- 7B. Hero Floating 3D Voxel Cyan Paw Crystal (floats gently up & down)
+	local pawCenterCF = CFrame.new(cx, floorY + 13.55, cz)
+	local pawModel = Instance.new("Model")
+	pawModel.Name = "FloatingPawCrystal"
+	pawModel:SetAttribute("PivotCFrame", pawCenterCF)
+	pawModel.Parent = m
+
+	local pawPivot = makeNonCollidePart({
+		name = "PawCrystalPivot",
+		size = Vector3.new(0.8, 0.8, 0.8),
+		cframe = pawCenterCF,
+		color = CRYSTAL_CORE,
+		transparency = 1,
+		parent = pawModel,
+	})
+	pawPivot:SetAttribute("BaseCFrame", pawCenterCF)
+	addWarmPointLight(pawPivot, 36, 1.9, CRYSTAL_CYAN, "LandmarkCrystalLight")
+
+	local pawEmitter = Instance.new("ParticleEmitter")
+	pawEmitter.Name = "PawCrystalParticles"
+	pawEmitter.Rate = 10
+	pawEmitter.Lifetime = NumberRange.new(1.1, 1.9)
+	pawEmitter.Speed = NumberRange.new(1.1, 2.3)
+	pawEmitter.SpreadAngle = Vector2.new(38, 38)
+	pawEmitter.EmissionDirection = Enum.NormalId.Top
+	pawEmitter.LightEmission = 0.75
+	pawEmitter.Color = ColorSequence.new(CRYSTAL_HIGHLIGHT, CRYSTAL_OUTER)
+	pawEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(0.5, 0.28),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	pawEmitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	pawEmitter.Parent = pawPivot
+
+	-- Sculpted 3D voxel paw: electric blue outer bevel + glowing aqua neon core + top highlights
+	local function addPawLobe(tag: string, offset: Vector3, w: number, h: number, d: number)
+		makeNonCollidePart({
+			name = tag .. "_Outer",
+			size = Vector3.new(w, h, d),
+			cframe = pawCenterCF * CFrame.new(offset),
+			color = CRYSTAL_OUTER,
+			material = Enum.Material.SmoothPlastic,
+			parent = pawModel,
+		})
+		makeNonCollidePart({
+			name = tag .. "_Core",
+			size = Vector3.new(w * 0.70, h * 0.72, d + 0.24),
+			cframe = pawCenterCF * CFrame.new(offset),
+			color = CRYSTAL_CORE,
+			material = Enum.Material.Neon,
+			parent = pawModel,
+		})
+		makeNonCollidePart({
+			name = tag .. "_Crown",
+			size = Vector3.new(w * 0.62, 0.24, d * 0.72),
+			cframe = pawCenterCF * CFrame.new(offset + Vector3.new(0, h * 0.5 + 0.08, 0)),
+			color = CRYSTAL_HIGHLIGHT,
+			material = Enum.Material.Neon,
+			parent = pawModel,
+		})
+	end
+
+	-- Main Palm Pad (stepped voxel silhouette)
+	addPawLobe("PawPalm", Vector3.new(0, -0.78, 0), 2.55, 1.85, 1.38)
+	makeNonCollidePart({
+		name = "PawPalm_SideWing",
+		size = Vector3.new(3.15, 1.18, 1.18),
+		cframe = pawCenterCF * CFrame.new(0, -0.92, 0),
+		color = CRYSTAL_OUTER,
+		material = Enum.Material.SmoothPlastic,
+		parent = pawModel,
+	})
+	makeNonCollidePart({
+		name = "PawPalm_BottomStep",
+		size = Vector3.new(1.95, 0.45, 1.24),
+		cframe = pawCenterCF * CFrame.new(0, -1.82, 0),
+		color = CRYSTAL_OUTER,
+		material = Enum.Material.SmoothPlastic,
+		parent = pawModel,
+	})
+
+	-- 4 Symmetrical Arched Toe Pads (top height ~ +2.65 -> localY 16.2 -> ~16.7 world studs total)
+	addPawLobe("PawToe_OuterL", Vector3.new(-1.86, 0.90, 0), 1.08, 1.28, 1.15)
+	addPawLobe("PawToe_InnerL", Vector3.new(-0.70, 1.84, 0), 1.14, 1.40, 1.20)
+	addPawLobe("PawToe_InnerR", Vector3.new(0.70, 1.84, 0), 1.14, 1.40, 1.20)
+	addPawLobe("PawToe_OuterR", Vector3.new(1.86, 0.90, 0), 1.08, 1.28, 1.15)
+
+	-- 7C. Four Orbiting Floating Upper Cyan Crystal Shards
+	for i, shSpec in ipairs({
+		{ angDeg = 22, rad = 4.65, dy = -0.35, tiltDeg = 26, len = 2.05 },
+		{ angDeg = 158, rad = 4.65, dy = 0.65, tiltDeg = 22, len = 2.25 },
+		{ angDeg = 202, rad = 4.65, dy = -0.35, tiltDeg = 26, len = 2.05 },
+		{ angDeg = 338, rad = 4.65, dy = 0.65, tiltDeg = 22, len = 2.25 },
+	}) do
+		local ang = math.rad(shSpec.angDeg)
+		local pos = Vector3.new(cx + math.sin(ang) * shSpec.rad, floorY + 13.7 + shSpec.dy, cz + math.cos(ang) * shSpec.rad)
+		local tiltRad = math.rad(shSpec.tiltDeg)
+		local shardCF = CFrame.lookAt(pos, Vector3.new(cx, pos.Y, cz)) * CFrame.Angles(tiltRad, 0, 0)
+		local shard = makeNonCollidePart({
+			name = "FloatingShard_" .. i,
+			size = Vector3.new(0.76, shSpec.len, 0.76),
+			cframe = shardCF,
+			color = CRYSTAL_CORE,
+			material = Enum.Material.Neon,
+			parent = m,
+		})
+		shard:SetAttribute("OrbitAngle", ang)
+		shard:SetAttribute("OrbitRadius", shSpec.rad)
+		shard:SetAttribute("BaseY", pos.Y)
+		shard:SetAttribute("TiltRad", tiltRad)
+		shard:SetAttribute("CenterPos", Vector3.new(cx, floorY + 13.7, cz))
 	end
 
 	m.Parent = hub
+	return m
 end
 
 -- ============================================================================
@@ -1672,5 +2139,7 @@ function SanctuaryHubLandscapeBuilder.BuildAll(hub: Instance)
 	task.wait()
 	buildCliffEdges(hub)
 end
+
+SanctuaryHubLandscapeBuilder.BuildCentralLandmark = buildCentralLandmark
 
 return SanctuaryHubLandscapeBuilder

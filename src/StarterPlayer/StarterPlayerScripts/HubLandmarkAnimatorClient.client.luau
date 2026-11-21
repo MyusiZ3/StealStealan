@@ -1,8 +1,12 @@
 --!strict
 -- HubLandmarkAnimatorClient.client.luau
--- Lightweight, graphics-quality-aware animator for CentralPlazaLandmark and SanctuaryGrandGate.
--- Drives gentle bob/spin on the Sanctuary crystalspire & rune orbs, subtle pulse on altar lanterns,
--- and soft breeze sway on Grand Gate banners.
+-- Lightweight, graphics-quality-aware animator for CentralLandmark (Sanctuary Paw Monument)
+-- and SanctuaryGrandGate:
+--   - FloatingPawCrystal gentle vertical bob
+--   - GoldenHaloRing smooth slow rotation
+--   - FloatingShard_* gentle orbital rotation & bob
+--   - Soft pulse on cyan crystal light & altar lanterns
+--   - Quality-aware particle sparks + soft breeze sway on banners
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,11 +19,64 @@ local localPlayer = Players.LocalPlayer
 local currentQuality = "Medium"
 local lowVFXEnabled = false
 
+type RelPartEntry = {
+	part: BasePart,
+	relCF: CFrame,
+}
+
+type RigidGroupEntry = {
+	pivotCF: CFrame,
+	parts: { RelPartEntry },
+}
+
+type ShardEntry = {
+	part: BasePart,
+	angle: number,
+	radius: number,
+	baseY: number,
+	tiltRad: number,
+	centerPos: Vector3,
+}
+
+type BannerEntry = {
+	pivotCF: CFrame,
+	parts: { RelPartEntry },
+	phase: number,
+	maxAngleRad: number,
+}
+
+type LightEntry = {
+	light: PointLight,
+	baseBrightness: number,
+	phase: number,
+	isCrystal: boolean,
+}
+
+local cachedHub: Instance? = nil
+local pawCrystalGroup: RigidGroupEntry? = nil
+local goldenRingGroup: RigidGroupEntry? = nil
+local crystalEmitters: { ParticleEmitter } = {}
+local shards: { ShardEntry } = {}
+local lights: { LightEntry } = {}
+local banners: { BannerEntry } = {}
+local hubConns: { RBXScriptConnection } = {}
+local rescanPending = false
+
+local function syncParticlesEnabled()
+	local enabled = (currentQuality ~= "Low") and (not lowVFXEnabled)
+	for _, em in ipairs(crystalEmitters) do
+		if em.Parent then
+			em.Enabled = enabled
+		end
+	end
+end
+
 local function refreshQualityAttr()
 	local q = localPlayer:GetAttribute("LocalOverride_graphicsQuality")
 	if q == "Low" or q == "Medium" or q == "High" then
 		currentQuality = q
 	end
+	syncParticlesEnabled()
 end
 localPlayer:GetAttributeChangedSignal("LocalOverride_graphicsQuality"):Connect(refreshQualityAttr)
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
@@ -30,91 +87,119 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		if q == "Low" or q == "Medium" or q == "High" then
 			currentQuality = q
 		end
+		syncParticlesEnabled()
 	end
 end)
 refreshQualityAttr()
-
-type OrbEntry = {
-	part: BasePart,
-	angle: number,
-	radius: number,
-	baseY: number,
-	centerPos: Vector3,
-}
-
-type BannerPartEntry = {
-	part: BasePart,
-	relCF: CFrame,
-}
-
-type BannerEntry = {
-	pivotCF: CFrame,
-	parts: { BannerPartEntry },
-	phase: number,
-}
-
-type LightEntry = {
-	light: PointLight,
-	baseBrightness: number,
-	phase: number,
-}
-
-local cachedHub: Instance? = nil
-local crystalCore: BasePart? = nil
-local crystalBaseCF: CFrame? = nil
-local runeOrbs: { OrbEntry } = {}
-local lanterns: { LightEntry } = {}
-local gateBanners: { BannerEntry } = {}
-local hubConns: { RBXScriptConnection } = {}
-local rescanPending = false
 
 local function clearCache()
 	for _, c in ipairs(hubConns) do
 		c:Disconnect()
 	end
 	table.clear(hubConns)
-	table.clear(runeOrbs)
-	table.clear(lanterns)
-	table.clear(gateBanners)
-	crystalCore = nil
-	crystalBaseCF = nil
+	table.clear(crystalEmitters)
+	table.clear(shards)
+	table.clear(lights)
+	table.clear(banners)
+	pawCrystalGroup = nil
+	goldenRingGroup = nil
 	cachedHub = nil
 end
 
-local function scanTarget(hub: Instance)
-	crystalCore = nil
-	crystalBaseCF = nil
-	table.clear(runeOrbs)
-	table.clear(lanterns)
-	table.clear(gateBanners)
-
-	local landmark = hub:FindFirstChild("CentralPlazaLandmark")
-	if landmark then
-		local core = landmark:FindFirstChild("LandmarkCrystalCore")
-		if core and core:IsA("BasePart") then
-			crystalCore = core
-			local attr = core:GetAttribute("BaseCFrame")
-			crystalBaseCF = if typeof(attr) == "CFrame" then attr else core.CFrame
+local function buildRigidGroup(model: Model): RigidGroupEntry?
+	local pivAttr = model:GetAttribute("PivotCFrame")
+	if typeof(pivAttr) ~= "CFrame" then
+		return nil
+	end
+	local invPiv = pivAttr:Inverse()
+	local parts: { RelPartEntry } = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			table.insert(parts, {
+				part = d,
+				relCF = invPiv * d.CFrame,
+			})
 		end
+	end
+	if #parts == 0 then
+		return nil
+	end
+	return {
+		pivotCF = pivAttr,
+		parts = parts,
+	}
+end
+
+local function collectBannerModel(banModel: Model, maxAngleDeg: number)
+	local piv = banModel:GetAttribute("PivotCFrame")
+	if typeof(piv) ~= "CFrame" then return end
+	local invPiv = piv:Inverse()
+	local bParts: { RelPartEntry } = {}
+	for _, bp in ipairs(banModel:GetDescendants()) do
+		if bp:IsA("BasePart") and bp:GetAttribute("StaticHanger") ~= true then
+			table.insert(bParts, {
+				part = bp,
+				relCF = invPiv * bp.CFrame,
+			})
+		end
+	end
+	if #bParts > 0 then
+		table.insert(banners, {
+			pivotCF = piv,
+			parts = bParts,
+			phase = #banners * 1.3,
+			maxAngleRad = math.rad(maxAngleDeg),
+		})
+	end
+end
+
+local function scanTarget(hub: Instance)
+	pawCrystalGroup = nil
+	goldenRingGroup = nil
+	table.clear(crystalEmitters)
+	table.clear(shards)
+	table.clear(lights)
+	table.clear(banners)
+
+	local landmark = hub:FindFirstChild("CentralLandmark") or hub:FindFirstChild("CentralPlazaLandmark")
+	if landmark then
+		local pawModel = landmark:FindFirstChild("FloatingPawCrystal")
+		if pawModel and pawModel:IsA("Model") then
+			pawCrystalGroup = buildRigidGroup(pawModel)
+		end
+
+		local ringModel = landmark:FindFirstChild("GoldenHaloRing")
+		if ringModel and ringModel:IsA("Model") then
+			goldenRingGroup = buildRigidGroup(ringModel)
+		end
+
 		for _, ch in ipairs(landmark:GetDescendants()) do
-			if ch:IsA("BasePart") and string.sub(ch.Name, 1, 16) == "LandmarkRuneOrb_" then
+			if ch:IsA("ParticleEmitter") then
+				table.insert(crystalEmitters, ch)
+			elseif ch:IsA("BasePart") and (string.sub(ch.Name, 1, 14) == "FloatingShard_" or string.sub(ch.Name, 1, 16) == "LandmarkRuneOrb_") then
 				local ang = tonumber(ch:GetAttribute("OrbitAngle")) or 0
-				local rad = tonumber(ch:GetAttribute("OrbitRadius")) or 4.6
+				local rad = tonumber(ch:GetAttribute("OrbitRadius")) or 4.65
 				local bY = tonumber(ch:GetAttribute("BaseY")) or ch.Position.Y
+				local tilt = tonumber(ch:GetAttribute("TiltRad")) or math.rad(24)
 				local cen = ch:GetAttribute("CenterPos")
-				table.insert(runeOrbs, {
+				table.insert(shards, {
 					part = ch,
 					angle = ang,
 					radius = rad,
 					baseY = bY,
+					tiltRad = tilt,
 					centerPos = if typeof(cen) == "Vector3" then cen else Vector3.new(0, bY, -6),
 				})
 			elseif ch:IsA("PointLight") then
-				table.insert(lanterns, {
+				local isCrys = (ch:GetAttribute("LandmarkCrystalLight") == true) or (ch.Name == "LandmarkCrystalLight")
+				table.insert(lights, {
 					light = ch,
 					baseBrightness = tonumber(ch:GetAttribute("BaseBrightness")) or ch.Brightness,
-					phase = #lanterns * 1.4,
+					phase = #lights * 1.4,
+					isCrystal = isCrys,
 				})
+			elseif ch:IsA("Model") and ch:GetAttribute("LandmarkBanner") == true then
+				collectBannerModel(ch, 1.35)
 			end
 		end
 	end
@@ -123,35 +208,25 @@ local function scanTarget(hub: Instance)
 	if gate then
 		for _, ch in ipairs(gate:GetDescendants()) do
 			if ch:IsA("PointLight") then
-				table.insert(lanterns, {
+				table.insert(lights, {
 					light = ch,
 					baseBrightness = tonumber(ch:GetAttribute("BaseBrightness")) or ch.Brightness,
-					phase = #lanterns * 1.7,
+					phase = #lights * 1.7,
+					isCrystal = false,
 				})
 			elseif ch:IsA("Model") and ch:GetAttribute("GrandGateBanner") == true then
-				local piv = ch:GetAttribute("PivotCFrame")
-				if typeof(piv) == "CFrame" then
-					local invPiv = piv:Inverse()
-					local bParts: { BannerPartEntry } = {}
-					for _, bp in ipairs(ch:GetDescendants()) do
-						if bp:IsA("BasePart") and bp:GetAttribute("StaticHanger") ~= true then
-							table.insert(bParts, {
-								part = bp,
-								relCF = invPiv * bp.CFrame,
-							})
-						end
-					end
-					if #bParts > 0 then
-						table.insert(gateBanners, {
-							pivotCF = piv,
-							parts = bParts,
-							phase = #gateBanners * 1.3,
-						})
-					end
-				end
+				collectBannerModel(ch, 2.4)
 			end
 		end
 	end
+
+	syncParticlesEnabled()
+end
+
+local function isLandmarkOrGate(inst: Instance): boolean
+	return inst.Name == "CentralLandmark"
+		or inst.Name == "CentralPlazaLandmark"
+		or inst.Name == "SanctuaryGrandGate"
 end
 
 local function bindHub(hub: Instance)
@@ -173,12 +248,12 @@ local function bindHub(hub: Instance)
 	end
 
 	table.insert(hubConns, hub.ChildAdded:Connect(function(ch)
-		if ch.Name == "CentralPlazaLandmark" or ch.Name == "SanctuaryGrandGate" then
+		if isLandmarkOrGate(ch) then
 			scheduleRescan()
 		end
 	end))
 	table.insert(hubConns, hub.ChildRemoved:Connect(function(ch)
-		if ch.Name == "CentralPlazaLandmark" or ch.Name == "SanctuaryGrandGate" then
+		if isLandmarkOrGate(ch) then
 			scheduleRescan()
 		end
 	end))
@@ -230,32 +305,48 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	local now = os.clock()
 
-	if crystalCore and crystalCore.Parent and crystalBaseCF then
-		local bobY = math.sin(now * 1.9) * 0.55
-		local spinY = now * 0.55
-		crystalCore.CFrame = crystalBaseCF * CFrame.new(0, bobY, 0) * CFrame.Angles(0, spinY, 0)
-	end
-
-	for _, orb in ipairs(runeOrbs) do
-		if orb.part.Parent then
-			local theta = orb.angle + now * 0.45
-			local oy = orb.baseY + math.sin(now * 2.3 + orb.angle) * 0.45
-			local px = orb.centerPos.X + math.cos(theta) * orb.radius
-			local pz = orb.centerPos.Z + math.sin(theta) * orb.radius
-			orb.part.CFrame = CFrame.new(px, oy, pz) * CFrame.Angles(now * 0.8 + orb.angle, theta, now * 0.5)
+	if pawCrystalGroup then
+		local bobY = math.sin(now * 1.85) * 0.42
+		local targetCF = pawCrystalGroup.pivotCF * CFrame.new(0, bobY, 0)
+		for _, rp in ipairs(pawCrystalGroup.parts) do
+			if rp.part.Parent then
+				rp.part.CFrame = targetCF * rp.relCF
+			end
 		end
 	end
 
-	for _, lan in ipairs(lanterns) do
-		if lan.light.Parent then
-			local wave = math.sin(now * 4.5 + lan.phase) * 0.07 + math.sin(now * 9.8 + lan.phase) * 0.03
-			lan.light.Brightness = lan.baseBrightness * (0.96 + wave)
+	if goldenRingGroup then
+		local spinCF = goldenRingGroup.pivotCF * CFrame.Angles(0, now * 0.48, 0)
+		for _, rp in ipairs(goldenRingGroup.parts) do
+			if rp.part.Parent then
+				rp.part.CFrame = spinCF * rp.relCF
+			end
 		end
 	end
 
-	for _, ban in ipairs(gateBanners) do
-		local swing = math.sin(now * 1.65 + ban.phase) * math.rad(2.4)
-		local swungCF = ban.pivotCF * CFrame.Angles(swing, 0, math.sin(now * 1.05 + ban.phase) * math.rad(0.8))
+	for _, sh in ipairs(shards) do
+		if sh.part.Parent then
+			local theta = sh.angle + now * 0.34
+			local oy = sh.baseY + math.sin(now * 2.1 + sh.angle) * 0.38
+			local pos = Vector3.new(sh.centerPos.X + math.sin(theta) * sh.radius, oy, sh.centerPos.Z + math.cos(theta) * sh.radius)
+			sh.part.CFrame = CFrame.lookAt(pos, Vector3.new(sh.centerPos.X, pos.Y, sh.centerPos.Z)) * CFrame.Angles(sh.tiltRad, now * 0.65 + sh.angle, 0)
+		end
+	end
+
+	for _, le in ipairs(lights) do
+		if le.light.Parent then
+			if le.isCrystal then
+				le.light.Brightness = le.baseBrightness * (0.86 + 0.24 * math.sin(now * 2.3))
+			else
+				local wave = math.sin(now * 4.5 + le.phase) * 0.07 + math.sin(now * 9.8 + le.phase) * 0.03
+				le.light.Brightness = le.baseBrightness * (0.96 + wave)
+			end
+		end
+	end
+
+	for _, ban in ipairs(banners) do
+		local swing = math.sin(now * 1.65 + ban.phase) * ban.maxAngleRad
+		local swungCF = ban.pivotCF * CFrame.Angles(swing, 0, math.sin(now * 1.05 + ban.phase) * (ban.maxAngleRad * 0.32))
 		for _, bp in ipairs(ban.parts) do
 			if bp.part.Parent then
 				bp.part.CFrame = swungCF * bp.relCF
