@@ -932,7 +932,7 @@ rescueSuccessLbl.Visible = false
 local leftStack = Instance.new("Frame")
 leftStack.Name = "LeftActionStack"
 leftStack.AnchorPoint = Vector2.new(0, 0.5)
-leftStack.Size = UDim2.fromOffset(142, 186)
+leftStack.Size = UDim2.fromOffset(160, 206)
 leftStack.Position = UDim2.new(0, 14, 0.44, 0)
 leftStack.BackgroundTransparency = 1
 leftStack.Parent = gui
@@ -968,8 +968,8 @@ do
 	local function makeLeftIconButton(name: string, assetId: string, labelText: string, col: number, row: number, initialBadge: string?): (TextButton, TextLabel?)
 		local btn = Instance.new("TextButton")
 		btn.Name = name
-		btn.Size = UDim2.fromOffset(66, 74)
-		btn.Position = UDim2.fromOffset(col * 72, row * 76)
+		btn.Size = UDim2.fromOffset(76, 82)
+		btn.Position = UDim2.fromOffset(col * 84, row * 86)
 		btn.BackgroundTransparency = 1
 		btn.Text = ""
 		btn.AutoButtonColor = true
@@ -977,25 +977,25 @@ do
 
 		local iconImg = Instance.new("ImageLabel")
 		iconImg.Name = "Icon"
-		iconImg.Size = UDim2.fromOffset(46, 46)
-		iconImg.Position = UDim2.fromOffset(10, 2)
+		iconImg.Size = UDim2.fromOffset(54, 54)
+		iconImg.Position = UDim2.fromOffset(11, 2)
 		iconImg.BackgroundTransparency = 1
 		iconImg.Image = assetId
 		iconImg.ScaleType = Enum.ScaleType.Fit
 		iconImg.Parent = btn
 		makeCorner(iconImg, 6)
 
-		local lbl = makeOutlinedLabel(btn, labelText, UDim2.fromOffset(68, 18), UDim2.fromOffset(-1, 52), Color3.new(1, 1, 1), 2.2)
+		local lbl = makeOutlinedLabel(btn, labelText, UDim2.fromOffset(76, 18), UDim2.fromOffset(0, 58), Color3.new(1, 1, 1), 2.4)
 		lbl.TextScaled = false
-		lbl.TextSize = 13
+		lbl.TextSize = 14
 		lbl.TextXAlignment = Enum.TextXAlignment.Center
 
 		local badge: TextLabel? = nil
 		if initialBadge ~= nil then
 			local b = Instance.new("TextLabel")
 			b.Name = "Badge"
-			b.Size = UDim2.fromOffset(20, 20)
-			b.Position = UDim2.fromOffset(46, -2)
+			b.Size = UDim2.fromOffset(22, 22)
+			b.Position = UDim2.fromOffset(50, -2)
 			b.BackgroundColor3 = Color3.fromRGB(228, 38, 38)
 			b.Text = initialBadge
 			b.TextColor3 = Color3.new(1, 1, 1)
@@ -1003,9 +1003,9 @@ do
 			b.TextScaled = true
 			b.ZIndex = 3
 			b.Parent = btn
-			makeCorner(b, 10)
-			makeStroke(b, 1.8)
-			makeTextStroke(b, 1.4)
+			makeCorner(b, 11)
+			makeStroke(b, 2.0)
+			makeTextStroke(b, 1.5)
 			badge = b
 		end
 		return btn, badge
@@ -1014,13 +1014,13 @@ do
 	local rebirthBtn = makeLeftIconButton("RebirthButton", RewardConfig.ICONS.Rebirth, "Rebirth", 0, 0, nil)
 	local rebirthDot = Instance.new("Frame")
 	rebirthDot.Name = "RebirthDotBadge"
-	rebirthDot.Size = UDim2.fromOffset(14, 14)
-	rebirthDot.Position = UDim2.fromOffset(48, 0)
+	rebirthDot.Size = UDim2.fromOffset(16, 16)
+	rebirthDot.Position = UDim2.fromOffset(52, 0)
 	rebirthDot.BackgroundColor3 = Color3.fromRGB(238, 38, 48)
 	rebirthDot.ZIndex = 4
 	rebirthDot.Visible = false
 	rebirthDot.Parent = rebirthBtn
-	makeCorner(rebirthDot, 7)
+	makeCorner(rebirthDot, 8)
 	makeStroke(rebirthDot, 2.0, Color3.fromRGB(16, 18, 24))
 
 	local shopBtn, shopBadge = makeLeftIconButton("ShopButton", RewardConfig.ICONS.Shop, "Shop", 1, 0, "!")
@@ -1031,8 +1031,8 @@ do
 	-- Slow Mode Switch Row directly below the 2x2 icons
 	local slowSwitchTrack = Instance.new("TextButton")
 	slowSwitchTrack.Name = "SlowModeSwitch"
-	slowSwitchTrack.Size = UDim2.fromOffset(50, 24)
-	slowSwitchTrack.Position = UDim2.fromOffset(4, 156)
+	slowSwitchTrack.Size = UDim2.fromOffset(56, 26)
+	slowSwitchTrack.Position = UDim2.fromOffset(4, 176)
 	slowSwitchTrack.BackgroundColor3 = Color3.fromRGB(56, 72, 22)
 	slowSwitchTrack.Text = ""
 	slowSwitchTrack.Parent = leftStack
@@ -1040,20 +1040,20 @@ do
 	makeStroke(slowSwitchTrack, 2.0)
 
 	local slowKnob = Instance.new("Frame")
-	slowKnob.Size = UDim2.fromOffset(18, 16)
+	slowKnob.Size = UDim2.fromOffset(20, 18)
 	slowKnob.Position = UDim2.fromOffset(4, 4)
 	slowKnob.BackgroundColor3 = Color3.fromRGB(218, 46, 46)
 	slowKnob.Parent = slowSwitchTrack
 	makeCorner(slowKnob, 4)
 	makeStroke(slowKnob, 1.8)
 
-	local slowText = makeOutlinedLabel(leftStack, "Slow Mode", UDim2.fromOffset(80, 24), UDim2.fromOffset(60, 156), Color3.new(1, 1, 1), 1.8)
+	local slowText = makeOutlinedLabel(leftStack, "Slow Mode", UDim2.fromOffset(92, 26), UDim2.fromOffset(66, 176), Color3.new(1, 1, 1), 2.0)
 	slowText.TextScaled = false
-	slowText.TextSize = 13
+	slowText.TextSize = 14
 	slowText.TextXAlignment = Enum.TextXAlignment.Left
 
 	local function updateSlowModeVisual(on: boolean)
-		slowKnob.Position = if on then UDim2.fromOffset(28, 4) else UDim2.fromOffset(4, 4)
+		slowKnob.Position = if on then UDim2.fromOffset(32, 4) else UDim2.fromOffset(4, 4)
 		slowKnob.BackgroundColor3 = if on then Color3.fromRGB(72, 224, 72) else Color3.fromRGB(218, 46, 46)
 	end
 
@@ -1496,7 +1496,7 @@ rightEdgeBtns.Parent = gui
 local rightDrawerWrap = Instance.new("Frame")
 rightDrawerWrap.Name = "RightSideDrawer"
 rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
-rightDrawerWrap.Size = UDim2.fromOffset(336, 436)
+rightDrawerWrap.Size = UDim2.fromOffset(388, 436)
 rightDrawerWrap.Position = UDim2.new(1, -98, 0.48, 0)
 rightDrawerWrap.BackgroundTransparency = 1
 rightDrawerWrap.Active = false
@@ -1735,7 +1735,7 @@ do
 		fbLayout.FillDirection = Enum.FillDirection.Horizontal
 		fbLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		fbLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-		fbLayout.Padding = UDim.new(0, 5)
+		fbLayout.Padding = UDim.new(0, 4)
 		fbLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		fbLayout.Parent = footerButtons
 	end
@@ -1744,21 +1744,19 @@ do
 		local b = Instance.new("TextButton")
 		b.Name = name
 		b.LayoutOrder = orderIdx
-		b.Size = UDim2.fromOffset(76, 40)
+		b.Size = UDim2.fromOffset(90, 40)
 		b.BackgroundColor3 = Color3.new(1, 1, 1)
 		b.Text = text
 		b.TextColor3 = Color3.new(1, 1, 1)
 		b.Font = Enum.Font.FredokaOne
-		b.TextScaled = true
+		b.TextScaled = false
+		b.TextWrapped = false
+		b.TextSize = 12
 		b.Parent = footerButtons
 		makeCorner(b, 9)
 		makeStroke(b, 2.2)
 		makeTextStroke(b, 1.8)
 		local g = makeGradient(b, cTop, cBot)
-		local c = Instance.new("UITextSizeConstraint")
-		c.MinTextSize = 10
-		c.MaxTextSize = 13
-		c.Parent = b
 		return b, g
 	end
 
@@ -7674,7 +7672,7 @@ do
 	local leftActionSlot = Instance.new("Frame")
 	leftActionSlot.Name = "LeftActionSlot"
 	leftActionSlot.LayoutOrder = 1
-	leftActionSlot.Size = UDim2.fromOffset(174, 186)
+	leftActionSlot.Size = UDim2.fromOffset(174, 206)
 	leftActionSlot.BackgroundTransparency = 1
 	leftActionSlot.Active = false
 	leftActionSlot.Parent = leftZone
@@ -7682,7 +7680,7 @@ do
 	clearLegacyScale(leftStack)
 	leftStack.AnchorPoint = Vector2.new(0, 0.5)
 	leftStack.Position = UDim2.fromScale(0, 0.5)
-	leftStack.Size = UDim2.fromOffset(142, 186)
+	leftStack.Size = UDim2.fromOffset(160, 206)
 	leftStack.Parent = leftActionSlot
 
 	if leftUI.treadPromoStack then
@@ -7741,7 +7739,7 @@ do
 
 	clearLegacyScale(rightDrawerWrap)
 	rightDrawerWrap.LayoutOrder = 1
-	rightDrawerWrap.Size = UDim2.fromOffset(336, 436)
+	rightDrawerWrap.Size = UDim2.fromOffset(388, 436)
 	rightDrawerWrap.Active = false
 	rightDrawerWrap.Visible = (leftUI.drawerOpen == true) and (currentModal == nil)
 	rightDrawerWrap.Parent = rightZone
@@ -7870,10 +7868,10 @@ do
 		-- Left Column vertical spacing: Touch/short pushes actions to top-left above thumbstick; Desktop centers them
 		local midSpacerH: number
 		if isShortOrTouch then
-			midSpacerH = math.max(14, math.floor(logicalH - 16 - 186 - 80 - 6))
+			midSpacerH = math.max(14, math.floor(logicalH - 16 - 206 - 80 - 6))
 		else
-			local maxMid = math.max(16, math.floor(logicalH - 16 - 186 - 80 - 12))
-			midSpacerH = math.clamp(math.floor(logicalH * 0.58 - 93 - 80 - 8), 16, maxMid)
+			local maxMid = math.max(16, math.floor(logicalH - 16 - 206 - 80 - 12))
+			midSpacerH = math.clamp(math.floor(logicalH * 0.58 - 103 - 80 - 8), 16, maxMid)
 		end
 		leftMidSpacer.Size = UDim2.fromOffset(1, midSpacerH)
 
@@ -7883,12 +7881,12 @@ do
 			rightZone.Position = UDim2.new(1, -12, 0, 8)
 			rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Top
 			local maxDrawerH = math.clamp(math.floor(logicalH - math.round(104 / hudScale) - 64), 220, 436)
-			rightDrawerWrap.Size = UDim2.fromOffset(336, maxDrawerH)
+			rightDrawerWrap.Size = UDim2.fromOffset(388, maxDrawerH)
 		else
 			rightZone.AnchorPoint = Vector2.new(1, 0.5)
 			rightZone.Position = UDim2.new(1, -12, 0.48, 0)
 			rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-			rightDrawerWrap.Size = UDim2.fromOffset(336, 436)
+			rightDrawerWrap.Size = UDim2.fromOffset(388, 436)
 		end
 
 		-- Bottom-Right Event Timer clears mobile Jump Button only when TouchEnabled
