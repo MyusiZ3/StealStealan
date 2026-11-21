@@ -28,6 +28,14 @@ function PassManager.RegisterRewardCallbacks(cbs: typeof(rewardCallbacks))
 	rewardCallbacks = cbs
 end
 
+local SPEED_ATTR_PASS_KEYS = { "VIP", "DoubleSpeed", "QuadSpeed", "HyperSpeed" }
+
+local function syncPassAttributes(player: Player)
+	for _, key in ipairs(SPEED_ATTR_PASS_KEYS) do
+		player:SetAttribute("OwnsPass_" .. key, PassManager.OwnsPass(player, key))
+	end
+end
+
 function PassManager.OwnsPass(player: Player, passKey: string): boolean
 	local userId = player.UserId
 	if not ownershipCache[userId] then
@@ -256,6 +264,13 @@ function PassManager.ResetAfkCycle(player: Player)
 end
 
 function PassManager.Init()
+	Players.PlayerAdded:Connect(function(player)
+		task.spawn(syncPassAttributes, player)
+	end)
+	for _, player in ipairs(Players:GetPlayers()) do
+		task.spawn(syncPassAttributes, player)
+	end
+
 	Remotes.Get("ClaimDailyReward").OnServerEvent:Connect(function(player)
 		PassManager.ClaimDailyReward(player)
 	end)
@@ -372,6 +387,7 @@ function PassManager.Init()
 		for key, def in pairs(MonetizationConfig.GAME_PASSES) do
 			if def.id == passId then
 				ownershipCache[player.UserId][key] = true
+				syncPassAttributes(player)
 				Remotes.Get("NotifyClient"):FireClient(player, "Unlocked Game Pass: " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
 			end
 		end

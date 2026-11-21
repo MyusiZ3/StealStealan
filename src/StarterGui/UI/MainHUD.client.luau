@@ -885,6 +885,10 @@ local leftUI: {
 	petsBadge: TextLabel?,
 	cratesBadge: TextLabel?,
 	managePetsBtn: TextButton?,
+	treadPromoStack: Frame?,
+	treadShopBtn: TextButton?,
+	refreshLeftTreadmillMode: (() -> ())?,
+	onTreadmillLocal: boolean?,
 	refreshRebirthBadge: (() -> ())?,
 	refreshRideBest: (() -> ())?,
 	clearInvPool: (() -> ())?,
@@ -1005,6 +1009,190 @@ do
 		rebirthDot.Visible = (profile.speedStat >= reqSpd) and (effectiveCoins >= reqCoins)
 	end
 
+	-- Treadmill Left Promo Stack (shown on left instead of LeftActionStack while training on Treadmill)
+	local treadPromoStack = Instance.new("Frame")
+	treadPromoStack.Name = "TreadmillPromoStack"
+	treadPromoStack.AnchorPoint = Vector2.new(0, 0.5)
+	treadPromoStack.Size = UDim2.fromOffset(174, 184)
+	treadPromoStack.Position = UDim2.new(0, 14, 0.44, 0)
+	treadPromoStack.BackgroundTransparency = 1
+	treadPromoStack.Visible = false
+	treadPromoStack.Parent = gui
+
+	do
+		local tpLayout = Instance.new("UIListLayout")
+		tpLayout.FillDirection = Enum.FillDirection.Vertical
+		tpLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+		tpLayout.Padding = UDim.new(0, 6)
+		tpLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		tpLayout.Parent = treadPromoStack
+	end
+
+	-- Card 1: Dismissible VIP Speed & Cash Pass Promo (matching reference top blue card + red X)
+	local promoDismissedThisVisit = false
+	local topPromoCard = Instance.new("TextButton")
+	topPromoCard.Name = "TopBoostPromoCard"
+	topPromoCard.LayoutOrder = 1
+	topPromoCard.Size = UDim2.fromOffset(174, 48)
+	topPromoCard.BackgroundColor3 = Color3.new(1, 1, 1)
+	topPromoCard.Text = ""
+	topPromoCard.AutoButtonColor = true
+	topPromoCard.Parent = treadPromoStack
+	makeCorner(topPromoCard, 10)
+	makeStroke(topPromoCard, 2.4)
+	makeGradient(topPromoCard, Color3.fromRGB(54, 184, 255), Color3.fromRGB(24, 100, 220))
+
+	local topCardIcon = makeOutlinedLabel(topPromoCard, "👟", UDim2.fromOffset(38, 38), UDim2.fromOffset(6, 5), Color3.fromRGB(255, 224, 92), 1.8)
+	topCardIcon.Interactable = false
+	local topCardTitle = makeOutlinedLabel(topPromoCard, "VIP 1.5x Speed", UDim2.new(1, -56, 0, 20), UDim2.fromOffset(48, 4), Color3.fromRGB(162, 246, 255), 1.8)
+	topCardTitle.TextXAlignment = Enum.TextXAlignment.Left
+	topCardTitle.TextScaled = false
+	topCardTitle.TextSize = 14
+	topCardTitle.Interactable = false
+	local topCardSub = makeOutlinedLabel(topPromoCard, "+50% Cash • " .. tostring(MonetizationConfig.GAME_PASSES.VIP.priceRobux) .. " R$", UDim2.new(1, -56, 0, 16), UDim2.fromOffset(48, 25), Color3.fromRGB(255, 226, 98), 1.6)
+	topCardSub.TextXAlignment = Enum.TextXAlignment.Left
+	topCardSub.TextScaled = false
+	topCardSub.TextSize = 11
+	topCardSub.Interactable = false
+
+	local topPromoCloseBtn = Instance.new("TextButton")
+	topPromoCloseBtn.Name = "DismissBtn"
+	topPromoCloseBtn.Size = UDim2.fromOffset(20, 20)
+	topPromoCloseBtn.Position = UDim2.new(1, -16, 0, -4)
+	topPromoCloseBtn.BackgroundColor3 = Color3.fromRGB(224, 42, 48)
+	topPromoCloseBtn.Text = "X"
+	topPromoCloseBtn.TextColor3 = Color3.new(1, 1, 1)
+	topPromoCloseBtn.Font = Enum.Font.FredokaOne
+	topPromoCloseBtn.TextSize = 12
+	topPromoCloseBtn.ZIndex = 5
+	topPromoCloseBtn.Parent = topPromoCard
+	makeCorner(topPromoCloseBtn, 6)
+	makeStroke(topPromoCloseBtn, 1.8)
+	makeTextStroke(topPromoCloseBtn, 1.4)
+	topPromoCloseBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		promoDismissedThisVisit = true
+		topPromoCard.Visible = false
+	end)
+	topPromoCard.MouseButton1Click:Connect(function()
+		playClickSFX()
+		Remotes.Get("PromptGamePass"):FireServer("VIP")
+	end)
+
+	-- Card 2: Coral-Red Glossy "Shop" Button (matching reference middle Shop bar)
+	local treadShopBtn = Instance.new("TextButton")
+	treadShopBtn.Name = "TreadmillShopButton"
+	treadShopBtn.LayoutOrder = 2
+	treadShopBtn.Size = UDim2.fromOffset(174, 48)
+	treadShopBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+	treadShopBtn.Text = ""
+	treadShopBtn.AutoButtonColor = true
+	treadShopBtn.Parent = treadPromoStack
+	makeCorner(treadShopBtn, 10)
+	makeStroke(treadShopBtn, 2.6)
+	makeGradient(treadShopBtn, Color3.fromRGB(255, 96, 96), Color3.fromRGB(204, 34, 44))
+	do
+		local icon = makeOutlinedLabel(treadShopBtn, "🛒", UDim2.fromOffset(32, 32), UDim2.fromOffset(16, 8), Color3.new(1, 1, 1), 1.6)
+		icon.Interactable = false
+		local txt = makeOutlinedLabel(treadShopBtn, "Shop", UDim2.new(1, -56, 0, 30), UDim2.fromOffset(52, 9), Color3.new(1, 1, 1), 2.4)
+		txt.TextXAlignment = Enum.TextXAlignment.Left
+		txt.TextScaled = false
+		txt.TextSize = 22
+		txt.Interactable = false
+	end
+
+	-- Card 3: Electric Cyan Multiplier Speed GamePass Card (2x -> 4x -> 16x Speed + Speed Aura)
+	local speedPassCard = Instance.new("TextButton")
+	speedPassCard.Name = "SpeedPassPromoCard"
+	speedPassCard.LayoutOrder = 3
+	speedPassCard.Size = UDim2.fromOffset(174, 76)
+	speedPassCard.BackgroundColor3 = Color3.new(1, 1, 1)
+	speedPassCard.Text = ""
+	speedPassCard.AutoButtonColor = true
+	speedPassCard.Parent = treadPromoStack
+	makeCorner(speedPassCard, 11)
+	makeStroke(speedPassCard, 2.8)
+	local speedPassGrad = makeGradient(speedPassCard, Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
+
+	local spBolt = makeOutlinedLabel(speedPassCard, "⚡", UDim2.fromOffset(48, 48), UDim2.fromOffset(62, 4), Color3.fromRGB(255, 214, 56), 2.0)
+	spBolt.ZIndex = 2
+	spBolt.Interactable = false
+	local spTitle = makeOutlinedLabel(speedPassCard, "16x Speed", UDim2.new(1, -12, 0, 28), UDim2.fromOffset(6, 6), Color3.new(1, 1, 1), 2.6)
+	spTitle.TextScaled = false
+	spTitle.TextSize = 23
+	spTitle.ZIndex = 3
+	spTitle.Interactable = false
+	local spSub = makeOutlinedLabel(speedPassCard, "+ Speed Aura", UDim2.new(1, -12, 0, 15), UDim2.fromOffset(6, 33), Color3.fromRGB(238, 252, 255), 1.8)
+	spSub.TextScaled = false
+	spSub.TextSize = 12
+	spSub.ZIndex = 3
+	spSub.Interactable = false
+	local spPrice = makeOutlinedLabel(speedPassCard, "ONLY 199 R$", UDim2.new(1, -12, 0, 20), UDim2.fromOffset(6, 51), Color3.new(1, 1, 1), 2.2)
+	spPrice.TextScaled = false
+	spPrice.TextSize = 15
+	spPrice.ZIndex = 3
+	spPrice.Interactable = false
+
+	local activeSpeedPassKey = "DoubleSpeed"
+	local function refreshPromoPassCard()
+		local ownsVip = localPlayer:GetAttribute("OwnsPass_VIP") == true
+		topPromoCard.Visible = (not ownsVip) and (not promoDismissedThisVisit)
+
+		local owns2x = localPlayer:GetAttribute("OwnsPass_DoubleSpeed") == true
+		local owns4x = localPlayer:GetAttribute("OwnsPass_QuadSpeed") == true
+		local owns16x = localPlayer:GetAttribute("OwnsPass_HyperSpeed") == true
+
+		if not owns2x then
+			activeSpeedPassKey = "DoubleSpeed"
+			spTitle.Text = "2x Speed"
+			spSub.Text = "+ Speed Aura"
+			spPrice.Text = "ONLY " .. tostring(MonetizationConfig.GAME_PASSES.DoubleSpeed.priceRobux) .. " R$"
+			speedPassGrad.Color = ColorSequence.new(Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
+		elseif not owns4x then
+			activeSpeedPassKey = "QuadSpeed"
+			spTitle.Text = "4x Speed"
+			spSub.Text = "+ Speed Aura"
+			spPrice.Text = "ONLY " .. tostring(MonetizationConfig.GAME_PASSES.QuadSpeed.priceRobux) .. " R$"
+			speedPassGrad.Color = ColorSequence.new(Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
+		elseif not owns16x then
+			activeSpeedPassKey = "HyperSpeed"
+			spTitle.Text = "16x Speed"
+			spSub.Text = "+ Speed Aura"
+			spPrice.Text = "ONLY " .. tostring(MonetizationConfig.GAME_PASSES.HyperSpeed.priceRobux) .. " R$"
+			speedPassGrad.Color = ColorSequence.new(Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
+		else
+			activeSpeedPassKey = ""
+			spTitle.Text = "MAX SPEED!"
+			spSub.Text = "All Speed Passes Active"
+			spPrice.Text = "OWNED"
+			speedPassGrad.Color = ColorSequence.new(Color3.fromRGB(98, 244, 118), Color3.fromRGB(36, 174, 62))
+		end
+	end
+
+	speedPassCard.MouseButton1Click:Connect(function()
+		playClickSFX()
+		if activeSpeedPassKey ~= "" then
+			Remotes.Get("PromptGamePass"):FireServer(activeSpeedPassKey)
+		else
+			toastUI.show("You already own all Speed Multiplier Game Passes!", Color3.fromRGB(118, 255, 148))
+		end
+	end)
+
+	local function refreshLeftTreadmillMode(resetDismiss: boolean?)
+		if resetDismiss then
+			promoDismissedThisVisit = false
+		end
+		local showSideHud = (currentModal == nil)
+		local isOnTread = (leftUI.onTreadmillLocal == true)
+			or (localPlayer:GetAttribute("OnTreadmill") == true)
+			or (localPlayer:GetAttribute("ClientOnTreadmill") == true)
+		leftStack.Visible = showSideHud and (not isOnTread)
+		treadPromoStack.Visible = showSideHud and isOnTread
+		if isOnTread then
+			refreshPromoPassCard()
+		end
+	end
+
 	leftUI = {
 		rebirthBtn = rebirthBtn,
 		shopBtn = shopBtn,
@@ -1021,6 +1209,10 @@ do
 		petsBadge = nil,
 		cratesBadge = nil,
 		managePetsBtn = nil,
+		treadPromoStack = treadPromoStack,
+		treadShopBtn = treadShopBtn,
+		refreshLeftTreadmillMode = refreshLeftTreadmillMode,
+		onTreadmillLocal = false,
 		refreshRebirthBadge = refreshRebirthBadge,
 		drawerDirty = true,
 	}
@@ -6292,7 +6484,11 @@ renderActiveModal = function()
 	invWindow.Visible = (currentModal == "Inventory")
 	settingsWindow.Visible = (currentModal == "Settings")
 	local showSideHud = (currentModal == nil)
-	leftStack.Visible = showSideHud
+	if leftUI.refreshLeftTreadmillMode then
+		leftUI.refreshLeftTreadmillMode(false)
+	else
+		leftStack.Visible = showSideHud
+	end
 	rightDrawerWrap.Visible = showSideHud
 	rightEdgeBtns.Visible = showSideHud
 
@@ -6322,6 +6518,12 @@ leftUI.shopBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	openModal("Shop")
 end)
+if leftUI.treadShopBtn then
+	leftUI.treadShopBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		openModal("Shop")
+	end)
+end
 leftUI.indexBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	openModal("Index")
@@ -6412,6 +6614,20 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		if refreshSpeedAndCashDisplay then
 			refreshSpeedAndCashDisplay()
 		end
+	elseif attrName == "OnTreadmill" or attrName == "ClientOnTreadmill" or string.sub(attrName, 1, 9) == "OwnsPass_" then
+		if attrName == "OnTreadmill" then
+			leftUI.onTreadmillLocal = (localPlayer:GetAttribute("OnTreadmill") == true)
+		end
+		if leftUI.refreshLeftTreadmillMode then
+			leftUI.refreshLeftTreadmillMode(attrName == "OnTreadmill" and localPlayer:GetAttribute("OnTreadmill") == true)
+		end
+	end
+end)
+
+Remotes.Get("TreadmillState").OnClientEvent:Connect(function(active: boolean)
+	leftUI.onTreadmillLocal = (active == true)
+	if leftUI.refreshLeftTreadmillMode then
+		leftUI.refreshLeftTreadmillMode(active == true)
 	end
 end)
 
@@ -7637,6 +7853,12 @@ do
 
 			-- Place Lucky Cages + Mount Action cleanly above Roblox's 10-slot desktop CoreGui hotbar
 			bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -74)
+		end
+
+		if leftUI.treadPromoStack then
+			ensureUiScale(leftUI.treadPromoStack).Scale = leftScale
+			leftUI.treadPromoStack.AnchorPoint = leftStack.AnchorPoint
+			leftUI.treadPromoStack.Position = leftStack.Position
 		end
 	end
 

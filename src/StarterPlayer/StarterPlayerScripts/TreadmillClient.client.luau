@@ -3,13 +3,17 @@
 -- Snaps character onto TreadmillStandAnchor when entering Treadmill zone,
 -- plays looped Running animation + speed sparks, and lets player hop off by pressing Space / Jump.
 
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local SoundConfig = require(ReplicatedStorage.Config.SoundConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local localPlayer = Players.LocalPlayer
@@ -24,13 +28,29 @@ local boostBadge: TextLabel? = nil
 local activeBubble: TextButton? = nil
 local nextBubbleAt = 0
 local footSparkEmitter: ParticleEmitter? = nil
+local windStreakEmitter: ParticleEmitter? = nil
 local savedAutoRotate = true
 local standingHipHeight = 2.0
+
+-- Camera Zoom-Out & High-Speed Rush VFX State (triggered on SpeedBoostBubble click)
+local boostRushActive = false
+local localRushGraceUntil = 0
+local savedBaseFOV: number? = nil
+local savedMinZoom: number? = nil
+local zoomRestoreToken = 0
+local activeFovTween: Tween? = nil
+local rushBlur: BlurEffect? = nil
+local speedLinesFrame: Frame? = nil
+local impactFlash: Frame? = nil
+type SpeedLineBar = { bar: Frame, baseW: number, phase: number }
+local speedLineBars: { SpeedLineBar } = {}
 
 local R15_RUN_ANIM = "rbxassetid://507767714"
 local R6_RUN_ANIM = "rbxassetid://180426354"
 
 local exitTreadmillClient: (boolean) -> ()
+local startSpeedRushVFX: () -> ()
+local stopSpeedRushVFX: (boolean?) -> ()
 
 local function destroyActiveBubble()
 	if activeBubble then
@@ -53,8 +73,58 @@ local function ensureHopOffUI()
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "TreadmillOverlay"
 	sg.ResetOnSpawn = false
+	sg.IgnoreGuiInset = true
 	sg.Enabled = false
 	sg.Parent = playerGui
+
+	-- Full-screen Radial Speed Lines + Flash Overlay for high-speed rush feel
+	local linesFrame = Instance.new("Frame")
+	linesFrame.Name = "SpeedLinesOverlay"
+	linesFrame.Size = UDim2.fromScale(1, 1)
+	linesFrame.Position = UDim2.fromScale(0, 0)
+	linesFrame.BackgroundTransparency = 1
+	linesFrame.Active = false
+	linesFrame.Interactable = false
+	linesFrame.ZIndex = 4
+	linesFrame.Visible = false
+	linesFrame.Parent = sg
+	speedLinesFrame = linesFrame
+	table.clear(speedLineBars)
+
+	local numStreaks = 16
+	for i = 1, numStreaks do
+		local ang = ((i - 1) / numStreaks) * math.pi * 2
+		local rx = 0.5 + math.cos(ang) * 0.46
+		local ry = 0.5 + math.sin(ang) * 0.46
+		local bar = Instance.new("Frame")
+		bar.Name = "SpeedStreak_" .. i
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		local baseW = if i % 2 == 0 then 96 else 68
+		bar.Size = UDim2.fromOffset(baseW, if i % 2 == 0 then 4 else 3)
+		bar.Position = UDim2.fromScale(rx, ry)
+		bar.Rotation = math.deg(ang)
+		bar.BackgroundColor3 = if i % 3 == 0 then Color3.fromRGB(168, 248, 255) else Color3.new(1, 1, 1)
+		bar.BackgroundTransparency = 0.45
+		bar.BorderSizePixel = 0
+		bar.Active = false
+		bar.Interactable = false
+		bar.Parent = linesFrame
+		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+		table.insert(speedLineBars, { bar = bar, baseW = baseW, phase = i * 0.65 })
+	end
+
+	local flash = Instance.new("Frame")
+	flash.Name = "ImpactFlash"
+	flash.Size = UDim2.fromScale(1, 1)
+	flash.Position = UDim2.fromScale(0, 0)
+	flash.BackgroundColor3 = Color3.fromRGB(118, 242, 255)
+	flash.BackgroundTransparency = 1
+	flash.BorderSizePixel = 0
+	flash.Active = false
+	flash.Interactable = false
+	flash.ZIndex = 3
+	flash.Parent = sg
+	impactFlash = flash
 
 	local badge = Instance.new("TextLabel")
 	badge.Name = "BoostBadge"
@@ -67,6 +137,7 @@ local function ensureHopOffUI()
 	badge.TextColor3 = Color3.fromRGB(88, 238, 255)
 	badge.Font = Enum.Font.FredokaOne
 	badge.TextScaled = true
+	badge.ZIndex = 8
 	badge.Visible = false
 	badge.Parent = sg
 	Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 12)
@@ -84,6 +155,7 @@ local function ensureHopOffUI()
 	btn.TextColor3 = Color3.new(1, 1, 1)
 	btn.Font = Enum.Font.FredokaOne
 	btn.TextSize = 15
+	btn.ZIndex = 8
 	btn.Parent = sg
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
 	local st = Instance.new("UIStroke")
@@ -97,6 +169,159 @@ local function ensureHopOffUI()
 		end
 	end)
 	hopOffGui = sg
+end
+
+stopSpeedRushVFX = function(immediate: boolean?)
+	if not boostRushActive and savedBaseFOV == nil and savedMinZoom == nil then
+		return
+	end
+	boostRushActive = false
+	localRushGraceUntil = 0
+	zoomRestoreToken += 1
+
+	if savedMinZoom ~= nil then
+		localPlayer.CameraMinZoomDistance = savedMinZoom
+		savedMinZoom = nil
+	end
+	if activeFovTween then
+		activeFovTween:Cancel()
+		activeFovTween = nil
+	end
+	local cam = Workspace.CurrentCamera
+	if cam and savedBaseFOV ~= nil then
+		local targetFOV = savedBaseFOV
+		savedBaseFOV = nil
+		if immediate then
+			cam.FieldOfView = targetFOV
+		else
+			local tw = TweenService:Create(cam, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				FieldOfView = targetFOV,
+			})
+			activeFovTween = tw
+			tw:Play()
+		end
+	end
+	if speedLinesFrame then
+		speedLinesFrame.Visible = false
+	end
+	if impactFlash then
+		impactFlash.BackgroundTransparency = 1
+	end
+	if rushBlur then
+		rushBlur:Destroy()
+		rushBlur = nil
+	end
+	if windStreakEmitter then
+		windStreakEmitter.Enabled = false
+	end
+	if footSparkEmitter then
+		footSparkEmitter.Rate = 18
+		footSparkEmitter.Speed = NumberRange.new(4, 9)
+		footSparkEmitter.Color = ColorSequence.new(Color3.fromRGB(64, 224, 255), Color3.fromRGB(255, 255, 255))
+	end
+end
+
+startSpeedRushVFX = function()
+	ensureHopOffUI()
+	localRushGraceUntil = os.clock() + 1.25
+	if boostRushActive then
+		return
+	end
+	boostRushActive = true
+
+	-- 1. Crisp Speed Boost SFX
+	local s = Instance.new("Sound")
+	s.SoundId = SoundConfig.SFX.CratePop
+	local sfxGroup = SoundService:FindFirstChild(SoundConfig.GROUPS.SFX)
+	if sfxGroup and sfxGroup:IsA("SoundGroup") then
+		s.SoundGroup = sfxGroup
+	end
+	s.Volume = 0.72
+	s.PlaybackSpeed = 1.42
+	s.Parent = SoundService
+	s:Play()
+	Debris:AddItem(s, 3)
+
+	-- 2. Camera Zoom-Out Push + Wide-Angle FOV Surge
+	local cam = Workspace.CurrentCamera
+	local char = localPlayer.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if cam then
+		if savedBaseFOV == nil then
+			savedBaseFOV = math.clamp(cam.FieldOfView, 55, 76)
+		end
+		if savedMinZoom == nil then
+			savedMinZoom = localPlayer.CameraMinZoomDistance
+		end
+		if root and root:IsA("BasePart") then
+			local curZoom = (cam.CFrame.Position - root.Position).Magnitude
+			local maxZ = localPlayer.CameraMaxZoomDistance
+			local pushDist = math.clamp(curZoom + 5.5, 13.5, math.min(26, maxZ))
+			zoomRestoreToken += 1
+			local myToken = zoomRestoreToken
+			localPlayer.CameraMinZoomDistance = pushDist
+			task.delay(0.28, function()
+				if myToken == zoomRestoreToken and savedMinZoom ~= nil then
+					localPlayer.CameraMinZoomDistance = savedMinZoom
+					savedMinZoom = nil
+				end
+			end)
+		end
+		if activeFovTween then
+			activeFovTween:Cancel()
+		end
+		local punchTween = TweenService:Create(cam, TweenInfo.new(0.24, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out), {
+			FieldOfView = 88,
+		})
+		activeFovTween = punchTween
+		punchTween:Play()
+		task.delay(0.25, function()
+			if boostRushActive and Workspace.CurrentCamera == cam then
+				local settleTween = TweenService:Create(cam, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					FieldOfView = 83,
+				})
+				activeFovTween = settleTween
+				settleTween:Play()
+			end
+		end)
+	end
+
+	-- 3. Brief Motion Blur & Cyan Impact Flash + Radial Speed Lines
+	if rushBlur then
+		rushBlur:Destroy()
+	end
+	local blur = Instance.new("BlurEffect")
+	blur.Name = "TreadmillRushBlur"
+	blur.Size = 5
+	blur.Parent = Lighting
+	rushBlur = blur
+	TweenService:Create(blur, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 0 }):Play()
+	task.delay(0.30, function()
+		if rushBlur == blur then
+			rushBlur:Destroy()
+			rushBlur = nil
+		end
+	end)
+
+	if impactFlash then
+		impactFlash.BackgroundTransparency = 0.68
+		TweenService:Create(impactFlash, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundTransparency = 1,
+		}):Play()
+	end
+	if speedLinesFrame then
+		speedLinesFrame.Visible = true
+	end
+
+	-- 4. Ramp Runner Foot Sparks & High-Speed Wind Streaks
+	if footSparkEmitter then
+		footSparkEmitter.Rate = 58
+		footSparkEmitter.Speed = NumberRange.new(18, 30)
+		footSparkEmitter.Color = ColorSequence.new(Color3.fromRGB(255, 234, 96), Color3.fromRGB(48, 224, 255))
+	end
+	if windStreakEmitter then
+		windStreakEmitter.Enabled = true
+	end
 end
 
 local function spawnSpeedBubble()
@@ -142,6 +367,7 @@ local function spawnSpeedBubble()
 	b.MouseButton1Click:Connect(function()
 		if claimed or not b.Parent then return end
 		claimed = true
+		startSpeedRushVFX()
 		Remotes.Get("TrainingTapOrb"):FireServer("BubbleBoost")
 		TweenService:Create(b, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 			Size = UDim2.fromOffset(152, 152),
@@ -165,6 +391,7 @@ local function spawnSpeedBubble()
 end
 
 local function stopTreadmillAnim()
+	stopSpeedRushVFX(false)
 	destroyActiveBubble()
 	if boostBadge then
 		boostBadge.Visible = false
@@ -175,6 +402,11 @@ local function stopTreadmillAnim()
 			activeRunTrack:Destroy()
 		end)
 		activeRunTrack = nil
+	end
+	if windStreakEmitter then
+		windStreakEmitter.Enabled = false
+		windStreakEmitter:Destroy()
+		windStreakEmitter = nil
 	end
 	if footSparkEmitter then
 		footSparkEmitter.Enabled = false
@@ -191,6 +423,7 @@ exitTreadmillClient = function(notifyServer: boolean)
 		return
 	end
 	onTreadmill = false
+	localPlayer:SetAttribute("ClientOnTreadmill", false)
 	local exitCF = snapCFrame
 	snapCFrame = nil
 	stopTreadmillAnim()
@@ -256,6 +489,26 @@ local function startTreadmillAnim()
 	sparks.EmissionDirection = Enum.NormalId.Back
 	sparks.Parent = root
 	footSparkEmitter = sparks
+
+	local wind = Instance.new("ParticleEmitter")
+	wind.Name = "BoostWindStreaks"
+	wind.Rate = 40
+	wind.Lifetime = NumberRange.new(0.18, 0.34)
+	wind.Speed = NumberRange.new(24, 36)
+	wind.SpreadAngle = Vector2.new(18, 18)
+	wind.Squash = NumberSequence.new(-2.4)
+	wind.Size = NumberSequence.new(0.22, 0.04)
+	wind.Color = ColorSequence.new(Color3.fromRGB(142, 248, 255), Color3.fromRGB(255, 255, 255))
+	wind.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+	wind.LightEmission = 0.65
+	wind.EmissionDirection = Enum.NormalId.Back
+	wind.Enabled = false
+	wind.Parent = root
+	windStreakEmitter = wind
+
+	if isBoostActive() then
+		startSpeedRushVFX()
+	end
 end
 
 Remotes.Get("TreadmillState").OnClientEvent:Connect(function(active: boolean, targetCF: CFrame?, beltSurfaceY: number?)
@@ -265,6 +518,7 @@ Remotes.Get("TreadmillState").OnClientEvent:Connect(function(active: boolean, ta
 	if active and targetCF then
 		if onTreadmill then return end
 		onTreadmill = true
+		localPlayer:SetAttribute("ClientOnTreadmill", true)
 		treadmillEnteredAt = os.clock()
 		local finalCF = targetCF
 		if hum and root and root:IsA("BasePart") then
@@ -329,6 +583,8 @@ type BeltRigCache = {
 	beltEndZ: number,
 	beltY: number,
 	beltSpeed: number,
+	beltPhase: number,
+	currentSpeed: number,
 	segments: { { startFrac: number, parts: { { part: BasePart, relToPrimary: CFrame } } } },
 	rings: { { centerY: number, centerZ: number, radius: number, tiltRad: number, spinSpeed: number, parts: { { part: BasePart, baseAngle: number } } } },
 	bobs: { { part: BasePart, baseLocalPos: Vector3, phase: number, isFragment: boolean } },
@@ -449,6 +705,8 @@ local function registerPlotTreadmillRig(tm: Model)
 		beltEndZ = beltEndZ,
 		beltY = beltY,
 		beltSpeed = 0.42 + (lv - 1) * 0.04,
+		beltPhase = 0,
+		currentSpeed = 0,
 		segments = segments,
 		rings = rings,
 		bobs = bobs,
@@ -488,19 +746,38 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	local boosted = isBoostActive()
+	local nowUnix = math.floor(Workspace:GetServerTimeNow())
 	for tm, rig in pairs(beltRigs) do
 		if tm.Parent and (not rig.model.PrimaryPart or rig.model.PrimaryPart.Transparency < 1) then
 			local plotM = tm.Parent
-			local ownerId = if plotM then tonumber(plotM:GetAttribute("OwnerUserId")) else 0
-			local speedMult = if boosted and ownerId == localPlayer.UserId then 2.2 else 1.0
-			local spanZ = rig.beltStartZ - rig.beltEndZ
+			local ownerId = if plotM then (tonumber(plotM:GetAttribute("OwnerUserId")) or 0) else 0
+			local ownerPlr = if ownerId > 0 then Players:GetPlayerByUserId(ownerId) else nil
+			local isOccupied = if ownerId == localPlayer.UserId
+				then onTreadmill
+				elseif ownerPlr ~= nil then (ownerPlr:GetAttribute("OnTreadmill") == true)
+				else false
+			local ownerBoosted = if ownerId == localPlayer.UserId
+				then boosted
+				elseif ownerPlr ~= nil then ((tonumber(ownerPlr:GetAttribute("TreadmillBoostEndsAt")) or 0) > nowUnix)
+				else false
+
+			local targetSpeed = if isOccupied then (rig.beltSpeed * (if ownerBoosted then 2.6 else 1.0)) else 0
+			rig.currentSpeed += (targetSpeed - rig.currentSpeed) * math.min(1, dt * 8.0)
+			if not isOccupied and rig.currentSpeed < 0.01 then
+				rig.currentSpeed = 0
+			end
+
 			local originCF = rig.originCF
-			for _, seg in ipairs(rig.segments) do
-				local frac = (seg.startFrac + animElapsed * rig.beltSpeed * speedMult) % 1
-				local zLocal = rig.beltStartZ - frac * spanZ
-				local pWorld = originCF * CFrame.new(0, rig.beltY, zLocal)
-				for _, po in ipairs(seg.parts) do
-					po.part.CFrame = pWorld * po.relToPrimary
+			if rig.currentSpeed > 0 then
+				rig.beltPhase = (rig.beltPhase + dt * rig.currentSpeed) % 1
+				local spanZ = rig.beltStartZ - rig.beltEndZ
+				for _, seg in ipairs(rig.segments) do
+					local frac = (seg.startFrac + rig.beltPhase) % 1
+					local zLocal = rig.beltStartZ - frac * spanZ
+					local pWorld = originCF * CFrame.new(0, rig.beltY, zLocal)
+					for _, po in ipairs(seg.parts) do
+						po.part.CFrame = pWorld * po.relToPrimary
+					end
 				end
 			end
 			if rig.level >= 8 then
@@ -542,15 +819,35 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	if not onTreadmill or not snapCFrame then return end
+	if not onTreadmill or not snapCFrame then
+		if boostRushActive then
+			stopSpeedRushVFX(false)
+		end
+		return
+	end
 	local nowClk = os.clock()
+	if boosted or nowClk < localRushGraceUntil then
+		if not boostRushActive then
+			startSpeedRushVFX()
+		end
+		for _, sl in ipairs(speedLineBars) do
+			if sl.bar.Parent then
+				local pulse = 0.5 + 0.5 * math.sin(nowClk * 24 + sl.phase)
+				sl.bar.BackgroundTransparency = 0.22 + (1 - pulse) * 0.52
+				sl.bar.Size = UDim2.fromOffset(math.round(sl.baseW * (0.85 + pulse * 0.55)), sl.bar.Size.Y.Offset)
+			end
+		end
+	elseif boostRushActive then
+		stopSpeedRushVFX(false)
+	end
+
 	if nowClk >= nextBubbleAt and not activeBubble then
 		nextBubbleAt = nowClk + math.random(15, 22)
 		spawnSpeedBubble()
 	end
 	if boostBadge then
 		local endsAt = tonumber(localPlayer:GetAttribute("TreadmillBoostEndsAt")) or 0
-		local rem = math.max(0, endsAt - math.floor(Workspace:GetServerTimeNow()))
+		local rem = math.max(0, endsAt - nowUnix)
 		if rem > 0 then
 			boostBadge.Visible = true
 			boostBadge.Text = string.format("⚡ x3 TREADMILL SPEED (%ds)", rem)
@@ -559,7 +856,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	if activeRunTrack then
-		activeRunTrack:AdjustSpeed(if boosted then 3.4 else 2.2)
+		activeRunTrack:AdjustSpeed(if (boosted or nowClk < localRushGraceUntil) then 3.8 else 2.2)
 	end
 
 	local char = localPlayer.Character
@@ -579,6 +876,7 @@ end)
 
 localPlayer.CharacterAdded:Connect(function(char)
 	onTreadmill = false
+	localPlayer:SetAttribute("ClientOnTreadmill", false)
 	snapCFrame = nil
 	stopTreadmillAnim()
 	local hum = char:WaitForChild("Humanoid", 5)
@@ -592,3 +890,6 @@ if localPlayer.Character then
 		standingHipHeight = hum.HipHeight
 	end
 end
+script.Destroying:Connect(function()
+	stopSpeedRushVFX(true)
+end)

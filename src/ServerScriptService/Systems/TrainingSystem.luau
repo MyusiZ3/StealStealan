@@ -59,7 +59,10 @@ end
 
 local function computeBaseAndTotalMultiplier(player: Player, profile: any): (number, number, number, number, number, number)
 	local trailMult = getTrailSpeedMult(profile.equippedTrail)
-	local passMult = if PassManager.OwnsPass(player, "DoubleSpeed") then 2.0 else 1.0
+	local passMult = 1.0
+	if PassManager.OwnsPass(player, "DoubleSpeed") then passMult *= 2.0 end
+	if PassManager.OwnsPass(player, "QuadSpeed") then passMult *= 4.0 end
+	if PassManager.OwnsPass(player, "HyperSpeed") then passMult *= 16.0 end
 	local vipMult = if PassManager.OwnsPass(player, "VIP") then 1.5 else 1.0
 	local indexMult = 1.0
 	if profile.zoneIndexBonusesClaimed.PineWoods then indexMult += 0.15 end

@@ -16,6 +16,18 @@ local MonetizationConfig = {
 			priceRobux = 199,
 			description = "Permanently doubles Speed gained from Treadmill training.",
 		},
+		QuadSpeed = {
+			id = 0,
+			name = "4x Speed + Speed Aura",
+			priceRobux = 349,
+			description = "Permanently 4x Speed gained from Treadmill training + Speed Aura!",
+		},
+		HyperSpeed = {
+			id = 0,
+			name = "16x Speed + Speed Aura",
+			priceRobux = 599,
+			description = "Permanently 16x Speed gained from Treadmill training + Blazing Speed Aura!",
+		},
 		DoublePull = {
 			id = 0,
 			name = "2x Lasso Pull Power",
