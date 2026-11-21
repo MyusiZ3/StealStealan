@@ -2,6 +2,8 @@
 -- EconomyService.luau
 -- Handles 10 Lasso Shop, 10 Trail Shop, 6 Vehicle Garage, Treadmill Upgrades, Sell/Lock Animal, Index Rewards, & Rebirth
 
+local Players = game:GetService("Players")
+
 local GameConfig = require(game.ReplicatedStorage.Config.GameConfig)
 local LassoConfig = require(game.ReplicatedStorage.Config.LassoConfig)
 local TrailConfig = require(game.ReplicatedStorage.Config.TrailConfig)
@@ -16,6 +18,8 @@ local LeaderboardService = require(script.Parent.LeaderboardService)
 local AnalyticsTracker = require(script.Parent.AnalyticsTracker)
 
 local EconomyService = {}
+
+local rebirthLocks: { [number]: number } = {}
 
 local function findById(list: { any }, id: string): any?
 	for _, item in ipairs(list) do
@@ -354,10 +358,20 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("RequestRebirth").OnServerEvent:Connect(function(player)
+		local now = os.clock()
+		if (rebirthLocks[player.UserId] or 0) > now then
+			return
+		end
+		rebirthLocks[player.UserId] = now + 1.0
+
 		local profile = DataService.GetProfile(player)
-		if not profile then return end
+		if not profile then
+			rebirthLocks[player.UserId] = nil
+			return
+		end
 		local reqSpeed, reqCoins = EconomyService.GetRebirthRequirements(profile.rebirths)
 		if profile.speedStat < reqSpeed and profile.coins < reqCoins then
+			rebirthLocks[player.UserId] = nil
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
 				string.format("Rebirth Failed! Need +%s Speed & +$%s Cash!", FormatUtil.Number(reqSpeed - profile.speedStat), FormatUtil.Number(reqCoins - profile.coins)),
@@ -365,6 +379,7 @@ function EconomyService.Init()
 			)
 			return
 		elseif profile.speedStat < reqSpeed then
+			rebirthLocks[player.UserId] = nil
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
 				string.format("Not enough Speed! Need +%s more Speed (%s / %s)!", FormatUtil.Number(reqSpeed - profile.speedStat), FormatUtil.Number(profile.speedStat), FormatUtil.Number(reqSpeed)),
@@ -372,6 +387,7 @@ function EconomyService.Init()
 			)
 			return
 		elseif profile.coins < reqCoins then
+			rebirthLocks[player.UserId] = nil
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
 				string.format("Not enough Cash! Need +$%s more Cash ($%s / $%s)!", FormatUtil.Number(reqCoins - profile.coins), FormatUtil.Number(profile.coins), FormatUtil.Number(reqCoins)),
@@ -380,10 +396,14 @@ function EconomyService.Init()
 			return
 		end
 		profile.rebirths += 1
-		-- Rebirth only resets Coins (preserves Speed, Pets, Crates, Tools, and Upgrades!)
+		-- Rebirth resets BOTH wallet coins AND unclaimed Pen Collector cash (preserves Speed, Pets, Crates, Tools, and Upgrades!)
 		profile.coins = 0
+		profile.unclaimedPenCoins = 0
+		player:SetAttribute("Coins", 0)
+		player:SetAttribute("Rebirths", profile.rebirths)
 		PlotService.RefreshPlotBoardVisuals(player)
 		DataService.SyncProfile(player)
+		task.spawn(DataService.SaveProfile, player)
 		task.spawn(LeaderboardService.RefreshGlobalLeaderboards)
 		Remotes.Get("PlayWorldVFX"):FireAllClients({
 			kind = "RebirthAscend",
@@ -395,6 +415,10 @@ function EconomyService.Init()
 			string.format("REBIRTH %d COMPLETE! Only Coins reset — Permanent +%d%% Cash Bonus!", profile.rebirths, profile.rebirths * 75),
 			Color3.fromRGB(255, 86, 178)
 		)
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		rebirthLocks[player.UserId] = nil
 	end)
 end
 

@@ -41,8 +41,12 @@ local function getLassoColor(): Color3
 end
 
 local function ensurePullUI()
-	if activePullGui then return end
+	if activePullGui and activePullGui.Parent then return end
 	local pg = localPlayer:WaitForChild("PlayerGui")
+	local old = pg:FindFirstChild("LassoPullOverlay")
+	if old then
+		old:Destroy()
+	end
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "LassoPullOverlay"
 	sg.ResetOnSpawn = false

@@ -45,7 +45,11 @@ local function isBoostActive(): boolean
 end
 
 local function ensureHopOffUI()
-	if hopOffGui then return end
+	if hopOffGui and hopOffGui.Parent then return end
+	local old = playerGui:FindFirstChild("TreadmillOverlay")
+	if old then
+		old:Destroy()
+	end
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "TreadmillOverlay"
 	sg.ResetOnSpawn = false

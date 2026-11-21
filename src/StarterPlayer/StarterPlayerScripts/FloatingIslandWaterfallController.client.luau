@@ -5,10 +5,14 @@
 -- swaying hanging roots/vines, breathing foliage, hovering detached rocks, and TweenService lantern glow.
 -- Streaming & Culling safe: skips islands outside camera radius or temporarily culled/streamed out.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
+
+local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+local localPlayer = Players.LocalPlayer
 
 type WaterSegEntry = {
 	part: BasePart,
@@ -71,6 +75,7 @@ type FloatRockEntry = {
 type IslandAnimState = {
 	model: Model,
 	dirty: boolean,
+	dirtyAt: number,
 	waterSegs: { WaterSegEntry },
 	droplets: { DropletEntry },
 	ripples: { RippleEntry },
@@ -79,9 +84,31 @@ type IslandAnimState = {
 	floatRocks: { FloatRockEntry },
 	tweens: { Tween },
 	tweenedLights: { [PointLight]: boolean },
+	tweensPlaying: boolean,
+	conns: { RBXScriptConnection },
 }
 
-local MAX_ANIMATE_DIST = 680
+local currentQuality = "Medium"
+local lowVFXEnabled = false
+
+local function refreshQualityConfig()
+	local q = localPlayer:GetAttribute("LocalOverride_graphicsQuality")
+	if q == "Low" or q == "Medium" or q == "High" then
+		currentQuality = q
+	end
+end
+localPlayer:GetAttributeChangedSignal("LocalOverride_graphicsQuality"):Connect(refreshQualityConfig)
+Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
+	if type(profile) == "table" and type(profile.settings) == "table" then
+		lowVFXEnabled = (profile.settings.lowVFX == true)
+		local ov = localPlayer:GetAttribute("LocalOverride_graphicsQuality")
+		local q = if ov == "Low" or ov == "Medium" or ov == "High" then ov else profile.settings.graphicsQuality
+		if q == "Low" or q == "Medium" or q == "High" then
+			currentQuality = q
+		end
+	end
+end)
+refreshQualityConfig()
 
 local trackedIslands: { [Model]: IslandAnimState } = {}
 local activeTweensByLight: { [PointLight]: Tween } = setmetatable({}, { __mode = "k" }) :: any
@@ -213,6 +240,7 @@ local function registerIsland(inst: Instance)
 	local state: IslandAnimState = {
 		model = inst,
 		dirty = true,
+		dirtyAt = 0,
 		waterSegs = {},
 		droplets = {},
 		ripples = {},
@@ -221,28 +249,40 @@ local function registerIsland(inst: Instance)
 		floatRocks = {},
 		tweens = {},
 		tweenedLights = {},
+		tweensPlaying = true,
+		conns = {},
 	}
 	trackedIslands[inst] = state
 
-	inst.DescendantAdded:Connect(function()
+	table.insert(state.conns, inst.DescendantAdded:Connect(function()
 		if trackedIslands[inst] then
-			trackedIslands[inst].dirty = true
+			if not trackedIslands[inst].dirty then
+				trackedIslands[inst].dirty = true
+				trackedIslands[inst].dirtyAt = os.clock()
+			end
 		end
-	end)
-	inst.DescendantRemoving:Connect(function()
+	end))
+	table.insert(state.conns, inst.DescendantRemoving:Connect(function()
 		if trackedIslands[inst] then
-			trackedIslands[inst].dirty = true
+			if not trackedIslands[inst].dirty then
+				trackedIslands[inst].dirty = true
+				trackedIslands[inst].dirtyAt = os.clock()
+			end
 		end
-	end)
-	inst.Destroying:Connect(function()
+	end))
+	table.insert(state.conns, inst.Destroying:Connect(function()
 		local st = trackedIslands[inst]
 		if st then
+			for _, c in ipairs(st.conns) do
+				c:Disconnect()
+			end
+			table.clear(st.conns)
 			for _, tw in ipairs(st.tweens) do
 				pcall(function() tw:Cancel() end)
 			end
 			trackedIslands[inst] = nil
 		end
-	end)
+	end))
 end
 
 local boundContainers: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
@@ -318,13 +358,27 @@ task.spawn(function()
 	Workspace.ChildAdded:Connect(registerIsland)
 end)
 
-RunService.Heartbeat:Connect(function()
+local animAccum = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	local isLowMode = (currentQuality == "Low") or lowVFXEnabled
+	local maxDist = if isLowMode then 200 elseif currentQuality == "Medium" then 320 else 460
+	local stepInterval = if isLowMode then (1 / 15) elseif currentQuality == "Medium" then (1 / 30) else (1 / 45)
+	animAccum += dt
+	if animAccum < stepInterval then
+		return
+	end
+	animAccum = 0
+
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
 	local camPos = if cam then cam.CFrame.Position else Vector3.new()
 
 	for model, state in pairs(trackedIslands) do
 		if model.Parent == nil then
+			for _, c in ipairs(state.conns) do
+				c:Disconnect()
+			end
+			table.clear(state.conns)
 			for _, tw in ipairs(state.tweens) do
 				pcall(function() tw:Cancel() end)
 			end
@@ -333,6 +387,12 @@ RunService.Heartbeat:Connect(function()
 		end
 
 		if not model:IsDescendantOf(Workspace) then
+			if state.tweensPlaying then
+				state.tweensPlaying = false
+				for _, tw in ipairs(state.tweens) do
+					pcall(function() tw:Pause() end)
+				end
+			end
 			continue
 		end
 
@@ -341,11 +401,25 @@ RunService.Heartbeat:Connect(function()
 			continue
 		end
 
-		if (anchor.Position - camPos).Magnitude > MAX_ANIMATE_DIST then
-			continue
+		local inRange = ((anchor.Position - camPos).Magnitude <= maxDist)
+		if not inRange or isLowMode then
+			if state.tweensPlaying then
+				state.tweensPlaying = false
+				for _, tw in ipairs(state.tweens) do
+					pcall(function() tw:Pause() end)
+				end
+			end
+			if not inRange then
+				continue
+			end
+		elseif not state.tweensPlaying then
+			state.tweensPlaying = true
+			for _, tw in ipairs(state.tweens) do
+				pcall(function() tw:Play() end)
+			end
 		end
 
-		if state.dirty then
+		if state.dirty and (now - state.dirtyAt) >= 0.35 then
 			rebuildEntryCaches(state)
 		end
 
@@ -393,23 +467,25 @@ RunService.Heartbeat:Connect(function()
 			end
 		end
 
-		-- 4. Gently Swaying Hanging Roots & Vines (pivoted cleanly from top attachment)
-		for _, vn in ipairs(state.vines) do
-			if vn.part.Parent then
-				local pivotCF = originCF * CFrame.new(vn.px * s, vn.py * s, vn.pz * s)
-				local rx = math.sin(now * 1.35 + vn.phase) * vn.amp
-				local rz = math.cos(now * 1.05 + vn.phase) * vn.amp * 0.75
-				vn.part.CFrame = pivotCF * CFrame.Angles(rx, 0, rz) * CFrame.new(0, -vn.halfLen * s, 0)
+		-- 4. Gently Swaying Hanging Roots & Vines (skipped on Low graphics / Low VFX)
+		if not isLowMode then
+			for _, vn in ipairs(state.vines) do
+				if vn.part.Parent then
+					local pivotCF = originCF * CFrame.new(vn.px * s, vn.py * s, vn.pz * s)
+					local rx = math.sin(now * 1.35 + vn.phase) * vn.amp
+					local rz = math.cos(now * 1.05 + vn.phase) * vn.amp * 0.75
+					vn.part.CFrame = pivotCF * CFrame.Angles(rx, 0, rz) * CFrame.new(0, -vn.halfLen * s, 0)
+				end
 			end
-		end
 
-		-- 5. Subtle Tree Foliage Breeze Sway
-		for _, lf in ipairs(state.leaves) do
-			if lf.part.Parent then
-				local baseRot = lf.baseLocalCF - lf.baseLocalCF.Position
-				local rx = math.sin(now * 1.55 + lf.phase) * 0.032
-				local rz = math.cos(now * 1.25 + lf.phase) * 0.028
-				lf.part.CFrame = originCF * CFrame.new(lf.baseLocalCF.Position * s) * baseRot * CFrame.Angles(rx, 0, rz)
+			-- 5. Subtle Tree Foliage Breeze Sway
+			for _, lf in ipairs(state.leaves) do
+				if lf.part.Parent then
+					local baseRot = lf.baseLocalCF - lf.baseLocalCF.Position
+					local rx = math.sin(now * 1.55 + lf.phase) * 0.032
+					local rz = math.cos(now * 1.25 + lf.phase) * 0.028
+					lf.part.CFrame = originCF * CFrame.new(lf.baseLocalCF.Position * s) * baseRot * CFrame.Angles(rx, 0, rz)
+				end
 			end
 		end
 

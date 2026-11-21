@@ -67,12 +67,21 @@ local function formatLongCountdown(sec: number): string
 end
 
 -- Locate MainGameHUD.BottomCenterHUD so we share its exact bottom anchoring & ResponsiveScale
-local mainHud = playerGui:WaitForChild("MainGameHUD", 25)
-local bottomCenterHud = if mainHud then mainHud:WaitForChild("BottomCenterHUD", 25) else nil
+local mainHud = playerGui:FindFirstChild("MainGameHUD") or playerGui:WaitForChild("MainGameHUD", 25)
+local bottomCenterHud = if mainHud then (mainHud:FindFirstChild("BottomCenterHUD") or mainHud:WaitForChild("BottomCenterHUD", 25)) else nil
+
+local oldFallback = playerGui:FindFirstChild("ActiveEventBuffsFallbackGui")
+if oldFallback then
+	oldFallback:Destroy()
+end
 
 local parentContainer: Instance
 local fallbackGui: ScreenGui? = nil
 if bottomCenterHud and bottomCenterHud:IsA("GuiObject") then
+	local oldBar = bottomCenterHud:FindFirstChild("ActiveEventBuffsBar")
+	if oldBar then
+		oldBar:Destroy()
+	end
 	parentContainer = bottomCenterHud
 else
 	local g = Instance.new("ScreenGui")
@@ -89,12 +98,32 @@ end
 local trayFrame = Instance.new("Frame")
 trayFrame.Name = "ActiveEventBuffsBar"
 trayFrame.AnchorPoint = Vector2.new(0.5, 1)
-trayFrame.Size = UDim2.fromOffset(680, 50)
+trayFrame.Size = UDim2.fromOffset(540, 50)
 trayFrame.Position = UDim2.new(0.5, 0, 1, -128)
 trayFrame.BackgroundTransparency = 1
 trayFrame.ZIndex = 25
 trayFrame.Visible = false
 trayFrame.Parent = parentContainer
+
+-- Re-anchor cleanly if MainGameHUD is recreated at any point
+playerGui.ChildAdded:Connect(function(ch)
+	if ch.Name == "MainGameHUD" then
+		task.defer(function()
+			local bc = ch:FindFirstChild("BottomCenterHUD") or ch:WaitForChild("BottomCenterHUD", 10)
+			if bc and bc:IsA("GuiObject") and trayFrame.Parent ~= bc then
+				local dup = bc:FindFirstChild("ActiveEventBuffsBar")
+				if dup and dup ~= trayFrame then
+					dup:Destroy()
+				end
+				trayFrame.Parent = bc
+				if fallbackGui then
+					fallbackGui:Destroy()
+					fallbackGui = nil
+				end
+			end
+		end)
+	end
+end)
 
 local iconRow = Instance.new("Frame")
 iconRow.Name = "IconRow"

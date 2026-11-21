@@ -247,7 +247,7 @@ function TrainingSystem.Init()
 							local gain = math.max(1, math.floor(rawGain))
 							profile.speedStat += gain
 							Remotes.Get("TrainingPulse"):FireClient(player, gain, totalMult, true)
-							DataService.SyncProfile(player)
+							DataService.SyncProfile(player, true)
 						end
 					end
 				end

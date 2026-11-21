@@ -19,12 +19,18 @@ local currentQuality: Types.GraphicsQuality = "Medium"
 local lowVFXEnabled = false
 local dofUserEnabled = true
 
--- Cached decor folders for Predictive Area Render Optimization (Zero pop-in lag!)
-local decorCacheRoot = Instance.new("Folder")
-decorCacheRoot.Name = "ClientCulledBiomeDecor"
-decorCacheRoot.Parent = ReplicatedStorage
+local streamingEnabled = Workspace.StreamingEnabled
+
+-- Cached decor folders only when StreamingEnabled is OFF; when StreamingEnabled is ON, let Roblox native streaming manage RAM
+local decorCacheRoot: Folder? = nil
+if not streamingEnabled then
+	decorCacheRoot = Instance.new("Folder")
+	decorCacheRoot.Name = "ClientCulledBiomeDecor"
+	decorCacheRoot.Parent = ReplicatedStorage
+end
 
 local biomeCache: { [string]: { model: Folder, decor: Folder?, zStart: number, zEnd: number, centerZ: number, visible: boolean } } = {}
+local trackedHubLights: { [PointLight]: BasePart } = {}
 local worldShadowOptimized = false
 
 local function ensureEffect<T>(className: string, name: string): T
@@ -227,9 +233,37 @@ localPlayer:GetAttributeChangedSignal("LocalOverride_depthOfFieldEnabled"):Conne
 end)
 
 -- One-time shadow pass optimization + register biome decor buckets cleanly in staggered yields
+local function stripDecorPartCost(d: Instance)
+	if d:IsA("BasePart") then
+		d.CastShadow = false
+		d.CanQuery = false
+		d.CanTouch = false
+	end
+end
+
+local function bindHubLight(d: Instance)
+	if d:IsA("PointLight") and d.Parent and d.Parent:IsA("BasePart") then
+		trackedHubLights[d] = d.Parent
+	end
+end
+
 task.spawn(function()
 	local gw = Workspace:WaitForChild("GameWorld", 15)
 	if not gw then return end
+
+	local hub = gw:FindFirstChild("SanctuaryHub") or gw:WaitForChild("SanctuaryHub", 10)
+	if hub then
+		for _, d in ipairs(hub:GetDescendants()) do
+			bindHubLight(d)
+		end
+		hub.DescendantAdded:Connect(bindHubLight)
+		hub.DescendantRemoving:Connect(function(d)
+			if d:IsA("PointLight") then
+				trackedHubLights[d] = nil
+			end
+		end)
+	end
+
 	local biomesFolder = gw:FindFirstChild("Biomes")
 	if not biomesFolder then return end
 
@@ -237,66 +271,66 @@ task.spawn(function()
 		local bModel = biomesFolder:FindFirstChild(b.id)
 		if bModel and bModel:IsA("Folder") then
 			local decor = bModel:FindFirstChild("CuratedDecor")
-			biomeCache[b.id] = {
-				model = bModel,
-				decor = if decor and decor:IsA("Folder") then decor else nil,
-				zStart = b.zStart,
-				zEnd = b.zEnd,
-				centerZ = (b.zStart + b.zEnd) * 0.5,
-				visible = true,
-			}
+			if not streamingEnabled then
+				biomeCache[b.id] = {
+					model = bModel,
+					decor = if decor and decor:IsA("Folder") then decor else nil,
+					zStart = b.zStart,
+					zEnd = b.zEnd,
+					centerZ = (b.zStart + b.zEnd) * 0.5,
+					visible = true,
+				}
+			end
 			-- Disable redundant shadows/query cost on small decorative leaves/rocks for smooth High Graphics FPS
 			if decor then
 				for _, d in ipairs(decor:GetDescendants()) do
-					if d:IsA("BasePart") then
-						d.CastShadow = false
-						d.CanQuery = false
-						d.CanTouch = false
-					end
+					stripDecorPartCost(d)
 				end
+				decor.DescendantAdded:Connect(stripDecorPartCost)
 			end
 			task.wait()
 		end
 	end
-	local skyFolder = gw:FindFirstChild("SkyIslands")
-	if skyFolder then
-		for _, ch in ipairs(skyFolder:GetChildren()) do
-			if ch:IsA("Model") and ch.PrimaryPart then
-				table.insert(skyIslandCache, {
-					inst = ch,
-					z = ch.PrimaryPart.Position.Z,
-					visible = true,
-				})
+
+	if not streamingEnabled then
+		local skyFolder = gw:FindFirstChild("SkyIslands")
+		if skyFolder then
+			for _, ch in ipairs(skyFolder:GetChildren()) do
+				if ch:IsA("Model") and ch.PrimaryPart then
+					table.insert(skyIslandCache, {
+						inst = ch,
+						z = ch.PrimaryPart.Position.Z,
+						visible = true,
+					})
+				end
 			end
 		end
 	end
 
-	-- Optimize & register any Brushtool 2.1 painted props in Workspace.GameWorld.BrushedDecor
+	-- Optimize & optionally register Brushtool 2.1 painted props in Workspace.GameWorld.BrushedDecor
 	local brushedFolder = gw:FindFirstChild("BrushedDecor")
 	if brushedFolder then
-		for _, prop in ipairs(brushedFolder:GetChildren()) do
+		local function optimizeBrushedProp(prop: Instance)
 			local zPos: number? = nil
 			if prop:IsA("BasePart") then
 				zPos = prop.Position.Z
 				if prop.Size.Magnitude < 28 then
-					prop.CastShadow = false
-					prop.CanQuery = false
-					prop.CanTouch = false
+					stripDecorPartCost(prop)
 				end
 			elseif prop:IsA("Model") then
-				local okBox, cf = pcall(function() return prop:GetBoundingBox() end)
-				if okBox and cf then
-					zPos = cf.Position.Z
+				if not streamingEnabled then
+					local okBox, cf = pcall(function() return prop:GetBoundingBox() end)
+					if okBox and cf then
+						zPos = cf.Position.Z
+					end
 				end
 				for _, d in ipairs(prop:GetDescendants()) do
 					if d:IsA("BasePart") and d.Size.Magnitude < 28 then
-						d.CastShadow = false
-						d.CanQuery = false
-						d.CanTouch = false
+						stripDecorPartCost(d)
 					end
 				end
 			end
-			if zPos then
+			if zPos and not streamingEnabled then
 				table.insert(brushedDecorCache, {
 					inst = prop,
 					z = zPos,
@@ -304,6 +338,10 @@ task.spawn(function()
 				})
 			end
 		end
+		for _, prop in ipairs(brushedFolder:GetChildren()) do
+			optimizeBrushedProp(prop)
+		end
+		brushedFolder.ChildAdded:Connect(optimizeBrushedProp)
 	end
 	worldShadowOptimized = true
 end)
@@ -314,21 +352,21 @@ RunService.Heartbeat:Connect(function(dt: number)
 	accum += dt
 	cullAccum += dt
 
-	-- Predictive Sliding-Window Area Render (Every 0.25s, max 1 swap per frame to prevent hitching!)
-	if cullAccum >= 0.25 and worldShadowOptimized then
+	-- Predictive Sliding-Window Area Render ONLY when StreamingEnabled is OFF
+	if not streamingEnabled and decorCacheRoot and cullAccum >= 0.25 and worldShadowOptimized then
 		cullAccum = 0
 		local char = localPlayer.Character
 		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 		local posZ = if root and root:IsA("BasePart") then root.Position.Z else 0
 		local velZ = if root and root:IsA("BasePart") then root.AssemblyLinearVelocity.Z else 0
-		-- Pre-render ahead of movement direction (~1.6s velocity lookahead so fast travel never shows pop-in!)
 		local predZ = posZ + math.clamp(velZ * 1.6, -260, 260)
 
 		local loadHalfSpan = if currentQuality == "High" then 560 elseif currentQuality == "Medium" then 440 else 300
-		local unloadHalfSpan = loadHalfSpan + 95 -- Hysteresis buffer prevents flickering on borders
+		local unloadHalfSpan = loadHalfSpan + 95
 		local skySpan = if currentQuality == "High" then 1150 elseif currentQuality == "Medium" then 900 else 650
 
-		local gwSky = Workspace:FindFirstChild("GameWorld") and Workspace.GameWorld:FindFirstChild("SkyIslands")
+		local gw = Workspace:FindFirstChild("GameWorld")
+		local gwSky = if gw then gw:FindFirstChild("SkyIslands") else nil
 		if gwSky then
 			for _, sky in ipairs(skyIslandCache) do
 				local dZ = math.abs(sky.z - predZ)
@@ -342,7 +380,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 		end
 
-		local gwBrushed = Workspace:FindFirstChild("GameWorld") and Workspace.GameWorld:FindFirstChild("BrushedDecor")
+		local gwBrushed = if gw then gw:FindFirstChild("BrushedDecor") else nil
 		if gwBrushed then
 			for _, bp in ipairs(brushedDecorCache) do
 				local dZ = math.abs(bp.z - predZ)
@@ -356,8 +394,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 		end
 
-		-- Toggle 1 biome decor folder at most per tick for zero frame drops
-		for biomeId, entry in pairs(biomeCache) do
+		for _, entry in pairs(biomeCache) do
 			if entry.decor then
 				local distToSpan = 0
 				if predZ < entry.zStart then
@@ -384,17 +421,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local char = localPlayer.Character
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 	if root and root:IsA("BasePart") then
-		-- Also cull distant lights & emitters inside SanctuaryHub / ActiveCrates beyond render radius
+		-- Toggle cached SanctuaryHub PointLights without per-tick GetDescendants() scans
 		local camPos = root.Position
-		local gw = Workspace:FindFirstChild("GameWorld")
-		if gw then
-			local hub = gw:FindFirstChild("SanctuaryHub")
-			if hub then
-				for _, d in ipairs(hub:GetDescendants()) do
-					if d:IsA("PointLight") and d.Parent and d.Parent:IsA("BasePart") then
-						d.Enabled = (currentQuality ~= "Low") and ((d.Parent.Position - camPos).Magnitude <= 220)
-					end
-				end
+		for light, hostPart in pairs(trackedHubLights) do
+			if not light.Parent or not hostPart.Parent then
+				trackedHubLights[light] = nil
+			else
+				light.Enabled = (currentQuality ~= "Low") and ((hostPart.Position - camPos).Magnitude <= 220)
 			end
 		end
 

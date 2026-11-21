@@ -42,6 +42,31 @@ export type LeaderboardPayload = {
 
 local sessionJoinAt: { [number]: number } = {}
 local usernameCache: { [number]: string } = {}
+local usernameCacheCount = 0
+local MAX_USERNAME_CACHE = 400
+
+local function pruneUsernameCacheIfNeeded()
+	if usernameCacheCount < MAX_USERNAME_CACHE then
+		return
+	end
+	for uid in pairs(usernameCache) do
+		if not Players:GetPlayerByUserId(uid) then
+			usernameCache[uid] = nil
+			usernameCacheCount -= 1
+			if usernameCacheCount <= math.floor(MAX_USERNAME_CACHE * 0.75) then
+				break
+			end
+		end
+	end
+end
+
+local function cacheUsername(userId: number, name: string)
+	if usernameCache[userId] == nil then
+		pruneUsernameCacheIfNeeded()
+		usernameCacheCount += 1
+	end
+	usernameCache[userId] = name
+end
 
 local cachedPayload: LeaderboardPayload = {
 	moneyPerSec = {},
@@ -76,14 +101,14 @@ local function resolveUsername(userId: number): string
 	end
 	local online = Players:GetPlayerByUserId(userId)
 	if online then
-		usernameCache[userId] = online.Name
+		cacheUsername(userId, online.Name)
 		return online.Name
 	end
 	local ok, name = pcall(function()
 		return Players:GetNameFromUserIdAsync(userId)
 	end)
 	local resolved = if ok and type(name) == "string" and name ~= "" then name else ("Player_" .. tostring(userId))
-	usernameCache[userId] = resolved
+	cacheUsername(userId, resolved)
 	return resolved
 end
 
@@ -163,7 +188,7 @@ function LeaderboardService.RefreshGlobalLeaderboards()
 	for _, player in ipairs(Players:GetPlayers()) do
 		local profile = DataService.GetProfile(player)
 		if profile then
-			usernameCache[player.UserId] = player.Name
+			cacheUsername(player.UserId, player.Name)
 			local incomePerSec = math.max(0, math.floor(tonumber(player:GetAttribute("IncomePerSec")) or 0))
 			local spd = profile.speedStat or 0
 			local pTime = getPlayerSessionPlaytime(player, profile)
@@ -213,7 +238,7 @@ end
 
 function LeaderboardService.OnPlayerReady(player: Player)
 	sessionJoinAt[player.UserId] = os.time()
-	usernameCache[player.UserId] = player.Name
+	cacheUsername(player.UserId, player.Name)
 	task.defer(function()
 		task.wait(0.8)
 		if not player.Parent then
@@ -237,7 +262,7 @@ end
 function LeaderboardService.Init()
 	Players.PlayerAdded:Connect(function(player)
 		sessionJoinAt[player.UserId] = os.time()
-		usernameCache[player.UserId] = player.Name
+		cacheUsername(player.UserId, player.Name)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)

@@ -648,13 +648,17 @@ function DataService.ReleaseProfile(player: Player)
 	profiles[player.UserId] = nil
 end
 
-function DataService.SyncProfile(player: Player)
+function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 	local profile = profiles[player.UserId]
 	if not profile then
 		return
 	end
-	DataService.SanitizeProfileIntegrity(player.UserId, profile)
+	if not skipSanitize then
+		DataService.SanitizeProfileIntegrity(player.UserId, profile)
+	end
 	local displayedSpeed, baseMult, totalMult, vehMult = computeSpeedMetricsFallback(player, profile)
+	player:SetAttribute("Coins", profile.coins)
+	player:SetAttribute("Rebirths", profile.rebirths)
 	player:SetAttribute("EffectiveSpeedStat", displayedSpeed)
 	player:SetAttribute("BaseSpeedMult", baseMult)
 	player:SetAttribute("TotalSpeedMult", totalMult)

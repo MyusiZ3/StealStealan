@@ -42,7 +42,22 @@ end
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 
--- Disable Roblox's built-in CoreGui Backpack so Backquote (`) and the 1-0 hotbar exclusively use MainHUD
+-- Defense-in-depth: purge any stale HUD ScreenGuis or markers left from prior lifecycle
+for _, guiName in ipairs({ "MainGameHUD", "TopBarControlsGui", "PopupToastGui", "DangerOverlayHUD" }) do
+	for _, ch in ipairs(playerGui:GetChildren()) do
+		if ch.Name == guiName then
+			ch:Destroy()
+		end
+	end
+end
+do
+	local staleAnchor = Workspace:FindFirstChild("YourBaseMarkerAnchor")
+	if staleAnchor then
+		staleAnchor:Destroy()
+	end
+end
+
+-- Disable Roblox's built-in CoreGui Backpack so Backquote (`) and the 1-8 hotbar exclusively use MainHUD
 local function disableCoreBackpack()
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
@@ -81,8 +96,11 @@ local function playClickSFX()
 	s.Volume = 0.65
 	s.Parent = SoundService
 	s:Play()
+	game:GetService("Debris"):AddItem(s, 4)
 	s.Ended:Connect(function()
-		s:Destroy()
+		if s.Parent then
+			s:Destroy()
+		end
 	end)
 end
 
@@ -552,8 +570,11 @@ do
 		s.Volume = 0.55
 		s.Parent = SoundService
 		s:Play()
+		game:GetService("Debris"):AddItem(s, 4)
 		s.Ended:Connect(function()
-			s:Destroy()
+			if s.Parent then
+				s:Destroy()
+			end
 		end)
 	end
 
@@ -864,10 +885,15 @@ local leftUI: {
 	afkBtn: TextButton,
 	afkTimerBtn: TextButton,
 	afkTimerLbl: TextLabel,
+	rebirthBadge: Frame?,
 	shopBadge: TextLabel?,
 	indexBadge: TextLabel?,
 	dailyBadge: TextLabel?,
 	afkBadge: TextLabel?,
+	refreshRebirthBadge: (() -> ())?,
+	refreshRideBest: (() -> ())?,
+	clearInvPool: (() -> ())?,
+	drawerDirty: boolean?,
 }
 do
 	local function makeLeftIconButton(name: string, assetId: string, labelText: string, col: number, row: number, initialBadge: string?): (TextButton, TextLabel?)
@@ -917,6 +943,17 @@ do
 	end
 
 	local rebirthBtn = makeLeftIconButton("RebirthButton", RewardConfig.ICONS.Rebirth, "Rebirth", 0, 0, nil)
+	local rebirthDot = Instance.new("Frame")
+	rebirthDot.Name = "RebirthDotBadge"
+	rebirthDot.Size = UDim2.fromOffset(14, 14)
+	rebirthDot.Position = UDim2.fromOffset(48, 0)
+	rebirthDot.BackgroundColor3 = Color3.fromRGB(238, 38, 48)
+	rebirthDot.ZIndex = 4
+	rebirthDot.Visible = false
+	rebirthDot.Parent = rebirthBtn
+	makeCorner(rebirthDot, 7)
+	makeStroke(rebirthDot, 2.0, Color3.fromRGB(16, 18, 24))
+
 	local shopBtn, shopBadge = makeLeftIconButton("ShopButton", RewardConfig.ICONS.Shop, "Shop", 1, 0, "!")
 	local indexBtn, indexBadge = makeLeftIconButton("IndexButton", RewardConfig.ICONS.Index, "Index", 0, 1, "1")
 	local dailyBtn, dailyBadge = makeLeftIconButton("DailyButton", RewardConfig.ICONS.Daily, "Daily", 1, 1, "!")
@@ -981,6 +1018,19 @@ do
 		end
 	end)
 
+	local function refreshRebirthBadge()
+		if not profile then
+			rebirthDot.Visible = false
+			return
+		end
+		local curReb = profile.rebirths or 0
+		local reqSpd = math.floor(GameConfig.ECONOMY.REBIRTH_BASE_SPEED * math.pow(2.1, curReb))
+		local reqCoins = math.floor(GameConfig.ECONOMY.REBIRTH_BASE_COINS * math.pow(GameConfig.ECONOMY.REBIRTH_GROWTH, curReb))
+		local curCoins = tonumber(localPlayer:GetAttribute("Coins"))
+		local effectiveCoins = if curCoins ~= nil and curCoins < profile.coins then curCoins else profile.coins
+		rebirthDot.Visible = (profile.speedStat >= reqSpd) and (effectiveCoins >= reqCoins)
+	end
+
 	leftUI = {
 		rebirthBtn = rebirthBtn,
 		shopBtn = shopBtn,
@@ -989,10 +1039,13 @@ do
 		afkBtn = afkBtn,
 		afkTimerBtn = afkTimerBtn,
 		afkTimerLbl = afkTimerLbl,
+		rebirthBadge = rebirthDot,
 		shopBadge = shopBadge,
 		indexBadge = indexBadge,
 		dailyBadge = dailyBadge,
 		afkBadge = afkBadge,
+		refreshRebirthBadge = refreshRebirthBadge,
+		drawerDirty = true,
 	}
 end
 
@@ -1204,12 +1257,12 @@ do
 end
 
 -- ============================================================================
--- 4. RIGHT EDGE TOGGLES + COLLAPSIBLE DRAWER (Active Pets & Pending Crates)
+-- 4. RIGHT EDGE TOGGLES + COLLAPSIBLE DRAWER (Active Pets, Pending Crates & Ride Best)
 -- ============================================================================
 local rightEdgeBtns = Instance.new("Frame")
 rightEdgeBtns.Name = "RightEdgeToggles"
 rightEdgeBtns.AnchorPoint = Vector2.new(1, 0.5)
-rightEdgeBtns.Size = UDim2.fromOffset(46, 100)
+rightEdgeBtns.Size = UDim2.fromOffset(46, 152)
 rightEdgeBtns.Position = UDim2.new(1, -10, 0.45, 0)
 rightEdgeBtns.BackgroundTransparency = 1
 rightEdgeBtns.Parent = gui
@@ -1262,6 +1315,31 @@ do
 	petsEdgeImg.Image = "rbxassetid://6031075931"
 	petsEdgeImg.ImageColor3 = Color3.fromRGB(68, 38, 14)
 	petsEdgeImg.Parent = petsEdgeBtn
+
+	local rideEdgeBtn = Instance.new("TextButton")
+	rideEdgeBtn.Name = "RideEdgeButton"
+	rideEdgeBtn.Size = UDim2.fromOffset(44, 44)
+	rideEdgeBtn.Position = UDim2.fromOffset(1, 104)
+	rideEdgeBtn.BackgroundColor3 = Color3.fromRGB(34, 178, 126)
+	rideEdgeBtn.Text = ""
+	rideEdgeBtn.Parent = rightEdgeBtns
+	makeCorner(rideEdgeBtn, 8)
+	makeStroke(rideEdgeBtn, 2.5)
+
+	local rideEdgeIcon = Instance.new("TextLabel")
+	rideEdgeIcon.Name = "RideIcon"
+	rideEdgeIcon.Size = UDim2.fromOffset(26, 24)
+	rideEdgeIcon.Position = UDim2.fromOffset(9, 2)
+	rideEdgeIcon.BackgroundTransparency = 1
+	rideEdgeIcon.Text = "🐎"
+	rideEdgeIcon.TextScaled = true
+	rideEdgeIcon.Interactable = false
+	rideEdgeIcon.Parent = rideEdgeBtn
+
+	local rideEdgeTag = makeOutlinedLabel(rideEdgeBtn, "RIDE", UDim2.new(1, -4, 0, 14), UDim2.new(0, 2, 1, -16), Color3.new(1, 1, 1), 1.6)
+	rideEdgeTag.TextScaled = false
+	rideEdgeTag.TextSize = 10
+	rideEdgeTag.Interactable = false
 
 	local collapseBtn = Instance.new("TextButton")
 	collapseBtn.Size = UDim2.fromOffset(32, 38)
@@ -1326,20 +1404,110 @@ do
 
 	local equipBestBtn = Instance.new("TextButton")
 	equipBestBtn.Name = "EquipBestButton"
-	equipBestBtn.Size = UDim2.fromOffset(256, 42)
+	equipBestBtn.Size = UDim2.fromOffset(124, 42)
 	equipBestBtn.Position = UDim2.fromOffset(0, 222)
 	equipBestBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 	equipBestBtn.Text = "Equip Best"
 	equipBestBtn.TextColor3 = Color3.new(1, 1, 1)
 	equipBestBtn.Font = Enum.Font.FredokaOne
-	equipBestBtn.TextSize = 20
+	equipBestBtn.TextSize = 17
 	equipBestBtn.Parent = rightDrawerWrap
 	makeCorner(equipBestBtn, 8)
 	makeStroke(equipBestBtn, 2.8)
-	makeTextStroke(equipBestBtn, 2.5)
+	makeTextStroke(equipBestBtn, 2.4)
 	makeGradient(equipBestBtn, Color3.fromRGB(128, 255, 48), Color3.fromRGB(42, 188, 18))
 
+	local rideBestBtn = Instance.new("TextButton")
+	rideBestBtn.Name = "RideBestButton"
+	rideBestBtn.Size = UDim2.fromOffset(126, 42)
+	rideBestBtn.Position = UDim2.fromOffset(130, 222)
+	rideBestBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+	rideBestBtn.Text = "Ride Best"
+	rideBestBtn.TextColor3 = Color3.new(1, 1, 1)
+	rideBestBtn.Font = Enum.Font.FredokaOne
+	rideBestBtn.TextSize = 17
+	rideBestBtn.Parent = rightDrawerWrap
+	makeCorner(rideBestBtn, 8)
+	makeStroke(rideBestBtn, 2.8)
+	makeTextStroke(rideBestBtn, 2.4)
+	local rideBestGrad = makeGradient(rideBestBtn, Color3.fromRGB(74, 242, 186), Color3.fromRGB(22, 168, 122))
+
+	local function getBestRideablePetUid(): string?
+		if not profile then return nil end
+		local bestUid: string? = nil
+		local bestTier = -1
+		local bestSize = -1
+		local bestInc = -1
+		for uid, animal in pairs(profile.inventoryAnimals) do
+			local spec = AnimalConfig.GetById(animal.speciesId)
+			local tier = if spec then GameConfig.GetRarityTier(spec.rarity) else 1
+			local sz = tonumber(animal.sizeRatio) or 1
+			local inc = AnimalConfig.ComputeIncomePerSec(animal)
+			if tier > bestTier
+				or (tier == bestTier and sz > bestSize)
+				or (tier == bestTier and sz == bestSize and inc > bestInc) then
+				bestTier = tier
+				bestSize = sz
+				bestInc = inc
+				bestUid = uid
+			end
+		end
+		return bestUid
+	end
+
+	local function triggerRideBest()
+		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+		local isVeh = localPlayer:GetAttribute("IsRidingVehicle") == true
+		if activeMountUid ~= "" then
+			Remotes.Get("MountAnimal"):FireServer("")
+		elseif isVeh then
+			localPlayer:SetAttribute("ToggleVehicleRequest", not (localPlayer:GetAttribute("ToggleVehicleRequest") == true))
+		else
+			local bestUid = getBestRideablePetUid()
+			if bestUid then
+				Remotes.Get("MountAnimal"):FireServer(bestUid)
+			else
+				localPlayer:SetAttribute("ToggleVehicleRequest", not (localPlayer:GetAttribute("ToggleVehicleRequest") == true))
+			end
+		end
+	end
+
+	local function refreshRideBestButtons()
+		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+		local isVeh = localPlayer:GetAttribute("IsRidingVehicle") == true
+		local isRidingAny = (activeMountUid ~= "") or isVeh
+		if isRidingAny then
+			rideEdgeBtn.BackgroundColor3 = Color3.fromRGB(214, 52, 62)
+			rideEdgeTag.Text = "OFF"
+			rideBestBtn.Text = "Dismount"
+			rideBestGrad.Color = ColorSequence.new(Color3.fromRGB(255, 102, 102), Color3.fromRGB(196, 34, 44))
+		else
+			local hasPets = getBestRideablePetUid() ~= nil
+			rideEdgeBtn.BackgroundColor3 = Color3.fromRGB(34, 178, 126)
+			rideEdgeTag.Text = "RIDE"
+			rideBestBtn.Text = if hasPets then "Ride Best" else "Ride Car"
+			rideBestGrad.Color = ColorSequence.new(Color3.fromRGB(74, 242, 186), Color3.fromRGB(22, 168, 122))
+		end
+	end
+	leftUI.refreshRideBest = refreshRideBestButtons
+
+	rideEdgeBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		triggerRideBest()
+	end)
+	rideBestBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		triggerRideBest()
+	end)
+
 	renderRightDrawer = function()
+	if drawerCollapsed then
+		leftUI.drawerDirty = true
+		equipBestBtn.Visible = false
+		rideBestBtn.Visible = false
+		return
+	end
+	leftUI.drawerDirty = false
 	for _, ch in ipairs(drawerScroll:GetChildren()) do
 		if not ch:IsA("UIListLayout") then ch:Destroy() end
 	end
@@ -1349,7 +1517,8 @@ do
 		drawerTitleLbl.Text = string.format("%d/%d Active", #profile.roamingAnimalUids, profile.penCapacity)
 		drawerTopActionBtn.Text = "UPGRADE"
 		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(180, 122, 24)
-		equipBestBtn.Visible = not drawerCollapsed
+		equipBestBtn.Visible = true
+		rideBestBtn.Visible = true
 
 		for _, uid in ipairs(profile.roamingAnimalUids) do
 			local animal = profile.inventoryAnimals[uid]
@@ -1421,6 +1590,7 @@ do
 		drawerTopActionBtn.Text = "Open All"
 		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(202, 138, 24)
 		equipBestBtn.Visible = false
+		rideBestBtn.Visible = false
 
 		for _, crate in ipairs(pendingList) do
 			local rem = math.max(0, crate.unlockAt - os.time())
@@ -1510,10 +1680,13 @@ equipBestBtn.MouseButton1Click:Connect(function()
 end)
 
 local function setDrawerCollapsed(collapsed: boolean, mode: string?)
+	local modeChanged = (mode ~= nil and mode ~= drawerMode)
 	if mode then drawerMode = mode end
+	local opening = drawerCollapsed and (not collapsed)
 	drawerCollapsed = collapsed
 	drawerBox.Visible = not collapsed
 	equipBestBtn.Visible = (not collapsed) and (drawerMode == "Active")
+	rideBestBtn.Visible = (not collapsed) and (drawerMode == "Active")
 	if collapsed then
 		collapseBtn.Parent = rightEdgeBtns
 		collapseBtn.Position = UDim2.fromOffset(-36, 3)
@@ -1525,7 +1698,9 @@ local function setDrawerCollapsed(collapsed: boolean, mode: string?)
 		collapseBtn.Text = ">"
 		collapseBtn.Visible = true
 	end
-	renderRightDrawer()
+	if not collapsed and (opening or modeChanged or leftUI.drawerDirty) then
+		renderRightDrawer()
+	end
 end
 
 collapseBtn.MouseButton1Click:Connect(function()
@@ -1566,9 +1741,9 @@ type DragPayload = {
 }
 
 local CUSTOM_SLOT_MIN = 3
-local CUSTOM_SLOT_MAX = 10
+local CUSTOM_SLOT_MAX = 8
 
-local selectedHotbarSlot = 0 -- 0 = empty hands, 1 = Lasso, 2 = Vehicle, 3..10 = Crates / Pets
+local selectedHotbarSlot = 0 -- 0 = empty hands, 1 = Lasso, 2 = Vehicle, 3..8 = Crates / Mount Pets
 local selectedCustomCrateUid: string? = nil
 local hotbarItems: { [number]: HotbarSlotItem } = {}
 local customHotbarPins: { [number]: HotbarSlotItem } = {}
@@ -1579,7 +1754,7 @@ local lastMountThumbKey = ""
 local bottomCenterHud = Instance.new("Frame")
 bottomCenterHud.Name = "BottomCenterHUD"
 bottomCenterHud.AnchorPoint = Vector2.new(0.5, 1)
-bottomCenterHud.Size = UDim2.fromOffset(704, 176)
+bottomCenterHud.Size = UDim2.fromOffset(554, 176)
 bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -8)
 bottomCenterHud.BackgroundTransparency = 1
 bottomCenterHud.Parent = gui
@@ -1735,7 +1910,7 @@ end
 local hotbar = Instance.new("Frame")
 hotbar.Name = "BottomHotbar"
 hotbar.AnchorPoint = Vector2.new(0.5, 1)
-hotbar.Size = UDim2.fromOffset(704, 66)
+hotbar.Size = UDim2.fromOffset(554, 66)
 hotbar.Position = UDim2.new(0.5, 0, 1, 0)
 hotbar.BackgroundTransparency = 1
 hotbar.Parent = bottomCenterHud
@@ -1749,7 +1924,7 @@ hbLayout.Parent = hotbar
 
 local refreshMountButton: () -> ()
 local renderHotbar: () -> ()
-local openModal: (string?) -> ()
+local openModal: (string?, boolean?) -> ()
 local invWindowRef: Frame? = nil
 local invScrollRef: ScrollingFrame? = nil
 local renderInventoryModalRef: (() -> ())? = nil
@@ -1910,6 +2085,9 @@ refreshMountButton = function()
 		mountBtnGrad.Color = ColorSequence.new(Color3.fromRGB(255, 112, 68), Color3.fromRGB(204, 46, 34))
 	else
 		mountBtnGrad.Color = ColorSequence.new(Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18))
+	end
+	if leftUI.refreshRideBest then
+		leftUI.refreshRideBest()
 	end
 end
 
@@ -2233,8 +2411,9 @@ local function reconcileHotbarPins()
 		return
 	end
 
-	-- Prune stale or duplicated pins
+	-- Prune stale or duplicated pins across simplified 8-slot hotbar (3..8)
 	local seen: { [string]: boolean } = {}
+	local hasPinnedMountPet = false
 	for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
 		local item = customHotbarPins[s]
 		if item then
@@ -2245,6 +2424,9 @@ local function reconcileHotbarPins()
 				customHotbarPins[s] = nil
 			else
 				seen[item.uid] = true
+				if item.kind == "Pet" then
+					hasPinnedMountPet = true
+				end
 			end
 		end
 	end
@@ -2260,13 +2442,34 @@ local function reconcileHotbarPins()
 			table.insert(candidateList, { kind = "Crate", uid = c.uid })
 		end
 	end
-	local petList: { { uid: string, income: number } } = {}
-	for uid, a in pairs(profile.inventoryAnimals) do
-		table.insert(petList, { uid = uid, income = AnimalConfig.ComputeIncomePerSec(a) })
+
+	-- Auto-populate ONLY essential mount/ride pet(s): active mounted pet or single best rideable pet
+	local mountedUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+	if mountedUid ~= "" and profile.inventoryAnimals[mountedUid] then
+		table.insert(candidateList, { kind = "Pet", uid = mountedUid })
 	end
-	table.sort(petList, function(a, b) return a.income > b.income end)
-	for _, p in ipairs(petList) do
-		table.insert(candidateList, { kind = "Pet", uid = p.uid })
+	if not hasPinnedMountPet then
+		local bestUid: string? = nil
+		local bestTier = -1
+		local bestSize = -1
+		local bestIncome = -1
+		for uid, a in pairs(profile.inventoryAnimals) do
+			local sp = AnimalConfig.GetById(a.speciesId)
+			local tier = if sp then GameConfig.GetRarityTier(sp.rarity) else 1
+			local sz = tonumber(a.sizeRatio) or 1
+			local inc = AnimalConfig.ComputeIncomePerSec(a)
+			if tier > bestTier
+				or (tier == bestTier and sz > bestSize)
+				or (tier == bestTier and sz == bestSize and inc > bestIncome) then
+				bestTier = tier
+				bestSize = sz
+				bestIncome = inc
+				bestUid = uid
+			end
+		end
+		if bestUid and bestUid ~= mountedUid then
+			table.insert(candidateList, { kind = "Pet", uid = bestUid })
+		end
 	end
 
 	if not hotbarPinsInitialized then
@@ -2284,17 +2487,26 @@ local function reconcileHotbarPins()
 			end
 		end
 	else
-		-- Auto-slot newly acquired items cleanly into open hotbar slots without overwriting user's layout
+		-- Auto-slot newly acquired Crates (or first ride pet if none pinned) cleanly without overwriting user's layout
 		for _, cand in ipairs(candidateList) do
 			if not knownPinUids[cand.uid] then
 				knownPinUids[cand.uid] = true
-				if not seen[cand.uid] then
+				if cand.kind == "Crate" and not seen[cand.uid] then
 					for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
 						if not customHotbarPins[s] then
 							customHotbarPins[s] = cand
 							seen[cand.uid] = true
 							break
 						end
+					end
+				end
+			elseif cand.kind == "Pet" and not hasPinnedMountPet and not seen[cand.uid] then
+				for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
+					if not customHotbarPins[s] then
+						customHotbarPins[s] = cand
+						seen[cand.uid] = true
+						hasPinnedMountPet = true
+						break
 					end
 				end
 			end
@@ -2598,136 +2810,160 @@ local function addShopGridCard(
 end
 
 -- A1. FEATURED & ROBUX SHOP MODAL (Strictly Passes & Packs — not merged with Trails/Lassos/Vehicles!)
-local shopWindow, shopScroll = makeDedicatedModal("ShopModal", "Shop", Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18), false)
-
-local function renderShopModal()
-	clearScrollItems(shopScroll)
-	if not profile then return end
-
-	makeOutlinedLabel(shopScroll, "~ Featured ~", UDim2.new(0.95, 0, 0, 28), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.5)
-
-	local featCard = Instance.new("Frame")
-	featCard.Size = UDim2.new(0.96, 0, 0, 198)
-	featCard.BackgroundColor3 = Color3.fromRGB(64, 88, 178)
-	featCard.Parent = shopScroll
-	makeCorner(featCard, 10)
-	makeStroke(featCard, 3.5, Color3.fromRGB(255, 204, 52))
-	makeGradient(featCard, Color3.fromRGB(88, 126, 232), Color3.fromRGB(38, 48, 118))
-
-	local tagNew = makeOutlinedLabel(featCard, "NEW!", UDim2.fromOffset(64, 26), UDim2.fromOffset(10, 10), Color3.new(1, 1, 1), 2)
-	tagNew.BackgroundColor3 = Color3.fromRGB(218, 38, 38)
-	tagNew.BackgroundTransparency = 0
-	makeCorner(tagNew, 6)
-	makeStroke(tagNew, 2)
-
-	local fTitle = makeOutlinedLabel(featCard, "FANTASY RESCUE PACK", UDim2.fromOffset(280, 36), UDim2.fromOffset(82, 6), Color3.fromRGB(255, 214, 62), 2.8)
-	fTitle.TextXAlignment = Enum.TextXAlignment.Left
-	makeOutlinedLabel(featCard, "Limited Time! Top Rare & Mythic Pets", UDim2.fromOffset(260, 20), UDim2.fromOffset(84, 40), Color3.fromRGB(240, 245, 255), 2).TextXAlignment = Enum.TextXAlignment.Left
-
-	local featuredSpecies = {
-		{ id = "AntlerStag", chance = "48%" },
-		{ id = "AlbinoGator", chance = "30.9%" },
-		{ id = "SolarManeLion", chance = "15%" },
-		{ id = "GlacierMammoth", chance = "5%" },
-		{ id = "InfernoPhoenix", chance = "1%" },
-		{ id = "MythicWhiteTiger", chance = "0.1%" },
-	}
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -20, 0, 82)
-	row.Position = UDim2.fromOffset(10, 68)
-	row.BackgroundTransparency = 1
-	row.Parent = featCard
-	local rLay = Instance.new("UIListLayout")
-	rLay.FillDirection = Enum.FillDirection.Horizontal
-	rLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	rLay.Padding = UDim.new(0, 6)
-	rLay.Parent = row
-
-	for _, item in ipairs(featuredSpecies) do
-		local sc = Instance.new("Frame")
-		sc.Size = UDim2.fromOffset(92, 80)
-		sc.BackgroundTransparency = 1
-		sc.Parent = row
-		local box = makeAnimalIconFrame(sc, item.id, "None", false)
-		local chLbl = makeOutlinedLabel(box, item.chance, UDim2.new(1, -6, 0, 20), UDim2.new(0, 3, 1, -22), Color3.new(1, 1, 1), 2)
-		chLbl.TextXAlignment = Enum.TextXAlignment.Right
+local shopWindow, shopScroll = makeDedicatedModal("ShopModal", "Ranger Shop", Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18), false)
+local renderShopModal: () -> ()
+do
+	local shopHeader = shopWindow:FindFirstChild("Header")
+	if shopHeader then
+		for _, ch in ipairs(shopHeader:GetChildren()) do
+			if ch:IsA("TextLabel") then
+				ch.Position = UDim2.new(0, 56, 0.09, 0)
+				ch.Size = UDim2.new(1, -110, 0.82, 0)
+			end
+		end
+		local cornerIcon = Instance.new("ImageLabel")
+		cornerIcon.Name = "HeaderCornerIcon"
+		cornerIcon.Size = UDim2.fromOffset(54, 54)
+		cornerIcon.Position = UDim2.fromOffset(-10, -8)
+		cornerIcon.BackgroundTransparency = 1
+		cornerIcon.Image = RewardConfig.ICONS.Shop
+		cornerIcon.ScaleType = Enum.ScaleType.Fit
+		cornerIcon.ZIndex = 6
+		cornerIcon.Parent = shopHeader.Parent
 	end
 
-	local packBtn = Instance.new("TextButton")
-	packBtn.Size = UDim2.fromOffset(220, 34)
-	packBtn.Position = UDim2.new(0.5, -110, 1, -42)
-	packBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 48)
-	packBtn.Text = "Starter Ranger Pack (99 R$)"
-	packBtn.TextColor3 = Color3.new(1, 1, 1)
-	packBtn.Font = Enum.Font.FredokaOne
-	packBtn.TextScaled = true
-	packBtn.Parent = featCard
-	makeCorner(packBtn, 8)
-	makeStroke(packBtn, 2.5)
-	makeTextStroke(packBtn, 2)
-	packBtn.MouseButton1Click:Connect(function()
-		Remotes.Get("PromptProduct"):FireServer("StarterPack")
-	end)
+	local shopBuilt = false
+	renderShopModal = function()
+		if not profile then return end
+		if shopBuilt then return end
+		shopBuilt = true
+		clearScrollItems(shopScroll)
 
-	makeOutlinedLabel(shopScroll, "~ Game Passes ~", UDim2.new(0.95, 0, 0, 28), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.5)
+		makeOutlinedLabel(shopScroll, "~ Featured ~", UDim2.new(0.95, 0, 0, 28), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.5)
 
-	local gpGridHolder = Instance.new("Frame")
-	gpGridHolder.Size = UDim2.new(0.96, 0, 0, 390)
-	gpGridHolder.BackgroundTransparency = 1
-	gpGridHolder.Parent = shopScroll
-	local gpGrid = Instance.new("UIGridLayout")
-	gpGrid.CellSize = UDim2.fromOffset(298, 120)
-	gpGrid.CellPadding = UDim2.fromOffset(10, 10)
-	gpGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	gpGrid.Parent = gpGridHolder
+		local featCard = Instance.new("Frame")
+		featCard.Size = UDim2.new(0.96, 0, 0, 198)
+		featCard.BackgroundColor3 = Color3.fromRGB(64, 88, 178)
+		featCard.Parent = shopScroll
+		makeCorner(featCard, 10)
+		makeStroke(featCard, 3.5, Color3.fromRGB(255, 204, 52))
+		makeGradient(featCard, Color3.fromRGB(88, 126, 232), Color3.fromRGB(38, 48, 118))
 
-	local gpConfigs = {
-		{ key = "DoublePull", icon = "🪢", topC = Color3.fromRGB(48, 224, 255), botC = Color3.fromRGB(24, 118, 232) },
-		{ key = "VIP", icon = "💵", topC = Color3.fromRGB(255, 224, 72), botC = Color3.fromRGB(244, 138, 28) },
-		{ key = "DoubleSpeed", icon = "👟", topC = Color3.fromRGB(238, 86, 255), botC = Color3.fromRGB(118, 48, 232) },
-		{ key = "AutoUnboxCollect", icon = "📦", topC = Color3.fromRGB(255, 168, 52), botC = Color3.fromRGB(224, 58, 48) },
-		{ key = "DualTowHook", icon = "🪝", topC = Color3.fromRGB(72, 238, 162), botC = Color3.fromRGB(28, 152, 108) },
-		{ key = "ExtraZooCapacity", icon = "🐾", topC = Color3.fromRGB(255, 112, 178), botC = Color3.fromRGB(182, 48, 118) },
-	}
-	for _, gpc in ipairs(gpConfigs) do
-		local def = (MonetizationConfig.GAME_PASSES :: any)[gpc.key]
-		local card = Instance.new("Frame")
-		card.BackgroundColor3 = Color3.new(1, 1, 1)
-		card.Parent = gpGridHolder
-		makeCorner(card, 10)
-		makeStroke(card, 2.8)
-		makeGradient(card, gpc.topC, gpc.botC)
+		local tagNew = makeOutlinedLabel(featCard, "NEW!", UDim2.fromOffset(64, 26), UDim2.fromOffset(10, 10), Color3.new(1, 1, 1), 2)
+		tagNew.BackgroundColor3 = Color3.fromRGB(218, 38, 38)
+		tagNew.BackgroundTransparency = 0
+		makeCorner(tagNew, 6)
+		makeStroke(tagNew, 2)
 
-		local badge = Instance.new("TextLabel")
-		badge.Size = UDim2.fromOffset(64, 64)
-		badge.Position = UDim2.fromOffset(10, 10)
-		badge.BackgroundColor3 = Color3.fromRGB(28, 36, 52)
-		badge.BackgroundTransparency = 0.2
-		badge.Text = gpc.icon
-		badge.TextScaled = true
-		badge.Parent = card
-		makeCorner(badge, 32)
-		makeStroke(badge, 2.5)
+		local fTitle = makeOutlinedLabel(featCard, "FANTASY RESCUE PACK", UDim2.fromOffset(280, 36), UDim2.fromOffset(82, 6), Color3.fromRGB(255, 214, 62), 2.8)
+		fTitle.TextXAlignment = Enum.TextXAlignment.Left
+		makeOutlinedLabel(featCard, "Limited Time! Top Rare & Mythic Pets", UDim2.fromOffset(260, 20), UDim2.fromOffset(84, 40), Color3.fromRGB(240, 245, 255), 2).TextXAlignment = Enum.TextXAlignment.Left
 
-		makeOutlinedLabel(card, def.name, UDim2.new(1, -86, 0, 24), UDim2.fromOffset(80, 6), Color3.new(1, 1, 1), 2.2).TextXAlignment = Enum.TextXAlignment.Left
-		local desc = makeOutlinedLabel(card, def.description, UDim2.new(1, -86, 0, 38), UDim2.fromOffset(80, 32), Color3.fromRGB(224, 255, 224), 1.8)
-		desc.TextXAlignment = Enum.TextXAlignment.Left
+		local featuredSpecies = {
+			{ id = "AntlerStag", chance = "48%" },
+			{ id = "AlbinoGator", chance = "30.9%" },
+			{ id = "SolarManeLion", chance = "15%" },
+			{ id = "GlacierMammoth", chance = "5%" },
+			{ id = "InfernoPhoenix", chance = "1%" },
+			{ id = "MythicWhiteTiger", chance = "0.1%" },
+		}
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -20, 0, 82)
+		row.Position = UDim2.fromOffset(10, 68)
+		row.BackgroundTransparency = 1
+		row.Parent = featCard
+		local rLay = Instance.new("UIListLayout")
+		rLay.FillDirection = Enum.FillDirection.Horizontal
+		rLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		rLay.Padding = UDim.new(0, 6)
+		rLay.Parent = row
 
-		local buyBtn = Instance.new("TextButton")
-		buyBtn.Size = UDim2.new(1, -92, 0, 32)
-		buyBtn.Position = UDim2.fromOffset(82, 78)
-		buyBtn.BackgroundColor3 = Color3.fromRGB(72, 224, 48)
-		buyBtn.Text = "R$ " .. tostring(def.priceRobux)
-		buyBtn.TextColor3 = Color3.new(1, 1, 1)
-		buyBtn.Font = Enum.Font.FredokaOne
-		buyBtn.TextScaled = true
-		buyBtn.Parent = card
-		makeCorner(buyBtn, 8)
-		makeStroke(buyBtn, 2.2)
-		makeTextStroke(buyBtn, 2)
-		buyBtn.MouseButton1Click:Connect(function()
-			Remotes.Get("PromptGamePass"):FireServer(gpc.key)
+		for _, item in ipairs(featuredSpecies) do
+			local sc = Instance.new("Frame")
+			sc.Size = UDim2.fromOffset(92, 80)
+			sc.BackgroundTransparency = 1
+			sc.Parent = row
+			local box = makeAnimalIconFrame(sc, item.id, "None", false)
+			local chLbl = makeOutlinedLabel(box, item.chance, UDim2.new(1, -6, 0, 20), UDim2.new(0, 3, 1, -22), Color3.new(1, 1, 1), 2)
+			chLbl.TextXAlignment = Enum.TextXAlignment.Right
+		end
+
+		local packBtn = Instance.new("TextButton")
+		packBtn.Size = UDim2.fromOffset(220, 34)
+		packBtn.Position = UDim2.new(0.5, -110, 1, -42)
+		packBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 48)
+		packBtn.Text = "Starter Ranger Pack (99 R$)"
+		packBtn.TextColor3 = Color3.new(1, 1, 1)
+		packBtn.Font = Enum.Font.FredokaOne
+		packBtn.TextScaled = true
+		packBtn.Parent = featCard
+		makeCorner(packBtn, 8)
+		makeStroke(packBtn, 2.5)
+		makeTextStroke(packBtn, 2)
+		packBtn.MouseButton1Click:Connect(function()
+			Remotes.Get("PromptProduct"):FireServer("StarterPack")
 		end)
+
+		makeOutlinedLabel(shopScroll, "~ Game Passes ~", UDim2.new(0.95, 0, 0, 28), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.5)
+
+		local gpGridHolder = Instance.new("Frame")
+		gpGridHolder.Size = UDim2.new(0.96, 0, 0, 390)
+		gpGridHolder.BackgroundTransparency = 1
+		gpGridHolder.Parent = shopScroll
+		local gpGrid = Instance.new("UIGridLayout")
+		gpGrid.CellSize = UDim2.fromOffset(298, 120)
+		gpGrid.CellPadding = UDim2.fromOffset(10, 10)
+		gpGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		gpGrid.Parent = gpGridHolder
+
+		local gpConfigs = {
+			{ key = "DoublePull", icon = "🪢", topC = Color3.fromRGB(48, 224, 255), botC = Color3.fromRGB(24, 118, 232) },
+			{ key = "VIP", icon = "💵", topC = Color3.fromRGB(255, 224, 72), botC = Color3.fromRGB(244, 138, 28) },
+			{ key = "DoubleSpeed", icon = "👟", topC = Color3.fromRGB(238, 86, 255), botC = Color3.fromRGB(118, 48, 232) },
+			{ key = "AutoUnboxCollect", icon = "📦", topC = Color3.fromRGB(255, 168, 52), botC = Color3.fromRGB(224, 58, 48) },
+			{ key = "DualTowHook", icon = "🪝", topC = Color3.fromRGB(72, 238, 162), botC = Color3.fromRGB(28, 152, 108) },
+			{ key = "ExtraZooCapacity", icon = "🐾", topC = Color3.fromRGB(255, 112, 178), botC = Color3.fromRGB(182, 48, 118) },
+		}
+		for _, gpc in ipairs(gpConfigs) do
+			local def = (MonetizationConfig.GAME_PASSES :: any)[gpc.key]
+			local card = Instance.new("Frame")
+			card.BackgroundColor3 = Color3.new(1, 1, 1)
+			card.Parent = gpGridHolder
+			makeCorner(card, 10)
+			makeStroke(card, 2.8)
+			makeGradient(card, gpc.topC, gpc.botC)
+
+			local badge = Instance.new("TextLabel")
+			badge.Size = UDim2.fromOffset(64, 64)
+			badge.Position = UDim2.fromOffset(10, 10)
+			badge.BackgroundColor3 = Color3.fromRGB(28, 36, 52)
+			badge.BackgroundTransparency = 0.2
+			badge.Text = gpc.icon
+			badge.TextScaled = true
+			badge.Parent = card
+			makeCorner(badge, 32)
+			makeStroke(badge, 2.5)
+
+			makeOutlinedLabel(card, def.name, UDim2.new(1, -86, 0, 24), UDim2.fromOffset(80, 6), Color3.new(1, 1, 1), 2.2).TextXAlignment = Enum.TextXAlignment.Left
+			local desc = makeOutlinedLabel(card, def.description, UDim2.new(1, -86, 0, 38), UDim2.fromOffset(80, 32), Color3.fromRGB(224, 255, 224), 1.8)
+			desc.TextXAlignment = Enum.TextXAlignment.Left
+
+			local buyBtn = Instance.new("TextButton")
+			buyBtn.Size = UDim2.new(1, -92, 0, 32)
+			buyBtn.Position = UDim2.fromOffset(82, 78)
+			buyBtn.BackgroundColor3 = Color3.fromRGB(72, 224, 48)
+			buyBtn.Text = "R$ " .. tostring(def.priceRobux)
+			buyBtn.TextColor3 = Color3.new(1, 1, 1)
+			buyBtn.Font = Enum.Font.FredokaOne
+			buyBtn.TextScaled = true
+			buyBtn.Parent = card
+			makeCorner(buyBtn, 8)
+			makeStroke(buyBtn, 2.2)
+			makeTextStroke(buyBtn, 2)
+			buyBtn.MouseButton1Click:Connect(function()
+				Remotes.Get("PromptGamePass"):FireServer(gpc.key)
+			end)
+		end
 	end
 end
 
@@ -3620,6 +3856,8 @@ do
 		val.ZIndex = 2
 	end
 
+	local lastRebirthClickAt = 0
+
 	local function renderRebirthModal()
 		for _, ch in ipairs(rebirthBody:GetChildren()) do ch:Destroy() end
 		if not profile then return end
@@ -3700,6 +3938,11 @@ do
 			makeGradient(doRebirthBtn, Color3.fromRGB(112, 128, 108), Color3.fromRGB(68, 76, 68), 90)
 		end
 		doRebirthBtn.MouseButton1Click:Connect(function()
+			local nowClk = os.clock()
+			if (nowClk - lastRebirthClickAt) < 0.75 then
+				return
+			end
+			lastRebirthClickAt = nowClk
 			playClickSFX()
 			Remotes.Get("RequestRebirth"):FireServer()
 		end)
@@ -4204,229 +4447,23 @@ do
 		lbl.TextScaled = true
 	end
 
-	renderIndexModal = function()
-		for _, ch in ipairs(indexRightTabs:GetChildren()) do ch:Destroy() end
-		for _, ch in ipairs(indexScroll:GetChildren()) do
-			if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
+	local indexGridSig = ""
+	local indexCardStrokes: { [string]: UIStroke } = {}
+
+	local function updateIndexSelectionStrokes()
+		for spId, st in pairs(indexCardStrokes) do
+			local isSel = (spId == selectedIndexSpeciesId)
+			st.Thickness = if isSel then 3 else 2
+			st.Color = if isSel then Color3.new(1, 1, 1) else Color3.fromRGB(14, 16, 20)
 		end
+	end
+
+	local function renderInspectPanel()
 		for _, ch in ipairs(inspectPanel:GetChildren()) do
 			if not ch:IsA("UICorner") and not ch:IsA("UIStroke") and not ch:IsA("UIGradient") then ch:Destroy() end
 		end
-		for _, ch in ipairs(totalIndexBar:GetChildren()) do
-			if not ch:IsA("UICorner") and not ch:IsA("UIStroke") then ch:Destroy() end
-		end
-
-		local rtDefs = {
-			{ id = "Normal", col1 = Color3.fromRGB(82, 224, 255), col2 = Color3.fromRGB(28, 152, 238) },
-			{ id = "Limited", col1 = Color3.fromRGB(255, 224, 72), col2 = Color3.fromRGB(224, 142, 28) },
-			{ id = "Mutations", col1 = Color3.fromRGB(255, 96, 212), col2 = Color3.fromRGB(132, 68, 255) },
-		}
-		for i, rt in ipairs(rtDefs) do
-			local b = Instance.new("TextButton")
-			b.Size = UDim2.fromOffset(98, 36)
-			b.Position = UDim2.fromOffset(0, (i - 1) * 42)
-			b.BackgroundColor3 = Color3.new(1, 1, 1)
-			b.Text = rt.id
-			b.TextColor3 = Color3.new(1, 1, 1)
-			b.Font = Enum.Font.FredokaOne
-			b.TextScaled = true
-			b.Parent = indexRightTabs
-			makeCorner(b, 8)
-			makeStroke(b, if indexRightTab == rt.id then 3 else 2, if indexRightTab == rt.id then Color3.fromRGB(255, 240, 120) else Color3.fromRGB(14, 15, 18))
-			makeTextStroke(b, 2)
-			makeGradient(b, rt.col1, rt.col2)
-			b.MouseButton1Click:Connect(function()
-				indexRightTab = rt.id
-				renderIndexModal()
-			end)
-		end
-
 		if not profile then return end
 
-		local totalUnlocked = 0
-		local unclaimedRewards = 0
-		for _, entry in pairs(profile.discoveredIndex) do
-			totalUnlocked += 1
-			if not entry.rewardClaimed then
-				unclaimedRewards += 1
-			end
-		end
-
-		headerClaimAllBtn.Text = string.format("CLAIM ALL (%d)", unclaimedRewards)
-		headerClaimAllBtn.BackgroundColor3 = if unclaimedRewards > 0 then Color3.fromRGB(84, 226, 56) else Color3.fromRGB(88, 96, 114)
-
-		-- Badge "!" on Normal right tab when claimable index rewards exist
-		local normalTab = indexRightTabs:FindFirstChildOfClass("TextButton")
-		if normalTab and unclaimedRewards > 0 then
-			local dot = makeOutlinedLabel(normalTab, "!", UDim2.fromOffset(20, 20), UDim2.new(1, -14, 0, -6), Color3.new(1, 1, 1), 2)
-			dot.BackgroundColor3 = Color3.fromRGB(235, 36, 44)
-			dot.BackgroundTransparency = 0
-			dot.ZIndex = 5
-			makeCorner(dot, 10)
-			makeStroke(dot, 2)
-		end
-
-		-- Render Each Biome Row Card (Left Zone Illustration Banner + 4-Col Sunburst Grid + Zone Progress Bar)
-		for _, biome in ipairs(BiomeConfig) do
-			local pool = AnimalConfig.GetByBiome(biome.id)
-			local rows = math.max(1, math.ceil(#pool / 4))
-			local gridH = rows * 74 + math.max(0, rows - 1) * 5
-			local containerH = math.max(158, 10 + gridH + 38)
-
-			local zCard = Instance.new("Frame")
-			zCard.Size = UDim2.new(1, 0, 0, containerH)
-			zCard.BackgroundColor3 = Color3.fromRGB(36, 41, 54)
-			zCard.Parent = indexScroll
-			makeCorner(zCard, 9)
-			makeStroke(zCard, 2, Color3.fromRGB(14, 16, 22))
-
-			-- Left Vertical Biome Illustration Banner
-			local banner = Instance.new("ImageLabel")
-			banner.Name = "ZoneBanner"
-			banner.Size = UDim2.new(0, 96, 1, -12)
-			banner.Position = UDim2.fromOffset(6, 6)
-			banner.BackgroundColor3 = biome.groundColor
-			banner.Image = biome.bannerAssetId or ""
-			banner.ScaleType = Enum.ScaleType.Crop
-			banner.ClipsDescendants = true
-			banner.Parent = zCard
-			makeCorner(banner, 7)
-			makeStroke(banner, 2, Color3.fromRGB(12, 14, 18))
-
-			local shadeTop = Instance.new("Frame")
-			shadeTop.Size = UDim2.new(1, 0, 0, 48)
-			shadeTop.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
-			shadeTop.BackgroundTransparency = 0.45
-			shadeTop.BorderSizePixel = 0
-			shadeTop.ZIndex = 2
-			shadeTop.Parent = banner
-
-			local zTitle = makeOutlinedLabel(banner, ZONE_SHORT_NAMES[biome.id] or biome.id, UDim2.new(1, -6, 0, 44), UDim2.fromOffset(3, 3), Color3.new(1, 1, 1), 2.2)
-			zTitle.ZIndex = 3
-
-			local maxPill = Instance.new("Frame")
-			maxPill.Size = UDim2.new(1, -8, 0, 22)
-			maxPill.Position = UDim2.new(0, 4, 1, -26)
-			maxPill.BackgroundColor3 = Color3.fromRGB(14, 18, 26)
-			maxPill.BackgroundTransparency = 0.22
-			maxPill.ZIndex = 3
-			maxPill.Parent = banner
-			makeCorner(maxPill, 5)
-			makeStroke(maxPill, 1.5, GameConfig.RARITY_COLORS[biome.maxRarity] or Color3.new(1, 1, 1))
-			local maxLbl = makeOutlinedLabel(maxPill, "Max: " .. biome.maxRarity, UDim2.new(1, -4, 1, -2), UDim2.fromOffset(2, 1), GameConfig.RARITY_COLORS[biome.maxRarity] or Color3.new(1, 1, 1), 1.6)
-			maxLbl.ZIndex = 4
-			RarityEffects.ApplyTextEffect(maxLbl, biome.maxRarity)
-
-			-- Right Area Top: 4-Column Pet Thumbnail Grid
-			local gridBox = Instance.new("Frame")
-			gridBox.Size = UDim2.new(1, -114, 0, gridH)
-			gridBox.Position = UDim2.fromOffset(108, 6)
-			gridBox.BackgroundTransparency = 1
-			gridBox.Parent = zCard
-			local gl = Instance.new("UIGridLayout")
-			gl.CellSize = UDim2.fromOffset(77, 74)
-			gl.CellPadding = UDim2.fromOffset(5, 5)
-			gl.Parent = gridBox
-
-			local zUnlocked = 0
-			for _, spec in ipairs(pool) do
-				local entry = profile.discoveredIndex[spec.id]
-				local isDisc = entry ~= nil
-				if isDisc then zUnlocked += 1 end
-
-				local btn = Instance.new("TextButton")
-				btn.BackgroundTransparency = 1
-				btn.Text = ""
-				btn.Parent = gridBox
-
-				local mutShow: Types.AnimalMutation = "None"
-				if isDisc and indexRightTab == "Mutations" then
-					for mKey, found in pairs(entry.mutationsFound) do
-						if found and mKey ~= "None" then mutShow = mKey :: Types.AnimalMutation break end
-					end
-				end
-
-				local cardFrame = Instance.new("Frame")
-				cardFrame.Size = UDim2.fromScale(1, 1)
-				cardFrame.ZIndex = 1
-				cardFrame.Parent = btn
-				makeCorner(cardFrame, 8)
-				local isSel = (spec.id == selectedIndexSpeciesId)
-				makeStroke(cardFrame, if isSel then 3 else 2, if isSel then Color3.new(1, 1, 1) else Color3.fromRGB(14, 16, 20))
-				RarityEffects.ApplyThumbnailBackdrop(cardFrame, spec.rarity, isDisc, mutShow)
-
-				local vpHolder = Instance.new("Frame")
-				vpHolder.Size = UDim2.new(1, -4, 1, -18)
-				vpHolder.Position = UDim2.fromOffset(2, 16)
-				vpHolder.BackgroundTransparency = 1
-				vpHolder.ZIndex = 3
-				vpHolder.Parent = cardFrame
-				setViewportThumbnail(vpHolder, function()
-					local m = AnimalVisualBuilder.BuildAnimalModel(spec.id, 1.0, mutShow, true)
-					if not isDisc then
-						for _, d in ipairs(m:GetDescendants()) do
-							if d:IsA("BasePart") then
-								d.Color = Color3.fromRGB(14, 16, 22)
-								d.Material = Enum.Material.SmoothPlastic
-							end
-						end
-					end
-					return m
-				end)
-
-				local nameLbl = makeOutlinedLabel(cardFrame, if isDisc then spec.name else "???", UDim2.new(1, -4, 0, 18), UDim2.fromOffset(2, 2), Color3.new(1, 1, 1), 1.8)
-				nameLbl.ZIndex = 4
-				if isDisc and GameConfig.IsCosmicOrAbove(spec.rarity) then
-					RarityEffects.ApplyTextEffect(nameLbl, spec.rarity)
-				end
-
-				if isDisc and not entry.rewardClaimed then
-					local exDot = makeOutlinedLabel(cardFrame, "!", UDim2.fromOffset(18, 18), UDim2.new(1, -20, 1, -20), Color3.new(1, 1, 1), 1.8)
-					exDot.BackgroundColor3 = Color3.fromRGB(235, 36, 44)
-					exDot.BackgroundTransparency = 0
-					exDot.ZIndex = 5
-					makeCorner(exDot, 9)
-					makeStroke(exDot, 1.8, Color3.fromRGB(14, 16, 22))
-				end
-
-				btn.MouseButton1Click:Connect(function()
-					playClickSFX()
-					selectedIndexSpeciesId = spec.id
-					renderIndexModal()
-				end)
-			end
-
-			-- Right Area Bottom: Green Zone Progress Bar + Blue Completion Pill
-			local pTrack = Instance.new("Frame")
-			pTrack.Size = UDim2.new(1, -206, 0, 26)
-			pTrack.Position = UDim2.new(0, 108, 1, -32)
-			pTrack.BackgroundColor3 = Color3.fromRGB(48, 56, 68)
-			pTrack.Parent = zCard
-			makeCorner(pTrack, 6)
-			makeStroke(pTrack, 2, Color3.fromRGB(14, 16, 22))
-
-			local pFill = Instance.new("Frame")
-			pFill.Size = UDim2.fromScale(math.clamp(zUnlocked / math.max(1, #pool), 0, 1), 1)
-			pFill.BackgroundColor3 = Color3.fromRGB(92, 242, 62)
-			pFill.BorderSizePixel = 0
-			pFill.Parent = pTrack
-			makeCorner(pFill, 6)
-			makeGradient(pFill, Color3.fromRGB(132, 255, 84), Color3.fromRGB(58, 198, 34), 90)
-
-			makeOutlinedLabel(pTrack, string.format("%d/%d", zUnlocked, #pool), UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 2.1)
-
-			local zClaimed = profile.zoneIndexBonusesClaimed[biome.id] == true
-			local zRewBox = Instance.new("Frame")
-			zRewBox.Size = UDim2.fromOffset(88, 26)
-			zRewBox.Position = UDim2.new(1, -94, 1, -32)
-			zRewBox.BackgroundColor3 = if zClaimed then Color3.fromRGB(78, 222, 52) else Color3.fromRGB(52, 162, 242)
-			zRewBox.Parent = zCard
-			makeCorner(zRewBox, 6)
-			makeStroke(zRewBox, 2, Color3.fromRGB(14, 16, 22))
-			makeOutlinedLabel(zRewBox, string.format("ALL %d: %s", #pool, ZONE_REWARD_TAGS[biome.id] or "🎁"), UDim2.fromScale(0.94, 0.9), UDim2.fromScale(0.03, 0.05), Color3.new(1, 1, 1), 1.5)
-		end
-
-		-- Right Dark Inspect Panel
 		local selSpec = AnimalConfig.GetById(selectedIndexSpeciesId) or AnimalConfig.ALL[1]
 		local selEntry = profile.discoveredIndex[selSpec.id]
 		local selIsDisc = selEntry ~= nil
@@ -4545,6 +4582,250 @@ do
 				Remotes.Get("ClaimIndexReward"):FireServer(selSpec.id)
 			end
 		end)
+	end
+
+	renderIndexModal = function()
+		if not profile then return end
+
+		local totalUnlocked = 0
+		local unclaimedRewards = 0
+		local discSigParts = {}
+		for spId, entry in pairs(profile.discoveredIndex) do
+			totalUnlocked += 1
+			if not entry.rewardClaimed then
+				unclaimedRewards += 1
+			end
+			local mCnt = 0
+			for mKey, found in pairs(entry.mutationsFound) do
+				if found and mKey ~= "None" then mCnt += 1 end
+			end
+			table.insert(discSigParts, string.format("%s:%d:%d", spId, if entry.rewardClaimed then 1 else 0, mCnt))
+		end
+		table.sort(discSigParts)
+		local zoneDone = 0
+		for _, b in ipairs(BiomeConfig) do
+			if profile.zoneIndexBonusesClaimed[b.id] then
+				zoneDone += 1
+			end
+		end
+		local nextGridSig = indexRightTab .. "|" .. tostring(zoneDone) .. "|" .. table.concat(discSigParts, ",")
+
+		if nextGridSig == indexGridSig and next(indexCardStrokes) ~= nil then
+			updateIndexSelectionStrokes()
+			renderInspectPanel()
+			return
+		end
+		indexGridSig = nextGridSig
+		table.clear(indexCardStrokes)
+
+		for _, ch in ipairs(indexRightTabs:GetChildren()) do ch:Destroy() end
+		for _, ch in ipairs(indexScroll:GetChildren()) do
+			if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
+		end
+		for _, ch in ipairs(totalIndexBar:GetChildren()) do
+			if not ch:IsA("UICorner") and not ch:IsA("UIStroke") then ch:Destroy() end
+		end
+
+		local rtDefs = {
+			{ id = "Normal", col1 = Color3.fromRGB(82, 224, 255), col2 = Color3.fromRGB(28, 152, 238) },
+			{ id = "Limited", col1 = Color3.fromRGB(255, 224, 72), col2 = Color3.fromRGB(224, 142, 28) },
+			{ id = "Mutations", col1 = Color3.fromRGB(255, 96, 212), col2 = Color3.fromRGB(132, 68, 255) },
+		}
+		for i, rt in ipairs(rtDefs) do
+			local b = Instance.new("TextButton")
+			b.Size = UDim2.fromOffset(98, 36)
+			b.Position = UDim2.fromOffset(0, (i - 1) * 42)
+			b.BackgroundColor3 = Color3.new(1, 1, 1)
+			b.Text = rt.id
+			b.TextColor3 = Color3.new(1, 1, 1)
+			b.Font = Enum.Font.FredokaOne
+			b.TextScaled = true
+			b.Parent = indexRightTabs
+			makeCorner(b, 8)
+			makeStroke(b, if indexRightTab == rt.id then 3 else 2, if indexRightTab == rt.id then Color3.fromRGB(255, 240, 120) else Color3.fromRGB(14, 15, 18))
+			makeTextStroke(b, 2)
+			makeGradient(b, rt.col1, rt.col2)
+			b.MouseButton1Click:Connect(function()
+				indexRightTab = rt.id
+				renderIndexModal()
+			end)
+		end
+
+		headerClaimAllBtn.Text = string.format("CLAIM ALL (%d)", unclaimedRewards)
+		headerClaimAllBtn.BackgroundColor3 = if unclaimedRewards > 0 then Color3.fromRGB(84, 226, 56) else Color3.fromRGB(88, 96, 114)
+
+		-- Badge "!" on Normal right tab when claimable index rewards exist
+		local normalTab = indexRightTabs:FindFirstChildOfClass("TextButton")
+		if normalTab and unclaimedRewards > 0 then
+			local dot = makeOutlinedLabel(normalTab, "!", UDim2.fromOffset(20, 20), UDim2.new(1, -14, 0, -6), Color3.new(1, 1, 1), 2)
+			dot.BackgroundColor3 = Color3.fromRGB(235, 36, 44)
+			dot.BackgroundTransparency = 0
+			dot.ZIndex = 5
+			makeCorner(dot, 10)
+			makeStroke(dot, 2)
+		end
+
+		-- Render Each Biome Row Card (Left Zone Illustration Banner + 4-Col Sunburst Grid + Zone Progress Bar)
+		for _, biome in ipairs(BiomeConfig) do
+			local pool = AnimalConfig.GetByBiome(biome.id)
+			local rows = math.max(1, math.ceil(#pool / 4))
+			local gridH = rows * 74 + math.max(0, rows - 1) * 5
+			local containerH = math.max(158, 10 + gridH + 38)
+
+			local zCard = Instance.new("Frame")
+			zCard.Size = UDim2.new(1, 0, 0, containerH)
+			zCard.BackgroundColor3 = Color3.fromRGB(36, 41, 54)
+			zCard.Parent = indexScroll
+			makeCorner(zCard, 9)
+			makeStroke(zCard, 2, Color3.fromRGB(14, 16, 22))
+
+			-- Left Vertical Biome Illustration Banner
+			local banner = Instance.new("ImageLabel")
+			banner.Name = "ZoneBanner"
+			banner.Size = UDim2.new(0, 96, 1, -12)
+			banner.Position = UDim2.fromOffset(6, 6)
+			banner.BackgroundColor3 = biome.groundColor
+			banner.Image = biome.bannerAssetId or ""
+			banner.ScaleType = Enum.ScaleType.Crop
+			banner.ClipsDescendants = true
+			banner.Parent = zCard
+			makeCorner(banner, 7)
+			makeStroke(banner, 2, Color3.fromRGB(12, 14, 18))
+
+			local shadeTop = Instance.new("Frame")
+			shadeTop.Size = UDim2.new(1, 0, 0, 48)
+			shadeTop.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+			shadeTop.BackgroundTransparency = 0.45
+			shadeTop.BorderSizePixel = 0
+			shadeTop.ZIndex = 2
+			shadeTop.Parent = banner
+
+			local zTitle = makeOutlinedLabel(banner, ZONE_SHORT_NAMES[biome.id] or biome.id, UDim2.new(1, -6, 0, 44), UDim2.fromOffset(3, 3), Color3.new(1, 1, 1), 2.2)
+			zTitle.ZIndex = 3
+
+			local maxPill = Instance.new("Frame")
+			maxPill.Size = UDim2.new(1, -8, 0, 22)
+			maxPill.Position = UDim2.new(0, 4, 1, -26)
+			maxPill.BackgroundColor3 = Color3.fromRGB(14, 18, 26)
+			maxPill.BackgroundTransparency = 0.22
+			maxPill.ZIndex = 3
+			maxPill.Parent = banner
+			makeCorner(maxPill, 5)
+			makeStroke(maxPill, 1.5, GameConfig.RARITY_COLORS[biome.maxRarity] or Color3.new(1, 1, 1))
+			local maxLbl = makeOutlinedLabel(maxPill, "Max: " .. biome.maxRarity, UDim2.new(1, -4, 1, -2), UDim2.fromOffset(2, 1), GameConfig.RARITY_COLORS[biome.maxRarity] or Color3.new(1, 1, 1), 1.6)
+			maxLbl.ZIndex = 4
+			RarityEffects.ApplyTextEffect(maxLbl, biome.maxRarity)
+
+			-- Right Area Top: 4-Column Pet Thumbnail Grid
+			local gridBox = Instance.new("Frame")
+			gridBox.Size = UDim2.new(1, -114, 0, gridH)
+			gridBox.Position = UDim2.fromOffset(108, 6)
+			gridBox.BackgroundTransparency = 1
+			gridBox.Parent = zCard
+			local gl = Instance.new("UIGridLayout")
+			gl.CellSize = UDim2.fromOffset(77, 74)
+			gl.CellPadding = UDim2.fromOffset(5, 5)
+			gl.Parent = gridBox
+
+			local zUnlocked = 0
+			for _, spec in ipairs(pool) do
+				local entry = profile.discoveredIndex[spec.id]
+				local isDisc = entry ~= nil
+				if isDisc then zUnlocked += 1 end
+
+				local btn = Instance.new("TextButton")
+				btn.BackgroundTransparency = 1
+				btn.Text = ""
+				btn.Parent = gridBox
+
+				local mutShow: Types.AnimalMutation = "None"
+				if isDisc and indexRightTab == "Mutations" then
+					for mKey, found in pairs(entry.mutationsFound) do
+						if found and mKey ~= "None" then mutShow = mKey :: Types.AnimalMutation break end
+					end
+				end
+
+				local cardFrame = Instance.new("Frame")
+				cardFrame.Size = UDim2.fromScale(1, 1)
+				cardFrame.ZIndex = 1
+				cardFrame.Parent = btn
+				makeCorner(cardFrame, 8)
+				local isSel = (spec.id == selectedIndexSpeciesId)
+				local cSt = makeStroke(cardFrame, if isSel then 3 else 2, if isSel then Color3.new(1, 1, 1) else Color3.fromRGB(14, 16, 20))
+				indexCardStrokes[spec.id] = cSt
+				RarityEffects.ApplyThumbnailBackdrop(cardFrame, spec.rarity, isDisc, mutShow)
+
+				local vpHolder = Instance.new("Frame")
+				vpHolder.Size = UDim2.new(1, -4, 1, -18)
+				vpHolder.Position = UDim2.fromOffset(2, 16)
+				vpHolder.BackgroundTransparency = 1
+				vpHolder.ZIndex = 3
+				vpHolder.Parent = cardFrame
+				setViewportThumbnail(vpHolder, function()
+					local m = AnimalVisualBuilder.BuildAnimalModel(spec.id, 1.0, mutShow, true)
+					if not isDisc then
+						for _, d in ipairs(m:GetDescendants()) do
+							if d:IsA("BasePart") then
+								d.Color = Color3.fromRGB(14, 16, 22)
+								d.Material = Enum.Material.SmoothPlastic
+							end
+						end
+					end
+					return m
+				end)
+
+				local nameLbl = makeOutlinedLabel(cardFrame, if isDisc then spec.name else "???", UDim2.new(1, -4, 0, 18), UDim2.fromOffset(2, 2), Color3.new(1, 1, 1), 1.8)
+				nameLbl.ZIndex = 4
+				if isDisc and GameConfig.IsCosmicOrAbove(spec.rarity) then
+					RarityEffects.ApplyTextEffect(nameLbl, spec.rarity)
+				end
+
+				if isDisc and not entry.rewardClaimed then
+					local exDot = makeOutlinedLabel(cardFrame, "!", UDim2.fromOffset(18, 18), UDim2.new(1, -20, 1, -20), Color3.new(1, 1, 1), 1.8)
+					exDot.BackgroundColor3 = Color3.fromRGB(235, 36, 44)
+					exDot.BackgroundTransparency = 0
+					exDot.ZIndex = 5
+					makeCorner(exDot, 9)
+					makeStroke(exDot, 1.8, Color3.fromRGB(14, 16, 22))
+				end
+
+				btn.MouseButton1Click:Connect(function()
+					playClickSFX()
+					selectedIndexSpeciesId = spec.id
+					updateIndexSelectionStrokes()
+					renderInspectPanel()
+				end)
+			end
+
+			-- Right Area Bottom: Green Zone Progress Bar + Blue Completion Pill
+			local pTrack = Instance.new("Frame")
+			pTrack.Size = UDim2.new(1, -206, 0, 26)
+			pTrack.Position = UDim2.new(0, 108, 1, -32)
+			pTrack.BackgroundColor3 = Color3.fromRGB(48, 56, 68)
+			pTrack.Parent = zCard
+			makeCorner(pTrack, 6)
+			makeStroke(pTrack, 2, Color3.fromRGB(14, 16, 22))
+
+			local pFill = Instance.new("Frame")
+			pFill.Size = UDim2.fromScale(math.clamp(zUnlocked / math.max(1, #pool), 0, 1), 1)
+			pFill.BackgroundColor3 = Color3.fromRGB(92, 242, 62)
+			pFill.BorderSizePixel = 0
+			pFill.Parent = pTrack
+			makeCorner(pFill, 6)
+			makeGradient(pFill, Color3.fromRGB(132, 255, 84), Color3.fromRGB(58, 198, 34), 90)
+
+			makeOutlinedLabel(pTrack, string.format("%d/%d", zUnlocked, #pool), UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 2.1)
+
+			local zClaimed = profile.zoneIndexBonusesClaimed[biome.id] == true
+			local zRewBox = Instance.new("Frame")
+			zRewBox.Size = UDim2.fromOffset(88, 26)
+			zRewBox.Position = UDim2.new(1, -94, 1, -32)
+			zRewBox.BackgroundColor3 = if zClaimed then Color3.fromRGB(78, 222, 52) else Color3.fromRGB(52, 162, 242)
+			zRewBox.Parent = zCard
+			makeCorner(zRewBox, 6)
+			makeStroke(zRewBox, 2, Color3.fromRGB(14, 16, 22))
+			makeOutlinedLabel(zRewBox, string.format("ALL %d: %s", #pool, ZONE_REWARD_TAGS[biome.id] or "🎁"), UDim2.fromScale(0.94, 0.9), UDim2.fromScale(0.03, 0.05), Color3.new(1, 1, 1), 1.5)
+		end
 
 		-- Bottom Overall Index Discovery Progress Bar (X / Total)
 		local totIcon = Instance.new("ImageLabel")
@@ -4581,6 +4862,8 @@ do
 
 		local totLbl = makeOutlinedLabel(totTrack, string.format("Total Index Discovered: %d / %d", totalUnlocked, #AnimalConfig.ALL), UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 2.0)
 		totLbl.ZIndex = 4
+
+		renderInspectPanel()
 	end
 end
 
@@ -4691,167 +4974,243 @@ local invTabRefs: { [string]: { btn: TextButton, st: UIStroke } } = {}
 local invGearListSig = ""
 local invGearCards: { { id: string, btn: TextButton, stroke: UIStroke, accent: Color3 } } = {}
 
-local function renderInventoryModal()
-	local catTabs = {
-		{ id = "Pets", icon = "🐾", label = "Pets" },
-		{ id = "Crates", icon = "🥚", label = "Crates" },
-		{ id = "Mounts", icon = "🏇", label = "Mounted" },
-		{ id = "Gear", icon = "🤠", label = "Lassos" },
-	}
-	if next(invTabRefs) == nil then
-		for i, ct in ipairs(catTabs) do
-			local b = Instance.new("TextButton")
-			b.Size = UDim2.fromOffset(56, 56)
-			b.Position = UDim2.fromOffset(0, (i - 1) * 62)
-			b.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
-			b.Text = ""
-			b.Parent = invLeftTabs
-			makeCorner(b, 8)
-			local tabSt = makeStroke(b, 1.4, Color3.fromRGB(0, 0, 0))
-			makeOutlinedLabel(b, ct.icon, UDim2.fromScale(1, 0.58), UDim2.fromScale(0, 0.06), Color3.new(1, 1, 1), 1.4)
-			makeOutlinedLabel(b, ct.label, UDim2.fromScale(0.94, 0.30), UDim2.fromScale(0.03, 0.66), Color3.new(1, 1, 1), 1.6)
-			b.MouseButton1Click:Connect(function()
-				playClickSFX()
-				invLeftTab = ct.id
-				invGearListSig = ""
-				renderInventoryModal()
-			end)
-			invTabRefs[ct.id] = { btn = b, st = tabSt }
-		end
-	end
-	for _, ct in ipairs(catTabs) do
-		local ref = invTabRefs[ct.id]
-		if ref then
-			local isAct = (invLeftTab == ct.id)
-			ref.btn.BackgroundTransparency = if isAct then 0.14 else 0.30
-			ref.st.Thickness = if isAct then 2.5 else 1.4
-			ref.st.Color = if isAct then Color3.new(1, 1, 1) else Color3.fromRGB(0, 0, 0)
-			ref.st.Transparency = if isAct then 0 else 0.45
+do
+	local petCardPool: {
+		[string]: {
+			card: TextButton,
+			cSt: UIStroke,
+			lockBtn: TextButton,
+			lockStroke: UIStroke,
+			kgLbl: TextLabel,
+			animal: Types.AnimalInstance,
+			sig: string,
+		}
+	} = {}
+
+	local function detachPooledPetCards()
+		for _, rec in pairs(petCardPool) do
+			rec.card.Parent = nil
 		end
 	end
 
-	local canReuseGearGrid = (invLeftTab == "Mounts" or invLeftTab == "Gear") and profile ~= nil
-	if not canReuseGearGrid then
-		invGearListSig = ""
-		table.clear(invGearCards)
-		for _, ch in ipairs(invScroll:GetChildren()) do
-			if not ch:IsA("UIGridLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
-		end
-	end
-
-	sellToggleBtn.Visible = (invLeftTab == "Pets")
-	sellToggleBtn.Text = if sellModeActive then "SELL: ON" else "Sell"
-	sellToggleBtn.BackgroundColor3 = if sellModeActive then Color3.fromRGB(255, 62, 62) else Color3.fromRGB(212, 36, 36)
-
-	invGrid.CellSize = if (invLeftTab == "Mounts" or invLeftTab == "Gear") then UDim2.fromOffset(132, 134) else UDim2.fromOffset(96, 94)
-
-	if not profile then return end
-
-	if invLeftTab == "Pets" then
-		local count = 0
-		local q = string.lower(invSearchQuery)
-		local sortedPets: { { uid: string, animal: Types.AnimalInstance, name: string, income: number } } = {}
-		for uid, animal in pairs(profile.inventoryAnimals) do
-			count += 1
-			local spec = AnimalConfig.GetById(animal.speciesId)
-			local nameStr = spec and spec.name or animal.speciesId
-			if q == "" or string.find(string.lower(nameStr), q, 1, true) then
-				table.insert(sortedPets, {
-					uid = uid,
-					animal = animal,
-					name = nameStr,
-					income = AnimalConfig.ComputeIncomePerSec(animal),
-				})
+	leftUI.clearInvPool = function()
+		for _, rec in pairs(petCardPool) do
+			if rec.card then
+				rec.card:Destroy()
 			end
 		end
-		table.sort(sortedPets, function(a, b) return a.income > b.income end)
+		table.clear(petCardPool)
+	end
 
-		for _, item in ipairs(sortedPets) do
-			local uid = item.uid
-			local animal = item.animal
-			local nameStr = item.name
-			local isPinned = isItemPinnedInHotbar(uid) ~= nil
-			local isMounted = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") == uid
-
-			local card = Instance.new("TextButton")
-			card.BackgroundColor3 = Color3.fromRGB(24, 30, 42)
-			card.BackgroundTransparency = 0.10
-			card.Text = ""
-			card.AutoButtonColor = false
-			card.Parent = invScroll
-			makeCorner(card, 8)
-			local cSt = makeStroke(card, if isMounted or isPinned then 2.2 else 1.4, if isMounted then Color3.fromRGB(84, 255, 132) elseif isPinned then Color3.new(1, 1, 1) else Color3.fromRGB(48, 58, 80))
-			cSt.Transparency = if isMounted or isPinned then 0 else 0.15
-
-			local vpBox = Instance.new("Frame")
-			vpBox.Size = UDim2.new(1, -12, 0, 50)
-			vpBox.Position = UDim2.fromOffset(6, 4)
-			vpBox.BackgroundTransparency = 1
-			vpBox.Parent = card
-			local builderFn = function()
-				return AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, 1.0, animal.mutation, true)
-			end
-			setViewportThumbnail(vpBox, builderFn)
-
-			local petNameLbl = makeOutlinedLabel(card, nameStr, UDim2.new(1, -8, 0, 17), UDim2.new(0, 4, 1, -36), Color3.new(1, 1, 1), 1.6)
-			petNameLbl.TextScaled = false
-			petNameLbl.TextSize = 12
-			petNameLbl.Font = Enum.Font.GothamBold
-			petNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-			local petKgLbl = makeOutlinedLabel(card, string.format("%s KG", FormatUtil.Number(math.floor(animal.weightKg + 0.5))), UDim2.new(1, -8, 0, 15), UDim2.new(0, 4, 1, -18), Color3.fromRGB(165, 185, 212), 1.4)
-			petKgLbl.TextScaled = false
-			petKgLbl.TextSize = 11
-			petKgLbl.Font = Enum.Font.GothamBold
-
-			local isLocked = animal.locked == true
-			local lockBtn = Instance.new("TextButton")
-			lockBtn.Name = "PetLockBtn"
-			lockBtn.Size = UDim2.fromOffset(24, 24)
-			lockBtn.Position = UDim2.fromOffset(4, 4)
-			lockBtn.ZIndex = 12
-			lockBtn.AutoButtonColor = true
-			lockBtn.BackgroundColor3 = if isLocked then Color3.fromRGB(220, 48, 48) else Color3.fromRGB(28, 34, 48)
-			lockBtn.BackgroundTransparency = if isLocked then 0.12 else 0.50
-			lockBtn.Text = if isLocked then "🔒" else "🔓"
-			lockBtn.TextSize = 13
-			lockBtn.Parent = card
-			makeCorner(lockBtn, 6)
-			local lockStroke = makeStroke(lockBtn, 1.5, if isLocked then Color3.fromRGB(255, 120, 120) else Color3.fromRGB(72, 84, 110))
-			lockStroke.Transparency = if isLocked then 0.1 else 0.4
-
-			lockBtn.InputBegan:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-					activeDragPress = nil
-				end
-			end)
-			lockBtn.MouseButton1Click:Connect(function()
-				activeDragPress = nil
-				animal.locked = not animal.locked
-				Remotes.Get("ToggleLockAnimal"):FireServer(uid)
-				if renderInventoryModalRef then
-					renderInventoryModalRef()
-				end
-			end)
-
-			attachDragAndDrop(card, {
-				kind = "Pet",
-				uid = uid,
-				fromSlot = nil,
-				label = nameStr,
-				builder = builderFn,
-				onClick = function()
-					if sellModeActive then
-						Remotes.Get("SellAnimal"):FireServer(uid)
-					else
-						assignOrSelectItemInHotbar("Pet", uid)
+	renderInventoryModalRef = function()
+		local catTabs = {
+			{ id = "Pets", icon = "🐾", label = "Pets" },
+			{ id = "Crates", icon = "🥚", label = "Crates" },
+			{ id = "Mounts", icon = "🏇", label = "Mounted" },
+			{ id = "Gear", icon = "🤠", label = "Lassos" },
+		}
+		if next(invTabRefs) == nil then
+			for i, ct in ipairs(catTabs) do
+				local b = Instance.new("TextButton")
+				b.Size = UDim2.fromOffset(56, 56)
+				b.Position = UDim2.fromOffset(0, (i - 1) * 62)
+				b.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
+				b.Text = ""
+				b.Parent = invLeftTabs
+				makeCorner(b, 8)
+				local tabSt = makeStroke(b, 1.4, Color3.fromRGB(0, 0, 0))
+				makeOutlinedLabel(b, ct.icon, UDim2.fromScale(1, 0.58), UDim2.fromScale(0, 0.06), Color3.new(1, 1, 1), 1.4)
+				makeOutlinedLabel(b, ct.label, UDim2.fromScale(0.94, 0.30), UDim2.fromScale(0.03, 0.66), Color3.new(1, 1, 1), 1.6)
+				b.MouseButton1Click:Connect(function()
+					playClickSFX()
+					invLeftTab = ct.id
+					invGearListSig = ""
+					if renderInventoryModalRef then
+						renderInventoryModalRef()
 					end
-				end,
-			})
+				end)
+				invTabRefs[ct.id] = { btn = b, st = tabSt }
+			end
 		end
-		invTitleLbl.Text = if sellModeActive then "Click Pet to Sell" else string.format("All Pets (%d/%d)", count, GameConfig.PEN.MAX_INVENTORY_FREE)
+		for _, ct in ipairs(catTabs) do
+			local ref = invTabRefs[ct.id]
+			if ref then
+				local isAct = (invLeftTab == ct.id)
+				ref.btn.BackgroundTransparency = if isAct then 0.14 else 0.30
+				ref.st.Thickness = if isAct then 2.5 else 1.4
+				ref.st.Color = if isAct then Color3.new(1, 1, 1) else Color3.fromRGB(0, 0, 0)
+				ref.st.Transparency = if isAct then 0 else 0.45
+			end
+		end
 
-	elseif invLeftTab == "Crates" then
+		local canReuseGearGrid = (invLeftTab == "Mounts" or invLeftTab == "Gear") and profile ~= nil
+		local isPetsTab = (invLeftTab == "Pets") and profile ~= nil
+		if not canReuseGearGrid then
+			invGearListSig = ""
+			table.clear(invGearCards)
+			detachPooledPetCards()
+			for _, ch in ipairs(invScroll:GetChildren()) do
+				if not ch:IsA("UIGridLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
+			end
+		else
+			detachPooledPetCards()
+		end
+
+		sellToggleBtn.Visible = (invLeftTab == "Pets")
+		sellToggleBtn.Text = if sellModeActive then "SELL: ON" else "Sell"
+		sellToggleBtn.BackgroundColor3 = if sellModeActive then Color3.fromRGB(255, 62, 62) else Color3.fromRGB(212, 36, 36)
+
+		invGrid.CellSize = if (invLeftTab == "Mounts" or invLeftTab == "Gear") then UDim2.fromOffset(132, 134) else UDim2.fromOffset(96, 94)
+
+		if not profile then return end
+
+		if isPetsTab then
+			local count = 0
+			local q = string.lower(invSearchQuery)
+			local sortedPets: { { uid: string, animal: Types.AnimalInstance, name: string, income: number } } = {}
+			for uid, animal in pairs(profile.inventoryAnimals) do
+				count += 1
+				local spec = AnimalConfig.GetById(animal.speciesId)
+				local nameStr = spec and spec.name or animal.speciesId
+				if q == "" or string.find(string.lower(nameStr), q, 1, true) then
+					table.insert(sortedPets, {
+						uid = uid,
+						animal = animal,
+						name = nameStr,
+						income = AnimalConfig.ComputeIncomePerSec(animal),
+					})
+				end
+			end
+			-- Clean up pool entries for removed pets
+			for uid, rec in pairs(petCardPool) do
+				if not profile.inventoryAnimals[uid] then
+					rec.card:Destroy()
+					petCardPool[uid] = nil
+				else
+					rec.card.Visible = false
+				end
+			end
+			table.sort(sortedPets, function(a, b) return a.income > b.income end)
+
+			local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+			for orderIdx, item in ipairs(sortedPets) do
+				local uid = item.uid
+				local animal = item.animal
+				local nameStr = item.name
+				local isPinned = isItemPinnedInHotbar(uid) ~= nil
+				local isMounted = (activeMountUid == uid)
+				local isLocked = (animal.locked == true)
+				local cardSig = string.format("%s|%s", animal.speciesId, animal.mutation)
+
+				local rec = petCardPool[uid]
+				if rec and rec.sig == cardSig then
+					rec.animal = animal
+					rec.card.LayoutOrder = orderIdx
+					rec.card.Visible = true
+					rec.card.Parent = invScroll
+					rec.cSt.Thickness = if isMounted or isPinned then 2.2 else 1.4
+					rec.cSt.Color = if isMounted then Color3.fromRGB(84, 255, 132) elseif isPinned then Color3.new(1, 1, 1) else Color3.fromRGB(48, 58, 80)
+					rec.cSt.Transparency = if isMounted or isPinned then 0 else 0.15
+					rec.lockBtn.BackgroundColor3 = if isLocked then Color3.fromRGB(220, 48, 48) else Color3.fromRGB(28, 34, 48)
+					rec.lockBtn.BackgroundTransparency = if isLocked then 0.12 else 0.50
+					rec.lockBtn.Text = if isLocked then "🔒" else "🔓"
+					rec.lockStroke.Color = if isLocked then Color3.fromRGB(255, 120, 120) else Color3.fromRGB(72, 84, 110)
+					rec.lockStroke.Transparency = if isLocked then 0.1 else 0.4
+					rec.kgLbl.Text = string.format("%s KG", FormatUtil.Number(math.floor(animal.weightKg + 0.5)))
+				else
+					if rec then
+						rec.card:Destroy()
+					end
+					local card = Instance.new("TextButton")
+					card.BackgroundColor3 = Color3.fromRGB(24, 30, 42)
+					card.BackgroundTransparency = 0.10
+					card.Text = ""
+					card.AutoButtonColor = false
+					card.LayoutOrder = orderIdx
+					card.Parent = invScroll
+					makeCorner(card, 8)
+					local cSt = makeStroke(card, if isMounted or isPinned then 2.2 else 1.4, if isMounted then Color3.fromRGB(84, 255, 132) elseif isPinned then Color3.new(1, 1, 1) else Color3.fromRGB(48, 58, 80))
+					cSt.Transparency = if isMounted or isPinned then 0 else 0.15
+
+					local vpBox = Instance.new("Frame")
+					vpBox.Size = UDim2.new(1, -12, 0, 50)
+					vpBox.Position = UDim2.fromOffset(6, 4)
+					vpBox.BackgroundTransparency = 1
+					vpBox.Parent = card
+					local builderFn = function()
+						return AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, 1.0, animal.mutation, true)
+					end
+					setViewportThumbnail(vpBox, builderFn)
+
+					local petNameLbl = makeOutlinedLabel(card, nameStr, UDim2.new(1, -8, 0, 17), UDim2.new(0, 4, 1, -36), Color3.new(1, 1, 1), 1.6)
+					petNameLbl.TextScaled = false
+					petNameLbl.TextSize = 12
+					petNameLbl.Font = Enum.Font.GothamBold
+					petNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+					local petKgLbl = makeOutlinedLabel(card, string.format("%s KG", FormatUtil.Number(math.floor(animal.weightKg + 0.5))), UDim2.new(1, -8, 0, 15), UDim2.new(0, 4, 1, -18), Color3.fromRGB(165, 185, 212), 1.4)
+					petKgLbl.TextScaled = false
+					petKgLbl.TextSize = 11
+					petKgLbl.Font = Enum.Font.GothamBold
+
+					local lockBtn = Instance.new("TextButton")
+					lockBtn.Name = "PetLockBtn"
+					lockBtn.Size = UDim2.fromOffset(24, 24)
+					lockBtn.Position = UDim2.fromOffset(4, 4)
+					lockBtn.ZIndex = 12
+					lockBtn.AutoButtonColor = true
+					lockBtn.BackgroundColor3 = if isLocked then Color3.fromRGB(220, 48, 48) else Color3.fromRGB(28, 34, 48)
+					lockBtn.BackgroundTransparency = if isLocked then 0.12 else 0.50
+					lockBtn.Text = if isLocked then "🔒" else "🔓"
+					lockBtn.TextSize = 13
+					lockBtn.Parent = card
+					makeCorner(lockBtn, 6)
+					local lockStroke = makeStroke(lockBtn, 1.5, if isLocked then Color3.fromRGB(255, 120, 120) else Color3.fromRGB(72, 84, 110))
+					lockStroke.Transparency = if isLocked then 0.1 else 0.4
+
+					local entryRec = {
+						card = card,
+						cSt = cSt,
+						lockBtn = lockBtn,
+						lockStroke = lockStroke,
+						kgLbl = petKgLbl,
+						animal = animal,
+						sig = cardSig,
+					}
+					petCardPool[uid] = entryRec
+
+					lockBtn.InputBegan:Connect(function(inp)
+						if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+							activeDragPress = nil
+						end
+					end)
+					lockBtn.MouseButton1Click:Connect(function()
+						activeDragPress = nil
+						entryRec.animal.locked = not entryRec.animal.locked
+						Remotes.Get("ToggleLockAnimal"):FireServer(uid)
+						if renderInventoryModalRef then
+							renderInventoryModalRef()
+						end
+					end)
+
+					attachDragAndDrop(card, {
+						kind = "Pet",
+						uid = uid,
+						fromSlot = nil,
+						label = nameStr,
+						builder = builderFn,
+						onClick = function()
+							if sellModeActive then
+								Remotes.Get("SellAnimal"):FireServer(uid)
+							else
+								assignOrSelectItemInHotbar("Pet", uid)
+							end
+						end,
+					})
+				end
+			end
+			invTitleLbl.Text = if sellModeActive then "Click Pet to Sell" else string.format("All Pets (%d/%d)", count, GameConfig.PEN.MAX_INVENTORY_FREE)
+		elseif invLeftTab == "Crates" then
 		local q = string.lower(invSearchQuery)
 		local cnt = 0
 		if type(profile.crateInventory) == "table" then
@@ -5095,17 +5454,19 @@ local function renderInventoryModal()
 			table.insert(invGearCards, { id = l.id, btn = eqBtn, stroke = cSt, accent = l.beamColor })
 		end
 	end
+	end
 end
-renderInventoryModalRef = renderInventoryModal
 
 sellToggleBtn.MouseButton1Click:Connect(function()
 	sellModeActive = not sellModeActive
-	renderInventoryModal()
+	if renderInventoryModalRef then
+		renderInventoryModalRef()
+	end
 end)
 searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	invSearchQuery = searchBox.Text
-	if currentModal == "Inventory" then
-		renderInventoryModal()
+	if currentModal == "Inventory" and renderInventoryModalRef then
+		renderInventoryModalRef()
 	end
 end)
 
@@ -5351,7 +5712,10 @@ renderActiveModal = function()
 	elseif currentModal == "Daily" then rewardsUI.renderDaily()
 	elseif currentModal == "Afk" then rewardsUI.renderAfk()
 	elseif currentModal == "Index" then renderIndexModal()
-	elseif currentModal == "Inventory" then renderInventoryModal()
+	elseif currentModal == "Inventory" then
+		if renderInventoryModalRef then
+			renderInventoryModalRef()
+		end
 	elseif currentModal == "Settings" then renderSettingsModal() end
 	refreshMountButton()
 end
@@ -5406,11 +5770,9 @@ local HOTBAR_KEYCODES: { [Enum.KeyCode]: number } = {
 	[Enum.KeyCode.Six] = 6,
 	[Enum.KeyCode.Seven] = 7,
 	[Enum.KeyCode.Eight] = 8,
-	[Enum.KeyCode.Nine] = 9,
-	[Enum.KeyCode.Zero] = 10,
 }
 
--- Keyboard shortcuts for 10-slot hotbar (1-9, 0) + Backquote (`) Backpack toggle
+-- Keyboard shortcuts for 8-slot hotbar (1-8) + Backquote (`) Backpack toggle
 UserInputService.InputBegan:Connect(function(inp, gp)
 	if gp then return end
 	if inp.KeyCode == Enum.KeyCode.Backquote then
@@ -5443,7 +5805,7 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		if msg ~= "" then
 			toastUI.show(msg, Color3.fromRGB(255, 196, 62))
 		end
-	elseif attrName == "EffectiveSpeedStat" or attrName == "TotalSpeedMult" or attrName == "BaseSpeedMult" or attrName == "VehicleSpeedMult" or attrName == "CashMult" or attrName == "IncomePerSec" then
+	elseif attrName == "EffectiveSpeedStat" or attrName == "TotalSpeedMult" or attrName == "BaseSpeedMult" or attrName == "VehicleSpeedMult" or attrName == "CashMult" or attrName == "IncomePerSec" or attrName == "Coins" or attrName == "Rebirths" then
 		if attrName == "IncomePerSec" then
 			local srvInc = tonumber(localPlayer:GetAttribute("IncomePerSec"))
 			if srvInc ~= nil then
@@ -5454,6 +5816,14 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 			refreshSpeedAndCashDisplay()
 		end
 	end
+end)
+
+localPlayer.CharacterAdded:Connect(function()
+	task.defer(function()
+		refreshHotbarSelectionVisuals()
+		syncHeldItemFromHotbar()
+		refreshMountButton()
+	end)
 end)
 
 Remotes.Get("PoacherAlertSync").OnClientEvent:Connect(function(active)
@@ -5666,66 +6036,81 @@ refreshSpeedAndCashDisplay = function()
 			gLbl.Text = FormatUtil.Number(profile.gems or 0)
 		end
 	end
+	if leftUI.refreshRebirthBadge then
+		leftUI.refreshRebirthBadge()
+	end
 end
 
-Remotes.Get("ProfileSync").OnClientEvent:Connect(function(newProfile)
-	if type(newProfile) ~= "table" then return end
-	if profile and newProfile.speedStat > lastSpeedStat then
-		lastStepGain = newProfile.speedStat - lastSpeedStat
-	end
-	lastSpeedStat = newProfile.speedStat
-	profile = newProfile
-
-	local cashMultAttr = tonumber(localPlayer:GetAttribute("CashMult"))
-	local cashMult = if cashMultAttr and cashMultAttr > 0 then cashMultAttr else 1
-	local srvIncome = tonumber(localPlayer:GetAttribute("IncomePerSec"))
-	if srvIncome ~= nil then
-		currentPenIncome = srvIncome
-	else
-		local penIncome = 0
-		for _, uid in ipairs(newProfile.roamingAnimalUids) do
-			local a = newProfile.inventoryAnimals[uid]
-			if a then penIncome += AnimalConfig.ComputeIncomePerSec(a) end
+do
+	local lastRebirthModalSig = ""
+	Remotes.Get("ProfileSync").OnClientEvent:Connect(function(newProfile)
+		if type(newProfile) ~= "table" then return end
+		if profile and newProfile.speedStat > lastSpeedStat then
+			lastStepGain = newProfile.speedStat - lastSpeedStat
 		end
-		currentPenIncome = math.floor(penIncome * cashMult)
-	end
+		lastSpeedStat = newProfile.speedStat
+		profile = newProfile
 
-	if leftUI.indexBadge then
-		local unclaimedIdx = 0
-		for _, entry in pairs(newProfile.discoveredIndex or {}) do
-			if entry and not entry.rewardClaimed then
-				unclaimedIdx += 1
+		local cashMultAttr = tonumber(localPlayer:GetAttribute("CashMult"))
+		local cashMult = if cashMultAttr and cashMultAttr > 0 then cashMultAttr else 1
+		local srvIncome = tonumber(localPlayer:GetAttribute("IncomePerSec"))
+		if srvIncome ~= nil then
+			currentPenIncome = srvIncome
+		else
+			local penIncome = 0
+			for _, uid in ipairs(newProfile.roamingAnimalUids) do
+				local a = newProfile.inventoryAnimals[uid]
+				if a then penIncome += AnimalConfig.ComputeIncomePerSec(a) end
+			end
+			currentPenIncome = math.floor(penIncome * cashMult)
+		end
+
+		if leftUI.indexBadge then
+			local unclaimedIdx = 0
+			for _, entry in pairs(newProfile.discoveredIndex or {}) do
+				if entry and not entry.rewardClaimed then
+					unclaimedIdx += 1
+				end
+			end
+			leftUI.indexBadge.Visible = unclaimedIdx > 0
+			if unclaimedIdx > 0 then
+				leftUI.indexBadge.Text = if unclaimedIdx > 9 then "9+" else tostring(unclaimedIdx)
 			end
 		end
-		leftUI.indexBadge.Visible = unclaimedIdx > 0
-		if unclaimedIdx > 0 then
-			leftUI.indexBadge.Text = if unclaimedIdx > 9 then "9+" else tostring(unclaimedIdx)
+		if leftUI.dailyBadge then
+			leftUI.dailyBadge.Visible = rewardsUI.isDailyReady(newProfile)
 		end
-	end
-	if leftUI.dailyBadge then
-		leftUI.dailyBadge.Visible = rewardsUI.isDailyReady(newProfile)
-	end
-	rewardsUI.updateAfkLiveUI()
+		if leftUI.refreshRebirthBadge then
+			leftUI.refreshRebirthBadge()
+		end
+		rewardsUI.updateAfkLiveUI()
 
-	refreshSpeedAndCashDisplay()
+		refreshSpeedAndCashDisplay()
 
-	local dSig, hSig, mSig = computeProfileUISignatures(newProfile)
-	if dSig ~= lastDrawerSig then
-		lastDrawerSig = dSig
-		renderRightDrawer()
-	end
-	if hSig ~= lastHotbarSig then
-		lastHotbarSig = hSig
-		renderHotbar()
-	end
-	refreshMountButton()
-	if currentModal and mSig ~= lastModalContentSig then
-		lastModalContentSig = mSig
-		renderActiveModal()
-	elseif mSig ~= lastModalContentSig then
-		lastModalContentSig = mSig
-	end
-end)
+		local dSig, hSig, mSig = computeProfileUISignatures(newProfile)
+		if dSig ~= lastDrawerSig then
+			lastDrawerSig = dSig
+			renderRightDrawer()
+		end
+		if hSig ~= lastHotbarSig then
+			lastHotbarSig = hSig
+			renderHotbar()
+		end
+		refreshMountButton()
+
+		local rebSig = string.format("%d|%d|%d", newProfile.rebirths or 0, math.floor(newProfile.coins or 0), math.floor(newProfile.speedStat or 0))
+		if mSig ~= lastModalContentSig then
+			lastModalContentSig = mSig
+			lastRebirthModalSig = rebSig
+			if currentModal then
+				renderActiveModal()
+			end
+		elseif currentModal == "Rebirth" and rebSig ~= lastRebirthModalSig then
+			lastRebirthModalSig = rebSig
+			rewardsUI.renderRebirth()
+		end
+	end)
+end
 
 Remotes.Get("TrainingPulse").OnClientEvent:Connect(function(gain, totalMult, isTreadmill)
 	if type(gain) == "number" then
@@ -6172,86 +6557,113 @@ do
 end
 
 -- Biome Entry Detection + Shop Green-Zone Auto Open/Close + RUN! Danger Vignette Pulse
-local checkAccum = 0
-local secAccum = 0
-local lastBiomeBannerId: string? = nil
-local biomeBannerExpiresAt = 0
+do
+	local checkAccum = 0
+	local secAccum = 0
+	local lastBiomeBannerId: string? = nil
+	local biomeBannerExpiresAt = 0
+	local cachedShopZones: { BasePart } = {}
+	local zoneHubBound: Instance? = nil
 
-RunService.Heartbeat:Connect(function(dt: number)
-	checkAccum += dt
-	secAccum += dt
-	updateCrateAnnouncePosition()
-
-	local carryingCrates = (tonumber(localPlayer:GetAttribute("TowedCrateCount")) or 0) > 0
-	if not carryingCrates then
-		isPoacherChasing = false
-	end
-	local inDanger = carryingCrates
-	dangerOverlayGui.Enabled = inDanger
-	runVignette.Visible = inDanger
-	runAlertBanner.Visible = inDanger
-	if inDanger then
-		local pulse = 0.5 + 0.5 * math.sin(os.clock() * 7.5)
-		local edgeAlpha = 0.08 + pulse * 0.24
-		runTint.BackgroundTransparency = 0.82 + pulse * 0.10
-		for _, strip in ipairs(runEdgeStrips) do
-			strip.bar.BackgroundTransparency = edgeAlpha
-		end
-		runAlertBanner.BackgroundColor3 = Color3.fromRGB(72 + math.round(pulse * 58), 28, 38)
-		biomeBanner.Visible = false
-	end
-
-	-- Continuous Biome Entry & Exit Detection (runs every frame so leaving zone hides banner instantly)
-	local char = localPlayer.Character
-	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	if not inDanger and root and root:IsA("BasePart") then
-		local z = root.Position.Z
-		-- Safe Zone check: If inside Safe Zone (Z <= 155), instantly hide the banner!
-		if z <= GameConfig.WORLD.SAFE_ZONE_Z_MAX + 5 then
-			biomeBanner.Visible = false
-			lastBiomeBannerId = nil
-		else
-			local foundBiome = nil
-			for _, b in ipairs(BiomeConfig) do
-				if z >= b.zStart and z <= b.zEnd then
-					foundBiome = b
-					break
-				end
-			end
-			if foundBiome then
-				if foundBiome.id ~= lastBiomeBannerId then
-					lastBiomeBannerId = foundBiome.id
-					biomeBannerExpiresAt = os.clock() + 3.0
-					local disp = BIOME_BANNER_DISPLAY[foundBiome.id] or { title = foundBiome.name, emoji = "⚠️" }
-					biomeTitleLbl.Text = string.format("%s %s", disp.title, disp.emoji)
-					biomeTitleLbl.TextColor3 = foundBiome.accentColor:Lerp(Color3.new(1, 1, 1), 0.55)
-					biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"#52E0FF\">%s Speed</font>", FormatUtil.Number(foundBiome.recommendedSpeed))
-					biomeBanner.Visible = true
-				elseif os.clock() >= biomeBannerExpiresAt then
-					biomeBanner.Visible = false
-				end
-			else
-				lastBiomeBannerId = nil
-				biomeBanner.Visible = false
-			end
-		end
-	elseif not inDanger then
-		biomeBanner.Visible = false
-	end
-
-	-- Fast Shop StandZone auto-open & auto-close (direct scan handles StreamingEnabled instantly!)
-	if checkAccum < 0.14 then return end
-	checkAccum = 0
-
-	local char = localPlayer.Character
-	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	if root and root:IsA("BasePart") then
+	local function refreshCachedShopZones()
+		table.clear(cachedShopZones)
 		local gw = Workspace:FindFirstChild("GameWorld")
 		local hub = if gw then gw:FindFirstChild("SanctuaryHub") else nil
-		local activeZoneModal: string? = nil
-		if hub then
-			for _, ch in ipairs(hub:GetChildren()) do
-				if ch:IsA("BasePart") then
+		if not hub then return end
+		if zoneHubBound ~= hub then
+			zoneHubBound = hub
+			hub.ChildAdded:Connect(function(ch)
+				if ch:IsA("BasePart") and type(ch:GetAttribute("ShopZoneModal")) == "string" then
+					table.insert(cachedShopZones, ch)
+				end
+			end)
+			hub.ChildRemoved:Connect(function(ch)
+				local idx = table.find(cachedShopZones, ch :: any)
+				if idx then
+					table.remove(cachedShopZones, idx)
+				end
+			end)
+		end
+		for _, ch in ipairs(hub:GetChildren()) do
+			if ch:IsA("BasePart") and type(ch:GetAttribute("ShopZoneModal")) == "string" then
+				table.insert(cachedShopZones, ch)
+			end
+		end
+	end
+
+	RunService.Heartbeat:Connect(function(dt: number)
+		checkAccum += dt
+		secAccum += dt
+		updateCrateAnnouncePosition()
+
+		local carryingCrates = (tonumber(localPlayer:GetAttribute("TowedCrateCount")) or 0) > 0
+		if not carryingCrates then
+			isPoacherChasing = false
+		end
+		local inDanger = carryingCrates
+		dangerOverlayGui.Enabled = inDanger
+		runVignette.Visible = inDanger
+		runAlertBanner.Visible = inDanger
+		if inDanger then
+			local pulse = 0.5 + 0.5 * math.sin(os.clock() * 7.5)
+			local edgeAlpha = 0.08 + pulse * 0.24
+			runTint.BackgroundTransparency = 0.82 + pulse * 0.10
+			for _, strip in ipairs(runEdgeStrips) do
+				strip.bar.BackgroundTransparency = edgeAlpha
+			end
+			runAlertBanner.BackgroundColor3 = Color3.fromRGB(72 + math.round(pulse * 58), 28, 38)
+			biomeBanner.Visible = false
+		end
+
+		-- Continuous Biome Entry & Exit Detection (runs every frame so leaving zone hides banner instantly)
+		local char = localPlayer.Character
+		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		if not inDanger and root and root:IsA("BasePart") then
+			local z = root.Position.Z
+			-- Safe Zone check: If inside Safe Zone (Z <= 155), instantly hide the banner!
+			if z <= GameConfig.WORLD.SAFE_ZONE_Z_MAX + 5 then
+				biomeBanner.Visible = false
+				lastBiomeBannerId = nil
+			else
+				local foundBiome = nil
+				for _, b in ipairs(BiomeConfig) do
+					if z >= b.zStart and z <= b.zEnd then
+						foundBiome = b
+						break
+					end
+				end
+				if foundBiome then
+					if foundBiome.id ~= lastBiomeBannerId then
+						lastBiomeBannerId = foundBiome.id
+						biomeBannerExpiresAt = os.clock() + 3.0
+						local disp = BIOME_BANNER_DISPLAY[foundBiome.id] or { title = foundBiome.name, emoji = "⚠️" }
+						biomeTitleLbl.Text = string.format("%s %s", disp.title, disp.emoji)
+						biomeTitleLbl.TextColor3 = foundBiome.accentColor:Lerp(Color3.new(1, 1, 1), 0.55)
+						biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"#52E0FF\">%s Speed</font>", FormatUtil.Number(foundBiome.recommendedSpeed))
+						biomeBanner.Visible = true
+					elseif os.clock() >= biomeBannerExpiresAt then
+						biomeBanner.Visible = false
+					end
+				else
+					lastBiomeBannerId = nil
+					biomeBanner.Visible = false
+				end
+			end
+		elseif not inDanger then
+			biomeBanner.Visible = false
+		end
+
+		-- Fast Shop StandZone auto-open & auto-close (cached zone parts + StreamingEnabled safe!)
+		if checkAccum < 0.14 then return end
+		checkAccum = 0
+
+		if root and root:IsA("BasePart") then
+			if not zoneHubBound or not zoneHubBound.Parent then
+				refreshCachedShopZones()
+			end
+			local activeZoneModal: string? = nil
+			for _, ch in ipairs(cachedShopZones) do
+				if ch.Parent then
 					local modalTag = ch:GetAttribute("ShopZoneModal")
 					if type(modalTag) == "string" then
 						local rad = tonumber(ch:GetAttribute("ShopZoneRadius")) or 5.5
@@ -6264,81 +6676,97 @@ RunService.Heartbeat:Connect(function(dt: number)
 					end
 				end
 			end
-		end
-		if activeZoneModal then
-			if dismissedStandZoneModal ~= activeZoneModal and currentModal ~= activeZoneModal then
-				lastAutoZoneModal = activeZoneModal
-				openModal(activeZoneModal, true)
-			elseif currentModal == activeZoneModal then
-				lastAutoZoneModal = activeZoneModal
+			if activeZoneModal then
+				if dismissedStandZoneModal ~= activeZoneModal and currentModal ~= activeZoneModal then
+					lastAutoZoneModal = activeZoneModal
+					openModal(activeZoneModal, true)
+				elseif currentModal == activeZoneModal then
+					lastAutoZoneModal = activeZoneModal
+				end
+			else
+				if lastAutoZoneModal and currentModal == lastAutoZoneModal then
+					openModal(nil, true)
+				end
+				lastAutoZoneModal = nil
+				dismissedStandZoneModal = nil
 			end
-		else
-			if lastAutoZoneModal and currentModal == lastAutoZoneModal then
-				openModal(nil, true)
-			end
-			lastAutoZoneModal = nil
-			dismissedStandZoneModal = nil
 		end
-	end
 
-	if secAccum >= 1.0 then
-		secAccum = 0
-		rewardsUI.updateAfkLiveUI()
+		if secAccum >= 1.0 then
+			secAccum = 0
+			rewardsUI.updateAfkLiveUI()
 
-		local luckyWidget = bottomCenterHud:FindFirstChild("LuckyCagesWidget")
-		if luckyWidget then
-			local opened = tonumber(localPlayer:GetAttribute("CratesOpened")) or 8
-			local lCount = (opened % 10)
-			local uCount = (opened % 25)
-			local lTrack = luckyWidget:FindFirstChild("LuckyBarTrack")
-			if lTrack then
-				local fill = lTrack:FindFirstChild("Fill") :: Frame?
-				local lbl = lTrack:FindFirstChild("Label") :: TextLabel?
-				if fill then fill.Size = UDim2.fromScale(math.clamp(lCount / 10, 0.05, 1), 1) end
-				if lbl then lbl.Text = string.format("LUCKY CAGE %d/10", lCount) end
-			end
-			local uTrack = luckyWidget:FindFirstChild("UltraBarTrack")
-			if uTrack then
-				local fill = uTrack:FindFirstChild("Fill") :: Frame?
-				local lbl = uTrack:FindFirstChild("Label") :: TextLabel?
-				if fill then fill.Size = UDim2.fromScale(math.clamp(uCount / 25, 0.05, 1), 1) end
-				if lbl then lbl.Text = string.format("ULTRA LUCKY CAGE %d/25", uCount) end
-			end
-		end
-		local gw = Workspace:FindFirstChild("GameWorld")
-		local hub = if gw then gw:FindFirstChild("SanctuaryHub") else nil
-		local plots = if hub then hub:FindFirstChild("Plots") else nil
-		local foundPlot: Model? = nil
-		if plots then
-			for _, pm in ipairs(plots:GetChildren()) do
-				if pm:IsA("Model") and pm:GetAttribute("OwnerUserId") == localPlayer.UserId then
-					foundPlot = pm
-					break
+			local luckyWidget = bottomCenterHud:FindFirstChild("LuckyCagesWidget")
+			if luckyWidget then
+				local opened = tonumber(localPlayer:GetAttribute("CratesOpened")) or 8
+				local lCount = (opened % 10)
+				local uCount = (opened % 25)
+				local lTrack = luckyWidget:FindFirstChild("LuckyBarTrack")
+				if lTrack then
+					local fill = lTrack:FindFirstChild("Fill") :: Frame?
+					local lbl = lTrack:FindFirstChild("Label") :: TextLabel?
+					if fill then fill.Size = UDim2.fromScale(math.clamp(lCount / 10, 0.05, 1), 1) end
+					if lbl then lbl.Text = string.format("LUCKY CAGE %d/10", lCount) end
+				end
+				local uTrack = luckyWidget:FindFirstChild("UltraBarTrack")
+				if uTrack then
+					local fill = uTrack:FindFirstChild("Fill") :: Frame?
+					local lbl = uTrack:FindFirstChild("Label") :: TextLabel?
+					if fill then fill.Size = UDim2.fromScale(math.clamp(uCount / 25, 0.05, 1), 1) end
+					if lbl then lbl.Text = string.format("ULTRA LUCKY CAGE %d/25", uCount) end
 				end
 			end
-		end
-		if foundPlot then
-			local targetAnchorPart = (foundPlot:FindFirstChild("OpenPaddockFloor") or foundPlot.PrimaryPart) :: BasePart?
-			if targetAnchorPart then
-				yourBaseAnchor.Position = targetAnchorPart.Position + Vector3.new(0, 21, 0)
-				yourBaseGui.Enabled = true
+			local gw = Workspace:FindFirstChild("GameWorld")
+			local hub = if gw then gw:FindFirstChild("SanctuaryHub") else nil
+			local plots = if hub then hub:FindFirstChild("Plots") else nil
+			local foundPlot: Model? = nil
+			if plots then
+				for _, pm in ipairs(plots:GetChildren()) do
+					if pm:IsA("Model") and pm:GetAttribute("OwnerUserId") == localPlayer.UserId then
+						foundPlot = pm
+						break
+					end
+				end
+			end
+			if foundPlot then
+				local targetAnchorPart = (foundPlot:FindFirstChild("OpenPaddockFloor") or foundPlot.PrimaryPart) :: BasePart?
+				if targetAnchorPart then
+					yourBaseAnchor.Position = targetAnchorPart.Position + Vector3.new(0, 23.5, 0)
+					yourBaseGui.Enabled = true
+				else
+					yourBaseGui.Enabled = false
+				end
 			else
 				yourBaseGui.Enabled = false
 			end
+		end
+
+		local rem = math.max(0, liveWaveEndsAt - os.time())
+		local mins = math.floor(rem / 60)
+		local secs = rem % 60
+		if liveWavePhase == "RESETTING" then
+			timerLbl.Text = string.format("Gate: %02d:%02d", mins, secs)
+			timerLbl.TextColor3 = Color3.fromRGB(255, 118, 92)
 		else
-			yourBaseGui.Enabled = false
+			timerLbl.Text = string.format("In: %02d:%02d", mins, secs)
+			timerLbl.TextColor3 = Color3.new(1, 1, 1)
+		end
+	end)
+end
+
+-- Cleanup all owned ScreenGuis, card pools & world anchors if MainHUD is ever destroyed
+script.Destroying:Connect(function()
+	if leftUI.clearInvPool then
+		leftUI.clearInvPool()
+	end
+	for _, uiName in ipairs({ "MainGameHUD", "TopBarControlsGui", "PopupToastGui", "DangerOverlayHUD" }) do
+		local g = playerGui:FindFirstChild(uiName)
+		if g then
+			g:Destroy()
 		end
 	end
-
-	local rem = math.max(0, liveWaveEndsAt - os.time())
-	local mins = math.floor(rem / 60)
-	local secs = rem % 60
-	if liveWavePhase == "RESETTING" then
-		timerLbl.Text = string.format("Gate: %02d:%02d", mins, secs)
-		timerLbl.TextColor3 = Color3.fromRGB(255, 118, 92)
-	else
-		timerLbl.Text = string.format("In: %02d:%02d", mins, secs)
-		timerLbl.TextColor3 = Color3.new(1, 1, 1)
+	if yourBaseAnchor and yourBaseAnchor.Parent then
+		yourBaseAnchor:Destroy()
 	end
 end)
 

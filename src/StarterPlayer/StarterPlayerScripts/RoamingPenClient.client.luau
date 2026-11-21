@@ -60,6 +60,7 @@ type PlacedCrateVisual = {
 	statusLabel: TextLabel,
 	prompt: ProximityPrompt?,
 	phase: number,
+	atRest: boolean,
 }
 
 local function isClientInstantUnbox(isOwnPlot: boolean): boolean
@@ -99,16 +100,37 @@ local terrainGroundRayParams = RaycastParams.new()
 terrainGroundRayParams.FilterType = Enum.RaycastFilterType.Include
 terrainGroundRayParams.FilterDescendantsInstances = { Workspace.Terrain }
 
+local paddockSurfaceYCache: { [number]: { [string]: number } } = {}
+
+local function getCachedPaddockSurfaceY(plotIndex: number, paddockCF: CFrame, localX: number, topY: number, localZ: number): number
+	local gx = math.round(localX / 4)
+	local gz = math.round(localZ / 4)
+	local key = tostring(gx) .. ":" .. tostring(gz)
+	local plotCache = paddockSurfaceYCache[plotIndex]
+	if not plotCache then
+		plotCache = {}
+		paddockSurfaceYCache[plotIndex] = plotCache
+	end
+	local cached = plotCache[key]
+	if cached then
+		return cached
+	end
+	local basePos = (paddockCF * CFrame.new(localX, topY, localZ)).Position
+	local hit = Workspace:Raycast(basePos + Vector3.new(0, 12, 0), Vector3.new(0, -16, 0), terrainGroundRayParams)
+	local surfaceY = if hit and hit.Position.Y > basePos.Y then hit.Position.Y else basePos.Y
+	plotCache[key] = surfaceY
+	return surfaceY
+end
+
 local function randomLocalPaddockPos(paddockTopY: number?, halfZ: number?): Vector3
 	local topY = paddockTopY or 0.04
 	local hz = math.max(8, math.floor(halfZ or 10))
 	return Vector3.new(math.random(-16, 16), topY, math.random(-hz, hz))
 end
 
-local function computeEntityGroundCFrame(paddockCF: CFrame, localX: number, topY: number, localZ: number, hopY: number, yaw: number, footBotRel: number): CFrame
+local function computeEntityGroundCFrame(plotIndex: number, paddockCF: CFrame, localX: number, topY: number, localZ: number, hopY: number, yaw: number, footBotRel: number): CFrame
 	local basePos = (paddockCF * CFrame.new(localX, topY, localZ)).Position
-	local hit = Workspace:Raycast(basePos + Vector3.new(0, 12, 0), Vector3.new(0, -16, 0), terrainGroundRayParams)
-	local surfaceY = if hit and hit.Position.Y > basePos.Y then hit.Position.Y else basePos.Y
+	local surfaceY = getCachedPaddockSurfaceY(plotIndex, paddockCF, localX, topY, localZ)
 	local rotOnly = paddockCF - paddockCF.Position
 	return CFrame.new(basePos.X, surfaceY + hopY - footBotRel, basePos.Z) * rotOnly * CFrame.Angles(0, yaw, 0)
 end
@@ -216,7 +238,7 @@ local function rebuildEntities(forceReset: boolean?)
 								local footBotRel = AnimalVisualBuilder.GetModelVerticalBounds(model)
 								local startLocal = randomLocalPaddockPos(paddockTopY, paddockHalfZ)
 								local initYaw = math.random() * math.pi * 2
-								model:PivotTo(computeEntityGroundCFrame(paddockCF, startLocal.X, paddockTopY, startLocal.Z, 0, initYaw, footBotRel))
+								model:PivotTo(computeEntityGroundCFrame(plotData.plotIndex, paddockCF, startLocal.X, paddockTopY, startLocal.Z, 0, initYaw, footBotRel))
 								model.Parent = entitiesRoot
 
 								local entOrbits: { { part: BasePart, radius: number, phase: number, y: number } } = {}
@@ -382,6 +404,7 @@ local function rebuildEntities(forceReset: boolean?)
 								statusLabel = statLbl,
 								prompt = hatchPrompt,
 								phase = slotIdx * 0.7,
+								atRest = false,
 							}
 							activeCratesByUid[crate.uid] = newCr
 							table.insert(activePlacedCrates, newCr)
@@ -488,10 +511,22 @@ local function updatePlotPrivacyVisuals()
 				setInstSubtreeVisible(plotModel:FindFirstChild(boardName), isMine, isMine)
 			end
 
-			-- #5 Floating Owner Headshot + @username above Cage (BillboardGui always faces camera from every angle!)
+			-- #5 Floating Owner Headshot + @username above Cage (stud-scaled, raised clear of fences & pets, streaming-safe)
 			local paddock = plotModel:FindFirstChild("OpenPaddockFloor")
 			if paddock and paddock:IsA("BasePart") then
 				local badgeAnchor = plotModel:FindFirstChild("OwnerCageBadgeAnchor")
+				local anchorPos = paddock.Position + Vector3.new(0, 16.0, 0)
+				if badgeAnchor and badgeAnchor:IsA("BasePart") then
+					badgeAnchor.CFrame = CFrame.new(anchorPos)
+					local oldBb = badgeAnchor:FindFirstChild("OwnerBadgeGui")
+					if oldBb and oldBb:GetAttribute("BadgeVersion") ~= 2 then
+						oldBb:Destroy()
+					end
+				elseif badgeAnchor then
+					badgeAnchor:Destroy()
+					badgeAnchor = nil
+				end
+
 				if not badgeAnchor then
 					local p = Instance.new("Part")
 					p.Name = "OwnerCageBadgeAnchor"
@@ -500,66 +535,132 @@ local function updatePlotPrivacyVisuals()
 					p.CanCollide = false
 					p.CanQuery = false
 					p.CanTouch = false
+					p.CastShadow = false
 					p.Transparency = 1
-					p.CFrame = CFrame.new(paddock.Position + Vector3.new(0, 12.5, 0))
+					p.CFrame = CFrame.new(anchorPos)
 					p.Parent = plotModel
-
-					local bb = Instance.new("BillboardGui")
-					bb.Name = "OwnerBadgeGui"
-					bb.Size = UDim2.fromOffset(172, 124)
-					bb.AlwaysOnTop = false
-					bb.Active = false
-					bb.MaxDistance = 320
-					bb.Parent = p
-
-					local avatarImg = Instance.new("ImageLabel")
-					avatarImg.Name = "AvatarHeadshot"
-					avatarImg.Size = UDim2.fromOffset(82, 82)
-					avatarImg.AnchorPoint = Vector2.new(0.5, 0)
-					avatarImg.Position = UDim2.new(0.5, 0, 0, 2)
-					avatarImg.BackgroundTransparency = 1
-					avatarImg.Parent = bb
-
-					local nameLbl = Instance.new("TextLabel")
-					nameLbl.Name = "UsernameLabel"
-					nameLbl.Size = UDim2.new(1, -4, 0, 32)
-					nameLbl.Position = UDim2.fromOffset(2, 88)
-					nameLbl.BackgroundTransparency = 1
-					nameLbl.TextColor3 = Color3.new(1, 1, 1)
-					nameLbl.Font = Enum.Font.FredokaOne
-					nameLbl.TextScaled = true
-					nameLbl.Parent = bb
-					local st = Instance.new("UIStroke")
-					st.Thickness = 2.8
-					st.Color = Color3.fromRGB(10, 12, 16)
-					st.Parent = nameLbl
-
 					badgeAnchor = p
 				end
 
 				local bb = badgeAnchor:FindFirstChild("OwnerBadgeGui") :: BillboardGui?
+				if not bb then
+					local newBb = Instance.new("BillboardGui")
+					newBb.Name = "OwnerBadgeGui"
+					newBb.Size = UDim2.fromScale(6.6, 4.4)
+					newBb.AlwaysOnTop = false
+					newBb.Active = false
+					newBb.MaxDistance = 155
+					newBb.LightInfluence = 0
+					newBb:SetAttribute("BadgeVersion", 2)
+					newBb.Parent = badgeAnchor
+
+					local avatarFrame = Instance.new("Frame")
+					avatarFrame.Name = "AvatarFrame"
+					avatarFrame.Size = UDim2.fromScale(0.40, 0.54)
+					avatarFrame.AnchorPoint = Vector2.new(0.5, 0)
+					avatarFrame.Position = UDim2.fromScale(0.5, 0.02)
+					avatarFrame.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+					avatarFrame.BackgroundTransparency = 0.12
+					avatarFrame.ZIndex = 2
+					avatarFrame.Parent = newBb
+
+					local avAspect = Instance.new("UIAspectRatioConstraint")
+					avAspect.AspectRatio = 1
+					avAspect.Parent = avatarFrame
+
+					local avCorner = Instance.new("UICorner")
+					avCorner.CornerRadius = UDim.new(1, 0)
+					avCorner.Parent = avatarFrame
+
+					local avStroke = Instance.new("UIStroke")
+					avStroke.Thickness = 2.0
+					avStroke.Color = Color3.fromRGB(255, 255, 255)
+					avStroke.Parent = avatarFrame
+
+					local avatarImg = Instance.new("ImageLabel")
+					avatarImg.Name = "AvatarHeadshot"
+					avatarImg.Size = UDim2.fromScale(0.92, 0.92)
+					avatarImg.AnchorPoint = Vector2.new(0.5, 0.5)
+					avatarImg.Position = UDim2.fromScale(0.5, 0.5)
+					avatarImg.BackgroundTransparency = 1
+					avatarImg.ZIndex = 3
+					avatarImg.Parent = avatarFrame
+					local imgCorner = Instance.new("UICorner")
+					imgCorner.CornerRadius = UDim.new(1, 0)
+					imgCorner.Parent = avatarImg
+
+					local namePill = Instance.new("Frame")
+					namePill.Name = "NamePill"
+					namePill.Size = UDim2.fromScale(0.96, 0.34)
+					namePill.AnchorPoint = Vector2.new(0.5, 0)
+					namePill.Position = UDim2.fromScale(0.5, 0.62)
+					namePill.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+					namePill.BackgroundTransparency = 0.18
+					namePill.ZIndex = 4
+					namePill.Parent = newBb
+					local pillCorner = Instance.new("UICorner")
+					pillCorner.CornerRadius = UDim.new(0.4, 0)
+					pillCorner.Parent = namePill
+					local pillStroke = Instance.new("UIStroke")
+					pillStroke.Thickness = 1.6
+					pillStroke.Color = Color3.fromRGB(145, 205, 255)
+					pillStroke.Transparency = 0.35
+					pillStroke.Parent = namePill
+
+					local nameLbl = Instance.new("TextLabel")
+					nameLbl.Name = "UsernameLabel"
+					nameLbl.Size = UDim2.new(1, -10, 1, -2)
+					nameLbl.Position = UDim2.fromOffset(5, 1)
+					nameLbl.BackgroundTransparency = 1
+					nameLbl.TextColor3 = Color3.new(1, 1, 1)
+					nameLbl.Font = Enum.Font.FredokaOne
+					nameLbl.TextScaled = true
+					nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+					nameLbl.ZIndex = 5
+					nameLbl.Parent = namePill
+					local st = Instance.new("UIStroke")
+					st.Thickness = 2.0
+					st.Color = Color3.fromRGB(8, 10, 14)
+					st.Parent = nameLbl
+
+					bb = newBb
+				end
+
 				if bb then
 					if ownerId > 0 then
 						local pIdxStr = tostring(plotModel:GetAttribute("PlotIndex") or "")
 						local pSync = currentPlotsPayload and currentPlotsPayload[pIdxStr]
-						local uname = tostring(plotModel:GetAttribute("OwnerUsername") or "")
-						if uname == "" and ownerPlr then
+						local uname = ""
+						if ownerPlr then
 							uname = ownerPlr.Name
-						elseif uname == "" and pSync and type(pSync.ownerUsername) == "string" and pSync.ownerUsername ~= "" then
+						end
+						if uname == "" then
+							uname = tostring(plotModel:GetAttribute("OwnerUsername") or "")
+						end
+						if uname == "" and pSync and type(pSync.ownerUsername) == "string" and pSync.ownerUsername ~= "" then
 							uname = pSync.ownerUsername
-						elseif uname == "" and pSync and type(pSync.ownerName) == "string" then
+						elseif uname == "" and pSync and type(pSync.ownerName) == "string" and pSync.ownerName ~= "" then
 							uname = pSync.ownerName
 						end
 						if uname == "" then
 							uname = "Player_" .. tostring(ownerId)
 						end
-						local avatarImg = bb:FindFirstChild("AvatarHeadshot") :: ImageLabel?
-						local nameLbl = bb:FindFirstChild("UsernameLabel") :: TextLabel?
-						if avatarImg then
-							avatarImg.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", ownerId)
+
+						if bb:GetAttribute("LastOwnerId") ~= ownerId then
+							bb:SetAttribute("LastOwnerId", ownerId)
+							local avatarFrame = bb:FindFirstChild("AvatarFrame")
+							local avatarImg = (if avatarFrame then avatarFrame:FindFirstChild("AvatarHeadshot") else bb:FindFirstChild("AvatarHeadshot")) :: ImageLabel?
+							if avatarImg then
+								avatarImg.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", ownerId)
+							end
 						end
-						if nameLbl then
-							nameLbl.Text = "@" .. uname
+						if bb:GetAttribute("LastUsername") ~= uname then
+							bb:SetAttribute("LastUsername", uname)
+							local namePill = bb:FindFirstChild("NamePill")
+							local nameLbl = (if namePill then namePill:FindFirstChild("UsernameLabel") else bb:FindFirstChild("UsernameLabel")) :: TextLabel?
+							if nameLbl then
+								nameLbl.Text = "@" .. uname
+							end
 						end
 						bb.Enabled = true
 					else
@@ -571,19 +672,58 @@ local function updatePlotPrivacyVisuals()
 	end
 end
 
+local playerPrivacyConns: { [Player]: { RBXScriptConnection } } = {}
 local function bindPlayerPrivacySignals(p: Player)
-	p:GetAttributeChangedSignal("OnTreadmill"):Connect(updatePlotPrivacyVisuals)
-	if p == localPlayer then
-		p:GetAttributeChangedSignal("StepGainPerPulse"):Connect(updatePlotPrivacyVisuals)
+	local existing = playerPrivacyConns[p]
+	if existing then
+		for _, c in ipairs(existing) do
+			c:Disconnect()
+		end
 	end
+	local conns: { RBXScriptConnection } = {}
+	table.insert(conns, p:GetAttributeChangedSignal("OnTreadmill"):Connect(updatePlotPrivacyVisuals))
+	table.insert(conns, p.CharacterAdded:Connect(function()
+		task.defer(updatePlotPrivacyVisuals)
+	end))
+	if p == localPlayer then
+		table.insert(conns, p:GetAttributeChangedSignal("StepGainPerPulse"):Connect(updatePlotPrivacyVisuals))
+	end
+	playerPrivacyConns[p] = conns
+	task.defer(updatePlotPrivacyVisuals)
 end
 for _, p in ipairs(Players:GetPlayers()) do
 	bindPlayerPrivacySignals(p)
 end
 Players.PlayerAdded:Connect(bindPlayerPrivacySignals)
-Players.PlayerRemoving:Connect(function()
+Players.PlayerRemoving:Connect(function(p)
+	local conns = playerPrivacyConns[p]
+	if conns then
+		for _, c in ipairs(conns) do
+			c:Disconnect()
+		end
+		playerPrivacyConns[p] = nil
+	end
 	task.defer(updatePlotPrivacyVisuals)
 end)
+
+local boundPlotModels: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local function bindPlotModel(plotModel: Instance)
+	if boundPlotModels[plotModel] or not plotModel:IsA("Model") then
+		return
+	end
+	boundPlotModels[plotModel] = true
+	plotModel:GetAttributeChangedSignal("OwnerUserId"):Connect(updatePlotPrivacyVisuals)
+	plotModel:GetAttributeChangedSignal("OwnerUsername"):Connect(updatePlotPrivacyVisuals)
+	plotModel:GetAttributeChangedSignal("AppliedTreadTier"):Connect(function()
+		task.defer(updatePlotPrivacyVisuals)
+	end)
+	plotModel.ChildAdded:Connect(function(ch)
+		if ch.Name == "OpenPaddockFloor" or ch.Name == "TreadmillVisual" or string.find(ch.Name, "UpgradeBoard") or string.find(ch.Name, "CashCollectorPad") then
+			task.defer(updatePlotPrivacyVisuals)
+		end
+	end)
+	task.defer(updatePlotPrivacyVisuals)
+end
 
 task.spawn(function()
 	local gw = Workspace:WaitForChild("GameWorld", 12)
@@ -591,16 +731,9 @@ task.spawn(function()
 	local plotsFolder = if hub then hub:WaitForChild("Plots", 12) else nil
 	if plotsFolder then
 		for _, plotModel in ipairs(plotsFolder:GetChildren()) do
-			plotModel:GetAttributeChangedSignal("OwnerUserId"):Connect(updatePlotPrivacyVisuals)
-			plotModel:GetAttributeChangedSignal("AppliedTreadTier"):Connect(function()
-				task.defer(updatePlotPrivacyVisuals)
-			end)
-			plotModel.ChildAdded:Connect(function(ch)
-				if ch.Name == "TreadmillVisual" or string.find(ch.Name, "UpgradeBoard") or string.find(ch.Name, "CashCollectorPad") then
-					task.defer(updatePlotPrivacyVisuals)
-				end
-			end)
+			bindPlotModel(plotModel)
 		end
+		plotsFolder.ChildAdded:Connect(bindPlotModel)
 		updatePlotPrivacyVisuals()
 	end
 end)
@@ -864,15 +997,26 @@ Workspace:GetAttributeChangedSignal("TitanicZooActive"):Connect(function()
 end)
 
 local activeCrateBaseCF: { [Model]: CFrame } = {}
+local activeCrateAtRest: { [Model]: boolean } = {}
 local timerAccum = 0
+local farPetAccum = 0
+local cratePruneAccum = 0
 
 RunService.RenderStepped:Connect(function(dt: number)
 	local now = os.clock()
 	timerAccum += dt
+	farPetAccum += dt
+	cratePruneAccum += dt
 	local refreshTimers = timerAccum >= 0.35
 	if refreshTimers then
 		timerAccum = 0
 	end
+	local stepFarPets = farPetAccum >= 0.05
+	if stepFarPets then
+		farPetAccum = 0
+	end
+	local cam = Workspace.CurrentCamera
+	local camPos = if cam then cam.CFrame.Position else Vector3.zero
 
 	-- Update Pen Placement Ghost Disc when holding a Crate or Pet in hand
 	local hType = tostring(localPlayer:GetAttribute("HeldItemType") or "")
@@ -945,15 +1089,18 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 				if not currentSettings.lowVFX then
 					if rem <= 0 then
+						cr.atRest = false
 						local jump = math.abs(math.sin(now * 6.5 + cr.phase)) * 0.45
 						local wob = math.sin(now * 14 + cr.phase) * 0.11
 						cr.model:PivotTo(cr.baseCF * CFrame.new(0, jump, 0) * CFrame.Angles(wob, 0, wob * 0.7))
 					else
 						local pulse = (now + cr.phase) % 2.6
 						if pulse < 0.35 then
+							cr.atRest = false
 							local wob = math.sin(pulse * 26) * 0.08
 							cr.model:PivotTo(cr.baseCF * CFrame.Angles(0, 0, wob))
-						else
+						elseif not cr.atRest then
+							cr.atRest = true
 							cr.model:PivotTo(cr.baseCF)
 						end
 					end
@@ -962,13 +1109,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- Subtle periodic struggle animation on nearby wild buried crates (when graphics quality is not Low)
-	if (currentSettings :: any).graphicsQuality ~= "Low" and not currentSettings.lowVFX then
+	-- Subtle periodic struggle animation on nearby wild buried crates (skip inside Sanctuary Hub!)
+	if (currentSettings :: any).graphicsQuality ~= "Low" and not currentSettings.lowVFX and camPos.Z >= 90 then
 		local gw = Workspace:FindFirstChild("GameWorld")
 		local cratesFolder = if gw then gw:FindFirstChild("ActiveCrates") else nil
 		if cratesFolder then
-			local cam = Workspace.CurrentCamera
-			local camPos = if cam then cam.CFrame.Position else Vector3.zero
 			for _, cr in ipairs(cratesFolder:GetChildren()) do
 				if cr:IsA("Model") and cr.PrimaryPart then
 					if not activeCrateBaseCF[cr] then
@@ -978,18 +1123,24 @@ RunService.RenderStepped:Connect(function(dt: number)
 					if (baseCF.Position - camPos).Magnitude < 130 then
 						local cycle = (now + math.abs(baseCF.Position.X) * 0.13) % 3.2
 						if cycle < 0.45 then
+							activeCrateAtRest[cr] = false
 							local wob = math.sin(cycle * 28) * 0.12
 							cr:PivotTo(baseCF * CFrame.Angles(wob, 0, wob * 0.8))
-						else
+						elseif not activeCrateAtRest[cr] then
+							activeCrateAtRest[cr] = true
 							cr:PivotTo(baseCF)
 						end
 					end
 				end
 			end
-			for m in pairs(activeCrateBaseCF) do
-				if not m.Parent then
-					activeCrateBaseCF[m] = nil
-				end
+		end
+	end
+	if cratePruneAccum >= 1.0 then
+		cratePruneAccum = 0
+		for m in pairs(activeCrateBaseCF) do
+			if not m.Parent then
+				activeCrateBaseCF[m] = nil
+				activeCrateAtRest[m] = nil
 			end
 		end
 	end
@@ -1028,16 +1179,24 @@ RunService.RenderStepped:Connect(function(dt: number)
 				hopY = if isVoxelRig then 0 else math.abs(math.sin(now * 3 + ent.phase)) * 0.05
 			end
 
+			local entDist = (ent.paddockCF.Position - camPos).Magnitude
+			if entDist > 220 then
+				continue
+			end
+			if entDist > 110 and not stepFarPets then
+				continue
+			end
+
 			if isVoxelRig then
 				VoxelPets.StepRig(ent.model, if isMoving then "Walk" else "Idle", now, ent.phase)
 			end
 
-			local worldCF = computeEntityGroundCFrame(ent.paddockCF, ent.pos.X, ent.topY, ent.pos.Z, hopY, ent.yaw, ent.footBotRel)
+			local worldCF = computeEntityGroundCFrame(ent.plotIndex, ent.paddockCF, ent.pos.X, ent.topY, ent.pos.Z, hopY, ent.yaw, ent.footBotRel)
 			if ent.isScrambled and not currentSettings.lowVFX then
 				worldCF = worldCF * CFrame.new(math.sin(now * 38 + ent.phase) * 0.08, 0, math.cos(now * 43) * 0.08)
 			end
 			ent.model:PivotTo(worldCF)
-			if #ent.orbitParts > 0 and not currentSettings.lowVFX then
+			if #ent.orbitParts > 0 and not currentSettings.lowVFX and entDist <= 145 then
 				local basePiv = worldCF
 				for _, orb in ipairs(ent.orbitParts) do
 					if orb.part.Parent then

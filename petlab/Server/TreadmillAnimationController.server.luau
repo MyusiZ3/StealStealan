@@ -4,6 +4,7 @@
 -- Drives seamless running belt slats (LV 1-12), optional conveyor velocity on BeltBed,
 -- and LV 8-12 SpecialEffects (orbital rings, floating orbs/fragments, halos, portals, pulsing core & chain sway).
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
@@ -261,6 +262,9 @@ end)
 
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt: number)
+	if #Players:GetPlayers() == 0 then
+		return
+	end
 	elapsed += dt
 	for _, rig in pairs(rigs) do
 		local spanZ = rig.beltStartZ - rig.beltEndZ

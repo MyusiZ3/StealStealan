@@ -700,6 +700,13 @@ end
 local groundRayParams = RaycastParams.new()
 groundRayParams.FilterType = Enum.RaycastFilterType.Exclude
 groundRayParams.IgnoreWater = true
+local rayIgnoreList: { Instance } = {}
+
+local cachedJointChar: Model? = nil
+local cachedRSh: any = nil
+local cachedLSh: any = nil
+local cachedRElb: any = nil
+local cachedLElb: any = nil
 
 local function findJoint(char: Model, r15Name: string, r6Name: string): any
 	for _, d in ipairs(char:GetDescendants()) do
@@ -710,6 +717,14 @@ local function findJoint(char: Model, r15Name: string, r6Name: string): any
 	return nil
 end
 
+local function refreshJointCache(char: Model)
+	cachedJointChar = char
+	cachedRSh = findJoint(char, "RightShoulder", "Right Shoulder")
+	cachedLSh = findJoint(char, "LeftShoulder", "Left Shoulder")
+	cachedRElb = findJoint(char, "RightElbow", "RightElbow")
+	cachedLElb = findJoint(char, "LeftElbow", "LeftElbow")
+end
+
 RunService.RenderStepped:Connect(function(dt: number)
 	local char = localPlayer.Character
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
@@ -717,11 +732,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if not char or not root or not root:IsA("BasePart") then return end
 
 	local function resolveGroundAndLook(): (number, Vector3)
-		local ignore: { Instance } = { char }
-		if activeVehicleModel then table.insert(ignore, activeVehicleModel) end
-		if activeMountModel then table.insert(ignore, activeMountModel) end
-		for _, cm in ipairs(towedCrateVisuals) do table.insert(ignore, cm) end
-		groundRayParams.FilterDescendantsInstances = ignore
+		table.clear(rayIgnoreList)
+		table.insert(rayIgnoreList, char)
+		if activeVehicleModel then table.insert(rayIgnoreList, activeVehicleModel) end
+		if activeMountModel then table.insert(rayIgnoreList, activeMountModel) end
+		for _, cm in ipairs(towedCrateVisuals) do table.insert(rayIgnoreList, cm) end
+		groundRayParams.FilterDescendantsInstances = rayIgnoreList
 
 		local res = Workspace:Raycast(root.Position + Vector3.new(0, 2.0, 0), Vector3.new(0, -18, 0), groundRayParams)
 		local fallbackFloorY = root.Position.Y - ((if hum then hum.HipHeight else defaultHipHeight) + root.Size.Y * 0.5)
@@ -797,10 +813,13 @@ RunService.Stepped:Connect(function()
 		return
 	end
 
-	local rSh = findJoint(char, "RightShoulder", "Right Shoulder")
-	local lSh = findJoint(char, "LeftShoulder", "Left Shoulder")
-	local rElb = findJoint(char, "RightElbow", "RightElbow")
-	local lElb = findJoint(char, "LeftElbow", "LeftElbow")
+	if cachedJointChar ~= char then
+		refreshJointCache(char)
+	end
+	local rSh = cachedRSh
+	local lSh = cachedLSh
+	local rElb = cachedRElb
+	local lElb = cachedLElb
 
 	if isPulling then
 		local tug = math.sin(os.clock() * 14) * 0.28

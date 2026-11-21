@@ -296,7 +296,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 		fst.Parent = footer
 	end
 
-	-- Floating 3D Shop & Machine Signboards helper
+	-- Floating 3D Shop & Machine Signboards helper (compact, non-blocking, stud-scaled pill)
 	local function addFloatingBoothLabel(pos: Vector3, text: string, color: Color3)
 		local anchor = makePart({
 			name = "BoothSignAnchor_" .. text,
@@ -308,21 +308,42 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 			transparency = 1,
 			parent = hub,
 		})
+		anchor.CanTouch = false
+		anchor.CastShadow = false
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(156, 36)
-		bb.MaxDistance = 85
+		bb.Name = "BoothSignGui"
+		bb.Size = UDim2.fromScale(7.4, 1.9)
+		bb.AlwaysOnTop = false
+		bb.Active = false
+		bb.MaxDistance = 120
+		bb.LightInfluence = 0
 		bb.Parent = anchor
+
+		local pill = Instance.new("Frame")
+		pill.Size = UDim2.fromScale(1, 1)
+		pill.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+		pill.BackgroundTransparency = 0.16
+		pill.Parent = bb
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.42, 0)
+		corner.Parent = pill
+		local pStroke = Instance.new("UIStroke")
+		pStroke.Thickness = 2.2
+		pStroke.Color = color
+		pStroke.Parent = pill
+
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.Size = UDim2.new(1, -12, 1, -4)
+		lbl.Position = UDim2.fromOffset(6, 2)
 		lbl.BackgroundTransparency = 1
 		lbl.Text = text
 		lbl.TextColor3 = color
 		lbl.Font = Enum.Font.FredokaOne
 		lbl.TextScaled = true
-		lbl.Parent = bb
+		lbl.Parent = pill
 		local st = Instance.new("UIStroke")
-		st.Thickness = 2.5
-		st.Color = Color3.fromRGB(12, 12, 16)
+		st.Thickness = 2.2
+		st.Color = Color3.fromRGB(10, 12, 16)
 		st.Parent = lbl
 	end
 
@@ -419,6 +440,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 
 	-- Lasso Shop right beside Merge Machine on the Front-Left!
 	cloneCuratedModel("Hero_ShopBooth", CFrame.new(-34, 6, 132) * CFrame.Angles(0, math.rad(180), 0), 0.95, hub, 0.45, true)
+	addFloatingBoothLabel(Vector3.new(-34, 14.5, 132), "🤠 LASSO SHOP", Color3.fromRGB(255, 206, 72))
 	makeGreenStandZone({
 		name = "LassoShopZone",
 		pos = Vector3.new(-34, 0.42, 122),
@@ -429,6 +451,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 
 	-- 4. FRONT-RIGHT PLAZA (Z ~ 120..132): Trail Shop + 3-Board Leaderboard Wall!
 	cloneCuratedModel("Hero_ShopBooth", CFrame.new(34, 6, 132) * CFrame.Angles(0, math.rad(180), 0), 0.95, hub, 0.45, true)
+	addFloatingBoothLabel(Vector3.new(34, 14.5, 132), "⚡ TRAIL SHOP", Color3.fromRGB(78, 226, 255))
 	makeGreenStandZone({
 		name = "TrailShopZone",
 		pos = Vector3.new(34, 0.42, 122),
@@ -444,6 +467,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 	garageZone.Parent = hub
 	cloneCuratedModel("Hero_VehicleGarage", CFrame.new(19, 6.0, 68) * CFrame.Angles(0, math.rad(-90), 0), 1.15, garageZone, 0.45, true)
 	cloneCuratedModel("Hero_SafariATV", CFrame.new(15.5, 3.0, 60.5) * CFrame.Angles(0, math.rad(-145), 0), 1.0, garageZone, 0.45, true)
+	addFloatingBoothLabel(Vector3.new(18.3, 15.2, 66.5), "🚙 CAR SHOP", Color3.fromRGB(110, 248, 128))
 	makeGreenStandZone({
 		name = "VehicleShopZone",
 		pos = Vector3.new(8.5, 0.42, 68),
@@ -455,6 +479,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 	-- Rebirth is accessed directly from the HUD button (former 3D Portal asset is now the Merge Machine)
 	-- Animal Index & Merchant Booth (Right side boulevard)
 	cloneCuratedModel("Hero_ShopBooth", CFrame.new(18, 6, 12) * CFrame.Angles(0, math.rad(-90), 0), 0.95, hub, 0.45, true)
+	addFloatingBoothLabel(Vector3.new(18, 14.5, 12), "📖 ANIMAL INDEX", Color3.fromRGB(218, 162, 255))
 	makeGreenStandZone({
 		name = "IndexMerchantZone",
 		pos = Vector3.new(8.5, 0.42, 12),

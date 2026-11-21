@@ -718,6 +718,7 @@ function PlotService.AssignPlot(player: Player)
 end
 
 function PlotService.ReleasePlot(player: Player)
+	lastCashClaimTick[player.UserId] = nil
 	local idx = playerPlots[player.UserId]
 	if idx then
 		plotOwners[idx] = nil
@@ -1042,7 +1043,7 @@ function PlotService.Init()
 		if not animal or not spec then return end
 		-- Dismount vehicle if active
 		player:SetAttribute("IsRidingVehicle", false)
-		local rarityIdx = table.find({ "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }, spec.rarity) or 1
+		local rarityIdx = GameConfig.GetRarityTier(spec.rarity)
 		local speedBonus = 12 + rarityIdx * 7 + math.floor(animal.sizeRatio * 4)
 		player:SetAttribute("MountedAnimalUid", animalUid)
 		player:SetAttribute("MountedAnimalId", spec.id)
@@ -1084,25 +1085,38 @@ function PlotService.Init()
 				local profile = DataService.GetProfile(player)
 				if profile then
 					local perSec = PlotService.ComputePlayerIncomePerSec(player, profile)
+					local coinsOrCratesChanged = false
+					local boardChanged = false
+
 					if perSec > 0 then
 						local gain = perSec * GameConfig.ECONOMY.INCOME_TICK_SECONDS
 						if PassManager.OwnsPass(player, "AutoUnboxCollect") then
 							profile.coins += math.floor(gain)
+							coinsOrCratesChanged = true
 						else
 							profile.unclaimedPenCoins += gain
+							boardChanged = true
 						end
+					elseif tonumber(player:GetAttribute("IncomePerSec")) ~= 0 then
+						boardChanged = true
 					end
 
 					if PassManager.OwnsPass(player, "AutoUnboxCollect") then
 						for uid, crate in pairs(profile.pendingCrates) do
 							if now >= crate.unlockAt then
 								PlotService.OpenCrate(player, uid)
+								coinsOrCratesChanged = true
+								boardChanged = true
 							end
 						end
 					end
 
-					PlotService.RefreshPlotBoardVisuals(player)
-					DataService.SyncProfile(player)
+					if boardChanged then
+						PlotService.RefreshPlotBoardVisuals(player)
+					end
+					if coinsOrCratesChanged then
+						DataService.SyncProfile(player, true)
+					end
 				end
 			end
 		end

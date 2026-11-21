@@ -35,18 +35,45 @@ local trackedTexts: { TrackedText } = {}
 local loopStarted = false
 local worldBound = false
 
+local function isGuiEffectVisible(guiLeaf: GuiObject): boolean
+	if not guiLeaf.Visible then
+		return false
+	end
+	local cur: Instance? = guiLeaf.Parent
+	while cur do
+		if cur:IsA("GuiObject") then
+			if not cur.Visible then
+				return false
+			end
+		elseif cur:IsA("ScreenGui") then
+			return cur.Enabled
+		elseif cur:IsA("BillboardGui") or cur:IsA("SurfaceGui") then
+			return cur.Enabled
+		end
+		cur = cur.Parent
+	end
+	return true
+end
+
 local function startSharedLoop()
 	if loopStarted then
 		return
 	end
 	loopStarted = true
+	local primAccum = 0
 	RunService.RenderStepped:Connect(function(dt: number)
 		local t = os.clock()
+		primAccum += dt
+		local updatePrimordialColors = (primAccum >= (1 / 15))
+		if updatePrimordialColors then
+			primAccum = 0
+		end
+
 		for i = #trackedSunbursts, 1, -1 do
 			local item = trackedSunbursts[i]
 			if not item.img.Parent then
 				table.remove(trackedSunbursts, i)
-			else
+			elseif isGuiEffectVisible(item.img) then
 				item.img.Rotation = (item.img.Rotation + dt * item.speedDeg) % 360
 				if item.grad then
 					local wave = math.sin(t * 2.2) * 0.25
@@ -55,7 +82,7 @@ local function startSharedLoop()
 				if item.strokeGrad then
 					item.strokeGrad.Rotation = (t * 75) % 360
 				end
-				if item.isPrimordial then
+				if item.isPrimordial and updatePrimordialColors then
 					local h = (t * 0.18) % 1
 					item.img.ImageColor3 = Color3.fromHSV(h, 0.72, 1)
 				end
@@ -66,10 +93,10 @@ local function startSharedLoop()
 			local item = trackedTexts[i]
 			if not item.label.Parent then
 				table.remove(trackedTexts, i)
-			else
+			elseif isGuiEffectVisible(item.label) then
 				local sweep = math.sin(t * item.speed) * 0.55
 				item.grad.Offset = Vector2.new(sweep, 0)
-				if item.isPrimordial then
+				if item.isPrimordial and updatePrimordialColors then
 					local h = (t * 0.22) % 1
 					local c1 = Color3.fromHSV(h, 0.82, 1)
 					local c2 = Color3.fromHSV((h + 0.25) % 1, 0.65, 1)

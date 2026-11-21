@@ -2,6 +2,7 @@
 -- SettingsAndAudioClient.client.luau
 -- Manages Music (BGMGroup) looping per zone, SFX (SFXGroup) cues, and audio settings sync.
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -57,8 +58,11 @@ local function playSFX(assetId: string, vol: number?)
 	s.Volume = vol or 0.75
 	s.Parent = SoundService
 	s:Play()
+	Debris:AddItem(s, 6)
 	s.Ended:Connect(function()
-		s:Destroy()
+		if s.Parent then
+			s:Destroy()
+		end
 	end)
 end
 

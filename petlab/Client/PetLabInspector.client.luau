@@ -741,6 +741,11 @@ pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
 end)
 
+local oldPetLabGui = playerGui:FindFirstChild("PetLabInspectorGui")
+if oldPetLabGui then
+	oldPetLabGui:Destroy()
+end
+
 gui = Instance.new("ScreenGui")
 gui.Name = "PetLabInspectorGui"
 gui.ResetOnSpawn = false
@@ -1538,6 +1543,37 @@ applyPlaceholderVisibility()
 applyAuraVisibility()
 applyCameraPreset("Player")
 
+local galleryRigEntries: { { root: Model, pet: Model, idx: number } } = {}
+do
+	local function rebuildGalleryCache(gal: Instance)
+		table.clear(galleryRigEntries)
+		for idx, ch in ipairs(gal:GetChildren()) do
+			if ch:IsA("Model") and ch:GetAttribute("IsVoxel") == true then
+				local pet = ch:FindFirstChildWhichIsA("Model")
+				if pet and pet:GetAttribute("VoxelRig") == true then
+					table.insert(galleryRigEntries, { root = ch, pet = pet, idx = idx })
+				end
+			end
+		end
+	end
+	local function watchGallery(gal: Instance)
+		rebuildGalleryCache(gal)
+		gal.ChildAdded:Connect(function() task.defer(rebuildGalleryCache, gal) end)
+		gal.ChildRemoved:Connect(function() task.defer(rebuildGalleryCache, gal) end)
+	end
+	local stg = Workspace:FindFirstChild("PetLabStage")
+	local gal = if stg then stg:FindFirstChild("LineupGallery") else nil
+	if gal then
+		watchGallery(gal)
+	elseif stg then
+		stg.ChildAdded:Connect(function(ch)
+			if ch.Name == "LineupGallery" then
+				watchGallery(ch)
+			end
+		end)
+	end
+end
+
 RunService.RenderStepped:Connect(function(dt: number)
 	local now = os.clock()
 
@@ -1594,23 +1630,21 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- Sync rigged VoxelPets in LineupGallery (skip static placeholders for 60 FPS performance)
-	local stage = Workspace:FindFirstChild("PetLabStage")
-	local gallery = if stage then stage:FindFirstChild("LineupGallery") else nil
-	if gallery then
-		for idx, ch in ipairs(gallery:GetChildren()) do
-			if ch:IsA("Model") and ch:GetAttribute("IsVoxel") == true then
-				local pet = ch:FindFirstChildWhichIsA("Model")
-				if pet and pet:GetAttribute("VoxelRig") == true then
-					local overrideMode = ch:GetAttribute("OverrideAnimMode")
-					local effectiveMode = if typeof(overrideMode) == "string" and overrideMode ~= "Sync"
-						then overrideMode
-						else selectedMode
-					if effectiveMode == "BaseC0" then
-						VoxelPets.ResetRig(pet)
-					elseif effectiveMode ~= "Pause" then
-						VoxelPets.StepRig(pet, effectiveMode :: VoxelPets.AnimMode, animTime, idx * 0.8)
-					end
+	-- Sync rigged VoxelPets in LineupGallery with camera distance culling for smooth FPS
+	local camPos = camera.CFrame.Position
+	for _, entry in ipairs(galleryRigEntries) do
+		local ch = entry.root
+		local pet = entry.pet
+		if ch.Parent and pet.Parent then
+			if (ch:GetPivot().Position - camPos).Magnitude <= 145 then
+				local overrideMode = ch:GetAttribute("OverrideAnimMode")
+				local effectiveMode = if typeof(overrideMode) == "string" and overrideMode ~= "Sync"
+					then overrideMode
+					else selectedMode
+				if effectiveMode == "BaseC0" then
+					VoxelPets.ResetRig(pet)
+				elseif effectiveMode ~= "Pause" then
+					VoxelPets.StepRig(pet, effectiveMode :: VoxelPets.AnimMode, animTime, entry.idx * 0.8)
 				end
 			end
 		end
