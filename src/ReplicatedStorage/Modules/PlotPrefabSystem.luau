@@ -152,7 +152,7 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 	})
 	paddockFloor:SetAttribute("IsOpenPaddock", true)
 	paddockFloor:SetAttribute("PlotIndex", 0)
-	PlotVisualBuilder.AddPrompt(paddockFloor, "Drop Carried Crates", "Sanctuary Pen", "PenDropPrompt")
+	PlotVisualBuilder.AddPrompt(paddockFloor, "Drop Crate", "", "PenDropPrompt")
 
 	-- Tier 1 evolving perimeter fence
 	PlotVisualBuilder.BuildPenFences(prefabModel, plotCF, 1)
@@ -171,7 +171,7 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 		parent = prefabModel,
 	})
 	cashPad:SetAttribute("PlotIndex", 0)
-	PlotVisualBuilder.AddPrompt(cashPad, "Collect Coins", "Zoo Pen Cash", "CollectCashPrompt")
+	PlotVisualBuilder.AddPrompt(cashPad, "Collect Cash", "", "CollectCashPrompt")
 
 	-- 4. 3D Voxel Wooden Cage Upgrade Signboard placed beside CashCollectorPad in front of right fence
 	PlotVisualBuilder.BuildUpgradeSignboard({
@@ -184,8 +184,8 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 		priceText = "$600",
 		accentColor = Color3.fromRGB(36, 204, 255),
 		promptName = "UpgradePenPrompt",
-		actionText = "Upgrade $600",
-		objectText = "Upgrade Cage • Lv. 1 > Lv. 2 (8 > 9)",
+		actionText = "Upgrade",
+		objectText = "Cage",
 		plotIndex = 0,
 		parent = prefabModel,
 	})
@@ -229,8 +229,8 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 		priceText = "$400",
 		accentColor = Color3.fromRGB(196, 94, 255),
 		promptName = "UpgradeTreadmillPrompt",
-		actionText = "Upgrade $400",
-		objectText = "Upgrade Treadmill • Lv. 1 > Lv. 2 (+2 > +6)",
+		actionText = "Upgrade",
+		objectText = "Treadmill",
 		plotIndex = 0,
 		parent = prefabModel,
 	})

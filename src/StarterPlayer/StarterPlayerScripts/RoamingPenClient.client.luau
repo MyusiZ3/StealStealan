@@ -374,8 +374,8 @@ local function rebuildEntities(forceReset: boolean?)
 
 								local p = Instance.new("ProximityPrompt")
 								p.Name = "HatchPenCratePrompt"
-								p.ActionText = if rem > 0 and instantNow then "⚡ Instant Unbox!" elseif rem > 0 then ("Hatching (" .. FormatUtil.Time(rem) .. ")") else "Hatch / Open Crate"
-								p.ObjectText = string.upper(crate.rarity) .. " " .. crate.biomeId .. " Crate"
+								p.ActionText = if rem > 0 and not instantNow then FormatUtil.Time(rem) else "Open Crate"
+								p.ObjectText = crate.rarity .. " Crate"
 								p.HoldDuration = 0
 								p.MaxActivationDistance = 12
 								p.RequiresLineOfSight = false
@@ -1070,19 +1070,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 						cr.statusLabel.Text = "⚡ INSTANT UNBOX! [E]"
 						cr.statusLabel.TextColor3 = Color3.fromRGB(56, 224, 255)
 						if cr.prompt then
-							cr.prompt.ActionText = "⚡ Instant Unbox!"
+							cr.prompt.ActionText = "Open Crate"
 						end
 					elseif rem > 0 then
 						cr.statusLabel.Text = "⏳ Hatch: " .. FormatUtil.Time(rem)
 						cr.statusLabel.TextColor3 = Color3.fromRGB(255, 224, 96)
 						if cr.prompt then
-							cr.prompt.ActionText = "Hatching (" .. FormatUtil.Time(rem) .. ")"
+							cr.prompt.ActionText = FormatUtil.Time(rem)
 						end
 					else
 						cr.statusLabel.Text = "✨ READY! Click / [E]"
 						cr.statusLabel.TextColor3 = Color3.fromRGB(108, 255, 132)
 						if cr.prompt then
-							cr.prompt.ActionText = "Hatch / Open Crate"
+							cr.prompt.ActionText = "Open Crate"
 						end
 					end
 				end

@@ -370,7 +370,7 @@ local function spawnCrateAt(
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "LassoPullPrompt"
 	prompt.ActionText = "Throw Lasso"
-	prompt.ObjectText = string.upper(rarity) .. " Animal Crate"
+	prompt.ObjectText = rarity .. " Crate"
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 22
 	prompt.RequiresLineOfSight = false
@@ -379,7 +379,7 @@ local function spawnCrateAt(
 	local grabPrompt = Instance.new("ProximityPrompt")
 	grabPrompt.Name = "GrabCratePrompt"
 	grabPrompt.ActionText = "Grab Crate"
-	grabPrompt.ObjectText = string.upper(rarity) .. " Animal Crate"
+	grabPrompt.ObjectText = rarity .. " Crate"
 	grabPrompt.HoldDuration = 0
 	grabPrompt.MaxActivationDistance = 15
 	grabPrompt.RequiresLineOfSight = false
@@ -606,8 +606,8 @@ function LassoRescueSystem.DropPlayerCrates(player: Player, dropOrigin: Vector3)
 
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "PickupDroppedCratePrompt"
-		prompt.ActionText = "Pick Up Crate"
-		prompt.ObjectText = string.upper(rec.rarity) .. " Animal Crate"
+		prompt.ActionText = "Pick Up"
+		prompt.ObjectText = rec.rarity .. " Crate"
 		prompt.HoldDuration = 0
 		prompt.MaxActivationDistance = 16
 		prompt.RequiresLineOfSight = false

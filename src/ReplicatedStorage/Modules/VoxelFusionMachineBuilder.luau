@@ -1082,7 +1082,7 @@ local function attachGameplayElements(model: Model, rootCF: CFrame, scale: numbe
 	if options.withPrompt ~= false then
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "FusePrompt"
-		prompt.ActionText = "Hold [E] to Merge Pets"
+		prompt.ActionText = "Merge Pets"
 		prompt.ObjectText = "Merge Machine"
 		prompt.HoldDuration = 0.6
 		prompt.MaxActivationDistance = 16

@@ -1088,7 +1088,7 @@ function VoxelTrailShopBuilder.Build(rootCF: CFrame, opts: BuildOptions?): Model
 	})
 	local shopPrompt = Instance.new("ProximityPrompt")
 	shopPrompt.Name = "TrailShopPrompt"
-	shopPrompt.ActionText = "Open Trail Shop"
+	shopPrompt.ActionText = "Open"
 	shopPrompt.ObjectText = "Trail Shop"
 	shopPrompt.KeyboardKeyCode = Enum.KeyCode.E
 	shopPrompt.HoldDuration = 0

@@ -1375,7 +1375,7 @@ function VoxelLassoShopBuilder.Build(rootCF: CFrame, opts: BuildOptions?): Model
 	})
 	local shopPrompt = Instance.new("ProximityPrompt")
 	shopPrompt.Name = "LassoShopPrompt"
-	shopPrompt.ActionText = "Open Lasso Shop"
+	shopPrompt.ActionText = "Open"
 	shopPrompt.ObjectText = "Lasso Shop"
 	shopPrompt.KeyboardKeyCode = Enum.KeyCode.E
 	shopPrompt.HoldDuration = 0

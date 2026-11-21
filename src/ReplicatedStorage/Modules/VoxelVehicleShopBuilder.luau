@@ -930,7 +930,7 @@ function VoxelVehicleShopBuilder.Build(rootCF: CFrame, opts: BuildOptions?): Mod
 	})
 	local vehPrompt = Instance.new("ProximityPrompt")
 	vehPrompt.Name = "VehicleShopPrompt"
-	vehPrompt.ActionText = "Open Vehicle Shop"
+	vehPrompt.ActionText = "Open"
 	vehPrompt.ObjectText = "Vehicle Shop"
 	vehPrompt.KeyboardKeyCode = Enum.KeyCode.E
 	vehPrompt.HoldDuration = 0

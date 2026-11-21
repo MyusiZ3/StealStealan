@@ -968,8 +968,11 @@ function PlotVisualBuilder.UpdateUpgradeBoardGui(board: Instance?, titleText: st
 	end
 	local prompt = board:FindFirstChildOfClass("ProximityPrompt")
 	if prompt then
-		prompt.ActionText = if isMaxed then "MAX LEVEL" else ("Upgrade " .. priceText)
-		prompt.ObjectText = titleText .. " • " .. subText
+		prompt.ActionText = if isMaxed then "Max Level" else "Upgrade"
+		prompt.ObjectText = if prompt.Name == "UpgradePenPrompt"
+			then "Cage"
+			elseif prompt.Name == "UpgradeTreadmillPrompt" then "Treadmill"
+			else titleText
 	end
 end
 
