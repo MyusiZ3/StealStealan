@@ -1076,8 +1076,8 @@ function VoxelTrailShopBuilder.Build(rootCF: CFrame, opts: BuildOptions?): Model
 	-- =========================================================================
 	-- 6. DISPLAY COUNTER & INTERIOR SHELF
 	-- =========================================================================
-	-- Counter tabletop (overhanging warm wood slab)
-	makePart({
+	-- Counter tabletop (overhanging warm wood slab + interactive TrailShopPrompt)
+	local counterTop = makePart({
 		name = "CounterTabletop",
 		size = Vector3.new(7.8 * s, 0.32 * s, 1.95 * s),
 		cframe = rootCF * CFrame.new(0, 3.32 * s, 2.25 * s),
@@ -1086,6 +1086,16 @@ function VoxelTrailShopBuilder.Build(rootCF: CFrame, opts: BuildOptions?): Model
 		castShadow = true,
 		parent = mCounter,
 	})
+	local shopPrompt = Instance.new("ProximityPrompt")
+	shopPrompt.Name = "TrailShopPrompt"
+	shopPrompt.ActionText = "Open Trail Shop"
+	shopPrompt.ObjectText = "Trail Shop"
+	shopPrompt.KeyboardKeyCode = Enum.KeyCode.E
+	shopPrompt.HoldDuration = 0
+	shopPrompt.MaxActivationDistance = 12
+	shopPrompt.RequiresLineOfSight = false
+	shopPrompt.UIOffset = Vector2.new(0, 12)
+	shopPrompt.Parent = counterTop
 	makePart({
 		name = "CounterApron",
 		size = Vector3.new(7.2 * s, 0.36 * s, 1.55 * s),

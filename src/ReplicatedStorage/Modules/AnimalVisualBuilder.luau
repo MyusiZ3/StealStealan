@@ -582,7 +582,7 @@ function AnimalVisualBuilder.BuildLassoModel(beamColor: Color3, scaleFactor: num
 end
 
 -- Stylized Running Silhouette + Sweeping Cape Ribbon for Trails Shop ViewportFrame (Image 6 style)
-function AnimalVisualBuilder.BuildTrailRunnerPreview(colorPrimary: Color3, colorSecondary: Color3): Model
+function AnimalVisualBuilder.BuildTrailRunnerPreview(colorPrimary: Color3, colorSecondary: Color3, isRainbow: boolean?): Model
 	local m = Instance.new("Model")
 	m.Name = "TrailRunnerPreview"
 	local leanCF = CFrame.new(0, 0.3, 0) * CFrame.Angles(math.rad(-14), math.rad(16), math.rad(-6))
@@ -598,7 +598,7 @@ function AnimalVisualBuilder.BuildTrailRunnerPreview(colorPrimary: Color3, color
 	-- Sweeping Cape Trail Ribbon fanning backwards behind shoulders
 	for idx = 1, 4 do
 		local t = idx / 4
-		local col = colorPrimary:Lerp(colorSecondary, t)
+		local col = if isRainbow then Color3.fromHSV((idx - 1) / 4, 0.92, 1) else colorPrimary:Lerp(colorSecondary, t)
 		local seg = makeBox(
 			"CapeTrail_" .. idx,
 			Vector3.new(1.6 + idx * 0.22, 0.16, 1.15),

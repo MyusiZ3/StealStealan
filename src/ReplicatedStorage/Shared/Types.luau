@@ -196,6 +196,7 @@ export type TrailDefinition = {
 	tier: number,
 	name: string,
 	rarity: string?,
+	isRainbow: boolean?,
 	cost: number,
 	robuxPrice: number?,
 	speedMultiplier: number,

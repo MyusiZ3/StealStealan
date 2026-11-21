@@ -17,6 +17,7 @@ local LassoConfig = require(ReplicatedStorage.Config.LassoConfig)
 local TrailConfig = require(ReplicatedStorage.Config.TrailConfig)
 local VehicleConfig = require(ReplicatedStorage.Config.VehicleConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 local localPlayer = Players.LocalPlayer
 
@@ -27,11 +28,24 @@ local isRidingVehicle = false
 local lowVFXEnabled = false
 local defaultHipHeight = 2.0
 
-local activeTrail: Trail? = nil
-local activeTrailCore: Trail? = nil
-local activeAuraEmitter: ParticleEmitter? = nil
-local activeSparkEmitter: ParticleEmitter? = nil
-local activeTrailLight: PointLight? = nil
+type PlayerTrailState = {
+	trailId: string,
+	char: Model?,
+	root: BasePart?,
+	mainTrail: Trail?,
+	coreTrail: Trail?,
+	auraEmitter: ParticleEmitter?,
+	runBurstEmitter: ParticleEmitter?,
+	light: PointLight?,
+	baseLifetime: number,
+	baseAuraRate: number,
+	isRainbow: boolean,
+}
+
+local playerTrailStates: { [Player]: PlayerTrailState } = {}
+local playerConns: { [Player]: { RBXScriptConnection } } = {}
+local trailUpdateAccum = 0
+
 local activeVehicleModel: Model? = nil
 local vehicleBotRel = -2.5
 local activeMountModel: Model? = nil
@@ -51,11 +65,16 @@ local R6_SIT_ANIM = "rbxassetid://178130996"
 local R15_HOLD_ANIM = "rbxassetid://507768375"
 local R6_HOLD_ANIM = "rbxassetid://182393478"
 
-local function findTrailDef(id: string)
-	for _, t in ipairs(TrailConfig) do
-		if t.id == id then return t end
+local function findTrailDef(id: string): Types.TrailDefinition?
+	if id == "" then
+		return nil
 	end
-	return TrailConfig[1]
+	for _, t in ipairs(TrailConfig) do
+		if t.id == id then
+			return t
+		end
+	end
+	return nil
 end
 
 local function findVehicleDef(id: string)
@@ -72,135 +91,290 @@ local function findLassoDef(id: string)
 	return LassoConfig[1]
 end
 
-local function clearTrailFX()
-	if activeTrail then activeTrail:Destroy(); activeTrail = nil end
-	if activeTrailCore then activeTrailCore:Destroy(); activeTrailCore = nil end
-	if activeAuraEmitter then activeAuraEmitter:Destroy(); activeAuraEmitter = nil end
-	if activeSparkEmitter then activeSparkEmitter:Destroy(); activeSparkEmitter = nil end
-	if activeTrailLight then activeTrailLight:Destroy(); activeTrailLight = nil end
+local function makeRainbowColorSeq(hueShift: number): ColorSequence
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromHSV((hueShift + 0.00) % 1, 0.92, 1)),
+		ColorSequenceKeypoint.new(0.25, Color3.fromHSV((hueShift + 0.21) % 1, 0.92, 1)),
+		ColorSequenceKeypoint.new(0.50, Color3.fromHSV((hueShift + 0.42) % 1, 0.92, 1)),
+		ColorSequenceKeypoint.new(0.75, Color3.fromHSV((hueShift + 0.63) % 1, 0.92, 1)),
+		ColorSequenceKeypoint.new(1, Color3.fromHSV((hueShift + 0.84) % 1, 0.92, 1)),
+	})
 end
 
-local function applyTrailToCharacter(char: Model)
-	clearTrailFX()
-	local root = char:WaitForChild("HumanoidRootPart", 5)
-	if not root or not root:IsA("BasePart") then return end
+local function makeGradientColorSeq(c1: Color3, c2: Color3): ColorSequence
+	local mid = c1:Lerp(Color3.new(1, 1, 1), 0.25):Lerp(c2, 0.45)
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, c1),
+		ColorSequenceKeypoint.new(0.5, mid),
+		ColorSequenceKeypoint.new(1, c2),
+	})
+end
 
-	local a0 = root:FindFirstChild("TrailAttach0") :: Attachment?
-	if not a0 then
-		a0 = Instance.new("Attachment")
-		a0.Name = "TrailAttach0"
-		a0.Position = Vector3.new(0, 1.35, 0.65)
-		a0.Parent = root
+local function clearPlayerTrailFX(p: Player)
+	local st = playerTrailStates[p]
+	if not st then
+		return
 	end
-	local a1 = root:FindFirstChild("TrailAttach1") :: Attachment?
-	if not a1 then
-		a1 = Instance.new("Attachment")
-		a1.Name = "TrailAttach1"
-		a1.Position = Vector3.new(0, -1.35, 0.65)
-		a1.Parent = root
+	if st.mainTrail then st.mainTrail:Destroy() end
+	if st.coreTrail then st.coreTrail:Destroy() end
+	if st.auraEmitter then st.auraEmitter:Destroy() end
+	if st.runBurstEmitter then st.runBurstEmitter:Destroy() end
+	if st.light then st.light:Destroy() end
+	playerTrailStates[p] = nil
+end
+
+local function resolvePlayerTrailId(p: Player): string
+	if p == localPlayer then
+		local previewId = tostring(localPlayer:GetAttribute("PreviewTrailId") or "")
+		if previewId ~= "" then
+			return previewId
+		end
+		return equippedTrailId
 	end
-	local ac0 = root:FindFirstChild("TrailCoreA0") :: Attachment?
-	if not ac0 then
-		ac0 = Instance.new("Attachment")
-		ac0.Name = "TrailCoreA0"
-		ac0.Position = Vector3.new(0, 0.55, 0.65)
-		ac0.Parent = root
+	return tostring(p:GetAttribute("EquippedTrail") or "")
+end
+
+local function ensureAttachment(root: BasePart, name: string, pos: Vector3): Attachment
+	local att = root:FindFirstChild(name)
+	if att and att:IsA("Attachment") then
+		att.Position = pos
+		return att
 	end
-	local ac1 = root:FindFirstChild("TrailCoreA1") :: Attachment?
-	if not ac1 then
-		ac1 = Instance.new("Attachment")
-		ac1.Name = "TrailCoreA1"
-		ac1.Position = Vector3.new(0, -0.55, 0.65)
-		ac1.Parent = root
+	local created = Instance.new("Attachment")
+	created.Name = name
+	created.Position = pos
+	created.Parent = root
+	return created
+end
+
+local function applyTrailToPlayer(p: Player, char: Model?)
+	clearPlayerTrailFX(p)
+	if not char or not char.Parent then
+		return
+	end
+	local trailId = resolvePlayerTrailId(p)
+	local def = findTrailDef(trailId)
+	if not def then
+		return
 	end
 
-	local def = findTrailDef(equippedTrailId)
+	local root = char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart", 3)
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	-- Guard against async yield mismatch (respawn or trail change during WaitForChild)
+	if p.Character ~= char or resolvePlayerTrailId(p) ~= trailId then
+		return
+	end
+
+	local a0 = ensureAttachment(root, "TrailAttach0", Vector3.new(0, 1.35, 0.55))
+	local a1 = ensureAttachment(root, "TrailAttach1", Vector3.new(0, -1.35, 0.55))
+	local ac0 = ensureAttachment(root, "TrailCoreA0", Vector3.new(0, 0.52, 0.55))
+	local ac1 = ensureAttachment(root, "TrailCoreA1", Vector3.new(0, -0.52, 0.55))
+
+	local isRainbow = (def.isRainbow == true)
+	local baseLifetime = 0.48 + math.min(0.72, def.tier * 0.07)
+	local colorSeq = if isRainbow then makeRainbowColorSeq(0) else makeGradientColorSeq(def.colorPrimary, def.colorSecondary)
+
 	local trail = Instance.new("Trail")
 	trail.Name = "RangerSpeedTrail"
 	trail.Attachment0 = a0
 	trail.Attachment1 = a1
-	trail.Lifetime = 0.5 + math.min(0.65, def.tier * 0.06)
-	trail.MinLength = 0.08
-	trail.LightEmission = 0.25
-	trail.Color = ColorSequence.new(def.colorPrimary, def.colorSecondary)
+	trail.FaceCamera = true
+	trail.Lifetime = baseLifetime
+	trail.MinLength = 0.06
+	trail.LightEmission = if def.tier >= 6 then 0.55 elseif def.tier >= 3 then 0.36 else 0.22
+	trail.Color = colorSeq
 	trail.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.08),
+		NumberSequenceKeypoint.new(0, 0.06),
+		NumberSequenceKeypoint.new(0.7, 0.35),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	trail.WidthScale = NumberSequence.new(1, 0)
+	trail.WidthScale = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.0),
+		NumberSequenceKeypoint.new(0.65, 0.65),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	trail.Enabled = false
 	trail.Parent = root
-	activeTrail = trail
 
+	local core: Trail? = nil
 	if def.tier >= 3 then
-		local core = Instance.new("Trail")
-		core.Name = "RangerTrailCore"
-		core.Attachment0 = ac0
-		core.Attachment1 = ac1
-		core.Lifetime = trail.Lifetime * 0.72
-		core.MinLength = 0.08
-		core.LightEmission = 0.25
-		core.Color = ColorSequence.new(Color3.new(1, 1, 1), def.colorPrimary)
-		core.WidthScale = NumberSequence.new(1, 0)
-		core.Parent = root
-		activeTrailCore = core
+		local c = Instance.new("Trail")
+		c.Name = "RangerTrailCore"
+		c.Attachment0 = ac0
+		c.Attachment1 = ac1
+		c.FaceCamera = true
+		c.Lifetime = baseLifetime * 0.72
+		c.MinLength = 0.06
+		c.LightEmission = 0.55
+		c.Color = ColorSequence.new(Color3.new(1, 1, 1), def.colorPrimary)
+		c.WidthScale = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.85),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		c.Enabled = false
+		c.Parent = root
+		core = c
 	end
 
-	-- Per-Trail Unique Body Aura Particle VFX
+	local aura: ParticleEmitter? = nil
+	local runBurst: ParticleEmitter? = nil
+	local lt: PointLight? = nil
+	local baseAuraRate = 6 + def.tier * 2.5
+
 	if not lowVFXEnabled then
 		local auraParent = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or root
-		local aura = Instance.new("ParticleEmitter")
-		aura.Name = "TrailAuraEmitter"
-		aura.Color = ColorSequence.new(def.colorPrimary, def.colorSecondary)
-		aura.LightEmission = 0.22
-		aura.Lifetime = NumberRange.new(0.45, 0.85 + def.tier * 0.05)
-		aura.Rate = 6 + def.tier * 2.5
-		aura.Speed = NumberRange.new(1.5, 4.0 + def.tier * 0.4)
-		aura.SpreadAngle = Vector2.new(180, 180)
-		aura.Drag = 2.0
-		aura.RotSpeed = NumberRange.new(-140, 140)
-		aura.Size = NumberSequence.new({
+		local em = Instance.new("ParticleEmitter")
+		em.Name = "TrailAuraEmitter"
+		em.Color = colorSeq
+		em.LightEmission = if def.tier >= 6 then 0.38 else 0.22
+		em.Lifetime = NumberRange.new(0.45, 0.85 + def.tier * 0.05)
+		em.Rate = baseAuraRate
+		em.Speed = NumberRange.new(1.5, 4.0 + def.tier * 0.4)
+		em.SpreadAngle = Vector2.new(180, 180)
+		em.Drag = 2.0
+		em.RotSpeed = NumberRange.new(-140, 140)
+		em.Size = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0.18 + def.tier * 0.03),
 			NumberSequenceKeypoint.new(0.5, 0.32 + def.tier * 0.04),
 			NumberSequenceKeypoint.new(1, 0),
 		})
-		aura.Transparency = NumberSequence.new({
+		em.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0.15),
 			NumberSequenceKeypoint.new(1, 1),
 		})
 		if def.id == "BreezeTrail" then
-			aura.EmissionDirection = Enum.NormalId.Back
-			aura.SpreadAngle = Vector2.new(35, 35)
+			em.EmissionDirection = Enum.NormalId.Back
+			em.SpreadAngle = Vector2.new(35, 35)
 		elseif def.id == "LeafTrail" then
-			aura.Acceleration = Vector3.new(0, -6, 0)
-			aura.Rate = 12
+			em.Acceleration = Vector3.new(0, -6, 0)
+			em.Rate = 12
+		elseif def.id == "HydroTrail" then
+			em.Acceleration = Vector3.new(0, -8, 0)
+			em.Rate = 14
 		elseif def.id == "CrimsonTrail" or def.id == "SparkTrail" then
-			aura.Acceleration = Vector3.new(0, 12, 0)
-			aura.Speed = NumberRange.new(3, 8)
+			em.Acceleration = Vector3.new(0, 12, 0)
+			em.Speed = NumberRange.new(3, 8)
 		elseif def.id == "FrostTrail" then
-			aura.Acceleration = Vector3.new(0, -4, 0)
-			aura.Rate = 18
+			em.Acceleration = Vector3.new(0, -4, 0)
+			em.Rate = 18
 		elseif def.id == "VoltTrail" or def.id == "PlasmaTrail" then
-			aura.Speed = NumberRange.new(5, 11)
-			aura.Lifetime = NumberRange.new(0.2, 0.45)
+			em.Speed = NumberRange.new(5, 11)
+			em.Lifetime = NumberRange.new(0.2, 0.45)
 		elseif def.tier >= 9 then
-			aura.Rate = 26
-			aura.Acceleration = Vector3.new(0, 8, 0)
+			em.Rate = 26
+			em.Acceleration = Vector3.new(0, 8, 0)
 		end
-		aura.Parent = auraParent
-		activeAuraEmitter = aura
+		baseAuraRate = em.Rate
+		em.Enabled = false
+		em.Parent = auraParent
+		aura = em
+
+		-- Rear-streaming burst particles when actively running or training on treadmill
+		local rb = Instance.new("ParticleEmitter")
+		rb.Name = "TrailRunBurst"
+		rb.Color = colorSeq
+		rb.LightEmission = if def.tier >= 5 then 0.45 else 0.25
+		rb.EmissionDirection = Enum.NormalId.Back
+		rb.SpreadAngle = Vector2.new(24, 24)
+		rb.Speed = NumberRange.new(4, 10 + def.tier * 0.6)
+		rb.Lifetime = NumberRange.new(0.28, 0.55)
+		rb.Rate = 10 + def.tier * 2
+		rb.Size = NumberSequence.new(0.26 + def.tier * 0.02, 0)
+		rb.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.12),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		rb.Enabled = false
+		rb.Parent = root
+		runBurst = rb
 
 		if def.tier >= 5 then
-			local lt = Instance.new("PointLight")
-			lt.Name = "TrailBodyGlow"
-			lt.Color = def.colorPrimary
-			lt.Range = 7
-			lt.Brightness = 0.28
-			lt.Shadows = false
-			lt.Parent = root
-			activeTrailLight = lt
+			local pl = Instance.new("PointLight")
+			pl.Name = "TrailBodyGlow"
+			pl.Color = def.colorPrimary
+			pl.Range = 7
+			pl.Brightness = 0.28
+			pl.Shadows = false
+			pl.Parent = root
+			lt = pl
+		end
+	end
+
+	playerTrailStates[p] = {
+		trailId = trailId,
+		char = char,
+		root = root,
+		mainTrail = trail,
+		coreTrail = core,
+		auraEmitter = aura,
+		runBurstEmitter = runBurst,
+		light = lt,
+		baseLifetime = baseLifetime,
+		baseAuraRate = baseAuraRate,
+		isRainbow = isRainbow,
+	}
+end
+
+local function applyAllTrackedPlayerTrails()
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then
+			task.spawn(applyTrailToPlayer, p, p.Character)
 		end
 	end
 end
+
+local function cleanupPlayerTracking(p: Player)
+	clearPlayerTrailFX(p)
+	local conns = playerConns[p]
+	if conns then
+		for _, c in ipairs(conns) do
+			c:Disconnect()
+		end
+		playerConns[p] = nil
+	end
+end
+
+local function setupPlayerTracking(p: Player)
+	if playerConns[p] then
+		return
+	end
+	local conns: { RBXScriptConnection } = {}
+	playerConns[p] = conns
+
+	table.insert(conns, p.CharacterAdded:Connect(function(ch)
+		task.wait(0.15)
+		if p.Parent and p.Character == ch then
+			applyTrailToPlayer(p, ch)
+		end
+	end))
+	table.insert(conns, p.CharacterRemoving:Connect(function()
+		clearPlayerTrailFX(p)
+	end))
+	if p ~= localPlayer then
+		table.insert(conns, p:GetAttributeChangedSignal("EquippedTrail"):Connect(function()
+			if p.Character then
+				applyTrailToPlayer(p, p.Character)
+			end
+		end))
+	end
+	if p.Character then
+		task.spawn(applyTrailToPlayer, p, p.Character)
+	end
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+	setupPlayerTracking(p)
+end
+Players.PlayerAdded:Connect(setupPlayerTracking)
+Players.PlayerRemoving:Connect(cleanupPlayerTracking)
+
+localPlayer:GetAttributeChangedSignal("PreviewTrailId"):Connect(function()
+	if localPlayer.Character then
+		applyTrailToPlayer(localPlayer, localPlayer.Character)
+	end
+end)
 
 local function captureDefaultHipHeight(char: Model)
 	local hum = char:FindFirstChildOfClass("Humanoid")
@@ -613,19 +787,18 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		local nextLow = profile.settings.lowVFX == true
 		if nextLow ~= lowVFXEnabled then
 			lowVFXEnabled = nextLow
-			if localPlayer.Character then
-				applyTrailToCharacter(localPlayer.Character)
-			end
+			applyAllTrackedPlayerTrails()
 		end
 	end
 	if profile.equippedLasso and profile.equippedLasso ~= equippedLassoId then
 		equippedLassoId = profile.equippedLasso
 		scheduleHeldRebuild()
 	end
-	if profile.equippedTrail ~= equippedTrailId then
-		equippedTrailId = profile.equippedTrail
+	local nextTrail = tostring(profile.equippedTrail or "")
+	if nextTrail ~= equippedTrailId then
+		equippedTrailId = nextTrail
 		if localPlayer.Character then
-			applyTrailToCharacter(localPlayer.Character)
+			applyTrailToPlayer(localPlayer, localPlayer.Character)
 		end
 	end
 	if profile.equippedVehicle ~= equippedVehicleId then
@@ -678,7 +851,6 @@ end)
 localPlayer.CharacterAdded:Connect(function(char)
 	task.wait(0.2)
 	captureDefaultHipHeight(char)
-	applyTrailToCharacter(char)
 	if isRidingVehicle then
 		setRidingVehicle(true)
 	elseif tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
@@ -689,7 +861,6 @@ localPlayer.CharacterAdded:Connect(function(char)
 end)
 if localPlayer.Character then
 	captureDefaultHipHeight(localPlayer.Character)
-	applyTrailToCharacter(localPlayer.Character)
 	if tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
 		rebuildMountVisual()
 	else
@@ -796,6 +967,48 @@ RunService.RenderStepped:Connect(function(dt: number)
 	else
 		for i, crateM in ipairs(towedCrateVisuals) do
 			crateM:PivotTo(root.CFrame * CFrame.new(0, 3.85 + (i - 1) * 2.15, -0.35))
+		end
+	end
+
+	-- Throttled (~15 Hz) running-only Trail VFX toggle, speed scaling, and Rainbow hue shift
+	trailUpdateAccum += dt
+	if trailUpdateAccum >= 0.065 then
+		trailUpdateAccum = 0
+		local cam = Workspace.CurrentCamera
+		local camPos = if cam then cam.CFrame.Position else root.Position
+		local nowSec = os.clock()
+		for p, st in pairs(playerTrailStates) do
+			local stRoot = st.root
+			if not stRoot or not stRoot.Parent then
+				continue
+			end
+			local dist = (stRoot.Position - camPos).Magnitude
+			local isRunning = false
+			if dist <= 160 then
+				local v = stRoot.AssemblyLinearVelocity
+				local horizSpeed = math.sqrt(v.X * v.X + v.Z * v.Z)
+				local onTread = p:GetAttribute("OnTreadmill") == true
+				isRunning = (horizSpeed > 1.8) or onTread
+				if isRunning then
+					local lifeScale = math.clamp(0.78 + horizSpeed / 65, 0.78, 1.55)
+					if st.mainTrail then
+						st.mainTrail.Lifetime = st.baseLifetime * lifeScale
+						if st.isRainbow then
+							st.mainTrail.Color = makeRainbowColorSeq((nowSec * 0.45) % 1)
+						end
+					end
+					if st.coreTrail then
+						st.coreTrail.Lifetime = st.baseLifetime * 0.72 * lifeScale
+					end
+					if st.auraEmitter then
+						st.auraEmitter.Rate = st.baseAuraRate * math.clamp(0.8 + horizSpeed / 45, 0.8, 2.2)
+					end
+				end
+			end
+			if st.mainTrail then st.mainTrail.Enabled = isRunning end
+			if st.coreTrail then st.coreTrail.Enabled = isRunning end
+			if st.auraEmitter then st.auraEmitter.Enabled = isRunning end
+			if st.runBurstEmitter then st.runBurstEmitter.Enabled = isRunning end
 		end
 	end
 end)

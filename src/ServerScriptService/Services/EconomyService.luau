@@ -125,7 +125,10 @@ function EconomyService.Init()
 		AnalyticsTracker.LogEconomy(player, false, "Coins", def.cost, profile.coins, "Shop", "Trail_" .. trailId)
 		PlotService.RefreshPlotBoardVisuals(player)
 		DataService.SyncProfile(player)
-		Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. def.name .. " (" .. def.speedMultiplier .. "x Speed)!", Color3.fromRGB(0, 224, 255))
+		local msg = if def.cashBonus > 0
+			then string.format("Purchased & Equipped %s (%sx Speed, +%d%% Cash)!", def.name, FormatUtil.Multiplier(def.speedMultiplier), math.round(def.cashBonus * 100))
+			else string.format("Purchased & Equipped %s (%sx Speed)!", def.name, FormatUtil.Multiplier(def.speedMultiplier))
+		Remotes.Get("NotifyClient"):FireClient(player, msg, Color3.fromRGB(0, 224, 255))
 	end)
 
 	Remotes.Get("EquipTrail").OnServerEvent:Connect(function(player, trailId)

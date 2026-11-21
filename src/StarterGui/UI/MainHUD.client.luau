@@ -2653,6 +2653,12 @@ timerLbl.TextXAlignment = Enum.TextXAlignment.Left
 local renderActiveModal: () -> ()
 local lastAutoZoneModal: string? = nil
 local dismissedStandZoneModal: string? = nil
+local trailState: {
+	activePreviewId: string?,
+	previewBar: Frame?,
+	stopPreview: (() -> ())?,
+	refreshLive: (() -> ())?,
+} = {}
 
 openModal = function(name: string?, fromStandZone: boolean?)
 	if name == nil and not fromStandZone and lastAutoZoneModal then
@@ -2662,6 +2668,9 @@ openModal = function(name: string?, fromStandZone: boolean?)
 		currentModal = name
 	else
 		currentModal = if currentModal == name then nil else name
+	end
+	if currentModal ~= nil and trailState.activePreviewId ~= nil and trailState.stopPreview then
+		trailState.stopPreview()
 	end
 	if currentModal == "Fuse" then
 		fusePickerSlot = nil
@@ -2967,148 +2976,583 @@ do
 	end
 end
 
--- A2. DEDICATED TRAILS SHOP MODAL (Zero-Blink In-Place Updates!)
-local trailsWindow, trailsScroll = makeDedicatedModal("TrailsModal", "Trails Shop", Color3.fromRGB(58, 224, 255), Color3.fromRGB(22, 138, 228), true, 198, 286)
-local trailCardCache: { [string]: { eqBtn: TextButton, cashBtn: TextButton, rbxBtn: TextButton? } } = {}
+-- A2. DEDICATED TRAILS SHOP MODAL (Rarity Tabs, Live Preview, Affordability & Zero-Blink Updates)
+local trailsWindow, trailsScroll = makeDedicatedModal("TrailsModal", "Trails Shop", Color3.fromRGB(58, 224, 255), Color3.fromRGB(22, 138, 228), true, 198, 298)
+local renderTrailsModal: () -> ()
+do
+	trailsWindow.Size = UDim2.fromOffset(670, 468)
+	trailsScroll.Position = UDim2.fromOffset(12, 128)
+	trailsScroll.Size = UDim2.new(1, -24, 1, -138)
 
-local function refreshTrailCardState(t: Types.TrailDefinition, refs: { eqBtn: TextButton, cashBtn: TextButton, rbxBtn: TextButton? })
-	if not profile then return end
-	local owned = profile.ownedTrails[t.id] == true
-	local eq = profile.equippedTrail == t.id
-	refs.eqBtn.Visible = owned
-	refs.eqBtn.BackgroundColor3 = if eq then Color3.fromRGB(142, 224, 52) else Color3.fromRGB(88, 224, 52)
-	refs.eqBtn.Text = if eq then "Unequip" else "Equip"
-	refs.cashBtn.Visible = not owned
-	if refs.rbxBtn then
-		refs.rbxBtn.Visible = not owned
+	local TRAIL_CATEGORIES: { string } = { "All", "Owned", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
+	local TRAIL_CAT_COLORS: { [string]: Color3 } = {
+		All = Color3.fromRGB(48, 186, 255),
+		Owned = Color3.fromRGB(74, 214, 112),
+	}
+	local selectedTrailCategory = "All"
+
+	type TrailCardRefs = {
+		card: Frame,
+		statusBadge: TextLabel,
+		prevBtn: TextButton,
+		eqBtn: TextButton,
+		cashBtn: TextButton,
+		rbxBtn: TextButton?,
+	}
+	local trailCardCache: { [string]: TrailCardRefs } = {}
+	local trailCategoryBtns: { [string]: { btn: TextButton, stroke: UIStroke } } = {}
+
+	-- Top Status Bar inside TrailsModal: Cash balance, Equipped summary & quick Unequip button
+	local trailStatusBar = Instance.new("Frame")
+	trailStatusBar.Name = "TrailStatusBar"
+	trailStatusBar.Size = UDim2.new(1, -24, 0, 34)
+	trailStatusBar.Position = UDim2.fromOffset(12, 54)
+	trailStatusBar.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+	trailStatusBar.Parent = trailsWindow
+	makeCorner(trailStatusBar, 8)
+	makeStroke(trailStatusBar, 1.8, Color3.fromRGB(46, 56, 76))
+
+	local trailCashPill = Instance.new("Frame")
+	trailCashPill.Size = UDim2.fromOffset(156, 26)
+	trailCashPill.Position = UDim2.fromOffset(6, 4)
+	trailCashPill.BackgroundColor3 = Color3.fromRGB(26, 48, 32)
+	trailCashPill.Parent = trailStatusBar
+	makeCorner(trailCashPill, 6)
+	makeStroke(trailCashPill, 1.6, Color3.fromRGB(78, 212, 114))
+	local trailCashLbl = makeOutlinedLabel(trailCashPill, "💵 $0", UDim2.new(1, -8, 1, -4), UDim2.fromOffset(4, 2), Color3.fromRGB(132, 255, 148), 1.8)
+
+	local trailEqLbl = makeOutlinedLabel(
+		trailStatusBar,
+		"Equipped: None",
+		UDim2.new(1, -274, 1, -4),
+		UDim2.fromOffset(168, 2),
+		Color3.fromRGB(220, 236, 255),
+		1.8
+	)
+	trailEqLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+	local trailUnequipTopBtn = Instance.new("TextButton")
+	trailUnequipTopBtn.Size = UDim2.fromOffset(96, 26)
+	trailUnequipTopBtn.Position = UDim2.new(1, -102, 0, 4)
+	trailUnequipTopBtn.BackgroundColor3 = Color3.fromRGB(224, 72, 66)
+	trailUnequipTopBtn.Text = "Unequip"
+	trailUnequipTopBtn.TextColor3 = Color3.new(1, 1, 1)
+	trailUnequipTopBtn.Font = Enum.Font.FredokaOne
+	trailUnequipTopBtn.TextScaled = true
+	trailUnequipTopBtn.Visible = false
+	trailUnequipTopBtn.Parent = trailStatusBar
+	makeCorner(trailUnequipTopBtn, 6)
+	makeStroke(trailUnequipTopBtn, 1.8)
+	makeTextStroke(trailUnequipTopBtn, 1.6)
+	trailUnequipTopBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		Remotes.Get("EquipTrail"):FireServer("")
+	end)
+
+	-- Rarity Filter Bar inside TrailsModal
+	local trailRarityBar = Instance.new("ScrollingFrame")
+	trailRarityBar.Name = "TrailRarityBar"
+	trailRarityBar.Size = UDim2.new(1, -24, 0, 32)
+	trailRarityBar.Position = UDim2.fromOffset(12, 92)
+	trailRarityBar.BackgroundTransparency = 1
+	trailRarityBar.BorderSizePixel = 0
+	trailRarityBar.ScrollBarThickness = 0
+	trailRarityBar.ScrollingDirection = Enum.ScrollingDirection.X
+	trailRarityBar.AutomaticCanvasSize = Enum.AutomaticSize.X
+	trailRarityBar.CanvasSize = UDim2.fromScale(0, 0)
+	trailRarityBar.Parent = trailsWindow
+
+	local trailRarityList = Instance.new("UIListLayout")
+	trailRarityList.FillDirection = Enum.FillDirection.Horizontal
+	trailRarityList.VerticalAlignment = Enum.VerticalAlignment.Center
+	trailRarityList.Padding = UDim.new(0, 6)
+	trailRarityList.SortOrder = Enum.SortOrder.LayoutOrder
+	trailRarityList.Parent = trailRarityBar
+
+	-- Floating Live Preview Bar (visible while testing a trail around the map before buying)
+	local trailPreviewBar = Instance.new("Frame")
+	trailPreviewBar.Name = "TrailPreviewBar"
+	trailPreviewBar.AnchorPoint = Vector2.new(0.5, 0)
+	trailPreviewBar.Size = UDim2.fromOffset(540, 54)
+	trailPreviewBar.Position = UDim2.new(0.5, 0, 0, 14)
+	trailPreviewBar.BackgroundColor3 = Color3.fromRGB(22, 28, 42)
+	trailPreviewBar.Visible = false
+	trailPreviewBar.ZIndex = 40
+	trailPreviewBar.Parent = gui
+	makeCorner(trailPreviewBar, 10)
+	makeStroke(trailPreviewBar, 2.6, Color3.fromRGB(58, 224, 255))
+	trailState.previewBar = trailPreviewBar
+
+	local previewInfoLbl = makeOutlinedLabel(
+		trailPreviewBar,
+		"👁 Previewing Trail • Run to test!",
+		UDim2.new(1, -264, 1, -8),
+		UDim2.fromOffset(10, 4),
+		Color3.new(1, 1, 1),
+		2.0
+	)
+	previewInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
+	previewInfoLbl.ZIndex = 41
+
+	local previewActionBtn = Instance.new("TextButton")
+	previewActionBtn.Size = UDim2.fromOffset(106, 36)
+	previewActionBtn.Position = UDim2.new(1, -250, 0, 9)
+	previewActionBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
+	previewActionBtn.Text = "Buy"
+	previewActionBtn.TextColor3 = Color3.new(1, 1, 1)
+	previewActionBtn.Font = Enum.Font.FredokaOne
+	previewActionBtn.TextScaled = true
+	previewActionBtn.ZIndex = 41
+	previewActionBtn.Parent = trailPreviewBar
+	makeCorner(previewActionBtn, 8)
+	makeStroke(previewActionBtn, 2.0)
+	makeTextStroke(previewActionBtn, 1.8)
+
+	local previewShopBtn = Instance.new("TextButton")
+	previewShopBtn.Size = UDim2.fromOffset(68, 36)
+	previewShopBtn.Position = UDim2.new(1, -138, 0, 9)
+	previewShopBtn.BackgroundColor3 = Color3.fromRGB(48, 178, 248)
+	previewShopBtn.Text = "Shop"
+	previewShopBtn.TextColor3 = Color3.new(1, 1, 1)
+	previewShopBtn.Font = Enum.Font.FredokaOne
+	previewShopBtn.TextScaled = true
+	previewShopBtn.ZIndex = 41
+	previewShopBtn.Parent = trailPreviewBar
+	makeCorner(previewShopBtn, 8)
+	makeStroke(previewShopBtn, 2.0)
+	makeTextStroke(previewShopBtn, 1.8)
+
+	local previewStopBtn = Instance.new("TextButton")
+	previewStopBtn.Size = UDim2.fromOffset(60, 36)
+	previewStopBtn.Position = UDim2.new(1, -64, 0, 9)
+	previewStopBtn.BackgroundColor3 = Color3.fromRGB(224, 72, 66)
+	previewStopBtn.Text = "Stop"
+	previewStopBtn.TextColor3 = Color3.new(1, 1, 1)
+	previewStopBtn.Font = Enum.Font.FredokaOne
+	previewStopBtn.TextScaled = true
+	previewStopBtn.ZIndex = 41
+	previewStopBtn.Parent = trailPreviewBar
+	makeCorner(previewStopBtn, 8)
+	makeStroke(previewStopBtn, 2.0)
+	makeTextStroke(previewStopBtn, 1.8)
+
+	local previewEndsAt = 0
+	local previewToken = 0
+
+	local function findTrailConfigById(trailId: string): Types.TrailDefinition?
+		for _, t in ipairs(TrailConfig) do
+			if t.id == trailId then
+				return t
+			end
+		end
+		return nil
 	end
-end
 
-local function renderTrailsModal()
-	if not profile then return end
-	if next(trailCardCache) ~= nil then
+	local function refreshTrailPreviewBar()
+		if not trailState.activePreviewId then
+			trailPreviewBar.Visible = false
+			return
+		end
+		local def = findTrailConfigById(trailState.activePreviewId)
+		if not def then
+			trailPreviewBar.Visible = false
+			return
+		end
+		local rem = math.max(0, math.ceil(previewEndsAt - os.clock()))
+		previewInfoLbl.Text = string.format("👁 PREVIEW: %s (%s) • Run! %ds", def.name, def.rarity or "Common", rem)
+
+		local owned = profile ~= nil and profile.ownedTrails[def.id] == true
+		local isEq = profile ~= nil and profile.equippedTrail == def.id
+		if owned then
+			if isEq then
+				previewActionBtn.Visible = false
+			else
+				previewActionBtn.Visible = true
+				previewActionBtn.Text = "Equip"
+				previewActionBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
+			end
+		else
+			previewActionBtn.Visible = true
+			previewActionBtn.Text = if def.cost == 0 then "FREE" else ("Buy $" .. FormatUtil.Number(def.cost))
+			local canAfford = profile ~= nil and (profile.coins >= def.cost)
+			previewActionBtn.BackgroundColor3 = if canAfford then Color3.fromRGB(88, 224, 52) else Color3.fromRGB(116, 66, 72)
+		end
+		trailPreviewBar.Visible = true
+	end
+
+	local function refreshTrailCardState(t: Types.TrailDefinition, refs: TrailCardRefs)
+		if not profile then return end
+		local owned = profile.ownedTrails[t.id] == true
+		local eq = profile.equippedTrail == t.id
+		local isPreviewing = (trailState.activePreviewId == t.id)
+
+		refs.statusBadge.Visible = owned
+		if owned then
+			refs.statusBadge.Text = if eq then "EQUIPPED" else "OWNED"
+			refs.statusBadge.BackgroundColor3 = if eq then Color3.fromRGB(248, 194, 46) else Color3.fromRGB(48, 186, 255)
+		end
+
+		refs.prevBtn.BackgroundColor3 = if isPreviewing then Color3.fromRGB(248, 178, 46) else Color3.fromRGB(54, 152, 245)
+		refs.prevBtn.Text = if isPreviewing then "👁 Previewing..." else "👁 Preview"
+
+		refs.eqBtn.Visible = owned
+		refs.eqBtn.BackgroundColor3 = if eq then Color3.fromRGB(226, 78, 68) else Color3.fromRGB(88, 224, 52)
+		refs.eqBtn.Text = if eq then "Unequip" else "Equip"
+
+		refs.cashBtn.Visible = not owned
+		if not owned then
+			local canAfford = profile.coins >= t.cost
+			refs.cashBtn.BackgroundColor3 = if canAfford then Color3.fromRGB(88, 224, 52) else Color3.fromRGB(116, 66, 72)
+		end
+		if refs.rbxBtn then
+			refs.rbxBtn.Visible = not owned
+		end
+	end
+
+	local function refreshTrailStatusAndTabs()
+		if not profile then return end
+		trailCashLbl.Text = "💵 $" .. FormatUtil.Number(profile.coins or 0)
+
+		local eqDef = if profile.equippedTrail ~= "" then findTrailConfigById(profile.equippedTrail) else nil
+		if eqDef then
+			local cashText = if eqDef.cashBonus > 0 then string.format(" • +%d%% $", math.round(eqDef.cashBonus * 100)) else ""
+			trailEqLbl.Text = string.format("Equipped: %s (x%s Spd%s)", eqDef.name, FormatUtil.Multiplier(eqDef.speedMultiplier), cashText)
+			trailEqLbl.TextColor3 = Color3.fromRGB(142, 255, 168)
+			trailUnequipTopBtn.Visible = true
+		else
+			trailEqLbl.Text = "Equipped: None"
+			trailEqLbl.TextColor3 = Color3.fromRGB(205, 214, 230)
+			trailUnequipTopBtn.Visible = false
+		end
+
+		-- Count trails per category
+		local counts: { [string]: number } = { All = #TrailConfig, Owned = 0 }
+		for _, t in ipairs(TrailConfig) do
+			local rar = t.rarity or "Common"
+			counts[rar] = (counts[rar] or 0) + 1
+			if profile.ownedTrails[t.id] == true then
+				counts.Owned += 1
+			end
+		end
+
+		for _, cat in ipairs(TRAIL_CATEGORIES) do
+			local tabRefs = trailCategoryBtns[cat]
+			if tabRefs then
+				local baseCol = TRAIL_CAT_COLORS[cat] or (GameConfig.RARITY_COLORS :: any)[cat] or Color3.fromRGB(168, 182, 172)
+				local isSel = (selectedTrailCategory == cat)
+				tabRefs.btn.Text = string.format("%s (%d)", cat, counts[cat] or 0)
+				tabRefs.btn.BackgroundColor3 = if isSel then baseCol else baseCol:Lerp(Color3.fromRGB(24, 28, 38), 0.58)
+				tabRefs.stroke.Color = if isSel then Color3.new(1, 1, 1) else Color3.fromRGB(18, 20, 26)
+				tabRefs.stroke.Thickness = if isSel then 2.4 else 1.5
+			end
+		end
+
 		for _, t in ipairs(TrailConfig) do
 			local refs = trailCardCache[t.id]
 			if refs then
-				refreshTrailCardState(t, refs)
+				local owned = profile.ownedTrails[t.id] == true
+				local show = if selectedTrailCategory == "All"
+					then true
+					elseif selectedTrailCategory == "Owned" then owned
+					else (t.rarity or "Common") == selectedTrailCategory
+				refs.card.Visible = show
 			end
 		end
-		return
 	end
 
-	clearScrollItems(trailsScroll)
-	for _, t in ipairs(TrailConfig) do
-		local robuxCost = t.robuxPrice or 0
+	trailState.stopPreview = function()
+		previewToken += 1
+		trailState.activePreviewId = nil
+		localPlayer:SetAttribute("PreviewTrailId", "")
+		trailPreviewBar.Visible = false
+		if currentModal == "Trails" and profile then
+			for _, t in ipairs(TrailConfig) do
+				local refs = trailCardCache[t.id]
+				if refs then
+					refreshTrailCardState(t, refs)
+				end
+			end
+		end
+	end
 
-		local card = Instance.new("Frame")
-		card.Name = "TrailCard_" .. t.id
-		card.BackgroundColor3 = Color3.new(1, 1, 1)
-		card.Parent = trailsScroll
-		makeCorner(card, 10)
-		makeStroke(card, 2.8, Color3.fromRGB(16, 18, 24))
-		makeGradient(card, t.colorPrimary:Lerp(Color3.new(1, 1, 1), 0.45), t.colorSecondary:Lerp(Color3.fromRGB(18, 22, 34), 0.15), 90)
+	local function startTrailPreview(trailId: string)
+		local def = findTrailConfigById(trailId)
+		if not def then return end
 
-		-- Bold Trail Name + Rarity Subtitle
-		makeOutlinedLabel(card, t.name, UDim2.new(1, -10, 0, 30), UDim2.fromOffset(5, 6), Color3.new(1, 1, 1), 2.5)
-		makeOutlinedLabel(card, t.rarity or "Common", UDim2.new(1, -10, 0, 20), UDim2.fromOffset(5, 34), t.colorPrimary:Lerp(Color3.fromRGB(255, 214, 92), 0.35), 2.0)
+		previewToken += 1
+		local myToken = previewToken
+		trailState.activePreviewId = trailId
+		previewEndsAt = os.clock() + 15
+		localPlayer:SetAttribute("PreviewTrailId", trailId)
 
-		-- Stylized Running Silhouette + Sweeping Cape Preview
-		local vpBox = Instance.new("Frame")
-		vpBox.Size = UDim2.new(1, -18, 0, 140)
-		vpBox.Position = UDim2.fromOffset(9, 56)
-		vpBox.BackgroundTransparency = 1
-		vpBox.Parent = card
-		setViewportThumbnail(vpBox, function()
-			return AnimalVisualBuilder.BuildTrailRunnerPreview(t.colorPrimary, t.colorSecondary)
+		-- Minimize modal so player can freely run and watch live trail VFX around the Hub
+		dismissedStandZoneModal = "Trails"
+		currentModal = nil
+		renderActiveModal()
+		refreshTrailPreviewBar()
+
+		task.spawn(function()
+			while previewToken == myToken do
+				if os.clock() >= previewEndsAt then
+					if trailState.stopPreview then
+						trailState.stopPreview()
+					end
+					break
+				end
+				refreshTrailPreviewBar()
+				task.wait(0.25)
+			end
 		end)
+	end
 
-		-- Dark Translucent Speed Pill Badge (e.g. "x4K Speed")
-		local pill = Instance.new("Frame")
-		pill.Size = UDim2.new(1, -18, 0, 30)
-		pill.Position = UDim2.fromOffset(9, 198)
-		pill.BackgroundColor3 = Color3.fromRGB(18, 22, 28)
-		pill.BackgroundTransparency = 0.25
-		pill.ZIndex = 4
-		pill.Parent = card
-		makeCorner(pill, 6)
-		makeStroke(pill, 1.8)
-		local speedLbl = makeOutlinedLabel(
-			pill,
-			string.format("<font color=\"#78FF4A\">x%s</font> Speed", FormatUtil.Multiplier(t.speedMultiplier)),
-			UDim2.new(1, -8, 1, -4),
-			UDim2.fromOffset(4, 2),
-			Color3.new(1, 1, 1),
-			2.0
-		)
-		speedLbl.RichText = true
-		speedLbl.ZIndex = 5
+	previewActionBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		local pid = trailState.activePreviewId
+		if not pid or not profile then return end
+		if profile.ownedTrails[pid] then
+			Remotes.Get("EquipTrail"):FireServer(pid)
+			if trailState.stopPreview then
+				trailState.stopPreview()
+			end
+		else
+			Remotes.Get("BuyTrail"):FireServer(pid)
+		end
+	end)
 
-		-- Bottom Action Row: Equip/Unequip OR Cash + Robux side-by-side
-		local actRow = Instance.new("Frame")
-		actRow.Size = UDim2.new(1, -16, 0, 42)
-		actRow.Position = UDim2.new(0, 8, 1, -49)
-		actRow.BackgroundTransparency = 1
-		actRow.ZIndex = 4
-		actRow.Parent = card
+	previewShopBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		if trailState.stopPreview then
+			trailState.stopPreview()
+		end
+		openModal("Trails", false)
+	end)
 
-		local eqBtn = Instance.new("TextButton")
-		eqBtn.Size = UDim2.fromScale(1, 1)
-		eqBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
-		eqBtn.Text = "Equip"
-		eqBtn.TextColor3 = Color3.new(1, 1, 1)
-		eqBtn.Font = Enum.Font.FredokaOne
-		eqBtn.TextScaled = true
-		eqBtn.Parent = actRow
-		makeCorner(eqBtn, 8)
-		makeStroke(eqBtn, 2.2)
-		makeTextStroke(eqBtn, 2.0)
-		eqBtn.MouseButton1Click:Connect(function()
+	previewStopBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		if trailState.stopPreview then
+			trailState.stopPreview()
+		end
+	end)
+
+	-- Build Rarity Filter Tabs once
+	for idx, cat in ipairs(TRAIL_CATEGORIES) do
+		local btn = Instance.new("TextButton")
+		btn.Name = "RarityTab_" .. cat
+		btn.LayoutOrder = idx
+		btn.Size = UDim2.fromOffset(0, 26)
+		btn.AutomaticSize = Enum.AutomaticSize.X
+		btn.BackgroundColor3 = TRAIL_CAT_COLORS[cat] or (GameConfig.RARITY_COLORS :: any)[cat] or Color3.fromRGB(168, 182, 172)
+		btn.Text = cat
+		btn.TextColor3 = Color3.new(1, 1, 1)
+		btn.Font = Enum.Font.FredokaOne
+		btn.TextSize = 14
+		btn.Parent = trailRarityBar
+		makeCorner(btn, 7)
+		local tabStroke = makeStroke(btn, 1.8)
+		makeTextStroke(btn, 1.6)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 10)
+		pad.PaddingRight = UDim.new(0, 10)
+		pad.Parent = btn
+
+		trailCategoryBtns[cat] = { btn = btn, stroke = tabStroke }
+		btn.MouseButton1Click:Connect(function()
 			playClickSFX()
-			local isEqNow = profile and profile.equippedTrail == t.id
-			Remotes.Get("EquipTrail"):FireServer(if isEqNow then "" else t.id)
+			selectedTrailCategory = cat
+			trailsScroll.CanvasPosition = Vector2.zero
+			refreshTrailStatusAndTabs()
 		end)
+	end
 
-		local hasRobux = robuxCost > 0
-		local cashBtn = Instance.new("TextButton")
-		cashBtn.Size = if hasRobux then UDim2.new(0.58, -3, 1, 0) else UDim2.fromScale(1, 1)
-		cashBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
-		cashBtn.Text = if t.cost == 0 then "FREE" else ("$" .. FormatUtil.Number(t.cost))
-		cashBtn.TextColor3 = Color3.new(1, 1, 1)
-		cashBtn.Font = Enum.Font.FredokaOne
-		cashBtn.TextScaled = true
-		cashBtn.Parent = actRow
-		makeCorner(cashBtn, 8)
-		makeStroke(cashBtn, 2.2)
-		makeTextStroke(cashBtn, 2.0)
-		cashBtn.MouseButton1Click:Connect(function()
-			playClickSFX()
-			Remotes.Get("BuyTrail"):FireServer(t.id)
-		end)
+	trailState.refreshLive = function()
+		if not profile then return end
+		if trailState.activePreviewId and profile.equippedTrail == trailState.activePreviewId and trailState.stopPreview then
+			trailState.stopPreview()
+		end
+		refreshTrailPreviewBar()
+		if currentModal == "Trails" and next(trailCardCache) ~= nil then
+			for _, t in ipairs(TrailConfig) do
+				local refs = trailCardCache[t.id]
+				if refs then
+					refreshTrailCardState(t, refs)
+				end
+			end
+			refreshTrailStatusAndTabs()
+		end
+	end
 
-		local rbxBtn: TextButton? = nil
-		if hasRobux then
-			local rb = Instance.new("TextButton")
-			rb.Size = UDim2.new(0.42, -3, 1, 0)
-			rb.Position = UDim2.new(0.58, 3, 0, 0)
-			rb.BackgroundColor3 = Color3.fromRGB(168, 72, 245)
-			rb.Text = "⏣ " .. tostring(robuxCost)
-			rb.TextColor3 = Color3.new(1, 1, 1)
-			rb.Font = Enum.Font.FredokaOne
-			rb.TextScaled = true
-			rb.Parent = actRow
-			makeCorner(rb, 8)
-			makeStroke(rb, 2.2)
-			makeTextStroke(rb, 2.0)
-			rb.MouseButton1Click:Connect(function()
-				playClickSFX()
-				Remotes.Get("PromptProduct"):FireServer(t.id)
-			end)
-			rbxBtn = rb
+	renderTrailsModal = function()
+		if not profile then return end
+		if next(trailCardCache) ~= nil then
+			for _, t in ipairs(TrailConfig) do
+				local refs = trailCardCache[t.id]
+				if refs then
+					refreshTrailCardState(t, refs)
+				end
+			end
+			refreshTrailStatusAndTabs()
+			return
 		end
 
-		local refs = { eqBtn = eqBtn, cashBtn = cashBtn, rbxBtn = rbxBtn }
-		trailCardCache[t.id] = refs
-		refreshTrailCardState(t, refs)
+		clearScrollItems(trailsScroll)
+		for _, t in ipairs(TrailConfig) do
+			local robuxCost = t.robuxPrice or 0
+			local rarityName = t.rarity or "Common"
+			local rarityCol = (GameConfig.RARITY_COLORS :: any)[rarityName] or Color3.fromRGB(168, 182, 172)
+
+			local card = Instance.new("Frame")
+			card.Name = "TrailCard_" .. t.id
+			card.BackgroundColor3 = Color3.new(1, 1, 1)
+			card.Parent = trailsScroll
+			makeCorner(card, 10)
+			makeStroke(card, 2.8, Color3.fromRGB(16, 18, 24))
+			makeGradient(card, t.colorPrimary:Lerp(Color3.new(1, 1, 1), 0.45), t.colorSecondary:Lerp(Color3.fromRGB(18, 22, 34), 0.15), 90)
+
+			-- Bold Trail Name
+			makeOutlinedLabel(card, t.name, UDim2.new(1, -10, 0, 26), UDim2.fromOffset(5, 5), Color3.new(1, 1, 1), 2.4)
+
+			-- Rarity Pill + Owned/Equipped Status Pill
+			local rarBadge = makeOutlinedLabel(card, rarityName, UDim2.fromOffset(92, 18), UDim2.fromOffset(8, 33), Color3.new(1, 1, 1), 1.6)
+			rarBadge.BackgroundTransparency = 0.15
+			rarBadge.BackgroundColor3 = rarityCol
+			makeCorner(rarBadge, 5)
+			makeStroke(rarBadge, 1.4, Color3.fromRGB(16, 18, 24))
+
+			local statusBadge = makeOutlinedLabel(card, "OWNED", UDim2.fromOffset(78, 18), UDim2.new(1, -86, 0, 33), Color3.new(1, 1, 1), 1.6)
+			statusBadge.BackgroundTransparency = 0.1
+			statusBadge.BackgroundColor3 = Color3.fromRGB(48, 186, 255)
+			statusBadge.Visible = false
+			makeCorner(statusBadge, 5)
+			makeStroke(statusBadge, 1.4, Color3.fromRGB(16, 18, 24))
+
+			-- Stylized Running Silhouette + Sweeping Cape Preview
+			local vpBox = Instance.new("Frame")
+			vpBox.Size = UDim2.new(1, -16, 0, 120)
+			vpBox.Position = UDim2.fromOffset(8, 54)
+			vpBox.BackgroundTransparency = 1
+			vpBox.Parent = card
+			setViewportThumbnail(vpBox, function()
+				return AnimalVisualBuilder.BuildTrailRunnerPreview(t.colorPrimary, t.colorSecondary, t.isRainbow)
+			end)
+
+			-- Dark Translucent Stat Pill Badge (Speed + Cash Bonus)
+			local pill = Instance.new("Frame")
+			pill.Size = UDim2.new(1, -16, 0, 28)
+			pill.Position = UDim2.fromOffset(8, 176)
+			pill.BackgroundColor3 = Color3.fromRGB(18, 22, 28)
+			pill.BackgroundTransparency = 0.22
+			pill.ZIndex = 4
+			pill.Parent = card
+			makeCorner(pill, 6)
+			makeStroke(pill, 1.8)
+			local cashText = if (t.cashBonus or 0) > 0
+				then string.format("  <font color=\"#FFE048\">+%d%% Cash</font>", math.round(t.cashBonus * 100))
+				else ""
+			local speedLbl = makeOutlinedLabel(
+				pill,
+				string.format("<font color=\"#78FF4A\">x%s Spd</font>%s", FormatUtil.Multiplier(t.speedMultiplier), cashText),
+				UDim2.new(1, -8, 1, -4),
+				UDim2.fromOffset(4, 2),
+				Color3.new(1, 1, 1),
+				2.0
+			)
+			speedLbl.RichText = true
+			speedLbl.ZIndex = 5
+
+			-- Live In-World Preview Button (test trail while running before buying!)
+			local prevBtn = Instance.new("TextButton")
+			prevBtn.Size = UDim2.new(1, -16, 0, 28)
+			prevBtn.Position = UDim2.fromOffset(8, 210)
+			prevBtn.BackgroundColor3 = Color3.fromRGB(54, 152, 245)
+			prevBtn.Text = "👁 Preview"
+			prevBtn.TextColor3 = Color3.new(1, 1, 1)
+			prevBtn.Font = Enum.Font.FredokaOne
+			prevBtn.TextScaled = true
+			prevBtn.ZIndex = 4
+			prevBtn.Parent = card
+			makeCorner(prevBtn, 7)
+			makeStroke(prevBtn, 1.8)
+			makeTextStroke(prevBtn, 1.6)
+			prevBtn.MouseButton1Click:Connect(function()
+				playClickSFX()
+				startTrailPreview(t.id)
+			end)
+
+			-- Bottom Action Row: Equip/Unequip OR Cash + Robux side-by-side
+			local actRow = Instance.new("Frame")
+			actRow.Size = UDim2.new(1, -16, 0, 42)
+			actRow.Position = UDim2.new(0, 8, 1, -49)
+			actRow.BackgroundTransparency = 1
+			actRow.ZIndex = 4
+			actRow.Parent = card
+
+			local eqBtn = Instance.new("TextButton")
+			eqBtn.Size = UDim2.fromScale(1, 1)
+			eqBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
+			eqBtn.Text = "Equip"
+			eqBtn.TextColor3 = Color3.new(1, 1, 1)
+			eqBtn.Font = Enum.Font.FredokaOne
+			eqBtn.TextScaled = true
+			eqBtn.Parent = actRow
+			makeCorner(eqBtn, 8)
+			makeStroke(eqBtn, 2.2)
+			makeTextStroke(eqBtn, 2.0)
+			eqBtn.MouseButton1Click:Connect(function()
+				playClickSFX()
+				local isEqNow = profile and profile.equippedTrail == t.id
+				Remotes.Get("EquipTrail"):FireServer(if isEqNow then "" else t.id)
+			end)
+
+			local hasRobux = robuxCost > 0
+			local cashBtn = Instance.new("TextButton")
+			cashBtn.Size = if hasRobux then UDim2.new(0.58, -3, 1, 0) else UDim2.fromScale(1, 1)
+			cashBtn.BackgroundColor3 = Color3.fromRGB(88, 224, 52)
+			cashBtn.Text = if t.cost == 0 then "FREE" else ("$" .. FormatUtil.Number(t.cost))
+			cashBtn.TextColor3 = Color3.new(1, 1, 1)
+			cashBtn.Font = Enum.Font.FredokaOne
+			cashBtn.TextScaled = true
+			cashBtn.Parent = actRow
+			makeCorner(cashBtn, 8)
+			makeStroke(cashBtn, 2.2)
+			makeTextStroke(cashBtn, 2.0)
+			cashBtn.MouseButton1Click:Connect(function()
+				playClickSFX()
+				Remotes.Get("BuyTrail"):FireServer(t.id)
+			end)
+
+			local rbxBtn: TextButton? = nil
+			if hasRobux then
+				local rb = Instance.new("TextButton")
+				rb.Size = UDim2.new(0.42, -3, 1, 0)
+				rb.Position = UDim2.new(0.58, 3, 0, 0)
+				rb.BackgroundColor3 = Color3.fromRGB(168, 72, 245)
+				rb.Text = "⏣ " .. tostring(robuxCost)
+				rb.TextColor3 = Color3.new(1, 1, 1)
+				rb.Font = Enum.Font.FredokaOne
+				rb.TextScaled = true
+				rb.Parent = actRow
+				makeCorner(rb, 8)
+				makeStroke(rb, 2.2)
+				makeTextStroke(rb, 2.0)
+				rb.MouseButton1Click:Connect(function()
+					playClickSFX()
+					Remotes.Get("PromptProduct"):FireServer(t.id)
+				end)
+				rbxBtn = rb
+			end
+
+			local refs: TrailCardRefs = {
+				card = card,
+				statusBadge = statusBadge,
+				prevBtn = prevBtn,
+				eqBtn = eqBtn,
+				cashBtn = cashBtn,
+				rbxBtn = rbxBtn,
+			}
+			trailCardCache[t.id] = refs
+			refreshTrailCardState(t, refs)
+		end
+		refreshTrailStatusAndTabs()
 	end
 end
 
@@ -5837,6 +6281,9 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 	if prompt.Name == "LassoShopPrompt" then
 		currentModal = "Lassos"; renderActiveModal()
 	elseif prompt.Name == "TrailShopPrompt" then
+		if trailState.stopPreview then
+			trailState.stopPreview()
+		end
 		currentModal = "Trails"; renderActiveModal()
 	elseif prompt.Name == "VehicleShopPrompt" then
 		currentModal = "Vehicles"; renderActiveModal()
@@ -6038,6 +6485,9 @@ refreshSpeedAndCashDisplay = function()
 	end
 	if leftUI.refreshRebirthBadge then
 		leftUI.refreshRebirthBadge()
+	end
+	if trailState.refreshLive then
+		trailState.refreshLive()
 	end
 end
 
@@ -6677,7 +7127,9 @@ do
 				end
 			end
 			if activeZoneModal then
-				if dismissedStandZoneModal ~= activeZoneModal and currentModal ~= activeZoneModal then
+				if activeZoneModal == "Trails" and trailState.activePreviewId ~= nil then
+					-- Allow player to run freely near the Trail Shop plaza while previewing a trail
+				elseif dismissedStandZoneModal ~= activeZoneModal and currentModal ~= activeZoneModal then
 					lastAutoZoneModal = activeZoneModal
 					openModal(activeZoneModal, true)
 				elseif currentModal == activeZoneModal then
@@ -6788,6 +7240,7 @@ do
 		rightDrawerWrap,
 		bottomCenterHud,
 		eventTimerBox,
+		trailState.previewBar :: GuiObject,
 	}
 
 	local modalScaleTargets: { GuiObject } = {
