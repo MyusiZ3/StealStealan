@@ -30,12 +30,14 @@ local hintGui = Instance.new("BillboardGui")
 hintGui.Size = UDim2.fromOffset(210, 48)
 hintGui.StudsOffset = Vector3.new(0, 4.5, 0)
 hintGui.AlwaysOnTop = true
+hintGui.Enabled = false
 hintGui.Parent = targetAttachPart
 
 local hintLbl = Instance.new("TextLabel")
 hintLbl.Size = UDim2.fromScale(1, 1)
 hintLbl.BackgroundColor3 = Color3.fromRGB(20, 26, 36)
 hintLbl.BackgroundTransparency = 0.2
+hintLbl.Text = ""
 hintLbl.TextColor3 = Color3.fromRGB(255, 224, 72)
 hintLbl.Font = Enum.Font.FredokaOne
 hintLbl.TextScaled = true

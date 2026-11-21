@@ -363,9 +363,9 @@ topBarGui.Parent = playerGui
 
 local topBarPillRow = Instance.new("Frame")
 topBarPillRow.Name = "TopBarCustomButtons"
-topBarPillRow.AnchorPoint = Vector2.new(0, 0.5)
-topBarPillRow.Size = UDim2.fromOffset(40, 40)
-topBarPillRow.Position = UDim2.new(0, 8, 0.5, 0)
+topBarPillRow.AnchorPoint = Vector2.new(0, 0)
+topBarPillRow.Size = UDim2.fromOffset(38, 38)
+topBarPillRow.Position = UDim2.fromOffset(6, 4)
 topBarPillRow.BackgroundTransparency = 1
 topBarPillRow.Parent = topBarGui
 
@@ -373,9 +373,9 @@ local settingsTopBtn: TextButton
 do
 	local btn = Instance.new("TextButton")
 	btn.Name = "TopBarSettingsButton"
-	btn.AnchorPoint = Vector2.new(0, 0.5)
-	btn.Size = UDim2.fromOffset(40, 40)
-	btn.Position = UDim2.new(0, 0, 0.5, 0)
+	btn.AnchorPoint = Vector2.new(0, 0)
+	btn.Size = UDim2.fromOffset(38, 38)
+	btn.Position = UDim2.fromOffset(0, 0)
 	btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 	btn.BackgroundTransparency = 0.30
 	btn.Text = "⚙️"
@@ -398,13 +398,17 @@ end
 
 do
 	local function syncTopBarButtonSize()
-		local h = topBarGui.AbsoluteSize.Y
 		local ti = GuiService.TopbarInset
-		local barH = if h >= 30 then h elseif ti and ti.Height >= 36 then ti.Height else 48
-		local sz = math.clamp(math.floor(barH - 8), 32, 44)
+		local guiH = topBarGui.AbsoluteSize.Y
+		local barH = if ti and ti.Height >= 32 and ti.Height <= 72 then ti.Height
+			elseif guiH >= 32 and guiH <= 72 then guiH
+			else 46
+		local sz = math.clamp(math.floor(barH - 8), 32, 42)
+		local topY = math.clamp(math.round((barH - sz) * 0.5), 4, 10)
 		topBarPillRow.Size = UDim2.fromOffset(sz, sz)
-		topBarPillRow.Position = UDim2.new(0, 8, 0.5, 0)
+		topBarPillRow.Position = UDim2.fromOffset(6, topY)
 		settingsTopBtn.Size = UDim2.fromOffset(sz, sz)
+		settingsTopBtn.Position = UDim2.fromOffset(0, 0)
 		settingsTopBtn.TextSize = math.round(sz * 0.52)
 	end
 	syncTopBarButtonSize()
@@ -417,6 +421,7 @@ topLeftRow.Name = "TopLeftActions"
 topLeftRow.Size = UDim2.fromOffset(116, 30)
 topLeftRow.Position = UDim2.new(0, 12, 0, 8)
 topLeftRow.BackgroundTransparency = 1
+topLeftRow.Visible = false
 topLeftRow.Parent = gui
 
 local inviteFriendsBtn = Instance.new("TextButton")
@@ -854,13 +859,13 @@ rescueSuccessLbl.ZIndex = 22
 rescueSuccessLbl.Visible = false
 
 -- ============================================================================
--- 2. LEFT STACK: LARGE LAPTOP-FRIENDLY 2x3 GLOSSY ICON GRID + SLOW MODE
+-- 2. LEFT STACK: CLEAN 2x2 GLOSSY ICON GRID + SLOW MODE (Images 2–7)
 -- ============================================================================
 local leftStack = Instance.new("Frame")
 leftStack.Name = "LeftActionStack"
-leftStack.AnchorPoint = Vector2.new(0, 0)
-leftStack.Size = UDim2.fromOffset(142, 260)
-leftStack.Position = UDim2.new(0, 14, 0, 80)
+leftStack.AnchorPoint = Vector2.new(0, 0.5)
+leftStack.Size = UDim2.fromOffset(142, 186)
+leftStack.Position = UDim2.new(0, 14, 0.44, 0)
 leftStack.BackgroundTransparency = 1
 leftStack.Parent = gui
 
@@ -869,14 +874,17 @@ local leftUI: {
 	shopBtn: TextButton,
 	indexBtn: TextButton,
 	dailyBtn: TextButton,
-	afkBtn: TextButton,
-	afkTimerBtn: TextButton,
-	afkTimerLbl: TextLabel,
+	afkBtn: TextButton?,
+	afkTimerBtn: TextButton?,
+	afkTimerLbl: TextLabel?,
 	rebirthBadge: Frame?,
 	shopBadge: TextLabel?,
 	indexBadge: TextLabel?,
 	dailyBadge: TextLabel?,
 	afkBadge: TextLabel?,
+	petsBadge: TextLabel?,
+	cratesBadge: TextLabel?,
+	managePetsBtn: TextButton?,
 	refreshRebirthBadge: (() -> ())?,
 	refreshRideBest: (() -> ())?,
 	clearInvPool: (() -> ())?,
@@ -944,34 +952,13 @@ do
 	local shopBtn, shopBadge = makeLeftIconButton("ShopButton", RewardConfig.ICONS.Shop, "Shop", 1, 0, "!")
 	local indexBtn, indexBadge = makeLeftIconButton("IndexButton", RewardConfig.ICONS.Index, "Index", 0, 1, "1")
 	local dailyBtn, dailyBadge = makeLeftIconButton("DailyButton", RewardConfig.ICONS.Daily, "Daily", 1, 1, "!")
-	local afkBtn, afkBadge = makeLeftIconButton("AfkButton", RewardConfig.ICONS.Gift, "AFK Gifts", 0, 2, "!")
 	if indexBadge then indexBadge.Visible = false end
-	if afkBadge then afkBadge.Visible = false end
 
-	-- Live next-gift chip beside AFK Gifts button
-	local afkTimerBtn = Instance.new("TextButton")
-	afkTimerBtn.Name = "AfkTimerChip"
-	afkTimerBtn.Size = UDim2.fromOffset(70, 42)
-	afkTimerBtn.Position = UDim2.fromOffset(72, 156)
-	afkTimerBtn.BackgroundColor3 = Color3.fromRGB(36, 30, 56)
-	afkTimerBtn.BackgroundTransparency = 0.12
-	afkTimerBtn.Text = ""
-	afkTimerBtn.Parent = leftStack
-	makeCorner(afkTimerBtn, 8)
-	makeStroke(afkTimerBtn, 2.0, Color3.fromRGB(186, 122, 255))
-
-	local afkChipHead = makeOutlinedLabel(afkTimerBtn, "NEXT GIFT", UDim2.fromOffset(66, 14), UDim2.fromOffset(2, 3), Color3.fromRGB(224, 188, 255), 1.5)
-	afkChipHead.TextScaled = false
-	afkChipHead.TextSize = 10
-	local afkTimerLbl = makeOutlinedLabel(afkTimerBtn, "01:00", UDim2.fromOffset(66, 18), UDim2.fromOffset(2, 18), Color3.fromRGB(118, 255, 148), 1.8)
-	afkTimerLbl.TextScaled = false
-	afkTimerLbl.TextSize = 14
-
-	-- Slow Mode Switch Row
+	-- Slow Mode Switch Row directly below the 2x2 icons
 	local slowSwitchTrack = Instance.new("TextButton")
 	slowSwitchTrack.Name = "SlowModeSwitch"
 	slowSwitchTrack.Size = UDim2.fromOffset(50, 24)
-	slowSwitchTrack.Position = UDim2.fromOffset(4, 232)
+	slowSwitchTrack.Position = UDim2.fromOffset(4, 156)
 	slowSwitchTrack.BackgroundColor3 = Color3.fromRGB(56, 72, 22)
 	slowSwitchTrack.Text = ""
 	slowSwitchTrack.Parent = leftStack
@@ -986,7 +973,7 @@ do
 	makeCorner(slowKnob, 4)
 	makeStroke(slowKnob, 1.8)
 
-	local slowText = makeOutlinedLabel(leftStack, "Slow Mode", UDim2.fromOffset(80, 24), UDim2.fromOffset(60, 232), Color3.new(1, 1, 1), 1.8)
+	local slowText = makeOutlinedLabel(leftStack, "Slow Mode", UDim2.fromOffset(80, 24), UDim2.fromOffset(60, 156), Color3.new(1, 1, 1), 1.8)
 	slowText.TextScaled = false
 	slowText.TextSize = 13
 	slowText.TextXAlignment = Enum.TextXAlignment.Left
@@ -1023,71 +1010,71 @@ do
 		shopBtn = shopBtn,
 		indexBtn = indexBtn,
 		dailyBtn = dailyBtn,
-		afkBtn = afkBtn,
-		afkTimerBtn = afkTimerBtn,
-		afkTimerLbl = afkTimerLbl,
+		afkBtn = nil,
+		afkTimerBtn = nil,
+		afkTimerLbl = nil,
 		rebirthBadge = rebirthDot,
 		shopBadge = shopBadge,
 		indexBadge = indexBadge,
 		dailyBadge = dailyBadge,
-		afkBadge = afkBadge,
+		afkBadge = nil,
+		petsBadge = nil,
+		cratesBadge = nil,
+		managePetsBtn = nil,
 		refreshRebirthBadge = refreshRebirthBadge,
 		drawerDirty = true,
 	}
 end
 
 -- ============================================================================
--- 3. BOTTOM-LEFT FLOATING SPEED & CASH DISPLAY (No Box, Screenshot 3 Layout)
+-- 3. BOTTOM-LEFT FLOATING SPEED & CASH DISPLAY (No Box, Reference Images 2–7)
 -- ============================================================================
 local statsCorner = Instance.new("Frame")
 statsCorner.Name = "BottomLeftStats"
 statsCorner.AnchorPoint = Vector2.new(0, 1)
-statsCorner.Size = UDim2.fromOffset(0, 110)
+statsCorner.Size = UDim2.fromOffset(0, 124)
 statsCorner.AutomaticSize = Enum.AutomaticSize.XY
 statsCorner.Position = UDim2.new(0, 12, 1, -8)
-statsCorner.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
-statsCorner.BackgroundTransparency = 0.24
+statsCorner.BackgroundTransparency = 1
+statsCorner.Active = false
 statsCorner.Parent = gui
-makeCorner(statsCorner, 12)
-makeStroke(statsCorner, 1.6, Color3.fromRGB(56, 72, 104))
 
 local speedIconBtn: TextButton, speedValLbl: TextLabel, speedMultLbl: TextLabel
 local cashRow: Frame, cashValLbl: TextLabel, cashMultLbl: TextLabel
 do
-	local statsPad = Instance.new("UIPadding")
-	statsPad.PaddingTop = UDim.new(0, 8)
-	statsPad.PaddingBottom = UDim.new(0, 8)
-	statsPad.PaddingLeft = UDim.new(0, 12)
-	statsPad.PaddingRight = UDim.new(0, 12)
-	statsPad.Parent = statsCorner
-
 	local statsCornerLayout = Instance.new("UIListLayout")
 	statsCornerLayout.FillDirection = Enum.FillDirection.Vertical
 	statsCornerLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	statsCornerLayout.Padding = UDim.new(0, 4)
+	statsCornerLayout.Padding = UDim.new(0, 2)
 	statsCornerLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	statsCornerLayout.Parent = statsCorner
 
-	-- 1. Friend Boost Row (Image 3)
+	-- 1. Friend Boost Row
 	local friendRow = Instance.new("Frame")
 	friendRow.Name = "FriendBoostRow"
 	friendRow.LayoutOrder = 1
-	friendRow.Size = UDim2.fromOffset(0, 20)
+	friendRow.Size = UDim2.fromOffset(0, 18)
 	friendRow.AutomaticSize = Enum.AutomaticSize.X
 	friendRow.BackgroundTransparency = 1
+	friendRow.Active = false
 	friendRow.Parent = statsCorner
 	local friendLayout = Instance.new("UIListLayout")
 	friendLayout.FillDirection = Enum.FillDirection.Horizontal
 	friendLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	friendLayout.Padding = UDim.new(0, 4)
+	friendLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	friendLayout.Parent = friendRow
 
-	local friendLbl = makeOutlinedLabel(friendRow, "Friend Boost: +0%", UDim2.fromOffset(0, 18), UDim2.fromOffset(0, 0), Color3.fromRGB(244, 247, 252), 1.6)
+	local friendLbl = makeOutlinedLabel(friendRow, "Friend Boost: +0%", UDim2.fromOffset(0, 18), UDim2.fromOffset(0, 0), Color3.fromRGB(244, 247, 252), 1.8)
+	friendLbl.LayoutOrder = 1
 	friendLbl.AutomaticSize = Enum.AutomaticSize.X
 	friendLbl.TextScaled = false
 	friendLbl.TextSize = 13
+	friendLbl.Active = false
+	friendLbl.Interactable = false
 
 	local friendPlusBtn = Instance.new("TextButton")
+	friendPlusBtn.LayoutOrder = 2
 	friendPlusBtn.Size = UDim2.fromOffset(15, 15)
 	friendPlusBtn.BackgroundColor3 = Color3.fromRGB(56, 212, 78)
 	friendPlusBtn.Text = "+"
@@ -1113,45 +1100,56 @@ do
 		end
 	end)
 
-	-- 2. Diamond / Gems Row (Image 3)
+	-- 2. Diamond / Gems Row
 	local diamondRow = Instance.new("Frame")
 	diamondRow.Name = "DiamondRow"
 	diamondRow.LayoutOrder = 2
-	diamondRow.Size = UDim2.fromOffset(0, 26)
+	diamondRow.Size = UDim2.fromOffset(0, 24)
 	diamondRow.AutomaticSize = Enum.AutomaticSize.X
 	diamondRow.BackgroundTransparency = 1
+	diamondRow.Active = false
 	diamondRow.Parent = statsCorner
 	local diamondLayout = Instance.new("UIListLayout")
 	diamondLayout.FillDirection = Enum.FillDirection.Horizontal
 	diamondLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	diamondLayout.Padding = UDim.new(0, 5)
+	diamondLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	diamondLayout.Parent = diamondRow
 
 	local diaIcon = makeOutlinedLabel(diamondRow, "💎", UDim2.fromOffset(22, 22), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.4)
+	diaIcon.LayoutOrder = 1
 	diaIcon.BackgroundTransparency = 1
+	diaIcon.Active = false
+	diaIcon.Interactable = false
 
 	local gemsValLbl = makeOutlinedLabel(diamondRow, "0", UDim2.fromOffset(0, 24), UDim2.fromOffset(0, 0), Color3.fromRGB(92, 218, 255), 2.5)
 	gemsValLbl.Name = "GemsVal"
+	gemsValLbl.LayoutOrder = 2
 	gemsValLbl.AutomaticSize = Enum.AutomaticSize.X
 	gemsValLbl.TextScaled = false
 	gemsValLbl.TextSize = 20
 	gemsValLbl.TextXAlignment = Enum.TextXAlignment.Left
+	gemsValLbl.Active = false
+	gemsValLbl.Interactable = false
 
 	local gemsMultLbl = makeOutlinedLabel(diamondRow, "x2.25", UDim2.fromOffset(0, 22), UDim2.fromOffset(0, 0), Color3.fromRGB(255, 224, 76), 2.2)
 	gemsMultLbl.Name = "GemsMult"
+	gemsMultLbl.LayoutOrder = 3
 	gemsMultLbl.AutomaticSize = Enum.AutomaticSize.X
 	gemsMultLbl.TextScaled = false
-	gemsMultLbl.TextSize = 17
+	gemsMultLbl.TextSize = 16
 	gemsMultLbl.TextXAlignment = Enum.TextXAlignment.Left
+	gemsMultLbl.Active = false
+	gemsMultLbl.Interactable = false
 
-	-- 3. Speed Row (Image 3 & 4)
+	-- 3. Speed Row
 	local speedRow = Instance.new("Frame")
 	speedRow.Name = "SpeedRow"
 	speedRow.LayoutOrder = 3
-	speedRow.Size = UDim2.fromOffset(0, 28)
+	speedRow.Size = UDim2.fromOffset(0, 26)
 	speedRow.AutomaticSize = Enum.AutomaticSize.X
-	speedRow.Position = UDim2.fromOffset(0, 0)
 	speedRow.BackgroundTransparency = 1
+	speedRow.Active = false
 	speedRow.Parent = statsCorner
 	local speedRowLayout = Instance.new("UIListLayout")
 	speedRowLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -1162,69 +1160,76 @@ do
 
 	speedIconBtn = Instance.new("TextButton")
 	speedIconBtn.LayoutOrder = 1
-	speedIconBtn.Size = UDim2.fromOffset(26, 26)
+	speedIconBtn.Size = UDim2.fromOffset(24, 24)
 	speedIconBtn.BackgroundTransparency = 1
 	speedIconBtn.Text = "👟"
 	speedIconBtn.TextScaled = true
 	speedIconBtn.Parent = speedRow
 	local speedPlus = Instance.new("TextLabel")
 	speedPlus.Size = UDim2.fromOffset(11, 11)
-	speedPlus.Position = UDim2.fromOffset(15, 14)
+	speedPlus.Position = UDim2.fromOffset(13, 12)
 	speedPlus.BackgroundColor3 = Color3.fromRGB(255, 214, 48)
 	speedPlus.Text = "+"
 	speedPlus.TextColor3 = Color3.fromRGB(16, 18, 22)
 	speedPlus.Font = Enum.Font.FredokaOne
 	speedPlus.TextScaled = true
 	speedPlus.ZIndex = 2
+	speedPlus.Interactable = false
 	speedPlus.Parent = speedIconBtn
 	makeCorner(speedPlus, 4)
 	makeStroke(speedPlus, 1.4)
 
-	speedValLbl = makeOutlinedLabel(speedRow, "0", UDim2.fromOffset(0, 28), UDim2.fromOffset(0, 0), Color3.fromRGB(98, 108, 255), 2.8)
+	speedValLbl = makeOutlinedLabel(speedRow, "0", UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 0), Color3.fromRGB(255, 214, 68), 2.8)
 	speedValLbl.LayoutOrder = 2
 	speedValLbl.AutomaticSize = Enum.AutomaticSize.X
 	speedValLbl.TextScaled = false
 	speedValLbl.TextSize = 21
 	speedValLbl.TextXAlignment = Enum.TextXAlignment.Left
+	speedValLbl.Active = false
+	speedValLbl.Interactable = false
 
-	speedMultLbl = makeOutlinedLabel(speedRow, "(x1.25)", UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 0), Color3.fromRGB(76, 248, 86), 2.5)
+	speedMultLbl = makeOutlinedLabel(speedRow, "(x1.25)", UDim2.fromOffset(0, 24), UDim2.fromOffset(0, 0), Color3.fromRGB(96, 248, 108), 2.5)
 	speedMultLbl.LayoutOrder = 3
 	speedMultLbl.AutomaticSize = Enum.AutomaticSize.X
 	speedMultLbl.TextScaled = false
-	speedMultLbl.TextSize = 18
+	speedMultLbl.TextSize = 17
 	speedMultLbl.TextXAlignment = Enum.TextXAlignment.Left
+	speedMultLbl.Active = false
+	speedMultLbl.Interactable = false
 
 	do
 		local srcPill = Instance.new("TextLabel")
 		srcPill.Name = "SpeedSourcePill"
 		srcPill.LayoutOrder = 4
-		srcPill.Size = UDim2.fromOffset(0, 22)
+		srcPill.Size = UDim2.fromOffset(0, 20)
 		srcPill.AutomaticSize = Enum.AutomaticSize.X
 		srcPill.BackgroundColor3 = Color3.fromRGB(28, 88, 168)
-		srcPill.BackgroundTransparency = 0.12
+		srcPill.BackgroundTransparency = 0.14
 		srcPill.Text = "⚡ x1"
 		srcPill.TextColor3 = Color3.new(1, 1, 1)
 		srcPill.Font = Enum.Font.FredokaOne
-		srcPill.TextSize = 12
+		srcPill.TextSize = 11
+		srcPill.Active = false
+		srcPill.Interactable = false
 		srcPill.Visible = false
 		srcPill.Parent = speedRow
-		makeCorner(srcPill, 11)
+		makeCorner(srcPill, 10)
 		makeStroke(srcPill, 1.4, Color3.fromRGB(110, 220, 255))
 		makeTextStroke(srcPill, 1.4)
 		local pPad = Instance.new("UIPadding")
-		pPad.PaddingLeft = UDim.new(0, 8)
-		pPad.PaddingRight = UDim.new(0, 8)
+		pPad.PaddingLeft = UDim.new(0, 7)
+		pPad.PaddingRight = UDim.new(0, 7)
 		pPad.Parent = srcPill
 	end
 
-	-- 4. Cash Row (Image 3 & 4)
+	-- 4. Cash Row
 	cashRow = Instance.new("Frame")
 	cashRow.Name = "CashRow"
 	cashRow.LayoutOrder = 4
-	cashRow.Size = UDim2.fromOffset(0, 30)
+	cashRow.Size = UDim2.fromOffset(0, 26)
 	cashRow.AutomaticSize = Enum.AutomaticSize.X
-	cashRow.Position = UDim2.fromOffset(0, 38)
 	cashRow.BackgroundTransparency = 1
+	cashRow.Active = false
 	cashRow.Parent = statsCorner
 	local cashRowLayout = Instance.new("UIListLayout")
 	cashRowLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -1233,185 +1238,284 @@ do
 	cashRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	cashRowLayout.Parent = cashRow
 
-	local cashIconLbl = makeOutlinedLabel(cashRow, "💵", UDim2.fromOffset(26, 26), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.4)
+	local cashIconLbl = makeOutlinedLabel(cashRow, "💵", UDim2.fromOffset(24, 24), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.4)
 	cashIconLbl.LayoutOrder = 1
 	cashIconLbl.BackgroundTransparency = 1
+	cashIconLbl.Active = false
+	cashIconLbl.Interactable = false
 
-	cashValLbl = makeOutlinedLabel(cashRow, "$150", UDim2.fromOffset(0, 30), UDim2.fromOffset(0, 0), Color3.fromRGB(76, 248, 86), 2.8)
+	cashValLbl = makeOutlinedLabel(cashRow, "$150", UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 0), Color3.fromRGB(76, 248, 86), 2.8)
 	cashValLbl.LayoutOrder = 2
 	cashValLbl.AutomaticSize = Enum.AutomaticSize.X
 	cashValLbl.TextScaled = false
 	cashValLbl.TextSize = 21
 	cashValLbl.TextXAlignment = Enum.TextXAlignment.Left
+	cashValLbl.Active = false
+	cashValLbl.Interactable = false
 
-	cashMultLbl = makeOutlinedLabel(cashRow, "(x1)", UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 0), Color3.fromRGB(250, 204, 21), 2.5)
+	cashMultLbl = makeOutlinedLabel(cashRow, "(x1)", UDim2.fromOffset(0, 24), UDim2.fromOffset(0, 0), Color3.fromRGB(250, 204, 21), 2.5)
 	cashMultLbl.LayoutOrder = 3
 	cashMultLbl.AutomaticSize = Enum.AutomaticSize.X
 	cashMultLbl.TextScaled = false
-	cashMultLbl.TextSize = 18
+	cashMultLbl.TextSize = 17
 	cashMultLbl.TextXAlignment = Enum.TextXAlignment.Left
+	cashMultLbl.Active = false
+	cashMultLbl.Interactable = false
 
-	-- 5. Ticket / Star Row (Image 3)
+	-- 5. Ticket / Star Row
 	local ticketRow = Instance.new("Frame")
 	ticketRow.Name = "TicketRow"
 	ticketRow.LayoutOrder = 5
-	ticketRow.Size = UDim2.fromOffset(0, 26)
+	ticketRow.Size = UDim2.fromOffset(0, 22)
 	ticketRow.AutomaticSize = Enum.AutomaticSize.X
 	ticketRow.BackgroundTransparency = 1
+	ticketRow.Active = false
 	ticketRow.Parent = statsCorner
 	local ticketLayout = Instance.new("UIListLayout")
 	ticketLayout.FillDirection = Enum.FillDirection.Horizontal
 	ticketLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	ticketLayout.Padding = UDim.new(0, 6)
+	ticketLayout.Padding = UDim.new(0, 5)
+	ticketLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	ticketLayout.Parent = ticketRow
 
-	local tickIcon = makeOutlinedLabel(ticketRow, "⭐", UDim2.fromOffset(24, 24), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.5)
+	local tickIcon = makeOutlinedLabel(ticketRow, "⭐", UDim2.fromOffset(22, 22), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.5)
+	tickIcon.LayoutOrder = 1
 	tickIcon.BackgroundTransparency = 1
+	tickIcon.Active = false
+	tickIcon.Interactable = false
 
-	local ticketValLbl = makeOutlinedLabel(ticketRow, "1.1K", UDim2.fromOffset(0, 24), UDim2.fromOffset(0, 0), Color3.fromRGB(255, 218, 62), 2.6)
+	local ticketValLbl = makeOutlinedLabel(ticketRow, "1.1K", UDim2.fromOffset(0, 22), UDim2.fromOffset(0, 0), Color3.fromRGB(255, 218, 62), 2.6)
 	ticketValLbl.Name = "TicketVal"
+	ticketValLbl.LayoutOrder = 2
 	ticketValLbl.AutomaticSize = Enum.AutomaticSize.X
 	ticketValLbl.TextScaled = false
-	ticketValLbl.TextSize = 22
+	ticketValLbl.TextSize = 19
 	ticketValLbl.TextXAlignment = Enum.TextXAlignment.Left
+	ticketValLbl.Active = false
+	ticketValLbl.Interactable = false
 end
 
 -- ============================================================================
--- 4. RIGHT EDGE TOGGLES + COLLAPSIBLE DRAWER (Active Pets, Pending Crates & Ride Best)
+-- 4. RIGHT 2x2 GLOSSY ICON GRID + "MY PETS" / "CRATES" DRAWER (Images 2 & 4)
 -- ============================================================================
 local rightEdgeBtns = Instance.new("Frame")
 rightEdgeBtns.Name = "RightEdgeToggles"
 rightEdgeBtns.AnchorPoint = Vector2.new(1, 0.5)
-rightEdgeBtns.Size = UDim2.fromOffset(46, 152)
-rightEdgeBtns.Position = UDim2.new(1, -10, 0.45, 0)
+rightEdgeBtns.Size = UDim2.fromOffset(142, 156)
+rightEdgeBtns.Position = UDim2.new(1, -12, 0.44, 0)
 rightEdgeBtns.BackgroundTransparency = 1
 rightEdgeBtns.Parent = gui
 
 local rightDrawerWrap = Instance.new("Frame")
 rightDrawerWrap.Name = "RightSideDrawer"
 rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
-rightDrawerWrap.Size = UDim2.fromOffset(256, 264)
-rightDrawerWrap.Position = UDim2.new(1, -62, 0.45, 0)
+rightDrawerWrap.Size = UDim2.fromOffset(276, 312)
+rightDrawerWrap.Position = UDim2.new(1, -162, 0.44, 0)
 rightDrawerWrap.BackgroundTransparency = 1
 rightDrawerWrap.Parent = gui
 
 local renderRightDrawer: () -> ()
 do
-	local cratesEdgeBtn = Instance.new("TextButton")
-	cratesEdgeBtn.Size = UDim2.fromOffset(44, 44)
-	cratesEdgeBtn.Position = UDim2.fromOffset(1, 0)
-	cratesEdgeBtn.BackgroundColor3 = Color3.fromRGB(208, 48, 40)
-	cratesEdgeBtn.Text = ""
-	cratesEdgeBtn.Parent = rightEdgeBtns
-	makeCorner(cratesEdgeBtn, 8)
-	makeStroke(cratesEdgeBtn, 2.5)
+	local function makeRightIconSlot(name: string, labelText: string, col: number, row: number): (TextButton, TextLabel)
+		local btn = Instance.new("TextButton")
+		btn.Name = name
+		btn.Size = UDim2.fromOffset(66, 74)
+		btn.Position = UDim2.fromOffset(col * 72, row * 76)
+		btn.BackgroundTransparency = 1
+		btn.Text = ""
+		btn.AutoButtonColor = true
+		btn.Parent = rightEdgeBtns
 
-	local crateEdgeImg = Instance.new("ImageLabel")
-	crateEdgeImg.Name = "CrateIcon"
-	crateEdgeImg.Size = UDim2.fromOffset(36, 36)
-	crateEdgeImg.AnchorPoint = Vector2.new(0.5, 0.5)
-	crateEdgeImg.Position = UDim2.fromScale(0.5, 0.5)
-	crateEdgeImg.BackgroundTransparency = 1
-	crateEdgeImg.ScaleType = Enum.ScaleType.Fit
-	crateEdgeImg.Image = RewardConfig.ICONS.Crate
-	crateEdgeImg.Parent = cratesEdgeBtn
+		local lbl = makeOutlinedLabel(btn, labelText, UDim2.fromOffset(68, 18), UDim2.fromOffset(-1, 52), Color3.new(1, 1, 1), 2.2)
+		lbl.Name = "Label"
+		lbl.TextScaled = false
+		lbl.TextSize = 13
+		lbl.TextXAlignment = Enum.TextXAlignment.Center
+		lbl.Interactable = false
+		return btn, lbl
+	end
 
-	local petsEdgeBtn = Instance.new("TextButton")
-	petsEdgeBtn.Size = UDim2.fromOffset(44, 44)
-	petsEdgeBtn.Position = UDim2.fromOffset(1, 52)
-	petsEdgeBtn.BackgroundColor3 = Color3.fromRGB(196, 130, 58)
-	petsEdgeBtn.Text = ""
-	petsEdgeBtn.Parent = rightEdgeBtns
-	makeCorner(petsEdgeBtn, 8)
-	makeStroke(petsEdgeBtn, 2.5)
+	local function makeRightCircleBadge(btn: TextButton, color: Color3): TextLabel
+		local b = Instance.new("TextLabel")
+		b.Name = "Badge"
+		b.Size = UDim2.fromOffset(20, 20)
+		b.Position = UDim2.fromOffset(44, -2)
+		b.BackgroundColor3 = color
+		b.Text = "0"
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Font = Enum.Font.FredokaOne
+		b.TextScaled = true
+		b.ZIndex = 4
+		b.Visible = false
+		b.Interactable = false
+		b.Parent = btn
+		makeCorner(b, 10)
+		makeStroke(b, 1.8)
+		makeTextStroke(b, 1.4)
+		return b
+	end
 
-	local petsEdgeImg = Instance.new("ImageLabel")
-	petsEdgeImg.Name = "PetsIcon"
-	petsEdgeImg.Size = UDim2.fromOffset(32, 32)
-	petsEdgeImg.AnchorPoint = Vector2.new(0.5, 0.5)
-	petsEdgeImg.Position = UDim2.fromScale(0.5, 0.5)
-	petsEdgeImg.BackgroundTransparency = 1
-	petsEdgeImg.ScaleType = Enum.ScaleType.Fit
-	petsEdgeImg.Image = "rbxassetid://6031075931"
-	petsEdgeImg.ImageColor3 = Color3.fromRGB(68, 38, 14)
-	petsEdgeImg.Parent = petsEdgeBtn
+	-- (0, 0) Rewards (AFK Time Rewards moved cleanly to right grid)
+	local rewardsEdgeBtn, rewardsLbl = makeRightIconSlot("RewardsEdgeButton", "Rewards", 0, 0)
+	rewardsLbl.Position = UDim2.fromOffset(-1, 47)
+	rewardsLbl.Size = UDim2.fromOffset(68, 16)
+	rewardsLbl.TextSize = 12
+	do
+		local iconImg = Instance.new("ImageLabel")
+		iconImg.Name = "Icon"
+		iconImg.Size = UDim2.fromOffset(44, 44)
+		iconImg.Position = UDim2.fromOffset(11, 1)
+		iconImg.BackgroundTransparency = 1
+		iconImg.Image = RewardConfig.ICONS.Gift
+		iconImg.ScaleType = Enum.ScaleType.Fit
+		iconImg.Interactable = false
+		iconImg.Parent = rewardsEdgeBtn
+		makeCorner(iconImg, 6)
+	end
+	local afkTimerLbl = makeOutlinedLabel(rewardsEdgeBtn, "01:00", UDim2.fromOffset(68, 14), UDim2.fromOffset(-1, 61), Color3.fromRGB(255, 224, 98), 1.6)
+	afkTimerLbl.Name = "TimerLabel"
+	afkTimerLbl.TextScaled = false
+	afkTimerLbl.TextSize = 10
+	afkTimerLbl.Interactable = false
+	local afkBadge = makeRightCircleBadge(rewardsEdgeBtn, Color3.fromRGB(46, 204, 113))
+	leftUI.afkBtn = rewardsEdgeBtn
+	leftUI.afkTimerBtn = rewardsEdgeBtn
+	leftUI.afkTimerLbl = afkTimerLbl
+	leftUI.afkBadge = afkBadge
 
-	local rideEdgeBtn = Instance.new("TextButton")
-	rideEdgeBtn.Name = "RideEdgeButton"
-	rideEdgeBtn.Size = UDim2.fromOffset(44, 44)
-	rideEdgeBtn.Position = UDim2.fromOffset(1, 104)
-	rideEdgeBtn.BackgroundColor3 = Color3.fromRGB(34, 178, 126)
-	rideEdgeBtn.Text = ""
-	rideEdgeBtn.Parent = rightEdgeBtns
-	makeCorner(rideEdgeBtn, 8)
-	makeStroke(rideEdgeBtn, 2.5)
+	-- (1, 0) Crates (Growing Crates Drawer)
+	local cratesEdgeBtn = makeRightIconSlot("CratesEdgeButton", "Crates", 1, 0)
+	do
+		local crateEdgeImg = Instance.new("ImageLabel")
+		crateEdgeImg.Name = "CrateIcon"
+		crateEdgeImg.Size = UDim2.fromOffset(46, 46)
+		crateEdgeImg.Position = UDim2.fromOffset(10, 2)
+		crateEdgeImg.BackgroundTransparency = 1
+		crateEdgeImg.ScaleType = Enum.ScaleType.Fit
+		crateEdgeImg.Image = RewardConfig.ICONS.Crate
+		crateEdgeImg.Interactable = false
+		crateEdgeImg.Parent = cratesEdgeBtn
+		makeCorner(crateEdgeImg, 6)
+	end
+	leftUI.cratesBadge = makeRightCircleBadge(cratesEdgeBtn, Color3.fromRGB(56, 152, 248))
 
-	local rideEdgeIcon = Instance.new("TextLabel")
-	rideEdgeIcon.Name = "RideIcon"
-	rideEdgeIcon.Size = UDim2.fromOffset(26, 24)
-	rideEdgeIcon.Position = UDim2.fromOffset(9, 2)
-	rideEdgeIcon.BackgroundTransparency = 1
-	rideEdgeIcon.Text = "🐎"
-	rideEdgeIcon.TextScaled = true
-	rideEdgeIcon.Interactable = false
-	rideEdgeIcon.Parent = rideEdgeBtn
+	-- (0, 1) Ride (Quick Ride Best / Dismount)
+	local rideEdgeBtn, rideEdgeTag = makeRightIconSlot("RideEdgeButton", "Ride", 0, 1)
+	local rideEdgePill = Instance.new("Frame")
+	rideEdgePill.Name = "PillBg"
+	rideEdgePill.Size = UDim2.fromOffset(46, 46)
+	rideEdgePill.Position = UDim2.fromOffset(10, 2)
+	rideEdgePill.BackgroundColor3 = Color3.new(1, 1, 1)
+	rideEdgePill.Interactable = false
+	rideEdgePill.Parent = rideEdgeBtn
+	makeCorner(rideEdgePill, 14)
+	makeStroke(rideEdgePill, 2.2)
+	local rideEdgeGrad = makeGradient(rideEdgePill, Color3.fromRGB(60, 240, 168), Color3.fromRGB(24, 168, 116))
+	do
+		local rideEdgeIcon = Instance.new("TextLabel")
+		rideEdgeIcon.Name = "RideIcon"
+		rideEdgeIcon.Size = UDim2.fromOffset(32, 32)
+		rideEdgeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+		rideEdgeIcon.Position = UDim2.fromScale(0.5, 0.5)
+		rideEdgeIcon.BackgroundTransparency = 1
+		rideEdgeIcon.Text = "🐎"
+		rideEdgeIcon.TextScaled = true
+		rideEdgeIcon.Interactable = false
+		rideEdgeIcon.Parent = rideEdgePill
+	end
 
-	local rideEdgeTag = makeOutlinedLabel(rideEdgeBtn, "RIDE", UDim2.new(1, -4, 0, 14), UDim2.new(0, 2, 1, -16), Color3.new(1, 1, 1), 1.6)
-	rideEdgeTag.TextScaled = false
-	rideEdgeTag.TextSize = 10
-	rideEdgeTag.Interactable = false
+	-- (1, 1) Pets (My Pets Drawer, Image 2 & 4 style)
+	local petsEdgeBtn = makeRightIconSlot("PetsEdgeButton", "Pets", 1, 1)
+	do
+		local petsPill = Instance.new("Frame")
+		petsPill.Name = "PillBg"
+		petsPill.Size = UDim2.fromOffset(46, 46)
+		petsPill.Position = UDim2.fromOffset(10, 2)
+		petsPill.BackgroundColor3 = Color3.new(1, 1, 1)
+		petsPill.Interactable = false
+		petsPill.Parent = petsEdgeBtn
+		makeCorner(petsPill, 14)
+		makeStroke(petsPill, 2.2)
+		makeGradient(petsPill, Color3.fromRGB(255, 174, 206), Color3.fromRGB(255, 108, 164))
 
-	local collapseBtn = Instance.new("TextButton")
-	collapseBtn.Size = UDim2.fromOffset(32, 38)
-	collapseBtn.Position = UDim2.fromOffset(-36, 3)
-	collapseBtn.BackgroundColor3 = Color3.fromRGB(218, 28, 22)
-	collapseBtn.Text = "<"
-	collapseBtn.Visible = true
-	collapseBtn.TextColor3 = Color3.new(1, 1, 1)
-	collapseBtn.Font = Enum.Font.FredokaOne
-	collapseBtn.TextScaled = true
-	collapseBtn.Parent = rightEdgeBtns
-	makeCorner(collapseBtn, 6)
-	makeStroke(collapseBtn, 2.5)
-	makeTextStroke(collapseBtn, 2)
+		local pawLbl = makeOutlinedLabel(petsPill, "🐾", UDim2.fromOffset(32, 32), UDim2.fromScale(0.5, 0.5), Color3.new(1, 1, 1), 1.8)
+		pawLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		pawLbl.Interactable = false
+	end
+	leftUI.petsBadge = makeRightCircleBadge(petsEdgeBtn, Color3.fromRGB(46, 204, 113))
 
+	-- Collapsible "My Pets" / "Crates" Drawer (Image 4 Style)
 	local drawerBox = Instance.new("Frame")
-	drawerBox.Size = UDim2.fromOffset(256, 215)
-	drawerBox.BackgroundColor3 = Color3.fromRGB(40, 44, 52)
-	drawerBox.BackgroundTransparency = 0.08
+	drawerBox.Name = "DrawerBox"
+	drawerBox.Size = UDim2.fromScale(1, 1)
+	drawerBox.BackgroundColor3 = Color3.fromRGB(28, 34, 46)
+	drawerBox.BackgroundTransparency = 0.03
 	drawerBox.Parent = rightDrawerWrap
-	makeCorner(drawerBox, 8)
-	makeStroke(drawerBox, 2.8)
+	makeCorner(drawerBox, 12)
+	makeStroke(drawerBox, 3.0, Color3.fromRGB(12, 16, 24))
 
 	local drawerHead = Instance.new("Frame")
-	drawerHead.Size = UDim2.new(1, 0, 0, 34)
-	drawerHead.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
+	drawerHead.Name = "Header"
+	drawerHead.Size = UDim2.new(1, 0, 0, 42)
+	drawerHead.BackgroundColor3 = Color3.new(1, 1, 1)
+	drawerHead.ClipsDescendants = true
 	drawerHead.Parent = drawerBox
-	makeCorner(drawerHead, 8)
-	makeStroke(drawerHead, 2)
+	makeCorner(drawerHead, 10)
+	makeStroke(drawerHead, 2.2, Color3.fromRGB(12, 16, 24))
+	makeGradient(drawerHead, Color3.fromRGB(69, 190, 255), Color3.fromRGB(24, 124, 230), 90)
 
-	local drawerTitleLbl = makeOutlinedLabel(drawerHead, "0/8 Active", UDim2.new(1, -110, 0.9, 0), UDim2.fromOffset(10, 2), Color3.fromRGB(255, 214, 72), 2.0)
+	local drawerHeadIcon = makeOutlinedLabel(drawerHead, "🐾", UDim2.fromOffset(26, 26), UDim2.fromOffset(8, 8), Color3.new(1, 1, 1), 1.8)
+	local drawerTitleLbl = makeOutlinedLabel(drawerHead, "My Pets", UDim2.fromOffset(84, 28), UDim2.fromOffset(38, 7), Color3.new(1, 1, 1), 2.2)
 	drawerTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	drawerTitleLbl.TextScaled = false
-	drawerTitleLbl.TextSize = 15
+	drawerTitleLbl.TextSize = 17
 	drawerTitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
+	local drawerCountPill = Instance.new("TextLabel")
+	drawerCountPill.Name = "CountPill"
+	drawerCountPill.Size = UDim2.fromOffset(50, 24)
+	drawerCountPill.Position = UDim2.new(1, -150, 0.5, -12)
+	drawerCountPill.BackgroundColor3 = Color3.fromRGB(20, 42, 74)
+	drawerCountPill.Text = "0/8"
+	drawerCountPill.TextColor3 = Color3.new(1, 1, 1)
+	drawerCountPill.Font = Enum.Font.FredokaOne
+	drawerCountPill.TextSize = 13
+	drawerCountPill.Parent = drawerHead
+	makeCorner(drawerCountPill, 7)
+	makeStroke(drawerCountPill, 1.8, Color3.fromRGB(12, 16, 24))
+	makeTextStroke(drawerCountPill, 1.4)
+
 	local drawerTopActionBtn = Instance.new("TextButton")
-	drawerTopActionBtn.Size = UDim2.fromOffset(90, 24)
-	drawerTopActionBtn.Position = UDim2.new(1, -96, 0, 5)
-	drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(180, 122, 24)
-	drawerTopActionBtn.Text = "UPGRADE"
+	drawerTopActionBtn.Name = "TopActionBtn"
+	drawerTopActionBtn.Size = UDim2.fromOffset(52, 26)
+	drawerTopActionBtn.Position = UDim2.new(1, -94, 0.5, -13)
+	drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(224, 152, 28)
+	drawerTopActionBtn.Text = "+Cap"
 	drawerTopActionBtn.TextColor3 = Color3.new(1, 1, 1)
 	drawerTopActionBtn.Font = Enum.Font.FredokaOne
-	drawerTopActionBtn.TextSize = 13
+	drawerTopActionBtn.TextSize = 12
 	drawerTopActionBtn.Parent = drawerHead
-	makeCorner(drawerTopActionBtn, 6)
+	makeCorner(drawerTopActionBtn, 7)
 	makeStroke(drawerTopActionBtn, 1.8)
-	makeTextStroke(drawerTopActionBtn, 1.6)
+	makeTextStroke(drawerTopActionBtn, 1.5)
+
+	local drawerCloseBtn = Instance.new("TextButton")
+	drawerCloseBtn.Name = "CloseBtn"
+	drawerCloseBtn.Size = UDim2.fromOffset(30, 28)
+	drawerCloseBtn.Position = UDim2.new(1, -36, 0.5, -14)
+	drawerCloseBtn.BackgroundColor3 = Color3.fromRGB(238, 62, 62)
+	drawerCloseBtn.Text = "X"
+	drawerCloseBtn.TextColor3 = Color3.new(1, 1, 1)
+	drawerCloseBtn.Font = Enum.Font.FredokaOne
+	drawerCloseBtn.TextSize = 16
+	drawerCloseBtn.Parent = drawerHead
+	makeCorner(drawerCloseBtn, 7)
+	makeStroke(drawerCloseBtn, 2.0)
+	makeTextStroke(drawerCloseBtn, 1.6)
 
 	local drawerScroll = Instance.new("ScrollingFrame")
-	drawerScroll.Size = UDim2.new(1, -12, 1, -44)
-	drawerScroll.Position = UDim2.fromOffset(6, 38)
+	drawerScroll.Size = UDim2.new(1, -12, 1, -108)
+	drawerScroll.Position = UDim2.fromOffset(6, 46)
 	drawerScroll.BackgroundTransparency = 1
 	drawerScroll.ScrollBarThickness = 5
 	drawerScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -1422,71 +1526,83 @@ do
 	drawerListLayout.Padding = UDim.new(0, 6)
 	drawerListLayout.Parent = drawerScroll
 
+	local drawerFooter = Instance.new("Frame")
+	drawerFooter.Name = "Footer"
+	drawerFooter.Size = UDim2.new(1, -12, 0, 56)
+	drawerFooter.Position = UDim2.new(0, 6, 1, -58)
+	drawerFooter.BackgroundTransparency = 1
+	drawerFooter.Parent = drawerBox
+
+	do
+		local noteLbl = makeOutlinedLabel(drawerFooter, "Your pet keeps earning money while you ride it!", UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 0), Color3.fromRGB(196, 210, 232), 1.4)
+		noteLbl.TextScaled = false
+		noteLbl.TextSize = 10
+		noteLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		noteLbl.Interactable = false
+	end
+
 	local equipBestBtn = Instance.new("TextButton")
 	equipBestBtn.Name = "EquipBestButton"
-	equipBestBtn.Size = UDim2.fromOffset(80, 40)
-	equipBestBtn.Position = UDim2.fromOffset(0, 222)
+	equipBestBtn.Size = UDim2.fromOffset(92, 36)
+	equipBestBtn.Position = UDim2.fromOffset(0, 16)
 	equipBestBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	equipBestBtn.Text = "Equip Best"
+	equipBestBtn.Text = "EQUIP BEST"
 	equipBestBtn.TextColor3 = Color3.new(1, 1, 1)
 	equipBestBtn.Font = Enum.Font.FredokaOne
 	equipBestBtn.TextScaled = true
-	equipBestBtn.Parent = rightDrawerWrap
+	equipBestBtn.Parent = drawerFooter
 	makeCorner(equipBestBtn, 8)
-	makeStroke(equipBestBtn, 2.4)
-	makeTextStroke(equipBestBtn, 2.0)
-	makeGradient(equipBestBtn, Color3.fromRGB(128, 255, 48), Color3.fromRGB(42, 188, 18))
+	makeStroke(equipBestBtn, 2.2)
+	makeTextStroke(equipBestBtn, 1.8)
+	makeGradient(equipBestBtn, Color3.fromRGB(116, 242, 72), Color3.fromRGB(43, 184, 32))
 	do
 		local c = Instance.new("UITextSizeConstraint")
 		c.MinTextSize = 10
-		c.MaxTextSize = 14
+		c.MaxTextSize = 13
 		c.Parent = equipBestBtn
 	end
 
 	local rideBestBtn = Instance.new("TextButton")
 	rideBestBtn.Name = "RideBestButton"
-	rideBestBtn.Size = UDim2.fromOffset(82, 40)
-	rideBestBtn.Position = UDim2.fromOffset(85, 222)
+	rideBestBtn.Size = UDim2.fromOffset(92, 36)
+	rideBestBtn.Position = UDim2.fromOffset(98, 16)
 	rideBestBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	rideBestBtn.Text = "Ride Best"
+	rideBestBtn.Text = "RIDE BEST"
 	rideBestBtn.TextColor3 = Color3.new(1, 1, 1)
 	rideBestBtn.Font = Enum.Font.FredokaOne
 	rideBestBtn.TextScaled = true
-	rideBestBtn.Parent = rightDrawerWrap
+	rideBestBtn.Parent = drawerFooter
 	makeCorner(rideBestBtn, 8)
-	makeStroke(rideBestBtn, 2.4)
-	makeTextStroke(rideBestBtn, 2.0)
-	local rideBestGrad = makeGradient(rideBestBtn, Color3.fromRGB(74, 242, 186), Color3.fromRGB(22, 168, 122))
+	makeStroke(rideBestBtn, 2.2)
+	makeTextStroke(rideBestBtn, 1.8)
+	local rideBestGrad = makeGradient(rideBestBtn, Color3.fromRGB(255, 213, 74), Color3.fromRGB(230, 153, 24))
 	do
 		local c = Instance.new("UITextSizeConstraint")
 		c.MinTextSize = 10
-		c.MaxTextSize = 14
+		c.MaxTextSize = 13
 		c.Parent = rideBestBtn
 	end
 
 	do
 		local managePetsBtn = Instance.new("TextButton")
 		managePetsBtn.Name = "ManagePetsButton"
-		managePetsBtn.Size = UDim2.fromOffset(84, 40)
-		managePetsBtn.Position = UDim2.fromOffset(172, 222)
+		managePetsBtn.Size = UDim2.fromOffset(68, 36)
+		managePetsBtn.Position = UDim2.fromOffset(196, 16)
 		managePetsBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-		managePetsBtn.Text = "Sell / Lock"
+		managePetsBtn.Text = "SELL"
 		managePetsBtn.TextColor3 = Color3.new(1, 1, 1)
 		managePetsBtn.Font = Enum.Font.FredokaOne
 		managePetsBtn.TextScaled = true
-		managePetsBtn.Parent = rightDrawerWrap
+		managePetsBtn.Parent = drawerFooter
 		makeCorner(managePetsBtn, 8)
-		makeStroke(managePetsBtn, 2.4)
-		makeTextStroke(managePetsBtn, 2.0)
+		makeStroke(managePetsBtn, 2.2)
+		makeTextStroke(managePetsBtn, 1.8)
 		makeGradient(managePetsBtn, Color3.fromRGB(86, 164, 255), Color3.fromRGB(38, 96, 224))
 		local c = Instance.new("UITextSizeConstraint")
 		c.MinTextSize = 10
-		c.MaxTextSize = 14
+		c.MaxTextSize = 13
 		c.Parent = managePetsBtn
-		managePetsBtn.MouseButton1Click:Connect(function()
-			playClickSFX()
-			openModal("Inventory")
-		end)
+		leftUI.managePetsBtn = managePetsBtn
 	end
 
 	local function getBestRideablePetUid(): string?
@@ -1534,16 +1650,16 @@ do
 		local isVeh = localPlayer:GetAttribute("IsRidingVehicle") == true
 		local isRidingAny = (activeMountUid ~= "") or isVeh
 		if isRidingAny then
-			rideEdgeBtn.BackgroundColor3 = Color3.fromRGB(214, 52, 62)
-			rideEdgeTag.Text = "OFF"
-			rideBestBtn.Text = "Dismount"
+			rideEdgeGrad.Color = ColorSequence.new(Color3.fromRGB(255, 102, 102), Color3.fromRGB(196, 34, 44))
+			rideEdgeTag.Text = "Off"
+			rideBestBtn.Text = "DISMOUNT"
 			rideBestGrad.Color = ColorSequence.new(Color3.fromRGB(255, 102, 102), Color3.fromRGB(196, 34, 44))
 		else
 			local hasPets = getBestRideablePetUid() ~= nil
-			rideEdgeBtn.BackgroundColor3 = Color3.fromRGB(34, 178, 126)
-			rideEdgeTag.Text = "RIDE"
-			rideBestBtn.Text = if hasPets then "Ride Best" else "Ride Car"
-			rideBestGrad.Color = ColorSequence.new(Color3.fromRGB(74, 242, 186), Color3.fromRGB(22, 168, 122))
+			rideEdgeGrad.Color = ColorSequence.new(Color3.fromRGB(60, 240, 168), Color3.fromRGB(24, 168, 116))
+			rideEdgeTag.Text = "Ride"
+			rideBestBtn.Text = if hasPets then "RIDE BEST" else "RIDE CAR"
+			rideBestGrad.Color = ColorSequence.new(Color3.fromRGB(255, 213, 74), Color3.fromRGB(230, 153, 24))
 		end
 	end
 	leftUI.refreshRideBest = refreshRideBestButtons
@@ -1560,10 +1676,6 @@ do
 	renderRightDrawer = function()
 	if drawerCollapsed then
 		leftUI.drawerDirty = true
-		equipBestBtn.Visible = false
-		rideBestBtn.Visible = false
-		local mp = rightDrawerWrap:FindFirstChild("ManagePetsButton")
-		if mp and mp:IsA("GuiObject") then mp.Visible = false end
 		return
 	end
 	leftUI.drawerDirty = false
@@ -1573,44 +1685,48 @@ do
 	if not profile then return end
 
 	if drawerMode == "Active" then
-		drawerTitleLbl.Text = string.format("%d/%d Active", #profile.roamingAnimalUids, profile.penCapacity)
-		drawerTopActionBtn.Text = "UPGRADE"
-		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(180, 122, 24)
-		equipBestBtn.Visible = true
-		rideBestBtn.Visible = true
-		local mp = rightDrawerWrap:FindFirstChild("ManagePetsButton")
-		if mp and mp:IsA("GuiObject") then mp.Visible = true end
+		drawerHeadIcon.Text = "🐾"
+		drawerTitleLbl.Text = "My Pets"
+		drawerCountPill.Text = string.format("%d/%d", #profile.roamingAnimalUids, profile.penCapacity)
+		drawerTopActionBtn.Text = "+Cap"
+		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(224, 152, 28)
+		drawerFooter.Visible = true
+		drawerScroll.Size = UDim2.new(1, -12, 1, -108)
 
+		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
 		for _, uid in ipairs(profile.roamingAnimalUids) do
 			local animal = profile.inventoryAnimals[uid]
 			if animal then
 				local spec = AnimalConfig.GetById(animal.speciesId)
 				local inc = AnimalConfig.ComputeIncomePerSec(animal)
+				local mountMult = AnimalConfig.ComputeMountSpeedStats(animal.speciesId, animal.sizeRatio, animal.mutation)
 				local rarCol = if spec then (GameConfig.RARITY_COLORS[spec.rarity] or Color3.fromRGB(120, 190, 255)) else Color3.fromRGB(120, 190, 255)
+				local isMounted = (activeMountUid == uid)
+
 				local card = Instance.new("Frame")
-				card.Size = UDim2.new(1, -4, 0, 50)
-				card.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
-				card.BackgroundTransparency = 0.04
+				card.Size = UDim2.new(1, -4, 0, 66)
+				card.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
+				card.BackgroundTransparency = 0.03
 				card.Parent = drawerScroll
-				makeCorner(card, 8)
-				makeStroke(card, 1.8, Color3.fromRGB(48, 60, 86))
+				makeCorner(card, 9)
+				makeStroke(card, 2.0, Color3.fromRGB(58, 72, 102))
 
 				local accent = Instance.new("Frame")
-				accent.Size = UDim2.fromOffset(4, 36)
-				accent.Position = UDim2.fromOffset(3, 7)
+				accent.Size = UDim2.fromOffset(4, 50)
+				accent.Position = UDim2.fromOffset(4, 8)
 				accent.BackgroundColor3 = rarCol
 				accent.BorderSizePixel = 0
 				accent.Parent = card
 				makeCorner(accent, 2)
 
 				local iconHolder = Instance.new("Frame")
-				iconHolder.Size = UDim2.fromOffset(38, 38)
-				iconHolder.Position = UDim2.fromOffset(10, 6)
+				iconHolder.Size = UDim2.fromOffset(46, 46)
+				iconHolder.Position = UDim2.fromOffset(11, 10)
 				iconHolder.BackgroundTransparency = 1
 				iconHolder.Parent = card
 				makeAnimalIconFrame(iconHolder, animal.speciesId, animal.mutation, false)
 
-				local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -132, 0, 20), UDim2.fromOffset(54, 6), Color3.fromRGB(244, 247, 252), 1.8)
+				local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -142, 0, 18), UDim2.fromOffset(62, 5), Color3.fromRGB(244, 247, 252), 1.8)
 				nLbl.TextXAlignment = Enum.TextXAlignment.Left
 				nLbl.TextScaled = false
 				nLbl.TextSize = 14
@@ -1619,25 +1735,65 @@ do
 					require(ReplicatedStorage.Modules.RarityEffects).ApplyTextEffect(nLbl, spec.rarity)
 				end
 
-				local incLbl = makeOutlinedLabel(card, "$" .. FormatUtil.Number(inc) .. "/s", UDim2.new(1, -132, 0, 17), UDim2.fromOffset(54, 27), Color3.fromRGB(134, 239, 172), 1.6)
+				local incLbl = makeOutlinedLabel(card, "$" .. FormatUtil.Number(inc) .. "/s", UDim2.new(1, -142, 0, 16), UDim2.fromOffset(62, 24), Color3.fromRGB(126, 245, 162), 1.6)
 				incLbl.TextXAlignment = Enum.TextXAlignment.Left
 				incLbl.TextScaled = false
-				incLbl.TextSize = 13
+				incLbl.TextSize = 12
 				incLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
+				local spdBadge = Instance.new("TextLabel")
+				spdBadge.Size = UDim2.fromOffset(0, 18)
+				spdBadge.AutomaticSize = Enum.AutomaticSize.X
+				spdBadge.Position = UDim2.fromOffset(62, 42)
+				spdBadge.BackgroundColor3 = Color3.fromRGB(32, 118, 224)
+				spdBadge.Text = "👟 x" .. FormatUtil.Multiplier(mountMult) .. " Speed"
+				spdBadge.TextColor3 = Color3.new(1, 1, 1)
+				spdBadge.Font = Enum.Font.FredokaOne
+				spdBadge.TextSize = 11
+				spdBadge.Parent = card
+				makeCorner(spdBadge, 5)
+				makeStroke(spdBadge, 1.4)
+				makeTextStroke(spdBadge, 1.3)
+				local spPad = Instance.new("UIPadding")
+				spPad.PaddingLeft = UDim.new(0, 6)
+				spPad.PaddingRight = UDim.new(0, 6)
+				spPad.Parent = spdBadge
+
+				local rideBtn = Instance.new("TextButton")
+				rideBtn.Size = UDim2.fromOffset(70, 30)
+				rideBtn.Position = UDim2.new(1, -76, 0, 6)
+				rideBtn.BackgroundColor3 = if isMounted then Color3.fromRGB(216, 48, 58) else Color3.fromRGB(62, 212, 72)
+				rideBtn.Text = if isMounted then "OFF" else "RIDE"
+				rideBtn.TextColor3 = Color3.new(1, 1, 1)
+				rideBtn.Font = Enum.Font.FredokaOne
+				rideBtn.TextSize = 14
+				rideBtn.Parent = card
+				makeCorner(rideBtn, 7)
+				makeStroke(rideBtn, 1.8)
+				makeTextStroke(rideBtn, 1.6)
+				rideBtn.MouseButton1Click:Connect(function()
+					playClickSFX()
+					if isMounted then
+						Remotes.Get("MountAnimal"):FireServer("")
+					else
+						Remotes.Get("MountAnimal"):FireServer(uid)
+					end
+				end)
+
 				local unBtn = Instance.new("TextButton")
-				unBtn.Size = UDim2.fromOffset(70, 30)
-				unBtn.Position = UDim2.new(1, -76, 0, 10)
-				unBtn.BackgroundColor3 = Color3.fromRGB(204, 42, 54)
+				unBtn.Size = UDim2.fromOffset(70, 20)
+				unBtn.Position = UDim2.new(1, -76, 0, 40)
+				unBtn.BackgroundColor3 = Color3.fromRGB(138, 44, 54)
 				unBtn.Text = "Unequip"
 				unBtn.TextColor3 = Color3.new(1, 1, 1)
 				unBtn.Font = Enum.Font.FredokaOne
-				unBtn.TextSize = 13
+				unBtn.TextSize = 10
 				unBtn.Parent = card
-				makeCorner(unBtn, 6)
-				makeStroke(unBtn, 1.8)
-				makeTextStroke(unBtn, 1.6)
+				makeCorner(unBtn, 5)
+				makeStroke(unBtn, 1.5)
+				makeTextStroke(unBtn, 1.3)
 				unBtn.MouseButton1Click:Connect(function()
+					playClickSFX()
 					Remotes.Get("UnequipPenAnimal"):FireServer(uid)
 				end)
 			end
@@ -1647,32 +1803,34 @@ do
 		for _, c in pairs(profile.pendingCrates) do
 			table.insert(pendingList, c)
 		end
-		drawerTitleLbl.Text = string.format("Growing Crates (%d)", #pendingList)
+		drawerHeadIcon.Text = "📦"
+		drawerTitleLbl.Text = "Crates"
+		drawerCountPill.Text = tostring(#pendingList)
 		drawerTopActionBtn.Text = "Open All"
 		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(202, 138, 24)
-		equipBestBtn.Visible = false
-		rideBestBtn.Visible = false
+		drawerFooter.Visible = false
+		drawerScroll.Size = UDim2.new(1, -12, 1, -52)
 
 		for _, crate in ipairs(pendingList) do
 			local rem = math.max(0, crate.unlockAt - os.time())
 			local rarCol = GameConfig.RARITY_COLORS[crate.rarity] or Color3.new(1, 1, 1)
 			local card = Instance.new("Frame")
-			card.Size = UDim2.new(1, -4, 0, 50)
-			card.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
-			card.BackgroundTransparency = 0.04
+			card.Size = UDim2.new(1, -4, 0, 52)
+			card.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
+			card.BackgroundTransparency = 0.03
 			card.Parent = drawerScroll
-			makeCorner(card, 8)
-			makeStroke(card, 1.8, Color3.fromRGB(48, 60, 86))
+			makeCorner(card, 9)
+			makeStroke(card, 2.0, Color3.fromRGB(58, 72, 102))
 
 			local accent = Instance.new("Frame")
-			accent.Size = UDim2.fromOffset(4, 36)
-			accent.Position = UDim2.fromOffset(3, 7)
+			accent.Size = UDim2.fromOffset(4, 38)
+			accent.Position = UDim2.fromOffset(4, 7)
 			accent.BackgroundColor3 = rarCol
 			accent.BorderSizePixel = 0
 			accent.Parent = card
 			makeCorner(accent, 2)
 
-			local tLbl = makeOutlinedLabel(card, string.format("[%s] %s", crate.rarity, crate.biomeId), UDim2.new(1, -94, 0, 20), UDim2.fromOffset(12, 6), rarCol, 1.8)
+			local tLbl = makeOutlinedLabel(card, string.format("[%s] %s", crate.rarity, crate.biomeId), UDim2.new(1, -94, 0, 20), UDim2.fromOffset(14, 6), rarCol, 1.8)
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left
 			tLbl.TextScaled = false
 			tLbl.TextSize = 14
@@ -1681,14 +1839,14 @@ do
 			end
 			tLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
-			local sLbl = makeOutlinedLabel(card, if rem > 0 then ("Ready in " .. FormatUtil.Time(rem)) else "READY TO OPEN!", UDim2.new(1, -94, 0, 17), UDim2.fromOffset(12, 27), Color3.fromRGB(215, 224, 238), 1.6)
+			local sLbl = makeOutlinedLabel(card, if rem > 0 then ("Ready in " .. FormatUtil.Time(rem)) else "READY TO OPEN!", UDim2.new(1, -94, 0, 17), UDim2.fromOffset(14, 28), Color3.fromRGB(215, 224, 238), 1.6)
 			sLbl.TextXAlignment = Enum.TextXAlignment.Left
 			sLbl.TextScaled = false
 			sLbl.TextSize = 12
 			sLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 			local opBtn = Instance.new("TextButton")
-			opBtn.Size = UDim2.fromOffset(70, 30)
+			opBtn.Size = UDim2.fromOffset(70, 32)
 			opBtn.Position = UDim2.new(1, -76, 0, 10)
 			opBtn.BackgroundColor3 = if rem > 0 then Color3.fromRGB(71, 85, 105) else Color3.fromRGB(34, 197, 94)
 			opBtn.Text = if rem > 0 then FormatUtil.Time(rem) else "OPEN"
@@ -1696,7 +1854,7 @@ do
 			opBtn.Font = Enum.Font.FredokaOne
 			opBtn.TextSize = 13
 			opBtn.Parent = card
-			makeCorner(opBtn, 6)
+			makeCorner(opBtn, 7)
 			makeStroke(opBtn, 1.8)
 			opBtn.MouseButton1Click:Connect(function()
 				Remotes.Get("OpenPendingCrate"):FireServer(crate.uid)
@@ -1737,6 +1895,7 @@ drawerTopActionBtn.MouseButton1Click:Connect(function()
 	end
 end)
 equipBestBtn.MouseButton1Click:Connect(function()
+	playClickSFX()
 	Remotes.Get("EquipBestAnimals"):FireServer()
 end)
 
@@ -1746,38 +1905,21 @@ local function setDrawerCollapsed(collapsed: boolean, mode: string?)
 	local opening = drawerCollapsed and (not collapsed)
 	drawerCollapsed = collapsed
 	drawerBox.Visible = not collapsed
-	equipBestBtn.Visible = (not collapsed) and (drawerMode == "Active")
-	rideBestBtn.Visible = (not collapsed) and (drawerMode == "Active")
-	do
-		local mp = rightDrawerWrap:FindFirstChild("ManagePetsButton")
-		if mp and mp:IsA("GuiObject") then
-			mp.Visible = (not collapsed) and (drawerMode == "Active")
-		end
-	end
-	if collapsed then
-		collapseBtn.Parent = rightEdgeBtns
-		collapseBtn.Position = UDim2.fromOffset(-36, 3)
-		collapseBtn.Text = "<"
-		collapseBtn.Visible = true
-	else
-		collapseBtn.Parent = rightDrawerWrap
-		collapseBtn.Position = UDim2.fromOffset(-38, 92)
-		collapseBtn.Text = ">"
-		collapseBtn.Visible = true
+	if not collapsed then
+		drawerFooter.Visible = (drawerMode == "Active")
+		drawerScroll.Size = if drawerMode == "Active" then UDim2.new(1, -12, 1, -108) else UDim2.new(1, -12, 1, -52)
 	end
 	if not collapsed and (opening or modeChanged or leftUI.drawerDirty) then
 		renderRightDrawer()
 	end
 end
 
-collapseBtn.MouseButton1Click:Connect(function()
-	if drawerCollapsed then
-		setDrawerCollapsed(false, "Active")
-	else
-		setDrawerCollapsed(true, nil)
-	end
+drawerCloseBtn.MouseButton1Click:Connect(function()
+	playClickSFX()
+	setDrawerCollapsed(true, nil)
 end)
 cratesEdgeBtn.MouseButton1Click:Connect(function()
+	playClickSFX()
 	if drawerCollapsed or drawerMode ~= "Crates" then
 		setDrawerCollapsed(false, "Crates")
 	else
@@ -1785,6 +1927,7 @@ cratesEdgeBtn.MouseButton1Click:Connect(function()
 	end
 end)
 petsEdgeBtn.MouseButton1Click:Connect(function()
+	playClickSFX()
 	if drawerCollapsed or drawerMode ~= "Active" then
 		setDrawerCollapsed(false, "Active")
 	else
@@ -4753,15 +4896,17 @@ do
 				leftUI.afkBadge.Text = tostring(readyCount)
 			end
 		end
-		if readyCount > 0 then
-			leftUI.afkTimerLbl.Text = "READY!"
-			leftUI.afkTimerLbl.TextColor3 = Color3.fromRGB(118, 255, 148)
-		elseif nextRem then
-			leftUI.afkTimerLbl.Text = formatDurationClock(nextRem)
-			leftUI.afkTimerLbl.TextColor3 = Color3.fromRGB(255, 224, 98)
-		else
-			leftUI.afkTimerLbl.Text = "2H DONE"
-			leftUI.afkTimerLbl.TextColor3 = Color3.fromRGB(142, 224, 255)
+		if leftUI.afkTimerLbl then
+			if readyCount > 0 then
+				leftUI.afkTimerLbl.Text = "READY!"
+				leftUI.afkTimerLbl.TextColor3 = Color3.fromRGB(118, 255, 148)
+			elseif nextRem then
+				leftUI.afkTimerLbl.Text = formatDurationClock(nextRem)
+				leftUI.afkTimerLbl.TextColor3 = Color3.fromRGB(255, 224, 98)
+			else
+				leftUI.afkTimerLbl.Text = "2H DONE"
+				leftUI.afkTimerLbl.TextColor3 = Color3.fromRGB(142, 224, 255)
+			end
 		end
 
 		if currentModal == "Afk" then
@@ -6259,14 +6404,24 @@ leftUI.dailyBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	openModal("Daily")
 end)
-leftUI.afkBtn.MouseButton1Click:Connect(function()
-	playClickSFX()
-	openModal("Afk")
-end)
-leftUI.afkTimerBtn.MouseButton1Click:Connect(function()
-	playClickSFX()
-	openModal("Afk")
-end)
+if leftUI.afkBtn then
+	leftUI.afkBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		openModal("Afk")
+	end)
+end
+if leftUI.afkTimerBtn and leftUI.afkTimerBtn ~= leftUI.afkBtn then
+	leftUI.afkTimerBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		openModal("Afk")
+	end)
+end
+if leftUI.managePetsBtn then
+	leftUI.managePetsBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		openModal("Inventory")
+	end)
+end
 settingsTopBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	openModal("Settings")
@@ -6293,6 +6448,9 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		refreshMountButton()
 		if refreshSpeedAndCashDisplay then
 			refreshSpeedAndCashDisplay()
+		end
+		if (attrName == "MountedAnimalUid" or attrName == "IsRidingVehicle") and (not drawerCollapsed) and drawerMode == "Active" then
+			renderRightDrawer()
 		end
 	elseif attrName == "ClearHeldSlotRequest" then
 		local char = localPlayer.Character
@@ -6648,6 +6806,22 @@ do
 		end
 		if leftUI.dailyBadge then
 			leftUI.dailyBadge.Visible = rewardsUI.isDailyReady(newProfile)
+		end
+		if leftUI.petsBadge then
+			local petCount = 0
+			for _ in pairs(newProfile.inventoryAnimals or {}) do
+				petCount += 1
+			end
+			leftUI.petsBadge.Visible = petCount > 0
+			leftUI.petsBadge.Text = if petCount > 999 then "999+" else tostring(petCount)
+		end
+		if leftUI.cratesBadge then
+			local crateCount = 0
+			for _ in pairs(newProfile.pendingCrates or {}) do
+				crateCount += 1
+			end
+			leftUI.cratesBadge.Visible = crateCount > 0
+			leftUI.cratesBadge.Text = if crateCount > 99 then "99+" else tostring(crateCount)
 		end
 		if leftUI.refreshRebirthBadge then
 			leftUI.refreshRebirthBadge()
@@ -7397,64 +7571,51 @@ do
 		local hotbarScale: number
 		local statsScale: number
 		local rightScale: number
+		local drawerScale: number
+
+		topLeftRow.Visible = false
 
 		if isCompact then
-			local hFactor = math.clamp(vp.Y / 440, 0.64, 0.94)
-			local wFactor = math.clamp(vp.X / 920, 0.64, 1.0)
-			hudScale = math.clamp(math.min(wFactor, hFactor), 0.62, 0.90)
+			hudScale = math.clamp(math.min(vp.X / 920, vp.Y / 440), 0.58, 0.88)
 
-			local showBoostBtn = (vp.Y >= 380)
-			topLeftRow.Visible = showBoostBtn
-			local leftTopY = if showBoostBtn then (padTop + math.round(28 * hudScale)) else padTop
-			-- Reserve 156px bottom-left strictly for mobile analog thumbstick
-			local maxLeftH = math.max(96, vp.Y - 156 - leftTopY)
-			leftScale = math.clamp(maxLeftH / 258, 0.42, 0.72)
+			local availH = vp.Y - padTop - 8
+			leftScale = math.clamp(math.min(hudScale, (availH * 0.54) / 186), 0.48, 0.82)
+			local leftH = math.round(186 * leftScale)
+			statsScale = math.clamp(math.min(hudScale, (availH - leftH - 8) / 124), 0.50, 0.82)
+			if isPortraitPhone then
+				statsScale = math.min(statsScale, 0.54)
+			end
 
-			-- Keep Stats bar compact horizontally at top-center, well away from thumbstick
-			statsScale = math.clamp(vp.X / 760, 0.58, 0.84)
+			-- Keep right 2x2 grid cleanly above bottom-right Jump Button & BottomRightTimer
+			rightScale = math.clamp(math.min(hudScale, (vp.Y - 134) / 160), 0.52, 0.82)
+			drawerScale = math.clamp(math.min((vp.X - math.round(148 * rightScale) - 16) / 276, (vp.Y - 12) / 312), 0.52, 0.90)
 
-			-- Keep right toggles above bottom-right mobile Jump Button (reserve 135px bottom-right)
-			rightScale = math.clamp((vp.Y - 135 - 64) / 152, 0.52, 0.80)
-
-			-- Keep Lucky Cages / Mount button strictly between analog stick & jump button, above 3-slot native hotbar
-			hotbarScale = math.clamp(math.min((vp.X - 240) / 340, vp.Y / 440), 0.56, 0.80)
+			-- Keep Lucky Cages / Mount Action strictly between bottom-left stats and jump button, above mobile hotbar
+			hotbarScale = math.clamp(math.min((vp.X - 260) / 340, vp.Y / 440), 0.54, 0.80)
 		else
-			hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.75, 1.15)
-			topLeftRow.Visible = true
-			leftScale = math.clamp(hudScale, 0.75, 1.05)
-			hotbarScale = math.clamp(hudScale, 0.80, 1.10)
+			hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.78, 1.15)
+			leftScale = math.clamp(hudScale, 0.80, 1.05)
+			hotbarScale = math.clamp(hudScale, 0.82, 1.10)
 			statsScale = hudScale
 			rightScale = hudScale
+			drawerScale = hudScale
 		end
 
-		-- Reflow BottomLeftStats -> Top-Center Horizontal Compact Bar on Mobile (never behind Analog Stick!)
+		-- BottomLeftStats ALWAYS stays clean vertical floating text at bottom-left (Images 2–7)
 		do
 			local stLayout = statsCorner:FindFirstChildOfClass("UIListLayout")
 			local fRow = statsCorner:FindFirstChild("FriendBoostRow")
 			local tRow = statsCorner:FindFirstChild("TicketRow")
-			if isCompact then
-				if stLayout then
-					stLayout.FillDirection = Enum.FillDirection.Horizontal
-					stLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-					stLayout.Padding = UDim.new(0, 10)
-				end
-				if fRow and fRow:IsA("GuiObject") then fRow.Visible = false end
-				if tRow and tRow:IsA("GuiObject") then tRow.Visible = false end
-				statsCorner.Size = UDim2.fromOffset(0, 34)
-				statsCorner.AnchorPoint = Vector2.new(0.5, 0)
-				statsCorner.Position = UDim2.new(0.5, 0, 0, padTop)
-			else
-				if stLayout then
-					stLayout.FillDirection = Enum.FillDirection.Vertical
-					stLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-					stLayout.Padding = UDim.new(0, 4)
-				end
-				if fRow and fRow:IsA("GuiObject") then fRow.Visible = true end
-				if tRow and tRow:IsA("GuiObject") then tRow.Visible = true end
-				statsCorner.Size = UDim2.fromOffset(0, 110)
-				statsCorner.AnchorPoint = Vector2.new(0, 1)
-				statsCorner.Position = UDim2.new(0, padX, 1, -10)
+			if stLayout then
+				stLayout.FillDirection = Enum.FillDirection.Vertical
+				stLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+				stLayout.Padding = UDim.new(0, 2)
 			end
+			if fRow and fRow:IsA("GuiObject") then fRow.Visible = true end
+			if tRow and tRow:IsA("GuiObject") then tRow.Visible = true end
+			statsCorner.Size = UDim2.fromOffset(0, 124)
+			statsCorner.AnchorPoint = Vector2.new(0, 1)
+			statsCorner.Position = UDim2.new(0, padX, 1, if isCompact then -4 else -10)
 		end
 
 		-- Adaptive 2-col (narrow portrait phone) vs 3-col (landscape phone / tablet / desktop) grid modals
@@ -7493,8 +7654,10 @@ do
 				ensureUiScale(target).Scale = hotbarScale
 			elseif target == statsCorner then
 				ensureUiScale(target).Scale = statsScale
-			elseif target == rightEdgeBtns or target == rightDrawerWrap then
+			elseif target == rightEdgeBtns then
 				ensureUiScale(target).Scale = rightScale
+			elseif target == rightDrawerWrap then
+				ensureUiScale(target).Scale = drawerScale
 			else
 				ensureUiScale(target).Scale = hudScale
 			end
@@ -7513,46 +7676,50 @@ do
 			if pBar then
 				local pWidth = math.clamp(math.floor((vp.X - 24) / math.max(0.62, hudScale)), 330, 520)
 				pBar.Size = UDim2.fromOffset(pWidth, 50)
-				pBar.Position = UDim2.new(0.5, 0, 0, if isCompact then math.round(36 * statsScale + 8) else 10)
+				pBar.Position = UDim2.new(0.5, 0, 0, if isCompact then (padTop + 4) else 10)
 			end
 		end
 
-		-- Dynamic safe positioning (gui already uses CoreUISafeInsets -> (0,0) is safely inside TopBar & notch!)
-		topLeftRow.Position = UDim2.fromOffset(padX, padTop)
-		leftStack.Position = UDim2.fromOffset(padX, if topLeftRow.Visible then (padTop + math.round(28 * hudScale)) else padTop)
-
+		-- Clean sky at top-center; side controls pinned to edges matching Images 2–7
 		if isCompact then
-			local statsBottom = padTop + math.round(36 * statsScale)
-			toastUI.stack.Position = UDim2.new(0.5, 0, 0, statsBottom + 6)
-			biomeBanner.Position = UDim2.new(0.5, 0, 0, statsBottom + 6)
-			eventBanner.Position = UDim2.new(0.5, 0, 0, statsBottom + 44)
-			rescueSuccessLbl.Position = UDim2.new(0.5, 0, 0, statsBottom + 66)
+			leftStack.AnchorPoint = Vector2.new(0, 0)
+			leftStack.Position = UDim2.fromOffset(padX, padTop + 4)
 
-			-- Place countdown timer & right edge buttons strictly ABOVE bottom-right mobile Jump Button
-			eventTimerBox.AnchorPoint = Vector2.new(1, 0)
-			eventTimerBox.Position = UDim2.new(1, -padX, 0, 32)
+			toastUI.stack.Position = UDim2.new(0.5, 0, 0, padTop + 4)
+			biomeBanner.Position = UDim2.new(0.5, 0, 0, padTop + 2)
+			eventBanner.Position = UDim2.new(0.5, 0, 0, padTop + math.round(44 * hudScale))
+			rescueSuccessLbl.Position = UDim2.new(0.5, 0, 0, padTop + math.round(68 * hudScale))
+
 			rightEdgeBtns.AnchorPoint = Vector2.new(1, 0)
-			rightEdgeBtns.Position = UDim2.new(1, -padX, 0, 64)
-			rightDrawerWrap.AnchorPoint = Vector2.new(1, 0)
-			rightDrawerWrap.Position = UDim2.new(1, -math.round(padX + 50 * rightScale), 0, 44)
+			rightEdgeBtns.Position = UDim2.new(1, -padX, 0, padTop + 4)
+			rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
+			rightDrawerWrap.Position = UDim2.new(1, -math.round(padX + 148 * rightScale), 0.5, 0)
 
-			-- Place Lucky Cages + Mount Action cleanly above Roblox's 3-slot mobile CoreGui hotbar
-			bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -64)
+			-- BottomRightTimer cleanly above Jump Button
+			eventTimerBox.AnchorPoint = Vector2.new(1, 1)
+			eventTimerBox.Position = UDim2.new(1, -padX, 1, -104)
+
+			-- Lucky Cages + Mount Action cleanly above Roblox's 3-slot mobile CoreGui hotbar
+			bottomCenterHud.Position = UDim2.new(0.5, 0, 1, if vp.X < 520 then -108 else -62)
 		else
+			leftStack.AnchorPoint = Vector2.new(0, 0.5)
+			leftStack.Position = UDim2.new(0, 14, 0.44, 0)
+
 			toastUI.stack.Position = UDim2.new(0.5, 0, 0, 14)
 			biomeBanner.Position = UDim2.new(0.5, 0, 0, 8)
 			eventBanner.Position = UDim2.new(0.5, 0, 0, math.round(8 + 62 * hudScale))
 			rescueSuccessLbl.Position = UDim2.new(0.5, 0, 0, math.round(8 + 88 * hudScale))
 
-			eventTimerBox.AnchorPoint = Vector2.new(1, 1)
-			eventTimerBox.Position = UDim2.new(1, -12, 1, -10)
 			rightEdgeBtns.AnchorPoint = Vector2.new(1, 0.5)
-			rightEdgeBtns.Position = UDim2.new(1, -10, 0.45, 0)
+			rightEdgeBtns.Position = UDim2.new(1, -12, 0.44, 0)
 			rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
-			rightDrawerWrap.Position = UDim2.new(1, -math.round(10 + 52 * rightScale), 0.45, 0)
+			rightDrawerWrap.Position = UDim2.new(1, -math.round(12 + 150 * rightScale), 0.44, 0)
+
+			eventTimerBox.AnchorPoint = Vector2.new(1, 1)
+			eventTimerBox.Position = UDim2.new(1, -14, 1, -12)
 
 			-- Place Lucky Cages + Mount Action cleanly above Roblox's 10-slot desktop CoreGui hotbar
-			bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -76)
+			bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -74)
 		end
 	end
 
