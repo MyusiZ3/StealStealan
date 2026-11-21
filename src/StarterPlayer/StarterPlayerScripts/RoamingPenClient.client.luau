@@ -466,6 +466,13 @@ local function setInstSubtreeVisible(inst: Instance?, visible: boolean, allowPro
 			d.Enabled = allowPrompt
 		elseif d:IsA("ClickDetector") then
 			d.MaxActivationDistance = if allowPrompt then 24 else 0
+		elseif d:IsA("PointLight") or d:IsA("ParticleEmitter") then
+			local activeFlag = d:GetAttribute("_ActiveEnabled")
+			if activeFlag ~= nil then
+				d.Enabled = visible and (activeFlag == true)
+			else
+				d.Enabled = visible
+			end
 		end
 	end
 end
@@ -503,7 +510,7 @@ local function updatePlotPrivacyVisuals()
 			for _, boardName in ipairs({
 				"PenUpgradeBoard", "PenUpgradeBoard_Post", "PenUpgradeBoard_WoodBase",
 				"TreadmillUpgradeBoard", "TreadmillUpgradeBoard_Post", "TreadmillUpgradeBoard_WoodBase",
-				"CashCollectorPad", "CashCollectorPad_Plinth", "CashCollectorPad_NeonRim", "CashCollectorPad_Halo",
+				"CashCollectorPad", "CashCollectorPad_Visual", "CashCollectorPad_Plinth", "CashCollectorPad_NeonRim", "CashCollectorPad_Halo",
 				"CashCollectorPad_Corner_1", "CashCollectorPad_Corner_2", "CashCollectorPad_Corner_3", "CashCollectorPad_Corner_4",
 				"CashCollectorPad_CornerGlow_1", "CashCollectorPad_CornerGlow_2", "CashCollectorPad_CornerGlow_3", "CashCollectorPad_CornerGlow_4",
 				"VoxelCashPile",
@@ -911,25 +918,37 @@ Remotes.Get("PlayWorldVFX").OnClientEvent:Connect(function(vfxType, data)
 	local plotsFolder = if hub then hub:FindFirstChild("Plots") else nil
 	local plotModel = if plotsFolder then plotsFolder:FindFirstChild("Plot_" .. tostring(data.plotIndex or 1)) else nil
 	local cashPad = if plotModel then plotModel:FindFirstChild("CashCollectorPad") else nil
-	local originCF = if cashPad and cashPad:IsA("BasePart") then cashPad.CFrame else hrp.CFrame
+	local cashVis = if plotModel then plotModel:FindFirstChild("CashCollectorPad_Visual") else nil
+	local sparkleAnchor = if cashVis then cashVis:FindFirstChild("ChestSparkleAnchor") else nil
+	local originCF = if sparkleAnchor and sparkleAnchor:IsA("BasePart")
+		then sparkleAnchor.CFrame
+		elseif cashPad and cashPad:IsA("BasePart") then cashPad.CFrame
+		else hrp.CFrame
 
-	local count = math.clamp(tonumber(data.bundleCount) or 8, 4, 18)
+	if sparkleAnchor and not currentSettings.lowVFX then
+		local sparkles = sparkleAnchor:FindFirstChild("CoinSparkles")
+		if sparkles and sparkles:IsA("ParticleEmitter") then
+			sparkles:Emit(10)
+		end
+	end
+
+	local count = math.clamp(tonumber(data.bundleCount) or 8, 5, 18)
 	local vfxFolder = Workspace:FindFirstChild("ClientWorldVFX") or Workspace
 	for i = 1, count do
-		local isGold = (i > count - 2 and count >= 12)
+		local isBright = (i % 2 == 1)
 		local p = Instance.new("Part")
-		p.Name = "SuctionCash_" .. i
-		p.Shape = Enum.PartType.Block
-		p.Size = Vector3.new(1.15, 0.28, 0.68)
-		p.Color = if isGold then Color3.fromRGB(255, 206, 54) else Color3.fromRGB(68, 204, 92)
-		p.Material = if isGold then Enum.Material.Metal else Enum.Material.SmoothPlastic
+		p.Name = "SuctionCoin_" .. i
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(0.22, 0.72, 0.72)
+		p.Color = if isBright then Color3.fromRGB(255, 222, 68) else Color3.fromRGB(244, 178, 34)
+		p.Material = if isBright then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		p.Anchored = true
 		p.CanCollide = false
 		p.CanQuery = false
 		p.CanTouch = false
 		p.CastShadow = false
-		local startPos = (originCF * CFrame.new((math.random() - 0.5) * 4.5, 0.5 + math.floor((i - 1) / 6) * 0.35, (math.random() - 0.5) * 5.0)).Position
-		p.CFrame = CFrame.new(startPos) * CFrame.Angles(0, math.random() * math.pi, 0)
+		local startPos = (originCF * CFrame.new((math.random() - 0.5) * 1.4, 0.1 + math.floor((i - 1) / 5) * 0.25, (math.random() - 0.5) * 1.0)).Position
+		p.CFrame = CFrame.new(startPos) * CFrame.Angles(0, math.random() * math.pi, math.rad(90))
 		p.Parent = vfxFolder
 
 		local dur = 0.28 + i * 0.015
@@ -939,10 +958,10 @@ Remotes.Get("PlayWorldVFX").OnClientEvent:Connect(function(vfxType, data)
 				local a = math.clamp((os.clock() - t0) / dur, 0, 1)
 				local easeA = a * a
 				local destPos = if hrp.Parent then hrp.Position else originCF.Position
-				local arc = Vector3.new(0, math.sin(a * math.pi) * 3.2, 0)
+				local arc = Vector3.new(0, math.sin(a * math.pi) * 2.8, 0)
 				local cur = startPos:Lerp(destPos, easeA) + arc
-				p.CFrame = CFrame.new(cur) * CFrame.Angles(a * 6.0, a * 8.0, 0)
-				p.Size = Vector3.new(1.15, 0.28, 0.68) * (1.0 - easeA * 0.55)
+				p.CFrame = CFrame.new(cur) * CFrame.Angles(a * 6.0, a * 8.0, math.rad(90))
+				p.Size = Vector3.new(0.22, 0.72, 0.72) * (1.0 - easeA * 0.48)
 				RunService.RenderStepped:Wait()
 			end
 			if p.Parent then
@@ -1208,6 +1227,45 @@ RunService.RenderStepped:Connect(function(dt: number)
 						local a = orb.phase + now * 2.2
 						local bob = math.sin(now * 3.4 + orb.phase) * 0.22
 						orb.part.CFrame = basePiv * CFrame.new(math.cos(a) * orb.radius, orb.y + bob, math.sin(a) * orb.radius) * CFrame.Angles(now * 1.4, a, 0)
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- Lightweight ambient pulse on the local player's Cash Storage chest glow & crest rays when cash > 0
+task.spawn(function()
+	local rayGoldA = Color3.fromRGB(255, 232, 78)
+	local rayGoldB = Color3.fromRGB(255, 248, 178)
+	while true do
+		task.wait(0.12)
+		if currentSettings.lowVFX then
+			continue
+		end
+		local gw = Workspace:FindFirstChild("GameWorld")
+		local hub = if gw then gw:FindFirstChild("SanctuaryHub") else nil
+		local plotsFolder = if hub then hub:FindFirstChild("Plots") else nil
+		if not plotsFolder then
+			continue
+		end
+		local pulse = 0.5 + 0.5 * math.sin(os.clock() * 3.2)
+		for _, plotModel in ipairs(plotsFolder:GetChildren()) do
+			if plotModel:IsA("Model") and tonumber(plotModel:GetAttribute("OwnerUserId")) == localPlayer.UserId then
+				local vis = plotModel:FindFirstChild("CashCollectorPad_Visual")
+				if vis and vis:GetAttribute("HasCash") == true then
+					local anchor = vis:FindFirstChild("ChestSparkleAnchor")
+					local light = if anchor then anchor:FindFirstChild("ChestGlowLight") else nil
+					if light and light:IsA("PointLight") then
+						local baseBright = tonumber(light:GetAttribute("_BaseBrightness")) or 1.0
+						light.Brightness = math.max(0.2, baseBright + (pulse - 0.5) * 0.55)
+					end
+					local shimmerCol = rayGoldA:Lerp(rayGoldB, pulse)
+					for _, rayName in ipairs({ "CrestRay_L", "CrestRay_R" }) do
+						local ray = vis:FindFirstChild(rayName)
+						if ray and ray:IsA("BasePart") then
+							ray.Color = shimmerCol
+						end
 					end
 				end
 			end

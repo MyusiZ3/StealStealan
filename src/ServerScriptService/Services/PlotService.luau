@@ -805,17 +805,7 @@ local function bindPlotPrompts()
 	for _, plotModel in ipairs(folder:GetChildren()) do
 		local pIdx = plotModel:GetAttribute("PlotIndex")
 		if type(pIdx) == "number" then
-			local cashPad = plotModel:FindFirstChild("CashCollectorPad")
-			local cashPrompt = if cashPad then cashPad:FindFirstChild("CollectCashPrompt") else nil
-			if cashPrompt and cashPrompt:IsA("ProximityPrompt") then
-				cashPrompt.Triggered:Connect(function(player)
-					if playerPlots[player.UserId] ~= pIdx then
-						Remotes.Get("NotifyClient"):FireClient(player, "That belongs to another player's Sanctuary Plot!", Color3.fromRGB(255, 118, 96))
-						return
-					end
-					PlotService.ClaimPenCoins(player)
-				end)
-			end
+			bindBoardTrigger(plotModel:FindFirstChild("CashCollectorPad"), "CollectCashPrompt", pIdx, PlotService.ClaimPenCoins)
 
 			local paddock = plotModel:FindFirstChild("OpenPaddockFloor")
 			local dropPrompt = if paddock then paddock:FindFirstChild("PenDropPrompt") else nil
@@ -853,8 +843,15 @@ function PlotService.ClaimPenCoins(player: Player)
 	lastCashClaimTick[player.UserId] = now
 	local plotIdx = playerPlots[player.UserId]
 	local model = if plotIdx then PlotService.GetPlotModel(plotIdx) else nil
+	local cashVis = if model then model:FindFirstChild("CashCollectorPad_Visual") else nil
 	local pile = if model then model:FindFirstChild("VoxelCashPile") else nil
-	local bundleCount = math.clamp(tonumber(pile and pile:GetAttribute("BundleCount")) or 6, 4, 20)
+	local bundleCount = math.clamp(
+		tonumber(cashVis and cashVis:GetAttribute("BundleCount"))
+			or tonumber(pile and pile:GetAttribute("BundleCount"))
+			or 8,
+		5,
+		18
+	)
 
 	local amount = math.floor(profile.unclaimedPenCoins)
 	profile.unclaimedPenCoins = 0

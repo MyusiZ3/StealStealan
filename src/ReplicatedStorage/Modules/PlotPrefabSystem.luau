@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local PlotVisualBuilder = require(ReplicatedStorage.Modules.PlotVisualBuilder)
+local VoxelCashStorageBuilder = require(ReplicatedStorage.Modules.VoxelCashStorageBuilder)
 
 local PlotPrefabSystem = {}
 
@@ -157,21 +158,12 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 	-- Tier 1 evolving perimeter fence
 	PlotVisualBuilder.BuildPenFences(prefabModel, plotCF, 1)
 
-	-- 3. Compact Cash Collector Pad (right side near front gate)
-	local cashPad = PlotVisualBuilder.MakeEnhancedPad({
-		name = "CashCollectorPad",
-		size = Vector3.new(7.5, 0.5, 9.0),
-		cframe = plotCF * CFrame.new(-8, 1.24, -15.5) * CFrame.Angles(0, math.rad(90), 0),
-		accentColor = Color3.fromRGB(68, 252, 126),
-		bgColor = Color3.fromRGB(14, 52, 28),
-		titleText = "COLLECT: $0",
-		subText = "$0/s Pen Income",
-		canCollide = false,
-		withHalo = true,
+	-- 3. Compact Voxel Cash Storage Pad (right side near front gate)
+	VoxelCashStorageBuilder.Build({
+		groundedCF = plotCF * CFrame.new(-8, 1.0, -15.5),
+		plotIndex = 0,
 		parent = prefabModel,
 	})
-	cashPad:SetAttribute("PlotIndex", 0)
-	PlotVisualBuilder.AddPrompt(cashPad, "Collect Cash", "", "CollectCashPrompt")
 
 	-- 4. 3D Voxel Wooden Cage Upgrade Signboard placed beside CashCollectorPad in front of right fence
 	PlotVisualBuilder.BuildUpgradeSignboard({

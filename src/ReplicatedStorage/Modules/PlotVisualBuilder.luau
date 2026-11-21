@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local VoxelTreadmillBuilder = require(ReplicatedStorage.Modules.VoxelTreadmillBuilder)
 local VoxelUpgradeSignBuilder = require(ReplicatedStorage.Modules.VoxelUpgradeSignBuilder)
+local VoxelCashStorageBuilder = require(ReplicatedStorage.Modules.VoxelCashStorageBuilder)
 
 local PlotVisualBuilder = {}
 
@@ -977,6 +978,14 @@ function PlotVisualBuilder.UpdateUpgradeBoardGui(board: Instance?, titleText: st
 end
 
 function PlotVisualBuilder.UpdateCashPileVisual(plotModel: Model, unclaimedCoins: number, incomePerSec: number): number
+	if plotModel:FindFirstChild("CashCollectorPad_Visual") then
+		local legacyPile = plotModel:FindFirstChild("VoxelCashPile")
+		if legacyPile then
+			legacyPile:Destroy()
+		end
+		return VoxelCashStorageBuilder.UpdateState(plotModel, unclaimedCoins, incomePerSec)
+	end
+
 	local cashPad = plotModel:FindFirstChild("CashCollectorPad")
 	if not cashPad or not cashPad:IsA("BasePart") then
 		return 0
