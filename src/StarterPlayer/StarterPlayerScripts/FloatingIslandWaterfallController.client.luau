@@ -386,7 +386,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			continue
 		end
 
-		if not model:IsDescendantOf(Workspace) then
+		if not model:IsDescendantOf(Workspace) or (currentQuality == "Low" and model.Parent and model.Parent.Name == "SkyIslands") then
 			if state.tweensPlaying then
 				state.tweensPlaying = false
 				for _, tw in ipairs(state.tweens) do

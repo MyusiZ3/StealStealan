@@ -101,6 +101,26 @@ depthOfField.FarIntensity = 0.16
 local skyIslandCache: { { inst: Model, z: number, visible: boolean } } = {}
 local brushedDecorCache: { { inst: Instance, z: number, visible: boolean } } = {}
 
+type StreamPropEntry = {
+	inst: Instance,
+	anchorPart: BasePart?,
+	staticPos: Vector3,
+	parts: { BasePart },
+	hidden: boolean,
+	conn: RBXScriptConnection?,
+}
+
+local LOW_DECOR_RENDER_DIST = 260
+local MEDIUM_DECOR_RENDER_DIST = 420
+local MEDIUM_SKY_RENDER_DIST = 480
+local RENDER_HYSTERESIS = 40
+
+local streamedSkyProps: { [Instance]: StreamPropEntry } = {}
+local streamedDecorProps: { [Instance]: StreamPropEntry } = {}
+local trackedWorldLights: { [Light]: { host: BasePart, isSky: boolean } } = {}
+local trackedWorldEmitters: { [ParticleEmitter]: { host: BasePart, isStandZone: boolean, isSky: boolean } } = {}
+local forceRefreshCull = true
+
 -- Ambient particle anchor following player on High graphics
 local ambientAnchor = Instance.new("Part")
 ambientAnchor.Name = "ClientAmbientBiomeVFX"
@@ -132,9 +152,22 @@ local BIOME_VFX_COLORS: { [string]: Color3 } = {
 
 local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 	currentQuality = quality
+	forceRefreshCull = true
 	if quality == "Low" then
 		pcall(function() Lighting.GlobalShadows = false end)
+		pcall(function()
+			Lighting.EnvironmentDiffuseScale = 0.35
+			Lighting.EnvironmentSpecularScale = 0
+		end)
+		atmosphere.Density = 0.42
+		atmosphere.Offset = 0.08
+		atmosphere.Haze = 1.65
 		atmosphere.Glare = 0
+		terrainClouds.Enabled = false
+		pcall(function()
+			Workspace.Terrain.WaterWaveSize = 0
+			Workspace.Terrain.WaterReflectance = 0
+		end)
 		colorCorr.Enabled = true
 		colorCorr.Brightness = -0.02
 		colorCorr.Contrast = 0.06
@@ -149,7 +182,21 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 		ambientEmitter.Enabled = false
 	elseif quality == "Medium" then
 		pcall(function() Lighting.GlobalShadows = true end)
-		atmosphere.Glare = 0.12
+		pcall(function()
+			Lighting.EnvironmentDiffuseScale = 0.55
+			Lighting.EnvironmentSpecularScale = 0.20
+		end)
+		atmosphere.Density = 0.24
+		atmosphere.Offset = 0.18
+		atmosphere.Haze = 0.65
+		atmosphere.Glare = 0.10
+		terrainClouds.Enabled = true
+		terrainClouds.Cover = 0.42
+		terrainClouds.Density = 0.42
+		pcall(function()
+			Workspace.Terrain.WaterWaveSize = 0.08
+			Workspace.Terrain.WaterReflectance = 0.35
+		end)
 		colorCorr.Enabled = true
 		colorCorr.Brightness = -0.02
 		colorCorr.Contrast = 0.06
@@ -167,7 +214,21 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 		ambientEmitter.Enabled = false
 	else -- High
 		pcall(function() Lighting.GlobalShadows = true end)
+		pcall(function()
+			Lighting.EnvironmentDiffuseScale = 0.65
+			Lighting.EnvironmentSpecularScale = 0.28
+		end)
+		atmosphere.Density = 0.17
+		atmosphere.Offset = 0.22
+		atmosphere.Haze = 0.45
 		atmosphere.Glare = 0.12
+		terrainClouds.Enabled = true
+		terrainClouds.Cover = 0.52
+		terrainClouds.Density = 0.48
+		pcall(function()
+			Workspace.Terrain.WaterWaveSize = 0.15
+			Workspace.Terrain.WaterReflectance = 0.65
+		end)
 		colorCorr.Enabled = true
 		colorCorr.Brightness = -0.02
 		colorCorr.Contrast = 0.06
@@ -204,6 +265,7 @@ end
 
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) == "table" and type(profile.settings) == "table" then
+		local prevLow = lowVFXEnabled
 		lowVFXEnabled = (profile.settings.lowVFX == true)
 		local serverQ = profile.settings.graphicsQuality
 		local serverDof = ((profile.settings :: any).depthOfFieldEnabled ~= false)
@@ -213,6 +275,8 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		if q ~= currentQuality or nextDof ~= dofUserEnabled then
 			dofUserEnabled = nextDof
 			applyGraphicsQuality(q)
+		elseif lowVFXEnabled ~= prevLow then
+			forceRefreshCull = true
 		end
 	end
 end)
@@ -232,7 +296,7 @@ localPlayer:GetAttributeChangedSignal("LocalOverride_depthOfFieldEnabled"):Conne
 	end
 end)
 
--- One-time shadow pass optimization + register biome decor buckets cleanly in staggered yields
+-- One-time shadow/touch pass optimization + streaming-safe render distance & VFX registries
 local function stripDecorPartCost(d: Instance)
 	if d:IsA("BasePart") then
 		d.CastShadow = false
@@ -241,10 +305,138 @@ local function stripDecorPartCost(d: Instance)
 	end
 end
 
-local function bindHubLight(d: Instance)
-	if d:IsA("PointLight") and d.Parent and d.Parent:IsA("BasePart") then
-		trackedHubLights[d] = d.Parent
+local function bindWorldFxInstance(d: Instance, isSky: boolean)
+	local parent = d.Parent
+	if (d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight")) and parent and parent:IsA("BasePart") then
+		trackedWorldLights[d] = { host = parent, isSky = isSky }
+	elseif d:IsA("ParticleEmitter") and parent and parent:IsA("BasePart") then
+		trackedWorldEmitters[d] = {
+			host = parent,
+			isStandZone = (d.Name == "StandZoneVFX"),
+			isSky = isSky,
+		}
 	end
+end
+
+local function watchFxContainer(container: Instance, isSky: boolean)
+	for _, d in ipairs(container:GetDescendants()) do
+		bindWorldFxInstance(d, isSky)
+	end
+	container.DescendantAdded:Connect(function(d)
+		bindWorldFxInstance(d, isSky)
+	end)
+	container.DescendantRemoving:Connect(function(d)
+		if d:IsA("Light") then
+			trackedWorldLights[d] = nil
+		elseif d:IsA("ParticleEmitter") then
+			trackedWorldEmitters[d] = nil
+		end
+	end)
+end
+
+local function setEntryHidden(entry: StreamPropEntry, hidden: boolean)
+	if entry.hidden == hidden then return end
+	entry.hidden = hidden
+	local mod = if hidden then 1 else 0
+	for i = #entry.parts, 1, -1 do
+		local p = entry.parts[i]
+		if p.Parent then
+			p.LocalTransparencyModifier = mod
+		else
+			table.remove(entry.parts, i)
+		end
+	end
+end
+
+local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst: Instance, stripBigParts: boolean)
+	if bucket[inst] then return end
+	local parts: { BasePart } = {}
+	local anchorPart: BasePart? = nil
+	local staticPos = Vector3.zero
+
+	if inst:IsA("BasePart") then
+		anchorPart = inst
+		staticPos = inst.Position
+		if stripBigParts or inst.Size.Magnitude < 28 then
+			stripDecorPartCost(inst)
+		end
+		table.insert(parts, inst)
+	elseif inst:IsA("Model") then
+		anchorPart = inst.PrimaryPart
+		if not anchorPart then
+			local okBox, cf = pcall(function() return inst:GetBoundingBox() end)
+			if okBox and cf then
+				staticPos = cf.Position
+			end
+		else
+			staticPos = anchorPart.Position
+		end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then
+				if stripBigParts or d.Size.Magnitude < 28 then
+					stripDecorPartCost(d)
+				end
+				if not anchorPart then
+					anchorPart = d
+					staticPos = d.Position
+				end
+				table.insert(parts, d)
+			end
+		end
+	else
+		return
+	end
+
+	local entry: StreamPropEntry = {
+		inst = inst,
+		anchorPart = anchorPart,
+		staticPos = staticPos,
+		parts = parts,
+		hidden = false,
+		conn = nil,
+	}
+	if inst:IsA("Model") then
+		entry.conn = inst.DescendantAdded:Connect(function(d)
+			if d:IsA("BasePart") then
+				if stripBigParts or d.Size.Magnitude < 28 then
+					stripDecorPartCost(d)
+				end
+				if not entry.anchorPart then
+					entry.anchorPart = d
+					entry.staticPos = d.Position
+				end
+				table.insert(entry.parts, d)
+				if entry.hidden then
+					d.LocalTransparencyModifier = 1
+				end
+			end
+		end)
+	end
+	bucket[inst] = entry
+	forceRefreshCull = true
+end
+
+local function unregisterStreamProp(bucket: { [Instance]: StreamPropEntry }, inst: Instance)
+	local entry = bucket[inst]
+	if entry then
+		if entry.conn then
+			entry.conn:Disconnect()
+			entry.conn = nil
+		end
+		bucket[inst] = nil
+	end
+end
+
+local function watchStreamPropFolder(folder: Instance, bucket: { [Instance]: StreamPropEntry }, stripBigParts: boolean)
+	for _, ch in ipairs(folder:GetChildren()) do
+		registerStreamProp(bucket, ch, stripBigParts)
+	end
+	folder.ChildAdded:Connect(function(ch)
+		registerStreamProp(bucket, ch, stripBigParts)
+	end)
+	folder.ChildRemoved:Connect(function(ch)
+		unregisterStreamProp(bucket, ch)
+	end)
 end
 
 task.spawn(function()
@@ -253,48 +445,39 @@ task.spawn(function()
 
 	local hub = gw:FindFirstChild("SanctuaryHub") or gw:WaitForChild("SanctuaryHub", 10)
 	if hub then
-		for _, d in ipairs(hub:GetDescendants()) do
-			bindHubLight(d)
-		end
-		hub.DescendantAdded:Connect(bindHubLight)
-		hub.DescendantRemoving:Connect(function(d)
-			if d:IsA("PointLight") then
-				trackedHubLights[d] = nil
-			end
-		end)
+		watchFxContainer(hub, false)
 	end
 
 	local biomesFolder = gw:FindFirstChild("Biomes")
-	if not biomesFolder then return end
-
-	for _, b in ipairs(BiomeConfig) do
-		local bModel = biomesFolder:FindFirstChild(b.id)
-		if bModel and bModel:IsA("Folder") then
-			local decor = bModel:FindFirstChild("CuratedDecor")
-			if not streamingEnabled then
-				biomeCache[b.id] = {
-					model = bModel,
-					decor = if decor and decor:IsA("Folder") then decor else nil,
-					zStart = b.zStart,
-					zEnd = b.zEnd,
-					centerZ = (b.zStart + b.zEnd) * 0.5,
-					visible = true,
-				}
-			end
-			-- Disable redundant shadows/query cost on small decorative leaves/rocks for smooth High Graphics FPS
-			if decor then
-				for _, d in ipairs(decor:GetDescendants()) do
-					stripDecorPartCost(d)
+	if biomesFolder then
+		watchFxContainer(biomesFolder, false)
+		for _, b in ipairs(BiomeConfig) do
+			local bModel = biomesFolder:FindFirstChild(b.id)
+			if bModel and bModel:IsA("Folder") then
+				local decor = bModel:FindFirstChild("CuratedDecor")
+				if not streamingEnabled then
+					biomeCache[b.id] = {
+						model = bModel,
+						decor = if decor and decor:IsA("Folder") then decor else nil,
+						zStart = b.zStart,
+						zEnd = b.zEnd,
+						centerZ = (b.zStart + b.zEnd) * 0.5,
+						visible = true,
+					}
 				end
-				decor.DescendantAdded:Connect(stripDecorPartCost)
+				if decor then
+					watchStreamPropFolder(decor, streamedDecorProps, true)
+				end
+				task.wait()
 			end
-			task.wait()
 		end
 	end
 
-	if not streamingEnabled then
-		local skyFolder = gw:FindFirstChild("SkyIslands")
-		if skyFolder then
+	local skyFolder = gw:FindFirstChild("SkyIslands")
+	if skyFolder then
+		watchFxContainer(skyFolder, true)
+		watchStreamPropFolder(skyFolder, streamedSkyProps, true)
+		if not streamingEnabled then
 			for _, ch in ipairs(skyFolder:GetChildren()) do
 				if ch:IsA("Model") and ch.PrimaryPart then
 					table.insert(skyIslandCache, {
@@ -307,73 +490,74 @@ task.spawn(function()
 		end
 	end
 
-	-- Optimize & optionally register Brushtool 2.1 painted props in Workspace.GameWorld.BrushedDecor
 	local brushedFolder = gw:FindFirstChild("BrushedDecor")
 	if brushedFolder then
-		local function optimizeBrushedProp(prop: Instance)
-			local zPos: number? = nil
-			if prop:IsA("BasePart") then
-				zPos = prop.Position.Z
-				if prop.Size.Magnitude < 28 then
-					stripDecorPartCost(prop)
-				end
-			elseif prop:IsA("Model") then
-				if not streamingEnabled then
+		watchStreamPropFolder(brushedFolder, streamedDecorProps, false)
+		if not streamingEnabled then
+			for _, prop in ipairs(brushedFolder:GetChildren()) do
+				local zPos: number? = nil
+				if prop:IsA("BasePart") then
+					zPos = prop.Position.Z
+				elseif prop:IsA("Model") then
 					local okBox, cf = pcall(function() return prop:GetBoundingBox() end)
 					if okBox and cf then
 						zPos = cf.Position.Z
 					end
 				end
-				for _, d in ipairs(prop:GetDescendants()) do
-					if d:IsA("BasePart") and d.Size.Magnitude < 28 then
-						stripDecorPartCost(d)
-					end
+				if zPos then
+					table.insert(brushedDecorCache, {
+						inst = prop,
+						z = zPos,
+						visible = true,
+					})
 				end
 			end
-			if zPos and not streamingEnabled then
-				table.insert(brushedDecorCache, {
-					inst = prop,
-					z = zPos,
-					visible = true,
-				})
-			end
 		end
-		for _, prop in ipairs(brushedFolder:GetChildren()) do
-			optimizeBrushedProp(prop)
-		end
-		brushedFolder.ChildAdded:Connect(optimizeBrushedProp)
 	end
 	worldShadowOptimized = true
+	forceRefreshCull = true
 end)
 
 local accum = 0
 local cullAccum = 0
+local visualCullAccum = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	accum += dt
 	cullAccum += dt
+	visualCullAccum += dt
+
+	local char = localPlayer.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local refPos: Vector3? = nil
+	if root and root:IsA("BasePart") then
+		refPos = root.Position
+	else
+		local cam = Workspace.CurrentCamera
+		if cam then
+			refPos = cam.CFrame.Position
+		end
+	end
 
 	-- Predictive Sliding-Window Area Render ONLY when StreamingEnabled is OFF
 	if not streamingEnabled and decorCacheRoot and cullAccum >= 0.25 and worldShadowOptimized then
 		cullAccum = 0
-		local char = localPlayer.Character
-		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-		local posZ = if root and root:IsA("BasePart") then root.Position.Z else 0
+		local posZ = if refPos then refPos.Z else 0
 		local velZ = if root and root:IsA("BasePart") then root.AssemblyLinearVelocity.Z else 0
 		local predZ = posZ + math.clamp(velZ * 1.6, -260, 260)
 
-		local loadHalfSpan = if currentQuality == "High" then 560 elseif currentQuality == "Medium" then 440 else 300
+		local loadHalfSpan = if currentQuality == "High" then 560 elseif currentQuality == "Medium" then 440 else 260
 		local unloadHalfSpan = loadHalfSpan + 95
-		local skySpan = if currentQuality == "High" then 1150 elseif currentQuality == "Medium" then 900 else 650
+		local skySpan = if currentQuality == "High" then 1150 elseif currentQuality == "Medium" then 520 else 0
 
 		local gw = Workspace:FindFirstChild("GameWorld")
 		local gwSky = if gw then gw:FindFirstChild("SkyIslands") else nil
 		if gwSky then
 			for _, sky in ipairs(skyIslandCache) do
 				local dZ = math.abs(sky.z - predZ)
-				if not sky.visible and dZ <= skySpan then
+				if not sky.visible and skySpan > 0 and dZ <= skySpan then
 					sky.inst.Parent = gwSky
 					sky.visible = true
-				elseif sky.visible and dZ > (skySpan + 120) then
+				elseif sky.visible and (skySpan == 0 or dZ > (skySpan + 120)) then
 					sky.inst.Parent = decorCacheRoot
 					sky.visible = false
 				end
@@ -415,19 +599,86 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 
-	if accum < 0.45 then return end
-	accum = 0
+	-- Streaming-Safe Render Distance Visual Culling via LocalTransparencyModifier (preserves Roblox stream-out!)
+	if refPos and (forceRefreshCull or visualCullAccum >= 0.30) then
+		visualCullAccum = 0
+		local applyAllNow = forceRefreshCull
+		local budget = if applyAllNow then math.huge else 30
 
-	local char = localPlayer.Character
-	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	if root and root:IsA("BasePart") then
-		-- Toggle cached SanctuaryHub PointLights without per-tick GetDescendants() scans
-		local camPos = root.Position
-		for light, hostPart in pairs(trackedHubLights) do
-			if not light.Parent or not hostPart.Parent then
-				trackedHubLights[light] = nil
+		for inst, entry in pairs(streamedSkyProps) do
+			if not inst.Parent then
+				unregisterStreamProp(streamedSkyProps, inst)
 			else
-				light.Enabled = (currentQuality ~= "Low") and ((hostPart.Position - camPos).Magnitude <= 220)
+				local wantHidden: boolean
+				if currentQuality == "Low" then
+					wantHidden = true
+				elseif currentQuality == "High" then
+					wantHidden = false
+				else
+					local pPos = if entry.anchorPart and entry.anchorPart.Parent then entry.anchorPart.Position else entry.staticPos
+					local dist = (pPos - refPos).Magnitude
+					local cutoff = if entry.hidden then MEDIUM_SKY_RENDER_DIST else (MEDIUM_SKY_RENDER_DIST + RENDER_HYSTERESIS)
+					wantHidden = dist > cutoff
+				end
+				if wantHidden ~= entry.hidden then
+					setEntryHidden(entry, wantHidden)
+					budget -= 1
+					if budget <= 0 then break end
+				end
+			end
+		end
+
+		if budget > 0 then
+			local baseDist = if currentQuality == "Low" then LOW_DECOR_RENDER_DIST elseif currentQuality == "Medium" then MEDIUM_DECOR_RENDER_DIST else nil
+			for inst, entry in pairs(streamedDecorProps) do
+				if not inst.Parent then
+					unregisterStreamProp(streamedDecorProps, inst)
+				else
+					local wantHidden: boolean
+					if baseDist == nil then
+						wantHidden = false
+					else
+						local pPos = if entry.anchorPart and entry.anchorPart.Parent then entry.anchorPart.Position else entry.staticPos
+						local dist = (pPos - refPos).Magnitude
+						local cutoff = if entry.hidden then baseDist else (baseDist + RENDER_HYSTERESIS)
+						wantHidden = dist > cutoff
+					end
+					if wantHidden ~= entry.hidden then
+						setEntryHidden(entry, wantHidden)
+						budget -= 1
+						if budget <= 0 then break end
+					end
+				end
+			end
+		end
+	end
+
+	if not forceRefreshCull and accum < 0.40 then return end
+	accum = 0
+	forceRefreshCull = false
+
+	if refPos then
+		-- Global distance culling for PointLights & ParticleEmitters across Hub, Biomes & SkyIslands
+		for light, info in pairs(trackedWorldLights) do
+			if not light.Parent or not info.host.Parent then
+				trackedWorldLights[light] = nil
+			elseif currentQuality == "Low" then
+				light.Enabled = false
+			else
+				local maxLightDist = if currentQuality == "High" then 260 elseif info.isSky then 0 else 160
+				light.Enabled = (maxLightDist > 0) and ((info.host.Position - refPos).Magnitude <= maxLightDist)
+			end
+		end
+
+		local lowParticleMode = (currentQuality == "Low") or lowVFXEnabled
+		for emitter, info in pairs(trackedWorldEmitters) do
+			if not emitter.Parent or not info.host.Parent then
+				trackedWorldEmitters[emitter] = nil
+			elseif lowParticleMode then
+				emitter.Enabled = info.isStandZone and ((info.host.Position - refPos).Magnitude <= 90)
+			else
+				local maxEmitDist = if currentQuality == "High" then 340 elseif info.isSky then 240 else 180
+				emitter.Enabled = ((info.host.Position - refPos).Magnitude <= maxEmitDist)
 			end
 		end
 
@@ -436,8 +687,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 			return
 		end
 
-		ambientAnchor.CFrame = CFrame.new(root.Position + Vector3.new(0, 16, 0))
-		local z = root.Position.Z
+		ambientAnchor.CFrame = CFrame.new(refPos + Vector3.new(0, 16, 0))
+		local z = refPos.Z
 		local biomeId = "PineWoods"
 		for _, b in ipairs(BiomeConfig) do
 			if z >= b.zStart and z <= b.zEnd then

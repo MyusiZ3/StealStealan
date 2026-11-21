@@ -4,21 +4,46 @@
 -- for all rigged Biome Pet Guards & Bosses inside Workspace.GameWorld.ActivePoachers.
 -- Streaming-safe: keeps tracking models when PrimaryPart streams out and re-acquires on stream-in.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
 local VoxelPetGuardBuilder = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("VoxelPetGuardBuilder"))
+
+local localPlayer = Players.LocalPlayer
+local currentQuality = "Medium"
+local lowVFXEnabled = false
+
+local function refreshQualityAttr()
+	local q = localPlayer:GetAttribute("LocalOverride_graphicsQuality")
+	if q == "Low" or q == "Medium" or q == "High" then
+		currentQuality = q
+	end
+end
+localPlayer:GetAttributeChangedSignal("LocalOverride_graphicsQuality"):Connect(refreshQualityAttr)
+Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
+	if type(profile) == "table" and type(profile.settings) == "table" then
+		lowVFXEnabled = (profile.settings.lowVFX == true)
+		local ov = localPlayer:GetAttribute("LocalOverride_graphicsQuality")
+		local q = if ov == "Low" or ov == "Medium" or ov == "High" then ov else profile.settings.graphicsQuality
+		if q == "Low" or q == "Medium" or q == "High" then
+			currentQuality = q
+		end
+	end
+end)
+refreshQualityAttr()
 
 type GuardAnimEntry = {
 	model: Model,
 	phase: number,
+	accum: number,
 	lastAttackSeq: number,
 	attackStartedAt: number,
 }
 
 local ATTACK_DURATION = 0.65
-local MAX_ANIMATE_DIST = 340
 
 local trackedGuards: { [Model]: GuardAnimEntry } = {}
 
@@ -34,6 +59,7 @@ local function registerGuard(inst: Instance)
 	trackedGuards[inst] = {
 		model = inst,
 		phase = math.random() * math.pi * 2,
+		accum = math.random() * 0.03,
 		lastAttackSeq = seq,
 		attackStartedAt = -10,
 	}
@@ -67,11 +93,16 @@ task.spawn(function()
 end)
 
 RunService.RenderStepped:Connect(function(dt: number)
-	local stepDt = math.min(dt, 0.05)
+	local rawDt = math.min(dt, 0.1)
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
 	local camPos = if cam then cam.CFrame.Position else Vector3.new()
-	local blendAlpha = math.min(1, stepDt * 14)
+
+	local isLowMode = (currentQuality == "Low") or lowVFXEnabled
+	local maxDist = if isLowMode then 170 elseif currentQuality == "Medium" then 240 else 340
+	local nearDist = if isLowMode then 95 elseif currentQuality == "Medium" then 120 else 160
+	local nearInterval = if isLowMode then (1 / 30) else 0
+	local farInterval = if isLowMode then (1 / 15) else (1 / 30)
 
 	for model, entry in pairs(trackedGuards) do
 		if not model.Parent then
@@ -87,9 +118,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 			continue
 		end
 
-		if (root.Position - camPos).Magnitude > MAX_ANIMATE_DIST then
+		local dist = (root.Position - camPos).Magnitude
+		if dist > maxDist then
 			continue
 		end
+
+		entry.accum += rawDt
+		local targetInterval = if dist <= nearDist then nearInterval else farInterval
+		if targetInterval > 0 and entry.accum < targetInterval then
+			continue
+		end
+		local stepDt = math.min(entry.accum, 0.1)
+		entry.accum = 0
+		local blendAlpha = math.min(1, stepDt * 14)
 
 		local seq = tonumber(model:GetAttribute("GuardAttackSeq")) or 0
 		if seq > entry.lastAttackSeq then

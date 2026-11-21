@@ -1147,7 +1147,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if #activeEntities == 0 then return end
 
-	if #rainbowParts > 0 then
+	local curQuality = tostring((currentSettings :: any).graphicsQuality or "Medium")
+	local isLowQ = (curQuality == "Low") or (currentSettings.lowVFX == true)
+	local petCullDist = if isLowQ then 135 elseif curQuality == "Medium" then 185 else 220
+	local petFarDist = if isLowQ then 65 elseif curQuality == "Medium" then 95 else 110
+
+	if #rainbowParts > 0 and (curQuality == "High" or stepFarPets) then
 		local hueCol = Color3.fromHSV((now * 0.35) % 1, 0.85, 1)
 		for _, p in ipairs(rainbowParts) do
 			if p.Parent then
@@ -1180,10 +1185,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 
 			local entDist = (ent.paddockCF.Position - camPos).Magnitude
-			if entDist > 220 then
+			if entDist > petCullDist then
 				continue
 			end
-			if entDist > 110 and not stepFarPets then
+			if entDist > petFarDist and not stepFarPets then
 				continue
 			end
 
@@ -1196,7 +1201,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 				worldCF = worldCF * CFrame.new(math.sin(now * 38 + ent.phase) * 0.08, 0, math.cos(now * 43) * 0.08)
 			end
 			ent.model:PivotTo(worldCF)
-			if #ent.orbitParts > 0 and not currentSettings.lowVFX and entDist <= 145 then
+			if #ent.orbitParts > 0 and not currentSettings.lowVFX and entDist <= petCullDist then
 				local basePiv = worldCF
 				for _, orb in ipairs(ent.orbitParts) do
 					if orb.part.Parent then

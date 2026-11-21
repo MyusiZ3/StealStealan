@@ -47,11 +47,19 @@ st.Color = Color3.fromRGB(12, 14, 18)
 st.Parent = hintLbl
 
 local guideBeam: Beam? = nil
+local hbConn: RBXScriptConnection? = nil
 
 local function cleanupGuide()
+	if hbConn then
+		hbConn:Disconnect()
+		hbConn = nil
+	end
 	if guideBeam then
 		guideBeam:Destroy()
 		guideBeam = nil
+	end
+	if targetAttachPart and targetAttachPart.Parent then
+		targetAttachPart:Destroy()
 	end
 	hintGui.Enabled = false
 end
@@ -66,7 +74,7 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(newProf)
 	end
 end)
 
-RunService.Heartbeat:Connect(function()
+hbConn = RunService.Heartbeat:Connect(function()
 	if completedOnboarding or not profile then return end
 	local char = localPlayer.Character
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
