@@ -185,6 +185,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 			cframe = bCF * CFrame.new(0, 9.4, 0),
 			color = spec.frameColor,
 			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
 			parent = bm,
 		})
 
@@ -217,6 +218,7 @@ function SanctuarySixPlotGenerator.Build(worldFolder: Folder, builderOverride: a
 			cframe = bCF * CFrame.new(0, 19.2, -0.15),
 			color = spec.headerColor,
 			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
 			parent = bm,
 		})
 		addSurfaceSign(headerPart, Enum.NormalId.Front, spec.title, nil, spec.headerColor, spec.frameColor)

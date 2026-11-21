@@ -550,14 +550,14 @@ local function buildCentralLandmark(hub: Instance)
 	local cx, cz = 0, CENTRAL_PLAZA_Z
 	local floorY = 0.55
 
-	-- Stepped octagonal fountain base (solid core Part prevents players walking through center)
+	-- Non-colliding center pivot core of octagonal fountain (walk-through friendly)
 	local coreCollider = makePart({
 		name = "FountainCoreCollider",
 		size = Vector3.new(11.6, 5.5, 11.6),
 		cframe = CFrame.new(cx, floorY + 2.75, cz),
 		color = STONE_DARK,
 		transparency = 1,
-		canCollide = true,
+		canCollide = false,
 		canQuery = false,
 		parent = m,
 	})
@@ -1250,14 +1250,14 @@ local function buildGrandTransitionGate(hub: Instance)
 		local tx = xSign * towerX
 		local colTag = if xSign < 0 then "L" else "R"
 
-		-- Solid stone base foundation (only lower tower collides!)
+		-- Gate tower base & shaft (CanCollide = false so players/vehicles never snag)
 		makePart({
 			name = "GateTowerBase_" .. colTag,
 			size = Vector3.new(4.8, 4.2, 5.2),
 			cframe = CFrame.new(tx, 2.1, gateZ),
 			color = STONE_DARK,
 			material = Enum.Material.Cobblestone,
-			canCollide = true,
+			canCollide = false,
 			parent = m,
 		})
 		makePart({
@@ -1266,7 +1266,7 @@ local function buildGrandTransitionGate(hub: Instance)
 			cframe = CFrame.new(tx, 12.2, gateZ),
 			color = WOOD_DARK,
 			material = Enum.Material.Wood,
-			canCollide = true,
+			canCollide = false,
 			parent = m,
 		})
 

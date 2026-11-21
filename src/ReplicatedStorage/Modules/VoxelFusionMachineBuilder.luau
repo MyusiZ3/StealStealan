@@ -54,7 +54,7 @@ local function makePart(props: {
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Anchored = true
-	p.CanCollide = if props.canCollide ~= nil then props.canCollide else false
+	p.CanCollide = false
 	p.CanQuery = if props.canQuery ~= nil then props.canQuery else false
 	p.Transparency = props.transparency or 0
 	p.Parent = props.parent
