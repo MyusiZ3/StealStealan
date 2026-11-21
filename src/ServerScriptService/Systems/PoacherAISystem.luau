@@ -290,12 +290,11 @@ function PoacherAISystem.Init()
 			local liftY = if ag.isBoss then 66 else 56
 			local knockDir = Vector3.new(away.X * horizSpeed, liftY, (away.Z - 0.35) * horizSpeed)
 			player:SetAttribute("StunnedUntil", os.clock() + 1.65)
-			Remotes.Get("PlayerKnockback"):FireClient(player, knockDir, 1.55)
-
 			PoacherAISystem.ClearBiomeAggro(player, nil)
 			for _, cb in ipairs(onCatchCallbacks) do
 				cb(player, pRoot.Position)
 			end
+			Remotes.Get("PlayerKnockback"):FireClient(player, knockDir, 1.55)
 			Remotes.Get("NotifyClient"):FireClient(player, ag.model.Name .. " tackled you! Pick up your dropped crate within 50s!", Color3.fromRGB(255, 118, 72))
 		end
 	end
@@ -337,9 +336,13 @@ function PoacherAISystem.Init()
 				if hasAggroInBiome(player.UserId, ag.biomeId) then
 					local xzDist = Vector2.new(pRoot.Position.X - ag.root.Position.X, pRoot.Position.Z - ag.root.Position.Z).Magnitude
 					local dy = math.abs(pRoot.Position.Y - ag.hitbox.Position.Y)
-					local maxDy = ag.hitbox.Size.Y * 0.5 + 2.5
-					local maxDist = ag.catchRadius + 2.4
-					if xzDist <= maxDist and dy <= maxDy then
+					local maxDy = ag.hitbox.Size.Y * 0.5 + 3.5
+					local maxDist = ag.catchRadius + 4.5
+					local localHit = ag.hitbox.CFrame:PointToObjectSpace(pRoot.Position)
+					local inBox = math.abs(localHit.X) <= (ag.hitbox.Size.X * 0.5 + 0.8)
+						and math.abs(localHit.Z) <= (ag.hitbox.Size.Z * 0.5 + 0.8)
+						and math.abs(localHit.Y) <= (ag.hitbox.Size.Y * 0.5 + 1.2)
+					if inBox or (xzDist <= maxDist and dy <= maxDy) then
 						tryCatchPlayer(ag, player, os.clock())
 					end
 				end

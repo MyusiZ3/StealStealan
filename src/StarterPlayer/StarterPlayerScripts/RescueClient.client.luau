@@ -40,6 +40,31 @@ local function getLassoColor(): Color3
 	return Color3.fromRGB(255, 206, 72)
 end
 
+local function updatePullLayout()
+	if not activePullGui or not activePullGui.Parent then
+		return
+	end
+	local pnl = activePullGui:FindFirstChild("PullPanel") :: Frame?
+	local scObj = if pnl then pnl:FindFirstChild("ResponsiveScale") :: UIScale? else nil
+	if not pnl or not scObj then
+		return
+	end
+	local cam = Workspace.CurrentCamera
+	local vp = activePullGui.AbsoluteSize
+	if vp.X < 100 or vp.Y < 100 then
+		vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+	end
+	if vp.X < 100 or vp.Y < 100 then
+		vp = Vector2.new(1280, 720)
+	end
+	local hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.56, 1.05)
+	scObj.Scale = hudScale
+	local isTouch = UserInputService.TouchEnabled
+	local physHotbar = if isTouch then (if vp.X < 520 then 112 else 78) else 88
+	local luckyClearance = math.round(88 * hudScale)
+	pnl.Position = UDim2.new(0.5, 0, 1, -(physHotbar + luckyClearance))
+end
+
 local function ensurePullUI()
 	if activePullGui and activePullGui.Parent then return end
 	local pg = localPlayer:WaitForChild("PlayerGui")
@@ -49,17 +74,26 @@ local function ensurePullUI()
 	end
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "LassoPullOverlay"
+	sg.DisplayOrder = 30
+	sg.IgnoreGuiInset = false
 	sg.ResetOnSpawn = false
 	sg.Enabled = false
 	sg.Parent = pg
 
 	local panel = Instance.new("Frame")
-	panel.Size = UDim2.fromOffset(360, 96)
-	panel.Position = UDim2.new(0.5, -180, 0.72, 0)
+	panel.Name = "PullPanel"
+	panel.AnchorPoint = Vector2.new(0.5, 1)
+	panel.Size = UDim2.fromOffset(272, 82)
+	panel.Position = UDim2.new(0.5, 0, 1, -176)
 	panel.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
 	panel.BackgroundTransparency = 0.12
 	panel.Parent = sg
-	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
+	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+
+	local respScale = Instance.new("UIScale")
+	respScale.Name = "ResponsiveScale"
+	respScale.Scale = 1
+	respScale.Parent = panel
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = Color3.fromRGB(255, 206, 72)
@@ -67,45 +101,61 @@ local function ensurePullUI()
 	stroke.Parent = panel
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -20, 0, 28)
-	lbl.Position = UDim2.fromOffset(10, 6)
+	lbl.Size = UDim2.new(1, -24, 0, 20)
+	lbl.Position = UDim2.fromOffset(12, 6)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = "CLICK / TAP FAST TO PULL!"
 	lbl.TextColor3 = Color3.new(1, 1, 1)
 	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextScaled = true
 	lbl.Parent = panel
+	local lblCap = Instance.new("UITextSizeConstraint")
+	lblCap.MinTextSize = 10
+	lblCap.MaxTextSize = 16
+	lblCap.Parent = lbl
 	pullLabel = lbl
 
 	local track = Instance.new("Frame")
-	track.Size = UDim2.new(1, -24, 0, 18)
-	track.Position = UDim2.fromOffset(12, 38)
+	track.Size = UDim2.new(1, -28, 0, 14)
+	track.Position = UDim2.fromOffset(14, 30)
 	track.BackgroundColor3 = Color3.fromRGB(40, 46, 62)
 	track.Parent = panel
-	Instance.new("UICorner", track).CornerRadius = UDim.new(0, 8)
+	Instance.new("UICorner", track).CornerRadius = UDim.new(0, 7)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(0, 1)
 	fill.BackgroundColor3 = Color3.fromRGB(84, 245, 148)
 	fill.Parent = track
-	Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 8)
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 7)
 	pullFillBar = fill
 
 	local tapBtn = Instance.new("TextButton")
-	tapBtn.Size = UDim2.new(0.76, 0, 0, 28)
-	tapBtn.Position = UDim2.new(0.12, 0, 0, 62)
+	tapBtn.Size = UDim2.new(0.82, 0, 0, 26)
+	tapBtn.Position = UDim2.new(0.09, 0, 0, 50)
 	tapBtn.BackgroundColor3 = Color3.fromRGB(255, 178, 44)
 	tapBtn.Text = "CLICK / TAP / SPACE TO PULL!"
 	tapBtn.TextColor3 = Color3.fromRGB(22, 22, 26)
 	tapBtn.Font = Enum.Font.FredokaOne
 	tapBtn.TextScaled = true
 	tapBtn.Parent = panel
-	Instance.new("UICorner", tapBtn).CornerRadius = UDim.new(0, 8)
+	Instance.new("UICorner", tapBtn).CornerRadius = UDim.new(0, 7)
+	local tapPad = Instance.new("UIPadding")
+	tapPad.PaddingTop = UDim.new(0, 3)
+	tapPad.PaddingBottom = UDim.new(0, 3)
+	tapPad.PaddingLeft = UDim.new(0, 8)
+	tapPad.PaddingRight = UDim.new(0, 8)
+	tapPad.Parent = tapBtn
+	local tapCap = Instance.new("UITextSizeConstraint")
+	tapCap.MinTextSize = 10
+	tapCap.MaxTextSize = 14
+	tapCap.Parent = tapBtn
 	tapBtn.MouseButton1Click:Connect(function()
 		Remotes.Get("LassoTapBoost"):FireServer()
 	end)
 
 	activePullGui = sg
+	sg:GetPropertyChangedSignal("AbsoluteSize"):Connect(updatePullLayout)
+	updatePullLayout()
 end
 
 local function destroyLassoRopeVisuals()
@@ -385,6 +435,7 @@ Remotes.Get("PullProgressSync").OnClientEvent:Connect(function(data)
 		isPullActive = true
 		activeCratePos = data.cratePos
 		localPlayer:SetAttribute("ClientPullingCrate", true)
+		updatePullLayout()
 		activePullGui.Enabled = true
 		local weak = data.tooWeak == true
 		if pullFillBar then
@@ -437,6 +488,7 @@ end)
 
 -- Smooth long parabolic Ragdoll / Knockback handler when tackled by Poacher or Boss
 local lastKnockbackTick = 0
+local lastTouchReportTick = 0
 
 local function executeKnockback(knockVel: Vector3, stunDuration: number, isFromServer: boolean)
 	local now = os.clock()
@@ -484,6 +536,13 @@ local function executeKnockback(knockVel: Vector3, stunDuration: number, isFromS
 end
 
 Remotes.Get("PlayerKnockback").OnClientEvent:Connect(function(knockVel: Vector3, stunDuration: number)
+	isPullActive = false
+	activeCratePos = nil
+	localPlayer:SetAttribute("ClientPullingCrate", false)
+	if activePullGui then
+		activePullGui.Enabled = false
+	end
+	updateBeam(nil)
 	executeKnockback(knockVel, stunDuration, true)
 end)
 
@@ -545,20 +604,9 @@ RunService.Heartbeat:Connect(function()
 					local catchRadius = (if hitbox then tonumber(hitbox:GetAttribute("CatchRadius")) else nil) or (if isBoss then 4.8 else 3.4)
 					local xzDist = Vector2.new(root.Position.X - pRoot.Position.X, root.Position.Z - pRoot.Position.Z).Magnitude
 					if inBox or xzDist <= catchRadius then
-						Remotes.Get("PlayerTouchedPoacher"):FireServer(poacherModel.Name)
-						if (tonumber(localPlayer:GetAttribute("ArmorShields")) or 0) <= 0 then
-							local away = Vector3.new(root.Position.X - pRoot.Position.X, 0, root.Position.Z - pRoot.Position.Z)
-							if away.Magnitude < 0.1 then
-								away = Vector3.new(0, 0, -1)
-							else
-								away = away.Unit
-							end
-							local horizSpeed = if isBoss then 118 else 98
-							local liftY = if isBoss then 66 else 56
-							local knockDir = Vector3.new(away.X * horizSpeed, liftY, (away.Z - 0.35) * horizSpeed)
-							executeKnockback(knockDir, 1.55, false)
-						else
-							lastKnockbackTick = now
+						if (now - lastTouchReportTick) >= 0.25 then
+							lastTouchReportTick = now
+							Remotes.Get("PlayerTouchedPoacher"):FireServer(poacherModel.Name)
 						end
 						break
 					end

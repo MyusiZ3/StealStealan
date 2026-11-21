@@ -770,7 +770,7 @@ local function rebuildTowedCrateVisuals()
 		parsed = decoded
 	end
 
-	local targetCount = math.max(#parsed, count)
+	local targetCount = if count <= 0 then 0 else math.max(#parsed, count)
 	for i = 1, targetCount do
 		local entry = parsed[i]
 		local biomeId = if entry and entry.b then tostring(entry.b) else "PineWoods"

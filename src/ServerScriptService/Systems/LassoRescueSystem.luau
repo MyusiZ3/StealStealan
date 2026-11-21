@@ -509,6 +509,9 @@ function LassoRescueSystem.CompletePull(crate: WorldCrate)
 end
 
 function LassoRescueSystem.GrabExtractedCrate(player: Player, crateId: string)
+	if (tonumber(player:GetAttribute("StunnedUntil")) or 0) > os.clock() then
+		return
+	end
 	local crate = worldCrates[crateId]
 	if not crate or crate.isTaken or not crate.isExtracted then
 		return
@@ -625,6 +628,9 @@ function LassoRescueSystem.DropPlayerCrates(player: Player, dropOrigin: Vector3)
 		droppedCrates[dropId] = dRec
 
 		prompt.Triggered:Connect(function(picker: Player)
+			if (tonumber(picker:GetAttribute("StunnedUntil")) or 0) > os.clock() then
+				return
+			end
 			if dRec.pickedUp or not droppedCrates[dropId] then
 				return
 			end

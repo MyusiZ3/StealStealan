@@ -2122,8 +2122,8 @@ local lastMountThumbKey = ""
 local bottomCenterHud = Instance.new("Frame")
 bottomCenterHud.Name = "BottomCenterHUD"
 bottomCenterHud.AnchorPoint = Vector2.new(0.5, 1)
-bottomCenterHud.Size = UDim2.fromOffset(340, 104)
-bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -76)
+bottomCenterHud.Size = UDim2.fromOffset(340, 124)
+bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -88)
 bottomCenterHud.BackgroundTransparency = 1
 bottomCenterHud.Parent = gui
 
@@ -2181,54 +2181,58 @@ dropCrateBtn.MouseButton1Click:Connect(function()
 end)
 
 do
-	-- Lucky Cages Progress Bars directly above Hotbar (Image 3)
+	-- Lucky Cages Progress Bars directly above Hotbar (clean vertical gap + internal bar padding)
 	local luckyCagesFrame = Instance.new("Frame")
 	luckyCagesFrame.Name = "LuckyCagesWidget"
 	luckyCagesFrame.AnchorPoint = Vector2.new(0.5, 1)
-	luckyCagesFrame.Size = UDim2.fromOffset(330, 52)
+	luckyCagesFrame.Size = UDim2.fromOffset(336, 74)
 	luckyCagesFrame.Position = UDim2.new(0.5, 0, 1, 0)
 	luckyCagesFrame.BackgroundTransparency = 1
 	luckyCagesFrame.Parent = bottomCenterHud
 
-	local luckySubLbl = makeOutlinedLabel(luckyCagesFrame, "Open Cages for Lucky Cages!", UDim2.new(1, 0, 0, 14), UDim2.fromOffset(0, 0), Color3.fromRGB(244, 247, 252), 1.5)
-	luckySubLbl.TextSize = 11
+	local luckySubLbl = makeOutlinedLabel(luckyCagesFrame, "Open Cages for Lucky Cages!", UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 0), Color3.fromRGB(244, 247, 252), 1.5)
+	luckySubLbl.TextScaled = false
+	luckySubLbl.TextSize = 13
 
 	-- Lucky Cage Bar (Green)
 	local luckyTrack = Instance.new("Frame")
 	luckyTrack.Name = "LuckyBarTrack"
-	luckyTrack.Size = UDim2.new(1, -26, 0, 15)
-	luckyTrack.Position = UDim2.fromOffset(0, 16)
+	luckyTrack.Size = UDim2.new(1, -28, 0, 22)
+	luckyTrack.Position = UDim2.fromOffset(0, 22)
 	luckyTrack.BackgroundColor3 = Color3.fromRGB(18, 22, 28)
 	luckyTrack.Parent = luckyCagesFrame
-	makeCorner(luckyTrack, 5)
-	makeStroke(luckyTrack, 1.5)
+	makeCorner(luckyTrack, 7)
+	makeStroke(luckyTrack, 1.8)
 
 	local luckyFill = Instance.new("Frame")
 	luckyFill.Name = "Fill"
 	luckyFill.Size = UDim2.fromScale(0.8, 1)
 	luckyFill.BackgroundColor3 = Color3.new(1, 1, 1)
 	luckyFill.Parent = luckyTrack
-	makeCorner(luckyFill, 5)
+	makeCorner(luckyFill, 7)
 	makeGradient(luckyFill, Color3.fromRGB(112, 255, 96), Color3.fromRGB(36, 192, 48), 0)
 
-	local luckyClover = makeOutlinedLabel(luckyTrack, "🍀", UDim2.fromOffset(15, 15), UDim2.fromOffset(2, 0), Color3.new(1, 1, 1), 1.2)
+	local luckyClover = makeOutlinedLabel(luckyTrack, "🍀", UDim2.fromOffset(16, 16), UDim2.new(0, 5, 0.5, -8), Color3.new(1, 1, 1), 1.2)
 	luckyClover.BackgroundTransparency = 1
 
-	local luckyText = makeOutlinedLabel(luckyTrack, "LUCKY CAGE 8/10", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.6)
+	local luckyText = makeOutlinedLabel(luckyTrack, "LUCKY CAGE 8/10", UDim2.new(1, -30, 0, 13), UDim2.new(0, 22, 0.5, -6), Color3.new(1, 1, 1), 1.6)
 	luckyText.Name = "Label"
-	luckyText.TextSize = 11
+	local luckyCap = Instance.new("UITextSizeConstraint")
+	luckyCap.MinTextSize = 9
+	luckyCap.MaxTextSize = 13
+	luckyCap.Parent = luckyText
 
 	local luckyPlusBtn = Instance.new("TextButton")
-	luckyPlusBtn.Size = UDim2.fromOffset(18, 18)
-	luckyPlusBtn.Position = UDim2.new(1, 4, 0.5, -9)
+	luckyPlusBtn.Size = UDim2.fromOffset(22, 22)
+	luckyPlusBtn.Position = UDim2.new(1, 6, 0.5, -11)
 	luckyPlusBtn.BackgroundColor3 = Color3.fromRGB(168, 76, 242)
 	luckyPlusBtn.Text = "+"
 	luckyPlusBtn.TextColor3 = Color3.new(1, 1, 1)
 	luckyPlusBtn.Font = Enum.Font.FredokaOne
 	luckyPlusBtn.TextScaled = true
 	luckyPlusBtn.Parent = luckyTrack
-	makeCorner(luckyPlusBtn, 9)
-	makeStroke(luckyPlusBtn, 1.4)
+	makeCorner(luckyPlusBtn, 11)
+	makeStroke(luckyPlusBtn, 1.5)
 	luckyPlusBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
 		Remotes.Get("PromptProduct"):FireServer("ServerLuckBoost")
@@ -2237,39 +2241,42 @@ do
 	-- Ultra Lucky Cage Bar (Purple)
 	local ultraTrack = Instance.new("Frame")
 	ultraTrack.Name = "UltraBarTrack"
-	ultraTrack.Size = UDim2.new(1, -26, 0, 15)
-	ultraTrack.Position = UDim2.fromOffset(0, 33)
+	ultraTrack.Size = UDim2.new(1, -28, 0, 22)
+	ultraTrack.Position = UDim2.fromOffset(0, 50)
 	ultraTrack.BackgroundColor3 = Color3.fromRGB(18, 22, 28)
 	ultraTrack.Parent = luckyCagesFrame
-	makeCorner(ultraTrack, 5)
-	makeStroke(ultraTrack, 1.5)
+	makeCorner(ultraTrack, 7)
+	makeStroke(ultraTrack, 1.8)
 
 	local ultraFill = Instance.new("Frame")
 	ultraFill.Name = "Fill"
 	ultraFill.Size = UDim2.fromScale(0.32, 1)
 	ultraFill.BackgroundColor3 = Color3.new(1, 1, 1)
 	ultraFill.Parent = ultraTrack
-	makeCorner(ultraFill, 5)
+	makeCorner(ultraFill, 7)
 	makeGradient(ultraFill, Color3.fromRGB(216, 112, 255), Color3.fromRGB(138, 28, 224), 0)
 
-	local ultraClover = makeOutlinedLabel(ultraTrack, "🍀", UDim2.fromOffset(15, 15), UDim2.fromOffset(2, 0), Color3.new(1, 1, 1), 1.2)
+	local ultraClover = makeOutlinedLabel(ultraTrack, "🍀", UDim2.fromOffset(16, 16), UDim2.new(0, 5, 0.5, -8), Color3.new(1, 1, 1), 1.2)
 	ultraClover.BackgroundTransparency = 1
 
-	local ultraText = makeOutlinedLabel(ultraTrack, "ULTRA LUCKY CAGE 8/25", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.6)
+	local ultraText = makeOutlinedLabel(ultraTrack, "ULTRA LUCKY CAGE 8/25", UDim2.new(1, -30, 0, 13), UDim2.new(0, 22, 0.5, -6), Color3.new(1, 1, 1), 1.6)
 	ultraText.Name = "Label"
-	ultraText.TextSize = 11
+	local ultraCap = Instance.new("UITextSizeConstraint")
+	ultraCap.MinTextSize = 9
+	ultraCap.MaxTextSize = 13
+	ultraCap.Parent = ultraText
 
 	local ultraPlusBtn = Instance.new("TextButton")
-	ultraPlusBtn.Size = UDim2.fromOffset(18, 18)
-	ultraPlusBtn.Position = UDim2.new(1, 4, 0.5, -9)
+	ultraPlusBtn.Size = UDim2.fromOffset(22, 22)
+	ultraPlusBtn.Position = UDim2.new(1, 6, 0.5, -11)
 	ultraPlusBtn.BackgroundColor3 = Color3.fromRGB(168, 76, 242)
 	ultraPlusBtn.Text = "+"
 	ultraPlusBtn.TextColor3 = Color3.new(1, 1, 1)
 	ultraPlusBtn.Font = Enum.Font.FredokaOne
 	ultraPlusBtn.TextScaled = true
 	ultraPlusBtn.Parent = ultraTrack
-	makeCorner(ultraPlusBtn, 9)
-	makeStroke(ultraPlusBtn, 1.4)
+	makeCorner(ultraPlusBtn, 11)
+	makeStroke(ultraPlusBtn, 1.5)
 	ultraPlusBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
 		Remotes.Get("PromptProduct"):FireServer("ServerLuckBoost")
@@ -7818,7 +7825,7 @@ do
 	-- ZONE 4: Bottom-Center HUD (Lucky Cages + Ride/Drop)
 	clearLegacyScale(bottomCenterHud)
 	bottomCenterHud.AnchorPoint = Vector2.new(0.5, 1)
-	bottomCenterHud.Size = UDim2.fromOffset(340, 104)
+	bottomCenterHud.Size = UDim2.fromOffset(340, 124)
 	bottomCenterHud.Parent = hudRoot
 
 	-- ZONE 5: Bottom-Right Event Countdown
@@ -7898,7 +7905,7 @@ do
 		end
 
 		-- Bottom-Center HUD clears Roblox 3-slot (touch) or 10-slot (desktop) CoreGui hotbar
-		local physHotbarOffset = if isTouch then (if vp.X < 520 then 104 else 66) else 74
+		local physHotbarOffset = if isTouch then (if vp.X < 520 then 112 else 78) else 88
 		bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -math.round(physHotbarOffset / hudScale))
 
 		-- High-DisplayOrder Overlays (PopupToastGui & DangerOverlayHUD) share global hudScale
