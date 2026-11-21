@@ -979,6 +979,15 @@ function PlotService.Init()
 		if typeof(animalUid) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then return end
+		if animalUid == "__ALL__" then
+			if #profile.roamingAnimalUids > 0 then
+				table.clear(profile.roamingAnimalUids)
+				PlotService.RefreshPlotBoardVisuals(player)
+				PlotService.BroadcastAllPlotsSync()
+				DataService.SyncProfile(player)
+			end
+			return
+		end
 		for i, uid in ipairs(profile.roamingAnimalUids) do
 			if uid == animalUid then
 				table.remove(profile.roamingAnimalUids, i)
