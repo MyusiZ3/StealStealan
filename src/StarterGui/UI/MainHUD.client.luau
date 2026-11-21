@@ -1599,20 +1599,15 @@ do
 	-- 3. Pets (My Pets Drawer)
 	local petsEdgeBtn = makeRightIconSlot("PetsEdgeButton", "Pets", 3, 82)
 	do
-		local petsPill = Instance.new("Frame")
-		petsPill.Name = "PillBg"
-		petsPill.Size = UDim2.fromOffset(54, 54)
-		petsPill.Position = UDim2.fromOffset(11, 2)
-		petsPill.BackgroundColor3 = Color3.new(1, 1, 1)
-		petsPill.Interactable = false
-		petsPill.Parent = petsEdgeBtn
-		makeCorner(petsPill, 27)
-		makeStroke(petsPill, 2.6, Color3.fromRGB(14, 16, 22))
-		makeGradient(petsPill, Color3.fromRGB(255, 250, 252), Color3.fromRGB(255, 214, 232))
-
-		local pawLbl = makeOutlinedLabel(petsPill, "🐾", UDim2.fromOffset(36, 36), UDim2.fromScale(0.5, 0.5), Color3.fromRGB(255, 132, 178), 2.0)
-		pawLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		pawLbl.Interactable = false
+		local petsEdgeImg = Instance.new("ImageLabel")
+		petsEdgeImg.Name = "PetsIcon"
+		petsEdgeImg.Size = UDim2.fromOffset(54, 54)
+		petsEdgeImg.Position = UDim2.fromOffset(11, 2)
+		petsEdgeImg.BackgroundTransparency = 1
+		petsEdgeImg.ScaleType = Enum.ScaleType.Fit
+		petsEdgeImg.Image = RewardConfig.ICONS.Pets
+		petsEdgeImg.Interactable = false
+		petsEdgeImg.Parent = petsEdgeBtn
 	end
 	leftUI.petsBadge = makeRightCircleBadge(petsEdgeBtn, Color3.fromRGB(46, 204, 113))
 
@@ -1636,7 +1631,15 @@ do
 	makeStroke(drawerHead, 2.4, Color3.fromRGB(10, 12, 18))
 	makeGradient(drawerHead, Color3.fromRGB(78, 202, 255), Color3.fromRGB(26, 136, 240), 90)
 
-	local drawerHeadIcon = makeOutlinedLabel(drawerHead, "🐾", UDim2.fromOffset(32, 32), UDim2.fromOffset(10, 8), Color3.new(1, 1, 1), 2.0)
+	local drawerHeadIcon = Instance.new("ImageLabel")
+	drawerHeadIcon.Name = "HeaderIcon"
+	drawerHeadIcon.Size = UDim2.fromOffset(34, 34)
+	drawerHeadIcon.Position = UDim2.fromOffset(10, 7)
+	drawerHeadIcon.BackgroundTransparency = 1
+	drawerHeadIcon.ScaleType = Enum.ScaleType.Fit
+	drawerHeadIcon.Image = RewardConfig.ICONS.Pets
+	drawerHeadIcon.Interactable = false
+	drawerHeadIcon.Parent = drawerHead
 	local drawerTitleLbl = makeOutlinedLabel(drawerHead, "My Pets", UDim2.fromOffset(116, 30), UDim2.fromOffset(46, 9), Color3.new(1, 1, 1), 2.6)
 	drawerTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	drawerTitleLbl.TextScaled = false
@@ -1836,7 +1839,7 @@ do
 	if not profile then return end
 
 	if drawerMode == "Active" then
-		drawerHeadIcon.Text = "🐾"
+		drawerHeadIcon.Image = RewardConfig.ICONS.Pets
 		drawerTitleLbl.Text = "My Pets"
 		drawerCountPill.Text = string.format("%d/%d", #profile.roamingAnimalUids, profile.penCapacity)
 		drawerTopActionBtn.Text = "+Cap"
@@ -1958,7 +1961,7 @@ do
 		for _, c in pairs(profile.pendingCrates) do
 			table.insert(pendingList, c)
 		end
-		drawerHeadIcon.Text = "📦"
+		drawerHeadIcon.Image = RewardConfig.ICONS.Crate
 		drawerTitleLbl.Text = "Cages"
 		drawerCountPill.Text = tostring(#pendingList)
 		drawerTopActionBtn.Text = "Open All"
