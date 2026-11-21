@@ -1316,7 +1316,7 @@ do
 	local friendRow = Instance.new("Frame")
 	friendRow.Name = "FriendBoostRow"
 	friendRow.LayoutOrder = 1
-	friendRow.Size = UDim2.fromOffset(0, 18)
+	friendRow.Size = UDim2.fromOffset(0, 22)
 	friendRow.AutomaticSize = Enum.AutomaticSize.X
 	friendRow.BackgroundTransparency = 1
 	friendRow.Active = false
@@ -1336,17 +1336,15 @@ do
 	friendLbl.Active = false
 	friendLbl.Interactable = false
 
-	local friendPlusBtn = Instance.new("TextButton")
+	local friendPlusBtn = Instance.new("ImageButton")
+	friendPlusBtn.Name = "FriendInviteButton"
 	friendPlusBtn.LayoutOrder = 2
-	friendPlusBtn.Size = UDim2.fromOffset(15, 15)
-	friendPlusBtn.BackgroundColor3 = Color3.fromRGB(56, 212, 78)
-	friendPlusBtn.Text = "+"
-	friendPlusBtn.TextColor3 = Color3.new(1, 1, 1)
-	friendPlusBtn.Font = Enum.Font.FredokaOne
-	friendPlusBtn.TextScaled = true
+	friendPlusBtn.Size = UDim2.fromOffset(22, 22)
+	friendPlusBtn.BackgroundTransparency = 1
+	friendPlusBtn.Image = RewardConfig.ICONS.Invite
+	friendPlusBtn.ScaleType = Enum.ScaleType.Fit
+	friendPlusBtn.AutoButtonColor = true
 	friendPlusBtn.Parent = friendRow
-	makeCorner(friendPlusBtn, 8)
-	makeStroke(friendPlusBtn, 1.4)
 	friendPlusBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
 		local okCan, canInvite = pcall(function()
