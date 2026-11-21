@@ -218,11 +218,11 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 
 	PlotVisualBuilder.BuildTreadmillTier(prefabModel, plotCF, 1)
 
-	-- 6. 3D Voxel Wooden Treadmill Upgrade Signboard angled neatly toward Treadmill & Boulevard entrance
+	-- 6. 3D Voxel Wooden Treadmill Upgrade Signboard angled directly toward player on Treadmill
 	PlotVisualBuilder.BuildUpgradeSignboard({
 		name = "TreadmillUpgradeBoard",
 		boardType = "Treadmill",
-		boardCF = plotCF * CFrame.new(20.0, surfaceY, -22.2) * CFrame.Angles(0, math.rad(24), 0),
+		boardCF = plotCF * CFrame.new(20.5, surfaceY, -25.8) * CFrame.Angles(0, math.rad(118), 0),
 		surfaceY = surfaceY,
 		titleText = "Upgrade Treadmill",
 		subText = "Lv. 1 > Lv. 2 (+2 > +6)",
