@@ -245,6 +245,175 @@ function HatchCinematicController.IsPlaying(): boolean
 	return isPlaying
 end
 
+type ReelThumbTemplate = {
+	model: Model,
+	centerOffset: Vector3,
+	dist: number,
+}
+
+type ReelCardSpec = {
+	title: string,
+	subTitle: string,
+	speciesId: string,
+	mutation: string,
+	color: Color3,
+	readoutText: string,
+}
+
+type HeroPetState = {
+	model: Model,
+	isVoxel: boolean,
+	animMode: "Idle" | "Fly",
+	scaleUsed: number,
+	petHeight: number,
+	orbitBaseDist: number,
+	heroCloseDist: number,
+	petHoverBaseY: number,
+}
+
+local function getSpeciesPoolForTier(rarity: string, actualSpeciesId: string): { any }
+	local pool: { any } = {}
+	local seen: { [string]: boolean } = {}
+	local actualSpec = AnimalConfig.GetById(actualSpeciesId)
+	if actualSpec then
+		seen[actualSpec.id] = true
+		table.insert(pool, actualSpec)
+	end
+	for _, sp in ipairs(AnimalConfig.ALL) do
+		if sp.rarity == rarity and not seen[sp.id] then
+			seen[sp.id] = true
+			table.insert(pool, sp)
+		end
+	end
+	if #pool < 3 then
+		local reqTier = GameConfig.GetRarityTier(rarity)
+		local others: { { spec: any, diff: number } } = {}
+		for _, sp in ipairs(AnimalConfig.ALL) do
+			if not seen[sp.id] then
+				table.insert(others, {
+					spec = sp,
+					diff = math.abs(GameConfig.GetRarityTier(sp.rarity) - reqTier),
+				})
+			end
+		end
+		table.sort(others, function(a, b)
+			if a.diff ~= b.diff then
+				return a.diff < b.diff
+			end
+			return a.spec.indexNumber < b.spec.indexNumber
+		end)
+		for _, item in ipairs(others) do
+			table.insert(pool, item.spec)
+			if #pool >= 4 then
+				break
+			end
+		end
+	end
+	return pool
+end
+
+local function buildReelThumbTemplate(speciesId: string, mutation: string): ReelThumbTemplate?
+	local ok, m = pcall(function()
+		return AnimalVisualBuilder.BuildAnimalModel(speciesId, 1.0, mutation :: any, true)
+	end)
+	if not ok or not m or not m:IsA("Model") then
+		return nil
+	end
+	local cf, sz = m:GetBoundingBox()
+	local maxDim = math.max(sz.X, sz.Y, sz.Z, 1.0)
+	return {
+		model = m,
+		centerOffset = -cf.Position,
+		dist = maxDim * 1.42,
+	}
+end
+
+local function populateReelCardViewport(holder: Frame, tpl: ReelThumbTemplate?)
+	if not tpl then
+		return
+	end
+	local vp = Instance.new("ViewportFrame")
+	vp.Size = UDim2.fromScale(1, 1)
+	vp.BackgroundTransparency = 1
+	vp.Interactable = false
+	vp.Ambient = Color3.fromRGB(210, 218, 232)
+	vp.LightColor = Color3.fromRGB(255, 252, 244)
+	vp.LightDirection = Vector3.new(-1, -1, -1)
+	vp.ZIndex = holder.ZIndex
+	vp.Parent = holder
+
+	local wm = Instance.new("WorldModel")
+	wm.Parent = vp
+
+	local clone = tpl.model:Clone()
+	clone:PivotTo(clone:GetPivot() + tpl.centerOffset)
+	clone.Parent = wm
+
+	local dist = tpl.dist
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 38
+	cam.CFrame = CFrame.lookAt(Vector3.new(dist * 0.56, dist * 0.34, -dist * 0.90), Vector3.zero)
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+end
+
+local function spawnLiveHeroPet(
+	stage: Model,
+	speciesId: string,
+	buildScale: number,
+	mutation: string,
+	animElapsed: number,
+	pedestalBasePos: Vector3,
+	forcedScale: number?
+): HeroPetState
+	local mutArg = mutation :: any
+	local chosenScale = forcedScale or buildScale
+	local clonedPet = AnimalVisualBuilder.BuildAnimalModel(speciesId, chosenScale, mutArg, false)
+	if not forcedScale then
+		local _, rawSz = clonedPet:GetBoundingBox()
+		local rawMax = math.max(rawSz.X, rawSz.Y, rawSz.Z)
+		if rawMax > 7.0 or rawMax < 2.8 then
+			local targetMax = math.clamp(rawMax, 2.8, 7.0)
+			chosenScale = math.clamp(buildScale * (targetMax / math.max(0.5, rawMax)), 0.42, 2.2)
+			clonedPet:Destroy()
+			clonedPet = AnimalVisualBuilder.BuildAnimalModel(speciesId, chosenScale, mutArg, false)
+		end
+	end
+	clonedPet.Name = "CinematicRevealPetClone"
+	clonedPet.Parent = stage
+
+	local isVoxel = (clonedPet:GetAttribute("VoxelRig") == true)
+	local archetype = tostring(clonedPet:GetAttribute("Archetype") or "")
+	local animMode: "Idle" | "Fly" = if (archetype == "WingedDrake" or archetype == "EasternSerpent" or archetype == "AquaticPlesiosaur")
+		then "Fly"
+		else "Idle"
+	if isVoxel then
+		VoxelPets.StepRig(clonedPet, animMode, animElapsed, 0)
+	end
+
+	local _, petBoxSz = clonedPet:GetBoundingBox()
+	local footBotRel, topRelY = AnimalVisualBuilder.GetModelVerticalBounds(clonedPet)
+	local petHeight = math.max(2.6, topRelY - footBotRel)
+	local baseRadius = math.max(petBoxSz.X, petBoxSz.Y, petBoxSz.Z) * 1.55 + 5.2
+	local orbitBaseDist = math.clamp(baseRadius, 10.6, 12.6)
+	local heroCloseDist = math.clamp(orbitBaseDist * 0.72, 7.4, 9.6)
+	local petHoverBaseY = pedestalBasePos.Y + 0.92 - footBotRel
+	local bob = math.sin(animElapsed * 2.6) * 0.22
+	local swayTilt = if isVoxel then 0 else math.sin(animElapsed * 2.8) * 0.05
+	clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY + bob, STAGE_ORIGIN.Z) * CFrame.Angles(0, math.rad(175) + animElapsed * 0.42, swayTilt))
+
+	return {
+		model = clonedPet,
+		isVoxel = isVoxel,
+		animMode = animMode,
+		scaleUsed = chosenScale,
+		petHeight = petHeight,
+		orbitBaseDist = orbitBaseDist,
+		heroCloseDist = heroCloseDist,
+		petHoverBaseY = petHoverBaseY,
+	}
+end
+
 -- ============================================================================
 -- ISOLATED MAGICAL SANCTUARY REVEAL STAGE BUILDER
 -- ============================================================================
@@ -673,8 +842,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	rouletteWrap.Parent = root
 
 	local rouletteSizeClamp = Instance.new("UISizeConstraint")
-	rouletteSizeClamp.MinSize = Vector2.new(360, 134)
-	rouletteSizeClamp.MaxSize = Vector2.new(580, 168)
+	rouletteSizeClamp.MinSize = Vector2.new(380, 144)
+	rouletteSizeClamp.MaxSize = Vector2.new(600, 178)
 	rouletteSizeClamp.Parent = rouletteWrap
 
 	local reelTitlePill = Instance.new("Frame")
@@ -705,7 +874,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	rHeader.Size = UDim2.new(1, -36, 1, 0)
 	rHeader.Position = UDim2.fromOffset(32, 0)
 	rHeader.BackgroundTransparency = 1
-	rHeader.Text = "Rolling Mutation..."
+	rHeader.Text = "Rolling Pet..."
 	rHeader.TextColor3 = Color3.new(1, 1, 1)
 	rHeader.Font = Enum.Font.FredokaOne
 	rHeader.TextSize = 18
@@ -720,7 +889,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	reelBody.Name = "ReelBody"
 	reelBody.AnchorPoint = Vector2.new(0.5, 0)
 	reelBody.Position = UDim2.new(0.5, 0, 0, 26)
-	reelBody.Size = UDim2.new(1, -18, 0, 96)
+	reelBody.Size = UDim2.new(1, -18, 0, 104)
 	reelBody.BackgroundColor3 = Color3.new(1, 1, 1)
 	reelBody.BorderSizePixel = 0
 	reelBody.ZIndex = 15
@@ -763,7 +932,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	reelClip.Name = "ReelClip"
 	reelClip.AnchorPoint = Vector2.new(0.5, 0.5)
 	reelClip.Position = UDim2.fromScale(0.5, 0.5)
-	reelClip.Size = UDim2.new(1, -46, 0, 84)
+	reelClip.Size = UDim2.new(1, -46, 0, 92)
 	reelClip.BackgroundColor3 = Color3.fromRGB(14, 18, 34)
 	reelClip.BackgroundTransparency = 0.18
 	reelClip.BorderSizePixel = 0
@@ -779,8 +948,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	local reelTrack = Instance.new("Frame")
 	reelTrack.Name = "ReelTrack"
 	reelTrack.AnchorPoint = Vector2.new(0, 0.5)
-	reelTrack.Position = UDim2.new(0.5, -43, 0.5, 0)
-	reelTrack.Size = UDim2.new(0, 2632, 1, 0)
+	reelTrack.Position = UDim2.new(0.5, -46, 0.5, 0)
+	reelTrack.Size = UDim2.new(0, 2200, 1, 0)
 	reelTrack.BackgroundTransparency = 1
 	reelTrack.ZIndex = 17
 	reelTrack.Parent = reelClip
@@ -789,7 +958,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	centerHighlight.Name = "CenterSelector"
 	centerHighlight.AnchorPoint = Vector2.new(0.5, 0.5)
 	centerHighlight.Position = UDim2.fromScale(0.5, 0.5)
-	centerHighlight.Size = UDim2.fromOffset(92, 84)
+	centerHighlight.Size = UDim2.fromOffset(98, 92)
 	centerHighlight.BackgroundTransparency = 1
 	centerHighlight.ZIndex = 21
 	centerHighlight.Parent = reelBody
@@ -824,7 +993,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	local reelResultLbl = Instance.new("TextLabel")
 	reelResultLbl.Name = "ReelResultLabel"
 	reelResultLbl.AnchorPoint = Vector2.new(0.5, 0)
-	reelResultLbl.Position = UDim2.new(0.5, 0, 0, 126)
+	reelResultLbl.Position = UDim2.new(0.5, 0, 0, 134)
 	reelResultLbl.Size = UDim2.new(1, 0, 0, 22)
 	reelResultLbl.BackgroundTransparency = 1
 	reelResultLbl.Text = "NORMAL  •  x1"
@@ -1223,6 +1392,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 		botBar = botBar,
 		skipBtn = skipBtn,
 		rouletteWrap = rouletteWrap,
+		rHeader = rHeader,
 		reelTrack = reelTrack,
 		hlStroke = hlStroke,
 		reelResultLbl = reelResultLbl,
@@ -1340,6 +1510,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	local conns: { RBXScriptConnection } = {}
 	local tempCrate: Model? = nil
 	local tempPet: Model? = nil
+	local thumbTemplates: { [string]: ReelThumbTemplate } = {}
 
 	table.insert(conns, ui.skipBtn.MouseButton1Click:Connect(function()
 		aborted = true
@@ -1399,6 +1570,14 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		if tempVfx.Parent then
 			tempVfx:Destroy()
 		end
+		for _, tpl in pairs(thumbTemplates) do
+			if tpl.model then
+				pcall(function()
+					tpl.model:Destroy()
+				end)
+			end
+		end
+		table.clear(thumbTemplates)
 		PetRevealArenaBuilder.ApplyAtmosphere(stage, rarity, false, false)
 
 		-- Restore Lighting effects unconditionally
@@ -1553,132 +1732,188 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			return
 		end
 
-		-- PHASE 2: Horizontal MUTATION Rolling Reel (Visual-Only, Always Locks onto Server Mutation)
-		local totalCards = 28
-		local winIdx = 23
-		local stride = 94
-		local actualMut = tostring(params.mutation or "None")
-		if not (GameConfig.MUTATIONS :: any)[actualMut] then
-			actualMut = "None"
-		end
-
-		local mutPool: { string } = {}
-		for _, mId in ipairs(GameConfig.MUTATION_ORDER) do
-			if mId ~= "None" then
-				table.insert(mutPool, mId)
+		local function getCachedThumb(spId: string, mutId: string): ReelThumbTemplate?
+			local key = spId .. "|" .. mutId
+			local cached = thumbTemplates[key]
+			if cached then
+				return cached
 			end
+			local built = buildReelThumbTemplate(spId, mutId)
+			if built then
+				thumbTemplates[key] = built
+			end
+			return built
 		end
-		table.insert(mutPool, "None")
 
-		local reelSequence: { string } = {}
-		ui.reelTrack:ClearAllChildren()
+		local function populateAndSpinReel(
+			cardSpecs: { ReelCardSpec },
+			titleTxt: string,
+			wrapPos: UDim2,
+			winIdx: number,
+			dur: number,
+			stepScene: (el: number, a: number) -> ()
+		)
+			local totalCards = #cardSpecs
+			local cardW = 92
+			local cardH = 86
+			local stride = 100
+			local halfCard = 46
+
+			ui.rouletteWrap.Position = wrapPos
+			ui.rHeader.Text = titleTxt
+			ui.reelTrack.Size = UDim2.new(0, totalCards * stride, 1, 0)
+			ui.reelTrack:ClearAllChildren()
+
+			for i, item in ipairs(cardSpecs) do
+				local mCol = item.color
+				local card = Instance.new("Frame")
+				card.Name = "ReelCard_" .. i
+				card.Position = UDim2.fromOffset((i - 1) * stride, 3)
+				card.Size = UDim2.fromOffset(cardW, cardH)
+				card.BackgroundColor3 = Color3.new(1, 1, 1)
+				card.BorderSizePixel = 0
+				card.ZIndex = 17
+				card.Parent = ui.reelTrack
+				Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+				local cGrad = Instance.new("UIGradient")
+				cGrad.Rotation = 90
+				cGrad.Color = ColorSequence.new(mCol:Lerp(Color3.new(1, 1, 1), 0.14), mCol:Lerp(Color3.fromRGB(16, 18, 28), 0.36))
+				cGrad.Parent = card
+				local cSt = Instance.new("UIStroke")
+				cSt.Thickness = 2.0
+				cSt.Color = mCol:Lerp(Color3.new(1, 1, 1), 0.35)
+				cSt.Parent = card
+
+				local gloss = Instance.new("Frame")
+				gloss.Size = UDim2.new(0.88, 0, 0.28, 0)
+				gloss.Position = UDim2.fromScale(0.06, 0.05)
+				gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+				gloss.BackgroundTransparency = 0.76
+				gloss.BorderSizePixel = 0
+				gloss.ZIndex = 18
+				gloss.Parent = card
+				Instance.new("UICorner", gloss).CornerRadius = UDim.new(0, 6)
+
+				local vpHolder = Instance.new("Frame")
+				vpHolder.Name = "ThumbHolder"
+				vpHolder.Size = UDim2.fromOffset(52, 50)
+				vpHolder.Position = UDim2.new(0.5, -26, 0, 3)
+				vpHolder.BackgroundTransparency = 1
+				vpHolder.Interactable = false
+				vpHolder.ZIndex = 18
+				vpHolder.Parent = card
+				populateReelCardViewport(vpHolder, getCachedThumb(item.speciesId, item.mutation))
+
+				local cLbl = Instance.new("TextLabel")
+				cLbl.Size = UDim2.new(1, -6, 0, 16)
+				cLbl.Position = UDim2.new(0, 3, 1, -32)
+				cLbl.BackgroundTransparency = 1
+				cLbl.Text = item.title
+				cLbl.TextColor3 = Color3.new(1, 1, 1)
+				cLbl.Font = Enum.Font.FredokaOne
+				cLbl.TextSize = 12
+				cLbl.TextTruncate = Enum.TextTruncate.AtEnd
+				cLbl.ZIndex = 19
+				cLbl.Parent = card
+				local clSt = Instance.new("UIStroke")
+				clSt.Thickness = 1.8
+				clSt.Color = Color3.fromRGB(10, 12, 18)
+				clSt.Parent = cLbl
+
+				local mLbl = Instance.new("TextLabel")
+				mLbl.Size = UDim2.new(1, -6, 0, 13)
+				mLbl.Position = UDim2.new(0, 3, 1, -15)
+				mLbl.BackgroundTransparency = 1
+				mLbl.Text = item.subTitle
+				mLbl.TextColor3 = Color3.fromRGB(255, 236, 142)
+				mLbl.Font = Enum.Font.FredokaOne
+				mLbl.TextSize = 10
+				mLbl.TextTruncate = Enum.TextTruncate.AtEnd
+				mLbl.ZIndex = 19
+				mLbl.Parent = card
+				local mlSt = Instance.new("UIStroke")
+				mlSt.Thickness = 1.5
+				mlSt.Color = Color3.fromRGB(10, 12, 18)
+				mlSt.Parent = mLbl
+			end
+
+			ui.rouletteWrap.Visible = true
+			local rouStart = os.clock()
+			local startIdxFloat = 3.0
+			local lastCenterIdx = -1
+
+			while not aborted and (os.clock() - rouStart) < dur do
+				local el = os.clock() - rouStart
+				local a = math.clamp(el / dur, 0, 1)
+				local easeSpin = 1 - math.pow(1 - a, 3.4)
+				local curIdxFloat = startIdxFloat + (winIdx - startIdxFloat) * easeSpin
+				local centerX = math.round((curIdxFloat - 1) * stride + halfCard)
+				ui.reelTrack.Position = UDim2.new(0.5, -centerX, 0.5, 0)
+
+				local curIdx = math.clamp(math.round(curIdxFloat), 1, totalCards)
+				if curIdx ~= lastCenterIdx then
+					lastCenterIdx = curIdx
+					local item = cardSpecs[curIdx]
+					ui.hlStroke.Color = item.color:Lerp(Color3.new(1, 1, 1), 0.25)
+					ui.reelResultLbl.Text = item.readoutText
+					ui.reelResultLbl.TextColor3 = item.color:Lerp(Color3.new(1, 1, 1), 0.28)
+					playSFX(SoundConfig.SFX.LassoPullTick, 0.52 + a * 0.30, 0.88 + a * 0.48, activeSounds)
+				end
+
+				stepScene(el, a)
+				RunService.RenderStepped:Wait()
+			end
+
+			if not aborted then
+				ui.reelTrack.Position = UDim2.new(0.5, -((winIdx - 1) * stride + halfCard), 0.5, 0)
+				local winItem = cardSpecs[winIdx]
+				if winItem then
+					ui.hlStroke.Color = winItem.color:Lerp(Color3.new(1, 1, 1), 0.32)
+					ui.reelResultLbl.Text = winItem.readoutText
+					ui.reelResultLbl.TextColor3 = winItem.color:Lerp(Color3.new(1, 1, 1), 0.35)
+				end
+				local lockT0 = os.clock()
+				while not aborted and (os.clock() - lockT0) < 0.24 do
+					stepScene(dur, 1)
+					RunService.RenderStepped:Wait()
+				end
+			end
+
+			ui.rouletteWrap.Visible = false
+		end
+
+		-- PHASE 2A: Roll Pet Species inside this Tier (3D Pet Thumbnails, Locks onto Server Species)
+		local totalCards = 22
+		local winIdx = 18
+		local spPool = getSpeciesPoolForTier(rarity, params.speciesId)
+		local petCards: { ReelCardSpec } = {}
 		for i = 1, totalCards do
-			local mId = if i == winIdx then actualMut else mutPool[((i * 5 + tier) % #mutPool) + 1]
-			table.insert(reelSequence, mId)
-			local mDef = (GameConfig.MUTATIONS :: any)[mId] or GameConfig.MUTATIONS.None
-			local mCol: Color3 = mDef.color or Color3.fromRGB(210, 220, 232)
-
-			local card = Instance.new("Frame")
-			card.Name = "MutCard_" .. i
-			card.Position = UDim2.fromOffset((i - 1) * stride, 3)
-			card.Size = UDim2.fromOffset(86, 78)
-			card.BackgroundColor3 = Color3.new(1, 1, 1)
-			card.BorderSizePixel = 0
-			card.ZIndex = 17
-			card.Parent = ui.reelTrack
-			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
-			local cGrad = Instance.new("UIGradient")
-			cGrad.Rotation = 90
-			cGrad.Color = ColorSequence.new(mCol:Lerp(Color3.new(1, 1, 1), 0.14), mCol:Lerp(Color3.fromRGB(16, 18, 28), 0.34))
-			cGrad.Parent = card
-			local cSt = Instance.new("UIStroke")
-			cSt.Thickness = 2.0
-			cSt.Color = mCol:Lerp(Color3.new(1, 1, 1), 0.35)
-			cSt.Parent = card
-
-			local gloss = Instance.new("Frame")
-			gloss.Size = UDim2.new(0.88, 0, 0.30, 0)
-			gloss.Position = UDim2.fromScale(0.06, 0.06)
-			gloss.BackgroundColor3 = Color3.new(1, 1, 1)
-			gloss.BackgroundTransparency = 0.74
-			gloss.BorderSizePixel = 0
-			gloss.ZIndex = 18
-			gloss.Parent = card
-			Instance.new("UICorner", gloss).CornerRadius = UDim.new(0, 6)
-
-			local cPaw = Instance.new("ImageLabel")
-			cPaw.Size = UDim2.fromOffset(32, 32)
-			cPaw.Position = UDim2.new(0.5, -16, 0, 8)
-			cPaw.BackgroundTransparency = 1
-			cPaw.Image = RewardConfig.ICONS.Pets
-			cPaw.ScaleType = Enum.ScaleType.Fit
-			cPaw.ZIndex = 18
-			cPaw.Parent = card
-
-			local cLbl = Instance.new("TextLabel")
-			cLbl.Size = UDim2.new(1, -6, 0, 18)
-			cLbl.Position = UDim2.new(0, 3, 1, -34)
-			cLbl.BackgroundTransparency = 1
-			cLbl.Text = tostring(mDef.label or mId)
-			cLbl.TextColor3 = Color3.new(1, 1, 1)
-			cLbl.Font = Enum.Font.FredokaOne
-			cLbl.TextSize = 13
-			cLbl.TextTruncate = Enum.TextTruncate.AtEnd
-			cLbl.ZIndex = 19
-			cLbl.Parent = card
-			local clSt = Instance.new("UIStroke")
-			clSt.Thickness = 1.8
-			clSt.Color = Color3.fromRGB(10, 12, 18)
-			clSt.Parent = cLbl
-
-			local mLbl = Instance.new("TextLabel")
-			mLbl.Size = UDim2.new(1, -6, 0, 14)
-			mLbl.Position = UDim2.new(0, 3, 1, -16)
-			mLbl.BackgroundTransparency = 1
-			mLbl.Text = "x" .. FormatUtil.Multiplier(mDef.multiplier or 1)
-			mLbl.TextColor3 = Color3.fromRGB(255, 236, 142)
-			mLbl.Font = Enum.Font.FredokaOne
-			mLbl.TextSize = 11
-			mLbl.ZIndex = 19
-			mLbl.Parent = card
-			local mlSt = Instance.new("UIStroke")
-			mlSt.Thickness = 1.5
-			mlSt.Color = Color3.fromRGB(10, 12, 18)
-			mlSt.Parent = mLbl
+			local cardSpec = if i == winIdx and spec then spec else spPool[((i + tier - 1) % #spPool) + 1]
+			local cRarity = tostring(cardSpec.rarity or rarity)
+			local cCol = (GameConfig.RARITY_COLORS :: any)[cRarity] or rarCol
+			table.insert(petCards, {
+				title = cardSpec.name,
+				subTitle = cRarity,
+				speciesId = cardSpec.id,
+				mutation = "None",
+				color = cCol,
+				readoutText = string.upper(cardSpec.name) .. "  •  " .. string.upper(cRarity),
+			})
 		end
 
-		ui.rouletteWrap.Visible = true
-		local rouDur = math.max(1.85, profile.rouletteDur)
-		local rouStart = os.clock()
-		local startIdxFloat = 4.0
-		local lastCenterIdx = -1
-
-		while not aborted and (os.clock() - rouStart) < rouDur do
-			local el = os.clock() - rouStart
-			local a = math.clamp(el / rouDur, 0, 1)
-			local easeSpin = 1 - math.pow(1 - a, 3.4)
-			local curIdxFloat = startIdxFloat + (winIdx - startIdxFloat) * easeSpin
-			local centerX = math.round((curIdxFloat - 1) * stride + 43)
-			ui.reelTrack.Position = UDim2.new(0.5, -centerX, 0.5, 0)
-
-			local curIdx = math.clamp(math.round(curIdxFloat), 1, totalCards)
-			if curIdx ~= lastCenterIdx then
-				lastCenterIdx = curIdx
-				local mId = reelSequence[curIdx]
-				local mDef = (GameConfig.MUTATIONS :: any)[mId] or GameConfig.MUTATIONS.None
-				local mCol: Color3 = mDef.color or Color3.fromRGB(108, 224, 255)
-				ui.hlStroke.Color = mCol:Lerp(Color3.new(1, 1, 1), 0.25)
-				ui.reelResultLbl.Text = string.upper(tostring(mDef.label or mId)) .. "  •  x" .. FormatUtil.Multiplier(mDef.multiplier or 1)
-				ui.reelResultLbl.TextColor3 = mCol:Lerp(Color3.new(1, 1, 1), 0.28)
-				playSFX(SoundConfig.SFX.LassoPullTick, 0.52 + a * 0.30, 0.88 + a * 0.48, activeSounds)
-			end
-
+		local petYawNow = 0.24
+		local baseCamDist = 11.6
+		local baseCamHeight = pedestalBasePos.Y + 4.1
+		populateAndSpinReel(petCards, "Rolling Pet...", UDim2.fromScale(0.5, 0.48), winIdx, 1.45, function(el: number, a: number)
 			local sweepA = 1 - math.pow(1 - a, 2.2)
 			local yaw = sweepA * 0.24
 			local dist = 15.0 - sweepA * 3.4
 			local camY = pedestalBasePos.Y + 4.4 - sweepA * 0.3
 			local camPos = pedestalBasePos + Vector3.new(math.sin(yaw) * dist, camY - pedestalBasePos.Y, math.cos(yaw) * dist)
 			local lookPos = pedestalBasePos + Vector3.new(0, 1.65 * sc, 0)
+			petYawNow = yaw
+			baseCamDist = dist
+			baseCamHeight = camY
 			if tempCrate and tempCrate.Parent then
 				local sq = if a > 0.85 then math.max(0.32, 1.0 - ((a - 0.85) / 0.15) * 0.68) else (1 + math.sin(el * 28) * 0.08)
 				tempCrate:PivotTo(crateCF * CFrame.new(0, 0.4 + a * 1.1, 0) * CFrame.Angles(0, a * 4.5, 0))
@@ -1691,78 +1926,137 @@ local function runSingleCinematic(params: HatchRevealRequest)
 				cam.FieldOfView = 50 + sweepA * (profile.fovPeak - 50)
 			end
 			stepArenaAndDOF(camPos, lookPos)
-			RunService.RenderStepped:Wait()
-		end
-
-		if not aborted then
-			ui.reelTrack.Position = UDim2.new(0.5, -((winIdx - 1) * stride + 43), 0.5, 0)
-			local lockT0 = os.clock()
-			while not aborted and (os.clock() - lockT0) < 0.24 do
-				stepArenaAndDOF(pedestalBasePos + Vector3.new(math.sin(0.24) * 11.6, 4.1, math.cos(0.24) * 11.6), pedestalBasePos + Vector3.new(0, 1.65 * sc, 0))
-				RunService.RenderStepped:Wait()
-			end
-		end
+		end)
 
 		if tempCrate and tempCrate.Parent then
 			tempCrate:Destroy()
 			tempCrate = nil
 		end
-		ui.rouletteWrap.Visible = false
 		if aborted then
 			return
 		end
 
-		-- PHASE 3: Pet Clone Reveal + Retract Black Bars Cleanly + Rarity VFX + Result UI
+		-- Spawn Base (Unmutated) Live 3D Hero Pet on Pedestal before Mutation Roll
+		ui.impactFlash.BackgroundTransparency = 0.24
+		TweenService:Create(ui.impactFlash, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+		playSFX(SoundConfig.SFX.CratePop, 0.95, 1.0, activeSounds)
+
+		local buildScale = math.clamp(tonumber(params.sizeRatio) or 1.0, 0.85, 1.65)
+		local heroPet = spawnLiveHeroPet(stage, params.speciesId, buildScale, "None", 0, pedestalBasePos, nil)
+		tempPet = heroPet.model
+		local lockedPetScale = heroPet.scaleUsed
+		local petAnimT0 = os.clock()
+
+		local function stepHeroPetLive(camPos: Vector3, lookPos: Vector3, petState: HeroPetState)
+			local pEl = os.clock() - petAnimT0
+			if petState.isVoxel then
+				VoxelPets.StepRig(petState.model, petState.animMode, pEl, 0)
+			end
+			local bob = math.sin(pEl * 2.6) * 0.22
+			local swayTilt = if petState.isVoxel then 0 else math.sin(pEl * 2.8) * 0.05
+			petState.model:PivotTo(CFrame.new(STAGE_ORIGIN.X, petState.petHoverBaseY + bob, STAGE_ORIGIN.Z) * CFrame.Angles(0, math.rad(175) + pEl * 0.42, swayTilt))
+			stepArenaAndDOF(camPos, lookPos)
+		end
+
+		-- Brief 0.45s base pet showcase beat before rolling mutation
+		local baseBeatStart = os.clock()
+		while not aborted and (os.clock() - baseBeatStart) < 0.45 and heroPet.model.Parent do
+			local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + heroPet.petHeight * 0.56 + 0.55, STAGE_ORIGIN.Z)
+			local camPos = Vector3.new(STAGE_ORIGIN.X + math.sin(petYawNow) * baseCamDist, baseCamHeight, STAGE_ORIGIN.Z + math.cos(petYawNow) * baseCamDist)
+			if cam then
+				cam.CFrame = CFrame.lookAt(camPos, lookPos)
+			end
+			stepHeroPetLive(camPos, lookPos, heroPet)
+			RunService.RenderStepped:Wait()
+		end
+		if aborted then
+			return
+		end
+
+		-- PHASE 2B: Roll Mutation on THAT Pet (Card Viewports Show Actual Species + Card's Mutation)
+		local actualMut = tostring(params.mutation or "None")
+		if not (GameConfig.MUTATIONS :: any)[actualMut] then
+			actualMut = "None"
+		end
+		local curatedMuts = { actualMut, "None", "Golden", "Diamond", "Fractured", "Bloom", "Neon", "Rainbow", "Celestial" }
+		local mutPool: { string } = {}
+		local mutSeen: { [string]: boolean } = {}
+		for _, mId in ipairs(curatedMuts) do
+			if (GameConfig.MUTATIONS :: any)[mId] and not mutSeen[mId] then
+				mutSeen[mId] = true
+				table.insert(mutPool, mId)
+				if #mutPool >= 7 then
+					break
+				end
+			end
+		end
+
+		local mutCards: { ReelCardSpec } = {}
+		for i = 1, totalCards do
+			local mId = if i == winIdx then actualMut else mutPool[((i * 3 + tier) % #mutPool) + 1]
+			local mDef = (GameConfig.MUTATIONS :: any)[mId] or GameConfig.MUTATIONS.None
+			local mCol: Color3 = mDef.color or Color3.fromRGB(210, 220, 232)
+			local mLabel = tostring(mDef.label or mId)
+			local mMult = "x" .. FormatUtil.Multiplier(mDef.multiplier or 1)
+			table.insert(mutCards, {
+				title = mLabel,
+				subTitle = mMult,
+				speciesId = params.speciesId,
+				mutation = mId,
+				color = mCol,
+				readoutText = string.upper(mLabel) .. "  •  " .. mMult,
+			})
+		end
+
+		local mutRollDur = math.max(1.65, profile.rouletteDur)
+		populateAndSpinReel(mutCards, "Rolling Mutation...", UDim2.fromScale(0.5, 0.255), winIdx, mutRollDur, function(_el: number, _a: number)
+			local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + heroPet.petHeight * 0.56 + 0.55, STAGE_ORIGIN.Z)
+			local camPos = Vector3.new(STAGE_ORIGIN.X + math.sin(petYawNow) * baseCamDist, baseCamHeight, STAGE_ORIGIN.Z + math.cos(petYawNow) * baseCamDist)
+			if cam then
+				cam.CFrame = CFrame.lookAt(camPos, lookPos)
+			end
+			stepHeroPetLive(camPos, lookPos, heroPet)
+		end)
+		if aborted then
+			return
+		end
+
+		-- PHASE 3: Apply Mutation onto Live Hero Pet + Retract Black Bars + Rarity VFX + Result UI
 		TweenService:Create(ui.topBar, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, -0.14) }):Play()
 		TweenService:Create(ui.botBar, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 1.00) }):Play()
 		TweenService:Create(ui.skipBtn, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(1, -22, 0.032, 0) }):Play()
-		ui.impactFlash.BackgroundTransparency = 0.12
-		TweenService:Create(ui.impactFlash, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-		playSFX(SoundConfig.SFX.CratePop, 1.0, 1.0, activeSounds)
-		playSFX(SoundConfig.SFX.MergeSuccess, 0.95, 1.05, activeSounds)
 
-		-- Build pet at native target scale instead of calling :ScaleTo(), preventing Motor6D limb separation
-		local buildScale = math.clamp(tonumber(params.sizeRatio) or 1.0, 0.85, 1.65)
-		local mutArg = (params.mutation or "None") :: any
-		local probePet = AnimalVisualBuilder.BuildAnimalModel(params.speciesId, buildScale, mutArg, false)
-		local _, rawSz = probePet:GetBoundingBox()
-		local rawMax = math.max(rawSz.X, rawSz.Y, rawSz.Z)
-		local clonedPet = probePet
-		if rawMax > 7.0 or rawMax < 2.8 then
-			local targetMax = math.clamp(rawMax, 2.8, 7.0)
-			local adjustedScale = math.clamp(buildScale * (targetMax / math.max(0.5, rawMax)), 0.42, 2.2)
-			probePet:Destroy()
-			clonedPet = AnimalVisualBuilder.BuildAnimalModel(params.speciesId, adjustedScale, mutArg, false)
-		end
-		clonedPet.Name = "CinematicRevealPetClone"
-		clonedPet.Parent = stage
-		tempPet = clonedPet
+		local mutDefFinal = (GameConfig.MUTATIONS :: any)[actualMut] or GameConfig.MUTATIONS.None
+		local mutColFinal: Color3 = mutDefFinal.color or secCol
+		if actualMut ~= "None" then
+			ui.impactFlash.BackgroundColor3 = mutColFinal:Lerp(Color3.new(1, 1, 1), 0.35)
+			ui.impactFlash.BackgroundTransparency = 0.08
+			TweenService:Create(ui.impactFlash, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+			playSFX(SoundConfig.SFX.CratePop, 0.85, 1.24, activeSounds)
+			playSFX(SoundConfig.SFX.MergeSuccess, 1.0, 1.08, activeSounds)
+			spawnRingWave(tempVfx, pedestalBasePos + Vector3.new(0, 2.2, 0), 2.0, 14.0, 0.34, mutColFinal, 0.55)
+			spawnRadialBurst(tempVfx, pedestalBasePos + Vector3.new(0, 2.2, 0), mutColFinal, Color3.new(1, 1, 1), if params.lowVFX then 22 else 44, 10, 24, 0.80)
 
-		local isVoxel = (clonedPet:GetAttribute("VoxelRig") == true)
-		local archetype = tostring(clonedPet:GetAttribute("Archetype") or "")
-		local revealAnimMode: "Idle" | "Fly" = if (archetype == "WingedDrake" or archetype == "EasternSerpent" or archetype == "AquaticPlesiosaur")
-			then "Fly"
-			else "Idle"
-		-- Pose rig frame 0 before measuring bounds so wings/limbs never flash in T-pose
-		if isVoxel then
-			VoxelPets.StepRig(clonedPet, revealAnimMode, 0, 0)
+			local curAnimElapsed = os.clock() - petAnimT0
+			if heroPet.model and heroPet.model.Parent then
+				heroPet.model:Destroy()
+			end
+			heroPet = spawnLiveHeroPet(stage, params.speciesId, buildScale, actualMut, curAnimElapsed, pedestalBasePos, lockedPetScale)
+			tempPet = heroPet.model
+		else
+			ui.impactFlash.BackgroundTransparency = 0.24
+			TweenService:Create(ui.impactFlash, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+			playSFX(SoundConfig.SFX.MergeSuccess, 0.95, 1.05, activeSounds)
 		end
 
-		local _, petBoxSz = clonedPet:GetBoundingBox()
-		local footBotRel, topRelY = AnimalVisualBuilder.GetModelVerticalBounds(clonedPet)
-		local petHeight = math.max(2.6, topRelY - footBotRel)
-		local baseRadius = math.max(petBoxSz.X, petBoxSz.Y, petBoxSz.Z) * 1.55 + 5.2
-		local orbitBaseDist = math.clamp(baseRadius, 10.6, 12.6)
-		local heroCloseDist = math.clamp(orbitBaseDist * 0.72, 7.4, 9.6)
-		local petHoverBaseY = pedestalBasePos.Y + 0.92 - footBotRel
-		local petBaseYaw = math.rad(175)
-		clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY, STAGE_ORIGIN.Z) * CFrame.Angles(0, petBaseYaw, 0))
-
+		local petHeight = heroPet.petHeight
+		local orbitBaseDist = heroPet.orbitBaseDist
+		local heroCloseDist = heroPet.heroCloseDist
 		local fxUpdaters: { (el: number) -> () } = {}
 		spawnTierRevealEffects(profile.effectStyle, pedestalBasePos, rarCol, secCol, params.lowVFX, tempVfx, fxUpdaters)
 
 		-- Populate & Show Result UI (Top Header + Mid-Left Pet Info Card + Continue Button)
-		local mut = tostring(params.mutation or "None")
+		local mut = actualMut
 		local spName = if spec then spec.name else params.speciesId
 		local inc = AnimalConfig.ComputeIncomePerSec({
 			uid = "",
@@ -1774,14 +2068,14 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			acquiredAt = 0,
 		})
 		local oddsDen = params.oddsDenom or GameConfig.ComputePullOddsDenominator(rarity, mut)
-		ui.petNameLbl.Text = spName
+		ui.petNameLbl.Text = if mut ~= "None" then (tostring(mutDefFinal.label or mut) .. " " .. spName) else spName
 		ui.petNameLbl.TextColor3 = rarCol:Lerp(Color3.new(1, 1, 1), 0.35)
 		ui.rarityLbl.Text = rarity
 		RarityEffects.ApplyTextEffect(ui.rarityLbl, rarity)
 
 		ui.infoNameLbl.Text = spName
-		ui.infoRarityLbl.Text = if mut ~= "None" then (mut .. " " .. rarity) else rarity
-		ui.infoRarityLbl.TextColor3 = rarCol:Lerp(Color3.new(1, 1, 1), 0.25)
+		ui.infoRarityLbl.Text = if mut ~= "None" then (tostring(mutDefFinal.label or mut) .. " " .. rarity) else rarity
+		ui.infoRarityLbl.TextColor3 = if mut ~= "None" then mutColFinal:Lerp(Color3.new(1, 1, 1), 0.25) else rarCol:Lerp(Color3.new(1, 1, 1), 0.25)
 		ui.infoIncomeLbl.Text = string.format("+$%s/s", FormatUtil.Number(inc))
 		ui.infoMetaLbl.Text = string.format("%.2fx Size • %.1f KG • 1 in %s", tonumber(params.sizeRatio) or 1, tonumber(params.weightKg) or 5, FormatUtil.Number(oddsDen))
 
@@ -1795,7 +2089,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		local revStart = os.clock()
 		local holdDur = profile.revealHoldDur
 		local orbitFraction = 0.76
-		while not aborted and not continueClicked and (os.clock() - revStart) < holdDur and clonedPet.Parent do
+		while not aborted and not continueClicked and (os.clock() - revStart) < holdDur and heroPet.model.Parent do
 			local el = os.clock() - revStart
 			local a = math.clamp(el / holdDur, 0, 1)
 			local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + petHeight * 0.56 + 0.55, STAGE_ORIGIN.Z)
@@ -1825,12 +2119,6 @@ local function runSingleCinematic(params: HatchRevealRequest)
 				STAGE_ORIGIN.Z + math.cos(orbitYaw) * camDist
 			)
 
-			if isVoxel then
-				VoxelPets.StepRig(clonedPet, revealAnimMode, el, 0)
-			end
-			local bob = math.sin(el * 2.6) * 0.22
-			local swayTilt = if isVoxel then 0 else math.sin(el * 2.8) * 0.05
-			clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY + bob, STAGE_ORIGIN.Z) * CFrame.Angles(0, petBaseYaw + el * 0.42, swayTilt))
 			for _, fn in ipairs(fxUpdaters) do
 				fn(el)
 			end
@@ -1838,7 +2126,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 				cam.CFrame = CFrame.lookAt(camPos, lookPos)
 				cam.FieldOfView = camFov
 			end
-			stepArenaAndDOF(camPos, lookPos)
+			stepHeroPetLive(camPos, lookPos, heroPet)
 			RunService.RenderStepped:Wait()
 		end
 
