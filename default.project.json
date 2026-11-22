@@ -43,6 +43,9 @@
     },
     "StarterGui": {
       "$className": "StarterGui",
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor"
+      },
       "UI": {
         "$path": "src/StarterGui/UI"
       }

@@ -42,6 +42,14 @@ end
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 
+-- Lock mobile/tablet devices to automatic Landscape (auto-flips LandscapeLeft <-> LandscapeRight)
+pcall(function()
+	StarterGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+	if playerGui:IsA("PlayerGui") then
+		playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+	end
+end)
+
 -- Defense-in-depth: purge any stale HUD ScreenGuis or markers left from prior lifecycle
 for _, guiName in ipairs({ "MainGameHUD", "TopBarControlsGui", "PopupToastGui", "DangerOverlayHUD" }) do
 	for _, ch in ipairs(playerGui:GetChildren()) do
