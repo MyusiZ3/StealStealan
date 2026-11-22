@@ -220,7 +220,7 @@ end
 local function makeWindowHeader(parent: Frame, titleText: string, topCol: Color3, botCol: Color3, onClose: () -> ()): Frame
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Size = UDim2.new(1, 0, 0, 50)
+	header.Size = UDim2.new(1, 0, 0, 46)
 	header.BackgroundColor3 = Color3.new(1, 1, 1)
 	header.ClipsDescendants = true
 	header.Parent = parent
@@ -240,32 +240,28 @@ local function makeWindowHeader(parent: Frame, titleText: string, topCol: Color3
 		stripe.Parent = header
 	end
 
-	local title = makeOutlinedLabel(header, titleText, UDim2.new(1, -68, 0.80, 0), UDim2.new(0, 16, 0.10, 0), Color3.new(1, 1, 1), 2.2)
+	local title = makeOutlinedLabel(header, titleText, UDim2.new(1, -64, 0, 30), UDim2.new(0, 14, 0.5, -15), Color3.new(1, 1, 1), 2.1)
+	title.TextScaled = false
+	title.TextSize = 21
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.ZIndex = 2
-	local titleCap = Instance.new("UITextSizeConstraint")
-	titleCap.MinTextSize = 14
-	titleCap.MaxTextSize = 24
-	titleCap.Parent = title
 
 	local closeBtn = Instance.new("TextButton")
-	closeBtn.Size = UDim2.fromOffset(34, 34)
-	closeBtn.Position = UDim2.new(1, -42, 0, 8)
+	closeBtn.Size = UDim2.fromOffset(32, 32)
+	closeBtn.Position = UDim2.new(1, -39, 0.5, -16)
 	closeBtn.BackgroundColor3 = Color3.fromRGB(224, 42, 54)
 	closeBtn.Text = "×"
 	closeBtn.TextColor3 = Color3.new(1, 1, 1)
 	closeBtn.Font = Enum.Font.FredokaOne
-	closeBtn.TextScaled = true
+	closeBtn.TextScaled = false
+	closeBtn.TextSize = 22
 	closeBtn.ZIndex = 3
 	closeBtn.Parent = header
-	makeCorner(closeBtn, 9)
+	makeCorner(closeBtn, 8)
 	makeStroke(closeBtn, 2, Color3.fromRGB(20, 24, 34))
 	makeTextStroke(closeBtn, 1.8)
 	makeGradient(closeBtn, Color3.fromRGB(252, 86, 94), Color3.fromRGB(192, 26, 38))
-	local closeCap = Instance.new("UITextSizeConstraint")
-	closeCap.MinTextSize = 14
-	closeCap.MaxTextSize = 22
 	closeCap.Parent = closeBtn
 	closeBtn.MouseButton1Click:Connect(onClose)
 
@@ -2636,8 +2632,8 @@ local function makeDedicatedModal(modalName: string, titleText: string, topCol: 
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "ModalScroll"
-	scroll.Size = UDim2.new(1, -24, 1, -68)
-	scroll.Position = UDim2.fromOffset(12, 58)
+	scroll.Size = UDim2.new(1, -20, 1, -60)
+	scroll.Position = UDim2.fromOffset(10, 52)
 	scroll.BackgroundColor3 = Color3.fromRGB(11, 14, 22)
 	scroll.BorderSizePixel = 0
 	scroll.ScrollBarThickness = 6
@@ -2798,20 +2794,21 @@ end
 
 -- A1. FEATURED & ROBUX SHOP MODAL (Strictly Passes & Packs — not merged with Trails/Lassos/Vehicles!)
 local shopWindow, shopScroll = makeDedicatedModal("ShopModal", "Ranger Shop", Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18), false)
+shopWindow.Size = UDim2.fromOffset(620, 404)
 local renderShopModal: () -> ()
 do
 	local shopHeader = shopWindow:FindFirstChild("Header")
 	if shopHeader then
 		for _, ch in ipairs(shopHeader:GetChildren()) do
 			if ch:IsA("TextLabel") then
-				ch.Position = UDim2.new(0, 56, 0.09, 0)
-				ch.Size = UDim2.new(1, -110, 0.82, 0)
+				ch.Position = UDim2.new(0, 48, 0.5, -15)
+				ch.Size = UDim2.new(1, -100, 0, 30)
 			end
 		end
 		local cornerIcon = Instance.new("ImageLabel")
 		cornerIcon.Name = "HeaderCornerIcon"
-		cornerIcon.Size = UDim2.fromOffset(54, 54)
-		cornerIcon.Position = UDim2.fromOffset(-10, -8)
+		cornerIcon.Size = UDim2.fromOffset(48, 48)
+		cornerIcon.Position = UDim2.fromOffset(-8, -6)
 		cornerIcon.BackgroundTransparency = 1
 		cornerIcon.Image = RewardConfig.ICONS.Shop
 		cornerIcon.ScaleType = Enum.ScaleType.Fit
@@ -2826,25 +2823,34 @@ do
 		shopBuilt = true
 		clearScrollItems(shopScroll)
 
-		makeOutlinedLabel(shopScroll, "~ Featured ~", UDim2.new(0.95, 0, 0, 28), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.5)
+		local secFeat = makeOutlinedLabel(shopScroll, "~ Featured ~", UDim2.new(0.96, 0, 0, 24), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.1)
+		secFeat.TextScaled = false
+		secFeat.TextSize = 18
 
 		local featCard = Instance.new("Frame")
-		featCard.Size = UDim2.new(0.96, 0, 0, 198)
+		featCard.Size = UDim2.new(0.96, 0, 0, 176)
 		featCard.BackgroundColor3 = Color3.fromRGB(64, 88, 178)
 		featCard.Parent = shopScroll
 		makeCorner(featCard, 10)
-		makeStroke(featCard, 3.5, Color3.fromRGB(255, 204, 52))
+		makeStroke(featCard, 3, Color3.fromRGB(255, 204, 52))
 		makeGradient(featCard, Color3.fromRGB(88, 126, 232), Color3.fromRGB(38, 48, 118))
 
-		local tagNew = makeOutlinedLabel(featCard, "NEW!", UDim2.fromOffset(64, 26), UDim2.fromOffset(10, 10), Color3.new(1, 1, 1), 2)
+		local tagNew = makeOutlinedLabel(featCard, "NEW!", UDim2.fromOffset(54, 22), UDim2.fromOffset(10, 9), Color3.new(1, 1, 1), 1.8)
+		tagNew.TextScaled = false
+		tagNew.TextSize = 13
 		tagNew.BackgroundColor3 = Color3.fromRGB(218, 38, 38)
 		tagNew.BackgroundTransparency = 0
 		makeCorner(tagNew, 6)
 		makeStroke(tagNew, 2)
 
-		local fTitle = makeOutlinedLabel(featCard, "FANTASY RESCUE PACK", UDim2.fromOffset(280, 36), UDim2.fromOffset(82, 6), Color3.fromRGB(255, 214, 62), 2.8)
+		local fTitle = makeOutlinedLabel(featCard, "FANTASY RESCUE PACK", UDim2.fromOffset(290, 26), UDim2.fromOffset(72, 6), Color3.fromRGB(255, 214, 62), 2.2)
+		fTitle.TextScaled = false
+		fTitle.TextSize = 19
 		fTitle.TextXAlignment = Enum.TextXAlignment.Left
-		makeOutlinedLabel(featCard, "Limited Time! Top Rare & Mythic Pets", UDim2.fromOffset(260, 20), UDim2.fromOffset(84, 40), Color3.fromRGB(240, 245, 255), 2).TextXAlignment = Enum.TextXAlignment.Left
+		local fSub = makeOutlinedLabel(featCard, "Limited Time! Top Rare & Mythic Pets", UDim2.fromOffset(290, 18), UDim2.fromOffset(72, 32), Color3.fromRGB(240, 245, 255), 1.6)
+		fSub.TextScaled = false
+		fSub.TextSize = 13
+		fSub.TextXAlignment = Enum.TextXAlignment.Left
 
 		local featuredSpecies = {
 			{ id = "SunfireRoc", chance = "Mythic" },
@@ -2855,8 +2861,8 @@ do
 			{ id = "AncientFrostDragon", chance = "Primordial" },
 		}
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, -20, 0, 82)
-		row.Position = UDim2.fromOffset(10, 68)
+		row.Size = UDim2.new(1, -16, 0, 74)
+		row.Position = UDim2.fromOffset(8, 56)
 		row.BackgroundTransparency = 1
 		row.Parent = featCard
 		local rLay = Instance.new("UIListLayout")
@@ -2867,39 +2873,47 @@ do
 
 		for _, item in ipairs(featuredSpecies) do
 			local sc = Instance.new("Frame")
-			sc.Size = UDim2.fromOffset(92, 80)
+			sc.Size = UDim2.fromOffset(82, 72)
 			sc.BackgroundTransparency = 1
 			sc.Parent = row
 			local box = makeAnimalIconFrame(sc, item.id, "None", false)
-			local chLbl = makeOutlinedLabel(box, item.chance, UDim2.new(1, -6, 0, 20), UDim2.new(0, 3, 1, -22), Color3.new(1, 1, 1), 2)
+			local chLbl = makeOutlinedLabel(box, item.chance, UDim2.new(1, -6, 0, 16), UDim2.new(0, 3, 1, -18), Color3.new(1, 1, 1), 1.6)
+			chLbl.TextScaled = true
 			chLbl.TextXAlignment = Enum.TextXAlignment.Right
+			local chCap = Instance.new("UITextSizeConstraint")
+			chCap.MinTextSize = 9
+			chCap.MaxTextSize = 12
+			chCap.Parent = chLbl
 		end
 
 		local packBtn = Instance.new("TextButton")
-		packBtn.Size = UDim2.fromOffset(220, 34)
-		packBtn.Position = UDim2.new(0.5, -110, 1, -42)
+		packBtn.Size = UDim2.fromOffset(220, 30)
+		packBtn.Position = UDim2.new(0.5, -110, 1, -38)
 		packBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 48)
 		packBtn.Text = "Starter Ranger Pack (99 R$)"
 		packBtn.TextColor3 = Color3.new(1, 1, 1)
 		packBtn.Font = Enum.Font.FredokaOne
-		packBtn.TextScaled = true
+		packBtn.TextScaled = false
+		packBtn.TextSize = 15
 		packBtn.Parent = featCard
 		makeCorner(packBtn, 8)
-		makeStroke(packBtn, 2.5)
-		makeTextStroke(packBtn, 2)
+		makeStroke(packBtn, 2.2)
+		makeTextStroke(packBtn, 1.8)
 		packBtn.MouseButton1Click:Connect(function()
 			Remotes.Get("PromptProduct"):FireServer("StarterPack")
 		end)
 
-		makeOutlinedLabel(shopScroll, "~ Game Passes ~", UDim2.new(0.95, 0, 0, 28), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.5)
+		local secGp = makeOutlinedLabel(shopScroll, "~ Game Passes ~", UDim2.new(0.96, 0, 0, 24), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.1)
+		secGp.TextScaled = false
+		secGp.TextSize = 18
 
 		local gpGridHolder = Instance.new("Frame")
-		gpGridHolder.Size = UDim2.new(0.96, 0, 0, 390)
+		gpGridHolder.Size = UDim2.new(0.96, 0, 0, 344)
 		gpGridHolder.BackgroundTransparency = 1
 		gpGridHolder.Parent = shopScroll
 		local gpGrid = Instance.new("UIGridLayout")
-		gpGrid.CellSize = UDim2.fromOffset(298, 120)
-		gpGrid.CellPadding = UDim2.fromOffset(10, 10)
+		gpGrid.CellSize = UDim2.fromOffset(270, 106)
+		gpGrid.CellPadding = UDim2.fromOffset(8, 8)
 		gpGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		gpGrid.Parent = gpGridHolder
 
@@ -2917,36 +2931,46 @@ do
 			card.BackgroundColor3 = Color3.new(1, 1, 1)
 			card.Parent = gpGridHolder
 			makeCorner(card, 10)
-			makeStroke(card, 2.8)
+			makeStroke(card, 2.4)
 			makeGradient(card, gpc.topC, gpc.botC)
 
 			local badge = Instance.new("TextLabel")
-			badge.Size = UDim2.fromOffset(64, 64)
-			badge.Position = UDim2.fromOffset(10, 10)
+			badge.Size = UDim2.fromOffset(54, 54)
+			badge.Position = UDim2.fromOffset(9, 10)
 			badge.BackgroundColor3 = Color3.fromRGB(28, 36, 52)
 			badge.BackgroundTransparency = 0.2
 			badge.Text = gpc.icon
 			badge.TextScaled = true
 			badge.Parent = card
-			makeCorner(badge, 32)
-			makeStroke(badge, 2.5)
+			makeCorner(badge, 27)
+			makeStroke(badge, 2.2)
 
-			makeOutlinedLabel(card, def.name, UDim2.new(1, -86, 0, 24), UDim2.fromOffset(80, 6), Color3.new(1, 1, 1), 2.2).TextXAlignment = Enum.TextXAlignment.Left
-			local desc = makeOutlinedLabel(card, def.description, UDim2.new(1, -86, 0, 38), UDim2.fromOffset(80, 32), Color3.fromRGB(224, 255, 224), 1.8)
+			local gpTitle = makeOutlinedLabel(card, def.name, UDim2.new(1, -76, 0, 22), UDim2.fromOffset(70, 6), Color3.new(1, 1, 1), 2.0)
+			gpTitle.TextScaled = false
+			gpTitle.TextSize = 15
+			gpTitle.TextXAlignment = Enum.TextXAlignment.Left
+			gpTitle.TextTruncate = Enum.TextTruncate.AtEnd
+
+			local desc = makeOutlinedLabel(card, def.description, UDim2.new(1, -76, 0, 34), UDim2.fromOffset(70, 28), Color3.fromRGB(230, 255, 230), 1.5)
+			desc.TextScaled = false
+			desc.TextSize = 12
+			desc.TextWrapped = true
 			desc.TextXAlignment = Enum.TextXAlignment.Left
+			desc.TextYAlignment = Enum.TextYAlignment.Top
 
 			local buyBtn = Instance.new("TextButton")
-			buyBtn.Size = UDim2.new(1, -92, 0, 32)
-			buyBtn.Position = UDim2.fromOffset(82, 78)
+			buyBtn.Size = UDim2.new(1, -80, 0, 28)
+			buyBtn.Position = UDim2.fromOffset(70, 70)
 			buyBtn.BackgroundColor3 = Color3.fromRGB(72, 224, 48)
 			buyBtn.Text = "R$ " .. tostring(def.priceRobux)
 			buyBtn.TextColor3 = Color3.new(1, 1, 1)
 			buyBtn.Font = Enum.Font.FredokaOne
-			buyBtn.TextScaled = true
+			buyBtn.TextScaled = false
+			buyBtn.TextSize = 15
 			buyBtn.Parent = card
-			makeCorner(buyBtn, 8)
-			makeStroke(buyBtn, 2.2)
-			makeTextStroke(buyBtn, 2)
+			makeCorner(buyBtn, 7)
+			makeStroke(buyBtn, 2.0)
+			makeTextStroke(buyBtn, 1.8)
 			buyBtn.MouseButton1Click:Connect(function()
 				Remotes.Get("PromptGamePass"):FireServer(gpc.key)
 			end)
@@ -4250,14 +4274,14 @@ do
 	local function decorateModalHeader(win: Frame, header: Frame, iconAsset: string, rightPillBtnText: string?, onRightPillClick: (() -> ())?): TextButton?
 		for _, ch in ipairs(header:GetChildren()) do
 			if ch:IsA("TextLabel") then
-				ch.Position = UDim2.new(0, 56, 0.09, 0)
-				ch.Size = UDim2.new(1, -225, 0.82, 0)
+				ch.Position = UDim2.new(0, 48, 0.5, -15)
+				ch.Size = UDim2.new(1, -210, 0, 30)
 			end
 		end
 		local cornerIcon = Instance.new("ImageLabel")
 		cornerIcon.Name = "HeaderCornerIcon"
-		cornerIcon.Size = UDim2.fromOffset(58, 58)
-		cornerIcon.Position = UDim2.fromOffset(-12, -10)
+		cornerIcon.Size = UDim2.fromOffset(48, 48)
+		cornerIcon.Position = UDim2.fromOffset(-8, -6)
 		cornerIcon.BackgroundTransparency = 1
 		cornerIcon.Image = iconAsset
 		cornerIcon.ScaleType = Enum.ScaleType.Fit
@@ -4267,19 +4291,19 @@ do
 		if rightPillBtnText and onRightPillClick then
 			local actBtn = Instance.new("TextButton")
 			actBtn.Name = "HeaderActionButton"
-			actBtn.Size = UDim2.fromOffset(124, 34)
-			actBtn.Position = UDim2.new(1, -174, 0, 7)
+			actBtn.Size = UDim2.fromOffset(112, 30)
+			actBtn.Position = UDim2.new(1, -158, 0.5, -15)
 			actBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 			actBtn.Text = rightPillBtnText
 			actBtn.TextColor3 = Color3.new(1, 1, 1)
 			actBtn.Font = Enum.Font.FredokaOne
 			actBtn.TextScaled = false
-			actBtn.TextSize = 17
+			actBtn.TextSize = 15
 			actBtn.ZIndex = 4
 			actBtn.Parent = header
 			makeCorner(actBtn, 8)
-			makeStroke(actBtn, 2.2)
-			makeTextStroke(actBtn, 2)
+			makeStroke(actBtn, 2.0)
+			makeTextStroke(actBtn, 1.8)
 			makeGradient(actBtn, Color3.fromRGB(255, 224, 66), Color3.fromRGB(218, 138, 18), 90)
 			actBtn.MouseButton1Click:Connect(function()
 				playClickSFX()
@@ -4307,7 +4331,7 @@ do
 		card.BackgroundColor3 = Color3.new(1, 1, 1)
 		card.Parent = parent
 		makeCorner(card, 10)
-		makeStroke(card, 2.6, if isOP then Color3.fromRGB(255, 228, 120) else Color3.fromRGB(16, 20, 28))
+		makeStroke(card, 2.4, if isOP then Color3.fromRGB(255, 228, 120) else Color3.fromRGB(16, 20, 28))
 
 		if themeKey == "Rainbow" then
 			local grad = Instance.new("UIGradient")
@@ -4320,7 +4344,9 @@ do
 		end
 
 		if isOP then
-			local opLbl = makeOutlinedLabel(card, "OP", UDim2.fromOffset(42, 24), UDim2.new(1, -32, 0, -6), Color3.fromRGB(255, 78, 52), 2.8)
+			local opLbl = makeOutlinedLabel(card, "OP", UDim2.fromOffset(36, 20), UDim2.new(1, -28, 0, -5), Color3.fromRGB(255, 78, 52), 2.2)
+			opLbl.TextScaled = false
+			opLbl.TextSize = 14
 			opLbl.Rotation = 16
 			opLbl.ZIndex = 5
 		end
@@ -4329,9 +4355,9 @@ do
 			card,
 			titleText,
 			UDim2.new(1, -8, 0, titleSizePx + 6),
-			UDim2.fromOffset(4, 4),
+			UDim2.fromOffset(4, 3),
 			if isOP then Color3.fromRGB(255, 228, 72) else Color3.new(1, 1, 1),
-			2.6
+			2.2
 		)
 		titleLbl.TextScaled = false
 		titleLbl.TextSize = titleSizePx
@@ -4339,20 +4365,24 @@ do
 		local iconHolder = Instance.new("ImageLabel")
 		iconHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 		iconHolder.Size = UDim2.fromOffset(iconSizePx, iconSizePx)
-		iconHolder.Position = UDim2.fromScale(0.5, 0.42)
+		iconHolder.Position = UDim2.fromScale(0.5, 0.43)
 		iconHolder.BackgroundTransparency = 1
 		iconHolder.Image = (RewardConfig.ICONS :: any)[iconKey] or RewardConfig.ICONS.Crate
 		iconHolder.ScaleType = Enum.ScaleType.Fit
 		iconHolder.ZIndex = 2
 		iconHolder.Parent = card
 
-		local subLbl = makeOutlinedLabel(card, subText, UDim2.new(1, -14, 0, 22), UDim2.new(0, 7, 1, -63), Color3.new(1, 1, 1), 2.1)
+		local subLbl = makeOutlinedLabel(card, subText, UDim2.new(1, -12, 0, 18), UDim2.new(0, 6, 1, -54), Color3.new(1, 1, 1), 1.8)
 		subLbl.TextScaled = true
 		subLbl.ZIndex = 3
+		local subCap = Instance.new("UITextSizeConstraint")
+		subCap.MinTextSize = 10
+		subCap.MaxTextSize = 14
+		subCap.Parent = subLbl
 
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(0.88, 0, 0, 32)
-		btn.Position = UDim2.new(0.06, 0, 1, -38)
+		btn.Size = UDim2.new(0.88, 0, 0, 28)
+		btn.Position = UDim2.new(0.06, 0, 1, -33)
 		btn.BackgroundColor3 = Color3.new(1, 1, 1)
 		btn.Text = btnLabel
 		btn.TextColor3 = Color3.new(1, 1, 1)
@@ -4361,11 +4391,15 @@ do
 		btn.ZIndex = 3
 		btn.Parent = card
 		makeCorner(btn, 7)
-		makeStroke(btn, 2.2)
-		makeTextStroke(btn, 2.0)
+		makeStroke(btn, 2.0)
+		makeTextStroke(btn, 1.8)
+		local btnCap = Instance.new("UITextSizeConstraint")
+		btnCap.MinTextSize = 10
+		btnCap.MaxTextSize = 14
+		btnCap.Parent = btn
 		local btnPad = Instance.new("UIPadding")
-		btnPad.PaddingLeft = UDim.new(0, 6)
-		btnPad.PaddingRight = UDim.new(0, 6)
+		btnPad.PaddingLeft = UDim.new(0, 5)
+		btnPad.PaddingRight = UDim.new(0, 5)
 		btnPad.PaddingTop = UDim.new(0, 2)
 		btnPad.PaddingBottom = UDim.new(0, 2)
 		btnPad.Parent = btn
@@ -4386,18 +4420,18 @@ do
 	end
 
 	-- ----------------------------
-	-- 1) CLEAN REBIRTH MODAL (Gambar 2 Style)
+	-- 1) CLEAN REBIRTH MODAL (Compact & Uniform Typography)
 	-- ----------------------------
 	local rebirthWindow = Instance.new("Frame")
 	rebirthWindow.Name = "RebirthModal"
 	rebirthWindow.AnchorPoint = Vector2.new(0.5, 0.5)
-	rebirthWindow.Size = UDim2.fromOffset(560, 318)
+	rebirthWindow.Size = UDim2.fromOffset(500, 286)
 	rebirthWindow.Position = UDim2.fromScale(0.5, 0.5)
 	rebirthWindow.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
 	rebirthWindow.Visible = false
 	rebirthWindow.Parent = gui
 	makeCorner(rebirthWindow, 12)
-	makeStroke(rebirthWindow, 3.2)
+	makeStroke(rebirthWindow, 3.0)
 
 	local rebHeader = makeWindowHeader(rebirthWindow, "Rebirth", Color3.fromRGB(224, 76, 238), Color3.fromRGB(138, 28, 186), function()
 		openModal(nil)
@@ -4405,29 +4439,33 @@ do
 	decorateModalHeader(rebirthWindow, rebHeader, RewardConfig.ICONS.Rebirth, nil, nil)
 
 	local rebirthBody = Instance.new("Frame")
-	rebirthBody.Size = UDim2.new(1, -24, 1, -64)
-	rebirthBody.Position = UDim2.fromOffset(12, 54)
+	rebirthBody.Size = UDim2.new(1, -24, 1, -58)
+	rebirthBody.Position = UDim2.fromOffset(12, 50)
 	rebirthBody.BackgroundTransparency = 1
 	rebirthBody.Parent = rebirthWindow
 
 	local function makeRebMultTile(posScaleX: number, label: string, multText: string, topCol: Color3, botCol: Color3)
 		local tile = Instance.new("Frame")
-		tile.Size = UDim2.new(0.425, 0, 0, 74)
-		tile.Position = UDim2.new(posScaleX, 0, 0, 12)
+		tile.Size = UDim2.new(0.425, 0, 0, 64)
+		tile.Position = UDim2.new(posScaleX, 0, 0, 10)
 		tile.BackgroundColor3 = Color3.new(1, 1, 1)
 		tile.Parent = rebirthBody
 		makeCorner(tile, 8)
-		makeStroke(tile, 2.5)
+		makeStroke(tile, 2.2)
 		makeGradient(tile, topCol, botCol, 90)
 
-		local tag = makeOutlinedLabel(tile, label, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, -12), Color3.new(1, 1, 1), 2.3)
+		local tag = makeOutlinedLabel(tile, label, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, -10), Color3.new(1, 1, 1), 2.0)
 		tag.TextScaled = false
-		tag.TextSize = 16
+		tag.TextSize = 14
 		tag.ZIndex = 3
 
-		local val = makeOutlinedLabel(tile, multText, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 8), Color3.new(1, 1, 1), 2.8)
+		local val = makeOutlinedLabel(tile, multText, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 7), Color3.new(1, 1, 1), 2.2)
 		val.TextScaled = true
 		val.ZIndex = 2
+		local valCap = Instance.new("UITextSizeConstraint")
+		valCap.MinTextSize = 13
+		valCap.MaxTextSize = 21
+		valCap.Parent = val
 	end
 
 	local lastRebirthClickAt = 0
@@ -4445,41 +4483,45 @@ do
 		local nextMult = 1 + (curReb + 1) * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
 
 		makeRebMultTile(0, "Rebirth " .. tostring(curReb), "X" .. FormatUtil.Multiplier(curMult) .. " Money", Color3.fromRGB(128, 255, 62), Color3.fromRGB(52, 198, 24))
-		local arrowLbl = makeOutlinedLabel(rebirthBody, ">>", UDim2.new(0.15, 0, 0, 74), UDim2.new(0.425, 0, 0, 12), Color3.fromRGB(118, 212, 255), 3.0)
+		local arrowLbl = makeOutlinedLabel(rebirthBody, ">>", UDim2.new(0.15, 0, 0, 64), UDim2.new(0.425, 0, 0, 10), Color3.fromRGB(118, 212, 255), 2.5)
 		arrowLbl.TextScaled = false
-		arrowLbl.TextSize = 34
+		arrowLbl.TextSize = 26
 		makeRebMultTile(0.575, "Rebirth " .. tostring(curReb + 1), "X" .. FormatUtil.Multiplier(nextMult) .. " Money", Color3.fromRGB(142, 255, 72), Color3.fromRGB(58, 212, 28))
 
 		local reqBox = Instance.new("Frame")
-		reqBox.Size = UDim2.new(1, 0, 0, 82)
-		reqBox.Position = UDim2.fromOffset(0, 96)
+		reqBox.Size = UDim2.new(1, 0, 0, 74)
+		reqBox.Position = UDim2.fromOffset(0, 84)
 		reqBox.BackgroundColor3 = Color3.fromRGB(36, 40, 52)
 		reqBox.Parent = rebirthBody
 		makeCorner(reqBox, 8)
-		makeStroke(reqBox, 2.2)
+		makeStroke(reqBox, 2.0)
 
-		local reqTitle = makeOutlinedLabel(reqBox, "Requirements:", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 4), Color3.new(1, 1, 1), 2.1)
+		local reqTitle = makeOutlinedLabel(reqBox, "Requirements:", UDim2.new(1, -16, 0, 20), UDim2.fromOffset(8, 4), Color3.new(1, 1, 1), 1.9)
 		reqTitle.TextScaled = false
-		reqTitle.TextSize = 17
+		reqTitle.TextSize = 15
 
 		local reqDetail = makeOutlinedLabel(
 			reqBox,
 			string.format("👟 Speed: %s / %s   •   💵 Cash: $%s / $%s", FormatUtil.Number(profile.speedStat), FormatUtil.Number(reqSpd), FormatUtil.Number(profile.coins), FormatUtil.Number(reqCoins)),
-			UDim2.new(1, -16, 0, 20),
-			UDim2.fromOffset(8, 26),
+			UDim2.new(1, -16, 0, 18),
+			UDim2.fromOffset(8, 24),
 			if ready then Color3.fromRGB(128, 255, 148) else Color3.fromRGB(235, 240, 248),
-			1.7
+			1.6
 		)
 		reqDetail.TextScaled = true
+		local reqDetailCap = Instance.new("UITextSizeConstraint")
+		reqDetailCap.MinTextSize = 11
+		reqDetailCap.MaxTextSize = 14
+		reqDetailCap.Parent = reqDetail
 
 		local pct = 0.5 * math.clamp(profile.speedStat / math.max(1, reqSpd), 0, 1) + 0.5 * math.clamp(profile.coins / math.max(1, reqCoins), 0, 1)
 		local track = Instance.new("Frame")
-		track.Size = UDim2.new(1, -20, 0, 24)
-		track.Position = UDim2.fromOffset(10, 50)
+		track.Size = UDim2.new(1, -20, 0, 20)
+		track.Position = UDim2.fromOffset(10, 46)
 		track.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
 		track.Parent = reqBox
 		makeCorner(track, 6)
-		makeStroke(track, 2.0)
+		makeStroke(track, 1.8)
 
 		local fill = Instance.new("Frame")
 		fill.Size = UDim2.fromScale(math.clamp(pct, 0.02, 1), 1)
@@ -4494,18 +4536,18 @@ do
 
 		-- Action Row: Rebirth OR Skip
 		local doRebirthBtn = Instance.new("TextButton")
-		doRebirthBtn.Size = UDim2.new(0.425, 0, 0, 54)
-		doRebirthBtn.Position = UDim2.fromOffset(0, 188)
+		doRebirthBtn.Size = UDim2.new(0.425, 0, 0, 48)
+		doRebirthBtn.Position = UDim2.fromOffset(0, 168)
 		doRebirthBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 		doRebirthBtn.Text = "Rebirth"
 		doRebirthBtn.TextColor3 = Color3.new(1, 1, 1)
 		doRebirthBtn.Font = Enum.Font.FredokaOne
 		doRebirthBtn.TextScaled = false
-		doRebirthBtn.TextSize = 27
+		doRebirthBtn.TextSize = 21
 		doRebirthBtn.Parent = rebirthBody
 		makeCorner(doRebirthBtn, 8)
-		makeStroke(doRebirthBtn, 2.6)
-		makeTextStroke(doRebirthBtn, 2.4)
+		makeStroke(doRebirthBtn, 2.2)
+		makeTextStroke(doRebirthBtn, 2.0)
 		if ready then
 			makeGradient(doRebirthBtn, Color3.fromRGB(132, 255, 66), Color3.fromRGB(48, 202, 24), 90)
 		else
@@ -4521,30 +4563,30 @@ do
 			Remotes.Get("RequestRebirth"):FireServer()
 		end)
 
-		local orLbl = makeOutlinedLabel(rebirthBody, "OR", UDim2.new(0.15, 0, 0, 54), UDim2.new(0.425, 0, 0, 188), Color3.new(1, 1, 1), 2.4)
+		local orLbl = makeOutlinedLabel(rebirthBody, "OR", UDim2.new(0.15, 0, 0, 48), UDim2.new(0.425, 0, 0, 168), Color3.new(1, 1, 1), 2.1)
 		orLbl.TextScaled = false
-		orLbl.TextSize = 24
+		orLbl.TextSize = 18
 
 		local skipBtn = Instance.new("TextButton")
-		skipBtn.Size = UDim2.new(0.425, 0, 0, 54)
-		skipBtn.Position = UDim2.new(0.575, 0, 0, 188)
+		skipBtn.Size = UDim2.new(0.425, 0, 0, 48)
+		skipBtn.Position = UDim2.new(0.575, 0, 0, 168)
 		skipBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 		skipBtn.Text = ""
 		skipBtn.Parent = rebirthBody
 		makeCorner(skipBtn, 8)
-		makeStroke(skipBtn, 2.6)
+		makeStroke(skipBtn, 2.2)
 		makeGradient(skipBtn, Color3.fromRGB(224, 56, 255), Color3.fromRGB(138, 22, 232), 90)
 
-		local skipTitle = makeOutlinedLabel(skipBtn, "Skip", UDim2.new(1, -12, 0, 30), UDim2.fromOffset(6, 4), Color3.new(1, 1, 1), 2.4)
+		local skipTitle = makeOutlinedLabel(skipBtn, "Skip", UDim2.new(1, -12, 0, 26), UDim2.fromOffset(6, 4), Color3.new(1, 1, 1), 2.0)
 		skipTitle.TextScaled = false
-		skipTitle.TextSize = 26
-		local skipSub = makeOutlinedLabel(skipBtn, "[keep your stats]", UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 34), Color3.fromRGB(255, 198, 56), 1.8)
+		skipTitle.TextSize = 20
+		local skipSub = makeOutlinedLabel(skipBtn, "[keep your stats]", UDim2.new(1, -12, 0, 15), UDim2.fromOffset(6, 29), Color3.fromRGB(255, 198, 56), 1.6)
 		skipSub.TextScaled = false
-		skipSub.TextSize = 13
+		skipSub.TextSize = 12
 
-		local skipPrice = makeOutlinedLabel(skipBtn, "R$ 19", UDim2.fromOffset(58, 20), UDim2.new(1, -50, 0, -8), Color3.fromRGB(118, 255, 118), 2.2)
+		local skipPrice = makeOutlinedLabel(skipBtn, "R$ 19", UDim2.fromOffset(54, 18), UDim2.new(1, -46, 0, -7), Color3.fromRGB(118, 255, 118), 2.0)
 		skipPrice.TextScaled = false
-		skipPrice.TextSize = 15
+		skipPrice.TextSize = 14
 		skipPrice.ZIndex = 4
 
 		skipBtn.MouseButton1Click:Connect(function()
@@ -4554,18 +4596,18 @@ do
 	end
 
 	-- ----------------------------
-	-- 2) DAILY REWARDS MODAL (Gambar 1 Grid Style + Icons + Day 7 OP)
+	-- 2) DAILY REWARDS MODAL (Compact 7-Day Grid)
 	-- ----------------------------
 	local dailyWindow = Instance.new("Frame")
 	dailyWindow.Name = "DailyModal"
 	dailyWindow.AnchorPoint = Vector2.new(0.5, 0.5)
-	dailyWindow.Size = UDim2.fromOffset(720, 446)
+	dailyWindow.Size = UDim2.fromOffset(640, 386)
 	dailyWindow.Position = UDim2.fromScale(0.5, 0.5)
 	dailyWindow.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
 	dailyWindow.Visible = false
 	dailyWindow.Parent = gui
 	makeCorner(dailyWindow, 12)
-	makeStroke(dailyWindow, 3.2)
+	makeStroke(dailyWindow, 3.0)
 
 	local dailyHeader = makeWindowHeader(dailyWindow, "Daily Rewards", Color3.fromRGB(64, 186, 255), Color3.fromRGB(24, 114, 218), function()
 		openModal(nil)
@@ -4575,8 +4617,8 @@ do
 	end)
 
 	local dailyBody = Instance.new("Frame")
-	dailyBody.Size = UDim2.new(1, -24, 1, -64)
-	dailyBody.Position = UDim2.fromOffset(12, 54)
+	dailyBody.Size = UDim2.new(1, -20, 1, -58)
+	dailyBody.Position = UDim2.fromOffset(10, 50)
 	dailyBody.BackgroundTransparency = 1
 	dailyBody.Parent = dailyWindow
 
@@ -4632,8 +4674,8 @@ do
 					def.isOP,
 					st,
 					btnTxt,
-					74,
-					20,
+					56,
+					16,
 					function()
 						if st == "CLAIMED" then
 							toastUI.show("Day " .. tostring(def.day) .. " already claimed!", Color3.fromRGB(255, 196, 62))
@@ -4656,8 +4698,8 @@ do
 					true,
 					st,
 					btnTxt,
-					108,
-					28,
+					84,
+					20,
 					function()
 						if st == "CLAIMED" then
 							toastUI.show("Day 7 already claimed!", Color3.fromRGB(255, 196, 62))
@@ -4675,18 +4717,18 @@ do
 	end
 
 	-- ----------------------------
-	-- 3) AFK / PLAYTIME GIFTS MODAL (1m -> 2h, Increasing Rewards)
+	-- 3) AFK / PLAYTIME GIFTS MODAL (Compact 3x3 Grid)
 	-- ----------------------------
 	local afkWindow = Instance.new("Frame")
 	afkWindow.Name = "AfkModal"
 	afkWindow.AnchorPoint = Vector2.new(0.5, 0.5)
-	afkWindow.Size = UDim2.fromOffset(740, 492)
+	afkWindow.Size = UDim2.fromOffset(640, 404)
 	afkWindow.Position = UDim2.fromScale(0.5, 0.5)
 	afkWindow.BackgroundColor3 = Color3.fromRGB(24, 24, 38)
 	afkWindow.Visible = false
 	afkWindow.Parent = gui
 	makeCorner(afkWindow, 12)
-	makeStroke(afkWindow, 3.2)
+	makeStroke(afkWindow, 3.0)
 
 	local function isAllAfkClaimed(p: Types.PlayerProfileSchema?): boolean
 		if not p or not p.afkRewards or type(p.afkRewards.claimedTiers) ~= "table" then
@@ -4711,15 +4753,15 @@ do
 		end
 	end)
 
-	local afkSessionBadge = makeOutlinedLabel(afkHeader, "00:00", UDim2.fromOffset(90, 28), UDim2.new(1, -276, 0, 10), Color3.fromRGB(134, 248, 172), 2.1)
+	local afkSessionBadge = makeOutlinedLabel(afkHeader, "00:00", UDim2.fromOffset(80, 26), UDim2.new(1, -246, 0.5, -13), Color3.fromRGB(134, 248, 172), 1.9)
 	afkSessionBadge.TextScaled = false
-	afkSessionBadge.TextSize = 18
+	afkSessionBadge.TextSize = 15
 	afkSessionBadge.TextXAlignment = Enum.TextXAlignment.Right
 	afkSessionBadge.ZIndex = 4
 
 	local afkBody = Instance.new("Frame")
-	afkBody.Size = UDim2.new(1, -24, 1, -64)
-	afkBody.Position = UDim2.fromOffset(12, 54)
+	afkBody.Size = UDim2.new(1, -20, 1, -58)
+	afkBody.Position = UDim2.fromOffset(10, 50)
 	afkBody.BackgroundTransparency = 1
 	afkBody.Parent = afkWindow
 
@@ -4768,8 +4810,8 @@ do
 				def.isOP,
 				st,
 				btnTxt,
-				56,
-				18,
+				44,
+				15,
 				function()
 					Remotes.Get("ClaimAfkGift"):FireServer(idx)
 				end
@@ -4866,13 +4908,13 @@ makeStroke(indexWindow, 3, Color3.fromRGB(12, 14, 18))
 -- Right External Filter Tabs sticking out of Index Window (Normal / Limited / Mutations)
 local indexRightTabs = Instance.new("Frame")
 indexRightTabs.Size = UDim2.fromOffset(106, 144)
-indexRightTabs.Position = UDim2.new(1, 6, 0, 60)
+indexRightTabs.Position = UDim2.new(1, 6, 0, 54)
 indexRightTabs.BackgroundTransparency = 1
 indexRightTabs.Parent = indexWindow
 
 local indexScroll = Instance.new("ScrollingFrame")
-indexScroll.Size = UDim2.new(0, 468, 1, -114)
-indexScroll.Position = UDim2.fromOffset(10, 60)
+indexScroll.Size = UDim2.new(0, 468, 1, -108)
+indexScroll.Position = UDim2.fromOffset(10, 54)
 indexScroll.BackgroundColor3 = Color3.fromRGB(20, 24, 32)
 indexScroll.ScrollBarThickness = 7
 indexScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -4882,8 +4924,8 @@ makeCorner(indexScroll, 8)
 makeStroke(indexScroll, 2, Color3.fromRGB(14, 16, 22))
 
 local inspectPanel = Instance.new("Frame")
-inspectPanel.Size = UDim2.new(1, -496, 1, -114)
-inspectPanel.Position = UDim2.fromOffset(486, 60)
+inspectPanel.Size = UDim2.new(1, -496, 1, -108)
+inspectPanel.Position = UDim2.fromOffset(486, 54)
 inspectPanel.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
 inspectPanel.Parent = indexWindow
 makeCorner(inspectPanel, 8)
@@ -4911,19 +4953,19 @@ do
 	idxPad.PaddingBottom = UDim.new(0, 6)
 	idxPad.Parent = indexScroll
 
-	-- Glossy Blue Top Header ("Pet Index" + Corner Book Icon + Green "CLAIM ALL (X)" + "X")
+	-- Glossy Blue Top Header ("Pet Index" — uniform 46px height & typography matching all other modals)
 	local header = Instance.new("Frame")
 	header.Name = "PetIndexHeader"
-	header.Size = UDim2.new(1, 0, 0, 52)
+	header.Size = UDim2.new(1, 0, 0, 46)
 	header.BackgroundColor3 = Color3.fromRGB(48, 162, 244)
 	header.BorderSizePixel = 0
 	header.Parent = indexWindow
 	makeCorner(header, 11)
-	makeStroke(header, 2.5, Color3.fromRGB(12, 14, 18))
+	makeStroke(header, 2.2, Color3.fromRGB(12, 14, 18))
 	makeGradient(header, Color3.fromRGB(82, 204, 255), Color3.fromRGB(28, 128, 224), 90)
 
 	local cornerBadge = Instance.new("Frame")
-	cornerBadge.Size = UDim2.fromOffset(44, 44)
+	cornerBadge.Size = UDim2.fromOffset(38, 38)
 	cornerBadge.Position = UDim2.fromOffset(8, 4)
 	cornerBadge.Rotation = -7
 	cornerBadge.BackgroundColor3 = Color3.fromRGB(224, 242, 255)
@@ -4942,23 +4984,26 @@ do
 	bookImg.ZIndex = 5
 	bookImg.Parent = cornerBadge
 
-	local titleLbl = makeOutlinedLabel(header, "Pet Index", UDim2.new(0.45, 0, 0.82, 0), UDim2.fromOffset(62, 4), Color3.new(1, 1, 1), 2.8)
+	local titleLbl = makeOutlinedLabel(header, "Pet Index", UDim2.new(0.45, 0, 0, 30), UDim2.new(0, 54, 0.5, -15), Color3.new(1, 1, 1), 2.1)
+	titleLbl.TextScaled = false
+	titleLbl.TextSize = 21
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.ZIndex = 4
 
 	local headerClaimAllBtn = Instance.new("TextButton")
-	headerClaimAllBtn.Size = UDim2.fromOffset(146, 36)
-	headerClaimAllBtn.Position = UDim2.new(1, -196, 0.5, -18)
+	headerClaimAllBtn.Size = UDim2.fromOffset(132, 30)
+	headerClaimAllBtn.Position = UDim2.new(1, -178, 0.5, -15)
 	headerClaimAllBtn.BackgroundColor3 = Color3.fromRGB(84, 226, 56)
 	headerClaimAllBtn.Text = "CLAIM ALL (0)"
 	headerClaimAllBtn.TextColor3 = Color3.new(1, 1, 1)
 	headerClaimAllBtn.Font = Enum.Font.FredokaOne
-	headerClaimAllBtn.TextScaled = true
+	headerClaimAllBtn.TextScaled = false
+	headerClaimAllBtn.TextSize = 14
 	headerClaimAllBtn.ZIndex = 4
 	headerClaimAllBtn.Parent = header
 	makeCorner(headerClaimAllBtn, 8)
-	makeStroke(headerClaimAllBtn, 2.2, Color3.fromRGB(12, 14, 18))
-	makeTextStroke(headerClaimAllBtn, 2.0)
+	makeStroke(headerClaimAllBtn, 2.0, Color3.fromRGB(12, 14, 18))
+	makeTextStroke(headerClaimAllBtn, 1.8)
 	local claimAllPad = Instance.new("UIPadding")
 	claimAllPad.PaddingLeft = UDim.new(0, 6)
 	claimAllPad.PaddingRight = UDim.new(0, 6)
@@ -4969,18 +5014,19 @@ do
 	end)
 
 	local closeBtn = Instance.new("TextButton")
-	closeBtn.Size = UDim2.fromOffset(36, 36)
-	closeBtn.Position = UDim2.new(1, -42, 0.5, -18)
+	closeBtn.Size = UDim2.fromOffset(32, 32)
+	closeBtn.Position = UDim2.new(1, -39, 0.5, -16)
 	closeBtn.BackgroundColor3 = Color3.fromRGB(238, 62, 72)
-	closeBtn.Text = "X"
+	closeBtn.Text = "×"
 	closeBtn.TextColor3 = Color3.new(1, 1, 1)
 	closeBtn.Font = Enum.Font.FredokaOne
-	closeBtn.TextScaled = true
+	closeBtn.TextScaled = false
+	closeBtn.TextSize = 22
 	closeBtn.ZIndex = 4
 	closeBtn.Parent = header
 	makeCorner(closeBtn, 8)
-	makeStroke(closeBtn, 2.2, Color3.fromRGB(12, 14, 18))
-	makeTextStroke(closeBtn, 2.2)
+	makeStroke(closeBtn, 2.0, Color3.fromRGB(12, 14, 18))
+	makeTextStroke(closeBtn, 1.8)
 	closeBtn.MouseButton1Click:Connect(function()
 		openModal(nil)
 	end)
@@ -5461,17 +5507,17 @@ renderInventoryModalRef = function()
 	end
 end
 
--- D. SETTINGS MODAL (Screenshot 10 — Silver Header + Sliders + Switches + Graphics Quality)
+-- D. SETTINGS MODAL (Compact Silver Header + Uniform Typography Sliders, Switches & Graphics Quality)
 local settingsWindow = Instance.new("Frame")
 settingsWindow.Name = "SettingsModal"
 settingsWindow.AnchorPoint = Vector2.new(0.5, 0.5)
-settingsWindow.Size = UDim2.fromOffset(540, 425)
+settingsWindow.Size = UDim2.fromOffset(470, 348)
 settingsWindow.Position = UDim2.fromScale(0.5, 0.5)
 settingsWindow.BackgroundColor3 = Color3.fromRGB(36, 38, 44)
 settingsWindow.Visible = false
 settingsWindow.Parent = gui
 makeCorner(settingsWindow, 12)
-makeStroke(settingsWindow, 3)
+makeStroke(settingsWindow, 2.8)
 
 makeWindowHeader(settingsWindow, "Settings", Color3.fromRGB(236, 240, 246), Color3.fromRGB(132, 138, 152), function()
 	playClickSFX()
@@ -5480,11 +5526,11 @@ end)
 
 local settingsBody = Instance.new("ScrollingFrame")
 settingsBody.Name = "SettingsScroll"
-settingsBody.Size = UDim2.new(1, -24, 1, -64)
-settingsBody.Position = UDim2.fromOffset(12, 54)
+settingsBody.Size = UDim2.new(1, -20, 1, -58)
+settingsBody.Position = UDim2.fromOffset(10, 50)
 settingsBody.BackgroundColor3 = Color3.fromRGB(24, 26, 30)
 settingsBody.BorderSizePixel = 0
-settingsBody.ScrollBarThickness = 8
+settingsBody.ScrollBarThickness = 6
 settingsBody.ScrollBarImageColor3 = Color3.fromRGB(190, 196, 210)
 settingsBody.ScrollingDirection = Enum.ScrollingDirection.Y
 settingsBody.CanvasSize = UDim2.fromOffset(0, 0)
@@ -5493,13 +5539,13 @@ settingsBody.ClipsDescendants = true
 settingsBody.Parent = settingsWindow
 makeCorner(settingsBody, 8)
 local sbLayout = Instance.new("UIListLayout")
-sbLayout.Padding = UDim.new(0, 8)
+sbLayout.Padding = UDim.new(0, 6)
 sbLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 sbLayout.SortOrder = Enum.SortOrder.LayoutOrder
 sbLayout.Parent = settingsBody
 local sbPad = Instance.new("UIPadding")
-sbPad.PaddingTop = UDim.new(0, 8)
-sbPad.PaddingBottom = UDim.new(0, 12)
+sbPad.PaddingTop = UDim.new(0, 7)
+sbPad.PaddingBottom = UDim.new(0, 9)
 sbPad.Parent = settingsBody
 
 local function renderSettingsModal()
@@ -5511,37 +5557,44 @@ local function renderSettingsModal()
 
 	local function addSliderRow(titleStr: string, subStr: string, currentVal: number, onCommit: (number) -> ())
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(0.96, 0, 0, 52)
+		row.Size = UDim2.new(0.96, 0, 0, 44)
 		row.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
 		row.Parent = settingsBody
 		makeCorner(row, 6)
-		makeStroke(row, 2)
+		makeStroke(row, 1.8)
 
-		makeOutlinedLabel(row, titleStr, UDim2.fromOffset(180, 26), UDim2.fromOffset(10, 4), Color3.new(1, 1, 1), 2.2).TextXAlignment = Enum.TextXAlignment.Left
-		makeOutlinedLabel(row, subStr, UDim2.fromOffset(180, 16), UDim2.fromOffset(10, 30), Color3.fromRGB(210, 215, 224), 1.6).TextXAlignment = Enum.TextXAlignment.Left
+		local titleLbl = makeOutlinedLabel(row, titleStr, UDim2.fromOffset(170, 22), UDim2.fromOffset(10, 4), Color3.new(1, 1, 1), 1.9)
+		titleLbl.TextScaled = false
+		titleLbl.TextSize = 16
+		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+		local subLbl = makeOutlinedLabel(row, subStr, UDim2.fromOffset(170, 14), UDim2.fromOffset(10, 26), Color3.fromRGB(210, 215, 224), 1.4)
+		subLbl.TextScaled = false
+		subLbl.TextSize = 11
+		subLbl.TextXAlignment = Enum.TextXAlignment.Left
 
 		local track = Instance.new("TextButton")
-		track.Size = UDim2.new(0.52, 0, 0, 18)
-		track.Position = UDim2.new(0.45, 0, 0.5, -9)
+		track.Size = UDim2.new(0.50, 0, 0, 14)
+		track.Position = UDim2.new(0.47, 0, 0.5, -7)
 		track.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
 		track.Text = ""
 		track.Parent = row
 		makeCorner(track, 4)
-		makeStroke(track, 2)
+		makeStroke(track, 1.8)
 
 		local thumb = Instance.new("Frame")
-		thumb.Size = UDim2.fromOffset(22, 24)
-		thumb.Position = UDim2.new(math.clamp(currentVal, 0, 1), -11, 0.5, -12)
+		thumb.Size = UDim2.fromOffset(18, 20)
+		thumb.Position = UDim2.new(math.clamp(currentVal, 0, 1), -9, 0.5, -10)
 		thumb.BackgroundColor3 = Color3.fromRGB(248, 204, 34)
 		thumb.Parent = track
 		makeCorner(thumb, 4)
-		makeStroke(thumb, 2)
+		makeStroke(thumb, 1.8)
 
 		local function applyFromX(mouseX: number)
 			local absPos = track.AbsolutePosition.X
 			local absSize = math.max(1, track.AbsoluteSize.X)
 			local ratio = math.clamp((mouseX - absPos) / absSize, 0, 1)
-			thumb.Position = UDim2.new(ratio, -11, 0.5, -12)
+			thumb.Position = UDim2.new(ratio, -9, 0.5, -10)
 			onCommit(math.floor(ratio * 100 + 0.5) / 100)
 		end
 
@@ -5554,32 +5607,38 @@ local function renderSettingsModal()
 
 	local function addSwitchRow(titleStr: string, isOn: boolean, onToggle: () -> ())
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(0.96, 0, 0, 50)
+		row.Size = UDim2.new(0.96, 0, 0, 40)
 		row.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
 		row.Parent = settingsBody
 		makeCorner(row, 6)
-		makeStroke(row, 2)
+		makeStroke(row, 1.8)
 
-		makeOutlinedLabel(row, titleStr, UDim2.new(0.62, 0, 0.72, 0), UDim2.new(0, 12, 0.14, 0), Color3.new(1, 1, 1), 2.3).TextXAlignment = Enum.TextXAlignment.Left
+		local titleLbl = makeOutlinedLabel(row, titleStr, UDim2.new(1, -138, 0, 24), UDim2.new(0, 10, 0.5, -12), Color3.new(1, 1, 1), 1.9)
+		titleLbl.TextScaled = false
+		titleLbl.TextSize = 16
+		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+		titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
-		makeOutlinedLabel(row, if isOn then "ON" else "OFF", UDim2.fromOffset(52, 28), UDim2.new(0.64, 0, 0.5, -14), Color3.new(1, 1, 1), 2)
+		local stateLbl = makeOutlinedLabel(row, if isOn then "ON" else "OFF", UDim2.fromOffset(42, 22), UDim2.new(1, -122, 0.5, -11), Color3.new(1, 1, 1), 1.8)
+		stateLbl.TextScaled = false
+		stateLbl.TextSize = 15
 
 		local track = Instance.new("TextButton")
-		track.Size = UDim2.fromOffset(74, 30)
-		track.Position = UDim2.new(1, -86, 0.5, -15)
+		track.Size = UDim2.fromOffset(64, 26)
+		track.Position = UDim2.new(1, -74, 0.5, -13)
 		track.BackgroundColor3 = Color3.fromRGB(28, 30, 36)
 		track.Text = ""
 		track.Parent = row
 		makeCorner(track, 6)
-		makeStroke(track, 2)
+		makeStroke(track, 1.8)
 
 		local knob = Instance.new("Frame")
-		knob.Size = UDim2.fromOffset(26, 22)
-		knob.Position = if isOn then UDim2.fromOffset(44, 4) else UDim2.fromOffset(4, 4)
+		knob.Size = UDim2.fromOffset(22, 18)
+		knob.Position = if isOn then UDim2.fromOffset(38, 4) else UDim2.fromOffset(4, 4)
 		knob.BackgroundColor3 = if isOn then Color3.fromRGB(78, 232, 72) else Color3.fromRGB(218, 46, 46)
 		knob.Parent = track
 		makeCorner(knob, 4)
-		makeStroke(knob, 2)
+		makeStroke(knob, 1.8)
 
 		track.MouseButton1Click:Connect(onToggle)
 	end
@@ -5641,29 +5700,37 @@ local function renderSettingsModal()
 	-- Graphics Quality Cyclic Row (Low | Medium | High)
 	local gRow = Instance.new("Frame")
 	gRow.Name = "GraphicsQualityRow"
-	gRow.Size = UDim2.new(0.96, 0, 0, 52)
+	gRow.Size = UDim2.new(0.96, 0, 0, 44)
 	gRow.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
 	gRow.Parent = settingsBody
 	makeCorner(gRow, 6)
-	makeStroke(gRow, 2)
+	makeStroke(gRow, 1.8)
 
-	makeOutlinedLabel(gRow, "Graphics Quality", UDim2.fromOffset(180, 26), UDim2.fromOffset(10, 4), Color3.new(1, 1, 1), 2.2).TextXAlignment = Enum.TextXAlignment.Left
-	makeOutlinedLabel(gRow, "Colors, Bloom & VFX!", UDim2.fromOffset(180, 16), UDim2.fromOffset(10, 30), Color3.fromRGB(210, 215, 224), 1.6).TextXAlignment = Enum.TextXAlignment.Left
+	local gTitle = makeOutlinedLabel(gRow, "Graphics Quality", UDim2.fromOffset(180, 22), UDim2.fromOffset(10, 4), Color3.new(1, 1, 1), 1.9)
+	gTitle.TextScaled = false
+	gTitle.TextSize = 16
+	gTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+	local gSub = makeOutlinedLabel(gRow, "Colors, Bloom & VFX!", UDim2.fromOffset(180, 14), UDim2.fromOffset(10, 26), Color3.fromRGB(210, 215, 224), 1.4)
+	gSub.TextScaled = false
+	gSub.TextSize = 11
+	gSub.TextXAlignment = Enum.TextXAlignment.Left
 
 	local gVal = tostring((s :: any).graphicsQuality or "Medium")
 	local gBtn = Instance.new("TextButton")
 	gBtn.Name = "GraphicsQualityButton"
-	gBtn.Size = UDim2.fromOffset(132, 34)
-	gBtn.Position = UDim2.new(1, -144, 0.5, -17)
+	gBtn.Size = UDim2.fromOffset(112, 28)
+	gBtn.Position = UDim2.new(1, -122, 0.5, -14)
 	gBtn.BackgroundColor3 = if gVal == "High" then Color3.fromRGB(72, 206, 88) elseif gVal == "Medium" then Color3.fromRGB(64, 152, 232) else Color3.fromRGB(168, 124, 52)
 	gBtn.Text = string.upper(gVal)
 	gBtn.TextColor3 = Color3.new(1, 1, 1)
 	gBtn.Font = Enum.Font.FredokaOne
-	gBtn.TextScaled = true
+	gBtn.TextScaled = false
+	gBtn.TextSize = 15
 	gBtn.Parent = gRow
 	makeCorner(gBtn, 6)
-	makeStroke(gBtn, 2)
-	makeTextStroke(gBtn, 1.8)
+	makeStroke(gBtn, 1.8)
+	makeTextStroke(gBtn, 1.6)
 	gBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
 		local curQ = if profile and type(profile.settings) == "table" then tostring((profile.settings :: any).graphicsQuality or "Medium") else "Medium"
@@ -7226,35 +7293,31 @@ do
 			end
 		end
 
-		-- Fit centered modals including external protruding tabs (Index right tabs, Inventory left tabs + top Sell)
+		-- Fit ALL centered modals strictly inside the safe vertical band between Topbar & Bottom Hotbar (Mobile + Desktop)
+		local topSafeY = topInsetPx + (if isTouch then 10 else 14)
+		local hotbarReservePx = math.round((if isTouch then 78 else 86) * hudScale)
+		local bottomSafeY = vp.Y - hotbarReservePx - (if isTouch then 8 else 14)
+		local safeBandH = math.max(170, bottomSafeY - topSafeY)
+		local safeCenterOffsetY = math.round((topSafeY + bottomSafeY) * 0.5 - vp.Y * 0.5)
+		local safeW = math.max(260, vp.X - (if isTouch then 36 else 64))
+		local maxModalScale = if isTouch then 0.88 else 0.92
+		local availModalH = safeBandH * 0.94
+
 		for _, modal in ipairs(modalScaleTargets) do
 			local mw = math.max(360, modal.Size.X.Offset)
-			local mh = math.max(300, modal.Size.Y.Offset)
+			local mh = math.max(260, modal.Size.Y.Offset)
 			local effW = mw
-			local effH = mh
 			local shiftX = 0
-			local shiftY = 0
 			if modal == indexWindow then
 				effW = mw + 114
 				shiftX = -57
-				local availH = math.max(240, vp.Y - topInsetPx - 20)
-				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, availH / mh), 0.44, 1.12)
-				ensureUiScale(modal).Scale = perModalScale
-				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round(topInsetPx * 0.35))
 			elseif modal == invWindow then
-				local hotbarClearPx = math.round(80 * hudScale)
 				effW = if isPortraitPhone then mw else (mw + 118)
 				shiftX = if isPortraitPhone then 0 else 56
-				local availH = math.max(220, vp.Y - topInsetPx - hotbarClearPx - 14)
-				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, availH / mh), 0.44, 1.06)
-				ensureUiScale(modal).Scale = perModalScale
-				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round((topInsetPx - hotbarClearPx) * 0.42))
-			else
-				local availH = math.max(240, vp.Y - topInsetPx - 20)
-				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, availH / mh), 0.44, 1.12)
-				ensureUiScale(modal).Scale = perModalScale
-				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round(topInsetPx * 0.35 + shiftY * perModalScale))
 			end
+			local perModalScale = math.clamp(math.min(safeW / effW, availModalH / mh), 0.40, maxModalScale)
+			ensureUiScale(modal).Scale = perModalScale
+			modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, safeCenterOffsetY)
 		end
 	end
 
