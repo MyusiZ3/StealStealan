@@ -63,6 +63,7 @@ local EVENT_NAMES = {
 	"ResetAfkCycle",
 	"ProfileSync",
 	"AllPlotsSync",
+	"RequestInitialSync",
 	"LeaderboardSync",
 	"NotifyClient",
 	"PoacherAlertSync",

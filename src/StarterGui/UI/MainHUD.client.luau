@@ -6101,6 +6101,18 @@ do
 			rewardsUI.renderRebirth()
 		end
 	end)
+	-- Request immediate initial ProfileSync + AllPlotsSync once MainHUD listener is bound (prevents empty inventory on join!)
+	task.spawn(function()
+		local reqRemote = Remotes.Get("RequestInitialSync")
+		reqRemote:FireServer()
+		for _, delaySec in ipairs({ 1.2, 2.5, 4.5 }) do
+			task.wait(delaySec)
+			if profile ~= nil then
+				break
+			end
+			reqRemote:FireServer()
+		end
+	end)
 end
 
 Remotes.Get("TrainingPulse").OnClientEvent:Connect(function(gain, totalMult, isTreadmill)

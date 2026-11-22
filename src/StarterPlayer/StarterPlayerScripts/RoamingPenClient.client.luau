@@ -783,6 +783,20 @@ Players.PlayerRemoving:Connect(function(p)
 	task.defer(updatePlotPrivacyVisuals)
 end)
 
+local rebuildScheduled = false
+local function scheduleRebuildEntities()
+	if rebuildScheduled then
+		return
+	end
+	rebuildScheduled = true
+	task.defer(function()
+		rebuildScheduled = false
+		if next(currentPlotsPayload) ~= nil then
+			rebuildEntities(false)
+		end
+	end)
+end
+
 local boundPlotModels: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local function bindPlotModel(plotModel: Instance)
 	if boundPlotModels[plotModel] or not plotModel:IsA("Model") then
@@ -795,10 +809,17 @@ local function bindPlotModel(plotModel: Instance)
 		task.defer(updatePlotPrivacyVisuals)
 	end)
 	plotModel.ChildAdded:Connect(function(ch)
-		if ch.Name == "OpenPaddockFloor" or ch.Name == "TreadmillVisual" or string.find(ch.Name, "UpgradeBoard") or string.find(ch.Name, "CashCollectorPad") then
+		if ch.Name == "OpenPaddockFloor" then
+			-- StreamingEnabled: re-spawn roaming pets & crates the instant OpenPaddockFloor streams in!
+			scheduleRebuildEntities()
+			task.defer(updatePlotPrivacyVisuals)
+		elseif ch.Name == "TreadmillVisual" or string.find(ch.Name, "UpgradeBoard") or string.find(ch.Name, "CashCollectorPad") then
 			task.defer(updatePlotPrivacyVisuals)
 		end
 	end)
+	if plotModel:FindFirstChild("OpenPaddockFloor") then
+		scheduleRebuildEntities()
+	end
 	task.defer(updatePlotPrivacyVisuals)
 end
 
@@ -812,6 +833,7 @@ task.spawn(function()
 		end
 		plotsFolder.ChildAdded:Connect(bindPlotModel)
 		updatePlotPrivacyVisuals()
+		scheduleRebuildEntities()
 	end
 end)
 
@@ -969,10 +991,25 @@ UserInputService.InputBegan:Connect(function(inp, gp)
 	end
 end)
 
+local receivedPlotsSync = false
 Remotes.Get("AllPlotsSync").OnClientEvent:Connect(function(payload)
+	receivedPlotsSync = true
 	currentPlotsPayload = payload or {}
 	rebuildEntities(false)
 	updatePlotPrivacyVisuals()
+end)
+
+-- Pull initial AllPlotsSync once listener is active so pen pets & crates appear immediately without manual re-equip
+task.spawn(function()
+	local reqRemote = Remotes.Get("RequestInitialSync")
+	reqRemote:FireServer()
+	for _, delaySec in ipairs({ 1.5, 3.5 }) do
+		task.wait(delaySec)
+		if receivedPlotsSync then
+			break
+		end
+		reqRemote:FireServer()
+	end
 end)
 
 Remotes.Get("PlayWorldVFX").OnClientEvent:Connect(function(vfxType, data)

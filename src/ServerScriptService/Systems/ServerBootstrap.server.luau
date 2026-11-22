@@ -27,6 +27,8 @@ local TrainingSystem = require(Systems.TrainingSystem)
 local FuseMergeSystem = require(Systems.FuseMergeSystem)
 
 local sessionStartTimes: { [number]: number } = {}
+local pendingInitialSync: { [number]: boolean } = {}
+local lastInitialSyncAt: { [number]: number } = {}
 
 -- Initialize Services & Systems
 PassManager.Init()
@@ -62,18 +64,43 @@ local function onPlayerAdded(player: Player)
 	end
 
 	local profile = DataService.LoadProfile(player)
+	if not player.Parent then
+		DataService.ReleaseProfile(player)
+		return
+	end
 	sessionStartTimes[player.UserId] = os.time()
 	AnalyticsTracker.LogOnboardingStep(player, 1, "JoinedExperience")
 	PlotService.AssignPlot(player)
-	AdminService.OnPlayerJoined(player)
-	OwnerBalanceService.OnPlayerJoined(player)
-	LeaderboardService.OnPlayerReady(player)
 	PoacherAISystem.ResetShieldsForPlayer(player)
 
-	-- Wire Settings update remote
-	task.defer(function()
-		DataService.SyncProfile(player)
-		PlotService.BroadcastAllPlotsSync()
+	-- Push profile & plots IMMEDIATELY before Admin/Owner/Leaderboard background tasks (never block inventory sync!)
+	DataService.SyncProfile(player, true)
+	PlotService.BroadcastAllPlotsSync()
+	if pendingInitialSync[player.UserId] then
+		pendingInitialSync[player.UserId] = nil
+		task.defer(function()
+			if player.Parent then
+				DataService.SyncProfile(player, true)
+				PlotService.SendAllPlotsToPlayer(player)
+			end
+		end)
+	end
+
+	-- Non-blocking provisioning for Admin UI, Owner Balance Tuner, and Leaderboard
+	task.spawn(function()
+		if player.Parent then
+			AdminService.OnPlayerJoined(player)
+		end
+	end)
+	OwnerBalanceService.OnPlayerJoined(player)
+	LeaderboardService.OnPlayerReady(player)
+
+	-- Safety follow-up sync once slow clients finish initializing LocalScripts
+	task.delay(1.5, function()
+		if player.Parent and DataService.GetProfile(player) then
+			DataService.SyncProfile(player, true)
+			PlotService.SendAllPlotsToPlayer(player)
+		end
 	end)
 
 	local function onCharacterAdded(character: Model)
@@ -126,6 +153,21 @@ Players.PlayerAdded:Connect(onPlayerAdded)
 for _, existingPlayer in ipairs(Players:GetPlayers()) do
 	task.spawn(onPlayerAdded, existingPlayer)
 end
+
+Remotes.Get("RequestInitialSync").OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (lastInitialSyncAt[player.UserId] or 0) < 0.4 then
+		return
+	end
+	lastInitialSyncAt[player.UserId] = now
+	if DataService.GetProfile(player) then
+		DataService.SyncProfile(player, true)
+		PlotService.SendAllPlotsToPlayer(player)
+		Remotes.Get("OwnerBalanceSync"):FireClient(player, OwnerBalanceService.GetSnapshot())
+	else
+		pendingInitialSync[player.UserId] = true
+	end
+end)
 
 Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings)
 	if type(newSettings) ~= "table" then return end
@@ -210,6 +252,8 @@ Remotes.Get("SetHeldItem").OnServerEvent:Connect(function(player, itemType, item
 end)
 
 Players.PlayerRemoving:Connect(function(player)
+	pendingInitialSync[player.UserId] = nil
+	lastInitialSyncAt[player.UserId] = nil
 	local started = sessionStartTimes[player.UserId]
 	if started then
 		AnalyticsTracker.LogCustom(player, "SessionEnd", os.time() - started)

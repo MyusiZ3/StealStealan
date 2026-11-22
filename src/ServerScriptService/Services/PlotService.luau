@@ -299,7 +299,7 @@ function PlotService.RefreshPlotBoardVisuals(player: Player)
 	end
 end
 
-function PlotService.BroadcastAllPlotsSync()
+local function buildAllPlotsPayload()
 	local payload: { [string]: {
 		plotIndex: number,
 		ownerUserId: number,
@@ -336,7 +336,18 @@ function PlotService.BroadcastAllPlotsSync()
 			pendingCrates = crates,
 		}
 	end
-	Remotes.Get("AllPlotsSync"):FireAllClients(payload)
+	return payload
+end
+
+function PlotService.SendAllPlotsToPlayer(player: Player)
+	if not player or not player.Parent then
+		return
+	end
+	Remotes.Get("AllPlotsSync"):FireClient(player, buildAllPlotsPayload())
+end
+
+function PlotService.BroadcastAllPlotsSync()
+	Remotes.Get("AllPlotsSync"):FireAllClients(buildAllPlotsPayload())
 end
 
 function PlotService.RegisterAnimalDiscovery(profile: Types.PlayerProfileSchema, speciesId: string, sizeRatio: number, mutation: Types.AnimalMutation)

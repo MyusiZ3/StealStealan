@@ -1170,14 +1170,19 @@ function LassoRescueSystem.Init()
 	end)
 	PlotService.RegisterPenDropHandler(LassoRescueSystem.TryDeliverToPen)
 
-	-- Initial random biome-scoped crate wave
-	for _, biome in ipairs(BiomeConfig) do
-		spawnSingleBiomeWaveBatch(biome, false)
-	end
+	-- Initial random biome-scoped crate wave spawned asynchronously so ServerBootstrap never delays PlayerAdded!
 	wavePhase = "OPEN"
-	waveTotalSec = computeWaveOpenSeconds()
+	waveTotalSec = 300
 	waveEndsAt = os.time() + waveTotalSec
 	broadcastWaveState()
+	task.spawn(function()
+		for _, biome in ipairs(BiomeConfig) do
+			spawnSingleBiomeWaveBatch(biome, false, true)
+		end
+		waveTotalSec = computeWaveOpenSeconds()
+		waveEndsAt = os.time() + waveTotalSec
+		broadcastWaveState()
+	end)
 
 	Players.PlayerAdded:Connect(function(p)
 		task.delay(1.0, function()
