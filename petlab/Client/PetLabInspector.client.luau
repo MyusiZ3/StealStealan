@@ -29,7 +29,7 @@ local STAGING_CENTER_X = PetLabStageBuilder.STAGING_CENTER_X or 128
 local STAGING_SPAWN_POS = PetLabStageBuilder.STAGING_SPAWN_POS or Vector3.new(STAGING_CENTER_X, 0.05, 14)
 local WALK_SPEED = 32
 local SPRINT_SPEED = 60
-local POSE_CYCLE = { "Sync", "Idle", "Walk", "Fly", "Ride", "StressTest", "BaseC0" }
+local POSE_CYCLE = { "Sync", "Idle", "Walk", "Fly", "Ride", "Sit", "Sleep", "Roar", "HappyJump", "StressTest", "BaseC0" }
 
 type InspectorMode = VoxelPets.AnimMode | "BaseC0" | "Pause"
 type CameraPreset = "Lineup" | "Orbit34" | "Head" | "Side" | "Top" | "Player"
@@ -1226,13 +1226,17 @@ mrLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 mrLayout.Parent = modeRow
 
 local modeSpecs: { { id: InspectorMode, label: string, w: number, fs: number? } } = {
-	{ id = "Idle", label = "Idle", w = 64 },
-	{ id = "Walk", label = "Walk", w = 64 },
-	{ id = "Fly", label = "Fly", w = 64 },
-	{ id = "Ride", label = "Ride", w = 64 },
-	{ id = "StressTest", label = "Stress Test", w = 96 },
-	{ id = "BaseC0", label = "BaseC0 (Bind)", w = 88, fs = 10 },
-	{ id = "Pause", label = "Pause", w = 64 },
+	{ id = "Idle", label = "Idle", w = 48 },
+	{ id = "Walk", label = "Walk", w = 48 },
+	{ id = "Fly", label = "Fly", w = 44 },
+	{ id = "Ride", label = "Ride", w = 48 },
+	{ id = "Sit", label = "Sit", w = 40 },
+	{ id = "Sleep", label = "Sleep", w = 50 },
+	{ id = "Roar", label = "Roar", w = 46 },
+	{ id = "HappyJump", label = "Jump", w = 50 },
+	{ id = "StressTest", label = "Stress", w = 58 },
+	{ id = "BaseC0", label = "BaseC0", w = 60, fs = 10 },
+	{ id = "Pause", label = "Pause", w = 52 },
 }
 for _, ms in ipairs(modeSpecs) do
 	local btn = makeButton(modeRow, ms.label, UDim2.fromOffset(ms.w, 24), nil, ms.fs or 11)

@@ -132,12 +132,12 @@ local LIST: { Types.AnimalSpeciesDefinition } = {
 	makeSpec(65, "SwampLeviathan", "Abyss Tide Leviathan", "MangroveSwamp", "Mythic", 2600000, 460.0, Color3.fromRGB(16, 30, 66), Color3.fromRGB(196, 218, 236), Color3.fromRGB(44, 244, 228), "Reptile"),
 
 	-- SavannaCamp (+1 Mythic, +1 Cosmic, +1 Secret -> 15 total, Max: Secret)
-	makeSpec(66, "SunfireRoc", "Sunfire Roc", "SavannaCamp", "Mythic", 780000000, 140.0, Color3.fromRGB(255, 142, 38), Color3.fromRGB(255, 242, 92), Color3.fromRGB(255, 68, 68), "Bird"),
+	makeSpec(66, "SunfireRoc", "Coral Sky Manta", "SavannaCamp", "Mythic", 780000000, 140.0, Color3.fromRGB(36, 194, 212), Color3.fromRGB(234, 88, 118), Color3.fromRGB(255, 232, 98), "Bird"),
 	makeSpec(67, "CelestiaStarCat", "Celestia Starlight Cat", "SavannaCamp", "Cosmic", 5200000000, 38.0, Color3.fromRGB(42, 178, 248), Color3.fromRGB(255, 156, 208), Color3.fromRGB(28, 168, 255), "Feline"),
 	makeSpec(68, "SylphPlumeDrake", "Sylph Plume Drake", "SavannaCamp", "Secret", 28000000000, 165.0, Color3.fromRGB(88, 44, 148), Color3.fromRGB(36, 196, 184), Color3.fromRGB(244, 168, 208), "Reptile"),
 
 	-- AlpinePeaks (+1 Mythic..Infinity -> 20 total, Max: Infinity)
-	makeSpec(69, "BlizzardGriffin", "Blizzard Sky Griffin", "AlpinePeaks", "Mythic", 720000000000, 320.0, Color3.fromRGB(238, 248, 255), Color3.fromRGB(78, 174, 255), Color3.fromRGB(255, 236, 112), "Bird"),
+	makeSpec(69, "BlizzardGriffin", "Glacier Crest Whale", "AlpinePeaks", "Mythic", 720000000000, 320.0, Color3.fromRGB(36, 138, 214), Color3.fromRGB(232, 224, 242), Color3.fromRGB(224, 48, 76), "Reptile"),
 	makeSpec(70, "AuroraPegasus", "Celestial Antler Stag", "AlpinePeaks", "Cosmic", 3600000000000, 280.0, Color3.fromRGB(248, 250, 255), Color3.fromRGB(132, 234, 248), Color3.fromRGB(238, 98, 48), "Hooved"),
 	makeSpec(71, "SubzeroKraken", "Runic Hydro Plesiosaur", "AlpinePeaks", "Secret", 18000000000000, 95.0, Color3.fromRGB(22, 74, 168), Color3.fromRGB(82, 168, 236), Color3.fromRGB(68, 240, 255), "Reptile"),
 	makeSpec(72, "ObsidianNightmare", "Obsidian Moonhorn Steed", "AlpinePeaks", "Eternal", 135000000000000, 295.0, Color3.fromRGB(26, 24, 38), Color3.fromRGB(168, 192, 255), Color3.fromRGB(255, 118, 36), "Hooved"),
@@ -145,8 +145,8 @@ local LIST: { Types.AnimalSpeciesDefinition } = {
 	makeSpec(74, "ZephyrSpiritDragon", "Zephyr River Dragon", "AlpinePeaks", "Infinity", 5400000000000000, 210.0, Color3.fromRGB(248, 250, 252), Color3.fromRGB(46, 178, 112), Color3.fromRGB(224, 182, 162), "Reptile"),
 
 	-- VolcanicJungle (+10 Cosmic..Primordial -> 25 total, Max: Primordial)
-	makeSpec(75, "CosmicPyroRaptor", "Cosmic PyroDrake", "VolcanicJungle", "Cosmic", 18000000000000000, 180.0, Color3.fromRGB(108, 72, 255), Color3.fromRGB(255, 118, 56), Color3.fromRGB(112, 248, 255), "Reptile"),
-	makeSpec(76, "SecretShadowWyrm", "Secret Onyx Fox", "VolcanicJungle", "Secret", 95000000000000000, 76.0, Color3.fromRGB(28, 34, 48), Color3.fromRGB(36, 242, 198), Color3.fromRGB(82, 255, 224), "Canine"),
+	makeSpec(75, "CosmicPyroRaptor", "Volt Crystal Drake", "VolcanicJungle", "Cosmic", 18000000000000000, 180.0, Color3.fromRGB(82, 96, 118), Color3.fromRGB(255, 196, 36), Color3.fromRGB(255, 236, 118), "Reptile"),
+	makeSpec(76, "SecretShadowWyrm", "Volt Halo Fox", "VolcanicJungle", "Secret", 95000000000000000, 76.0, Color3.fromRGB(22, 74, 198), Color3.fromRGB(255, 214, 38), Color3.fromRGB(226, 48, 42), "Canine"),
 	makeSpec(77, "EternalAshenKitsune", "Imperial Gold Qilin", "VolcanicJungle", "Eternal", 520000000000000000, 145.0, Color3.fromRGB(244, 198, 48), Color3.fromRGB(244, 248, 255), Color3.fromRGB(228, 48, 42), "Hooved"),
 	makeSpec(78, "DivineSolarSeraph", "Seraphic Ring Dragon", "VolcanicJungle", "Divine", 2900000000000000000, 290.0, Color3.fromRGB(242, 246, 255), Color3.fromRGB(162, 180, 236), Color3.fromRGB(64, 224, 248), "Reptile"),
 	makeSpec(79, "InfinityVoidHydra", "Void Singularity Scorpion", "VolcanicJungle", "Infinity", 16000000000000000000, 310.0, Color3.fromRGB(34, 20, 50), Color3.fromRGB(186, 72, 255), Color3.fromRGB(236, 148, 255), "Critter"),
