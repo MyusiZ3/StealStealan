@@ -93,6 +93,7 @@ function TrainingSystem.ComputeSpeedMetrics(player: Player, profile: any): (numb
 	local baseStep = GameConfig.GetTreadmillBaseStep(profile.treadmillLevel)
 	local stepGain = math.max(1, math.floor(baseStep * totalMult))
 	player:SetAttribute("StepGainPerPulse", stepGain)
+	player:SetAttribute("StepSpeedMultiplier", totalMult)
 	return displayedSpeed, baseMult, totalMult, vehMult, trailMult, mountMult
 end
 

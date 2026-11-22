@@ -627,15 +627,18 @@ local function updatePlotPrivacyVisuals()
 			local treadVis = plotModel:FindFirstChild("TreadmillVisual")
 			setInstSubtreeVisible(treadVis, isMine or ownerOnTread, false)
 
-			-- Show "+X/Step" floating Treadmill badge cleanly for plot owner only (Image 2)
+			-- Show "+X/Step (xMult)" static Treadmill badge cleanly for plot owner only
 			local treadAnchor = plotModel:FindFirstChild("TreadmillStandAnchor")
 			local stepBadge = if treadAnchor then treadAnchor:FindFirstChild("TreadmillStepBadge") else nil
 			if stepBadge and stepBadge:IsA("BillboardGui") then
 				stepBadge.Enabled = isMine
+				stepBadge.Size = UDim2.fromOffset(236, 38)
 				local valLbl = stepBadge:FindFirstChild("ValueLabel")
 				if valLbl and valLbl:IsA("TextLabel") and isMine then
 					local stepVal = tonumber(localPlayer:GetAttribute("StepGainPerPulse")) or 1
-					valLbl.Text = "👟 +" .. FormatUtil.Number(stepVal) .. "/Step"
+					local stepMult = tonumber(localPlayer:GetAttribute("StepSpeedMultiplier")) or 1
+					local multTag = if stepMult > 1.005 then string.format(" (x%s)", FormatUtil.Multiplier(stepMult)) else ""
+					valLbl.Text = "👟 +" .. FormatUtil.Number(stepVal) .. "/Step" .. multTag
 				end
 			end
 
@@ -827,6 +830,7 @@ local function bindPlayerPrivacySignals(p: Player)
 	end))
 	if p == localPlayer then
 		table.insert(conns, p:GetAttributeChangedSignal("StepGainPerPulse"):Connect(updatePlotPrivacyVisuals))
+		table.insert(conns, p:GetAttributeChangedSignal("StepSpeedMultiplier"):Connect(updatePlotPrivacyVisuals))
 	end
 	playerPrivacyConns[p] = conns
 	task.defer(updatePlotPrivacyVisuals)

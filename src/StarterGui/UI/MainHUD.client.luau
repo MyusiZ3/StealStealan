@@ -1087,10 +1087,28 @@ do
 	end
 
 	-- Treadmill Left Promo Stack (shown on left instead of LeftActionStack while training on Treadmill)
+	local UI_STUD_TILE_ASSET = "rbxassetid://104108059408341"
+	local function applyStudOverlay(card: GuiObject, cornerRadius: number, imgTransp: number?)
+		local studImg = Instance.new("ImageLabel")
+		studImg.Name = "StudPatternOverlay"
+		studImg.Size = UDim2.fromScale(1, 1)
+		studImg.Position = UDim2.fromScale(0, 0)
+		studImg.BackgroundTransparency = 1
+		studImg.Image = UI_STUD_TILE_ASSET
+		studImg.ImageTransparency = imgTransp or 0.25
+		studImg.ScaleType = Enum.ScaleType.Tile
+		studImg.TileSize = UDim2.fromOffset(22, 22)
+		studImg.ZIndex = 1
+		studImg.Active = false
+		studImg.Interactable = false
+		studImg.Parent = card
+		makeCorner(studImg, cornerRadius)
+	end
+
 	local treadPromoStack = Instance.new("Frame")
 	treadPromoStack.Name = "TreadmillPromoStack"
 	treadPromoStack.AnchorPoint = Vector2.new(0, 0.5)
-	treadPromoStack.Size = UDim2.fromOffset(174, 184)
+	treadPromoStack.Size = UDim2.fromOffset(174, 200)
 	treadPromoStack.Position = UDim2.new(0, 14, 0.44, 0)
 	treadPromoStack.BackgroundTransparency = 1
 	treadPromoStack.Visible = false
@@ -1099,13 +1117,13 @@ do
 	do
 		local tpLayout = Instance.new("UIListLayout")
 		tpLayout.FillDirection = Enum.FillDirection.Vertical
-		tpLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-		tpLayout.Padding = UDim.new(0, 6)
+		tpLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		tpLayout.Padding = UDim.new(0, 12)
 		tpLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		tpLayout.Parent = treadPromoStack
 	end
 
-	-- Card 1: Dismissible VIP Speed & Cash Pass Promo (matching reference top blue card + red X)
+	-- Card 1: Dismissible VIP Speed & Cash Pass Promo (Stud-Style Blue Card + Red X)
 	local promoDismissedThisVisit = false
 	local topPromoCard = Instance.new("TextButton")
 	topPromoCard.Name = "TopBoostPromoCard"
@@ -1118,6 +1136,7 @@ do
 	makeCorner(topPromoCard, 10)
 	makeStroke(topPromoCard, 2.4)
 	makeGradient(topPromoCard, Color3.fromRGB(54, 184, 255), Color3.fromRGB(24, 100, 220))
+	applyStudOverlay(topPromoCard, 10, 0.22)
 
 	local topCardIcon = Instance.new("ImageLabel")
 	topCardIcon.Name = "TopCardSpeedIcon"
@@ -1126,17 +1145,20 @@ do
 	topCardIcon.BackgroundTransparency = 1
 	topCardIcon.Image = RewardConfig.ICONS.Speed
 	topCardIcon.ScaleType = Enum.ScaleType.Fit
+	topCardIcon.ZIndex = 2
 	topCardIcon.Interactable = false
 	topCardIcon.Parent = topPromoCard
 	local topCardTitle = makeOutlinedLabel(topPromoCard, "VIP 1.5x Speed", UDim2.new(1, -56, 0, 20), UDim2.fromOffset(48, 4), Color3.fromRGB(162, 246, 255), 1.8)
 	topCardTitle.TextXAlignment = Enum.TextXAlignment.Left
 	topCardTitle.TextScaled = false
 	topCardTitle.TextSize = 14
+	topCardTitle.ZIndex = 2
 	topCardTitle.Interactable = false
 	local topCardSub = makeOutlinedLabel(topPromoCard, "+50% Cash • " .. tostring(MonetizationConfig.GAME_PASSES.VIP.priceRobux) .. " R$", UDim2.new(1, -56, 0, 16), UDim2.fromOffset(48, 25), Color3.fromRGB(255, 226, 98), 1.6)
 	topCardSub.TextXAlignment = Enum.TextXAlignment.Left
 	topCardSub.TextScaled = false
 	topCardSub.TextSize = 11
+	topCardSub.ZIndex = 2
 	topCardSub.Interactable = false
 
 	local topPromoCloseBtn = Instance.new("TextButton")
@@ -1163,7 +1185,7 @@ do
 		Remotes.Get("PromptGamePass"):FireServer("VIP")
 	end)
 
-	-- Card 2: Coral-Red Glossy "Shop" Button (matching reference middle Shop bar)
+	-- Card 2: Coral-Red Stud-Style "Shop" Button
 	local treadShopBtn = Instance.new("TextButton")
 	treadShopBtn.Name = "TreadmillShopButton"
 	treadShopBtn.LayoutOrder = 2
@@ -1175,17 +1197,20 @@ do
 	makeCorner(treadShopBtn, 10)
 	makeStroke(treadShopBtn, 2.6)
 	makeGradient(treadShopBtn, Color3.fromRGB(255, 96, 96), Color3.fromRGB(204, 34, 44))
+	applyStudOverlay(treadShopBtn, 10, 0.22)
 	do
 		local icon = makeOutlinedLabel(treadShopBtn, "🛒", UDim2.fromOffset(32, 32), UDim2.fromOffset(16, 8), Color3.new(1, 1, 1), 1.6)
+		icon.ZIndex = 2
 		icon.Interactable = false
 		local txt = makeOutlinedLabel(treadShopBtn, "Shop", UDim2.new(1, -56, 0, 30), UDim2.fromOffset(52, 9), Color3.new(1, 1, 1), 2.4)
 		txt.TextXAlignment = Enum.TextXAlignment.Left
 		txt.TextScaled = false
 		txt.TextSize = 22
+		txt.ZIndex = 2
 		txt.Interactable = false
 	end
 
-	-- Card 3: Electric Cyan Multiplier Speed GamePass Card (2x -> 4x -> 16x Speed + Speed Aura)
+	-- Card 3: Electric Cyan Stud-Style Multiplier Speed GamePass Card (2x -> 4x -> 16x Speed + Speed Aura)
 	local speedPassCard = Instance.new("TextButton")
 	speedPassCard.Name = "SpeedPassPromoCard"
 	speedPassCard.LayoutOrder = 3
@@ -1197,6 +1222,7 @@ do
 	makeCorner(speedPassCard, 11)
 	makeStroke(speedPassCard, 2.8)
 	local speedPassGrad = makeGradient(speedPassCard, Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
+	applyStudOverlay(speedPassCard, 11, 0.24)
 
 	local spBolt = makeOutlinedLabel(speedPassCard, "⚡", UDim2.fromOffset(48, 48), UDim2.fromOffset(62, 4), Color3.fromRGB(255, 214, 56), 2.0)
 	spBolt.ZIndex = 2
@@ -5970,7 +5996,7 @@ local function spawnFloatingStepPop(gain: number, totalMult: number?, isTreadmil
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "StepPopVFX"
-	bb.Size = UDim2.fromOffset(175, 42)
+	bb.Size = UDim2.fromOffset(136, 38)
 	local rx = (math.random(-24, 24)) / 10
 	local ry = (math.random(18, 34)) / 10
 	local rz = (math.random(-12, 12)) / 10
@@ -5979,11 +6005,10 @@ local function spawnFloatingStepPop(gain: number, totalMult: number?, isTreadmil
 	bb.Active = false
 	bb.Parent = root
 
-	local multTag = if totalMult and totalMult > 1.005 then string.format(" (x%s)", FormatUtil.Multiplier(totalMult)) else ""
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = string.format("+%s 👟%s", FormatUtil.Number(gain), multTag)
+	lbl.Text = string.format("+%s 👟", FormatUtil.Number(gain))
 	lbl.TextColor3 = if isTreadmill then Color3.fromRGB(92, 198, 255) else Color3.fromRGB(118, 248, 132)
 	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextScaled = true
@@ -6995,7 +7020,7 @@ do
 		clearLegacyScale(leftUI.treadPromoStack)
 		leftUI.treadPromoStack.AnchorPoint = Vector2.new(0, 0.5)
 		leftUI.treadPromoStack.Position = UDim2.fromScale(0, 0.5)
-		leftUI.treadPromoStack.Size = UDim2.fromOffset(174, 184)
+		leftUI.treadPromoStack.Size = UDim2.fromOffset(174, 200)
 		leftUI.treadPromoStack.Parent = leftActionSlot
 	end
 

@@ -848,7 +848,7 @@ function PlotVisualBuilder.BuildTreadmillTier(plotModel: Model, plotCF: CFrame, 
 		end
 		local stepBb = Instance.new("BillboardGui")
 		stepBb.Name = "TreadmillStepBadge"
-		stepBb.Size = UDim2.fromOffset(168, 36)
+		stepBb.Size = UDim2.fromOffset(236, 38)
 		stepBb.StudsOffsetWorldSpace = Vector3.new(0, 3.6, 0)
 		stepBb.AlwaysOnTop = false
 		stepBb.MaxDistance = 85
