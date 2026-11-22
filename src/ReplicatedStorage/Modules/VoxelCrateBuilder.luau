@@ -896,17 +896,109 @@ function VoxelCrateBuilder.Build(
 	ring.Transparency = 1
 	ring.CastShadow = false
 
-	-- 10. Optional Rarity Beacons for Buried / Wild State
+	-- 10. Optional Rarity Beacons for Buried / Wild State (Mythic and above only)
 	local tier = GameConfig.GetRarityTier(rarity :: any)
-	if showBeacon and tier >= 3 then
-		local beamHeight = if tier >= GameConfig.COSMIC_TIER_THRESHOLD then 48 + (tier - 6) * 6 else 32
-		local beamWidth = if tier >= GameConfig.COSMIC_TIER_THRESHOLD then 1.35 * s else 1.0 * s
-		local beacon = vox("RarityBeacon", beamWidth / s, beamHeight / s, beamWidth / s, 0, 2.05, 0, prof.neonPrimary, MAT_PLASTIC)
-		beacon.Transparency = 0.82
-		if tier >= GameConfig.COSMIC_TIER_THRESHOLD then
-			local innerCore = vox("CosmicBeaconCore", 0.42, (beamHeight + 8) / s, 0.42, 0, 2.05, 0, prof.neonSecondary, MAT_NEON)
-			innerCore.Transparency = 0.68
-		end
+	if showBeacon and tier >= 6 then
+		-- Shorter, localized mystical beacon height:
+		-- Mythic (tier 6): ~12.5 studs; Primordial (tier 15): ~18.5 studs
+		local beamHeight = (12.0 + math.clamp((tier - 6) * 0.7, 0, 6.5)) * s
+
+		-- Calculate top center of crate in model space (before model:PivotTo)
+		-- Crate top face is at local offset Y = 2.05 * s from CrateRoot
+		local topCenter = (rootCF * CFrame.new(0, 2.05 * s, 0)).Position
+
+		-- Create strictly upright Beacon Anchor (ZERO pitch/roll rotation, aligned with world UP)
+		local beaconAnchor = Instance.new("Part")
+		beaconAnchor.Name = "RarityBeacon"
+		beaconAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
+		beaconAnchor.CFrame = CFrame.new(topCenter)
+		beaconAnchor.Transparency = 1
+		beaconAnchor.CanCollide = false
+		beaconAnchor.CanQuery = false
+		beaconAnchor.CanTouch = false
+		beaconAnchor.CastShadow = false
+		beaconAnchor.Anchored = true
+		beaconAnchor.Parent = crateModel
+
+		local att0 = Instance.new("Attachment")
+		att0.Name = "BeaconBaseAtt"
+		att0.Position = Vector3.zero
+		att0.Parent = beaconAnchor
+
+		local att1 = Instance.new("Attachment")
+		att1.Name = "BeaconTopAtt"
+		att1.Position = Vector3.new(0, beamHeight, 0)
+		att1.Parent = beaconAnchor
+
+		-- Outer Glowing Aura Beam (Soft vertical fade, face camera, flowing texture)
+		local outerBeam = Instance.new("Beam")
+		outerBeam.Name = "AuraBeam"
+		outerBeam.Attachment0 = att0
+		outerBeam.Attachment1 = att1
+		outerBeam.FaceCamera = true
+		outerBeam.Width0 = 2.2 * s
+		outerBeam.Width1 = 3.4 * s
+		outerBeam.LightEmission = 0.85
+		outerBeam.LightInfluence = 0
+		outerBeam.Color = ColorSequence.new(prof.neonPrimary)
+		outerBeam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.35),
+			NumberSequenceKeypoint.new(0.55, 0.58),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		outerBeam.Texture = "rbxassetid://81622479142639"
+		outerBeam.TextureSpeed = 0.55
+		outerBeam.TextureLength = 4.5
+		outerBeam.Segments = 16
+		outerBeam.Parent = beaconAnchor
+
+		-- Inner Core Beam (Brighter radiant energy core)
+		local innerBeam = Instance.new("Beam")
+		innerBeam.Name = "CoreBeam"
+		innerBeam.Attachment0 = att0
+		innerBeam.Attachment1 = att1
+		innerBeam.FaceCamera = true
+		innerBeam.Width0 = 0.75 * s
+		innerBeam.Width1 = 1.15 * s
+		innerBeam.LightEmission = 1.0
+		innerBeam.LightInfluence = 0
+		innerBeam.Color = ColorSequence.new(prof.neonSecondary or prof.neonPrimary)
+		innerBeam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.20),
+			NumberSequenceKeypoint.new(0.60, 0.45),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		innerBeam.Texture = "rbxassetid://81622479142639"
+		innerBeam.TextureSpeed = 0.85
+		innerBeam.TextureLength = 3.5
+		innerBeam.Segments = 16
+		innerBeam.Parent = beaconAnchor
+
+		-- Lightweight Gentle Particle Motes (only ~2.5 particles/sec, purely GPU cosmetic)
+		local motes = Instance.new("ParticleEmitter")
+		motes.Name = "BeaconMotes"
+		motes.Texture = "rbxassetid://14032952906"
+		motes.Rate = 2.5
+		motes.Lifetime = NumberRange.new(1.2, 1.8)
+		motes.Speed = NumberRange.new(1.8, 3.2)
+		motes.SpreadAngle = Vector2.new(12, 12)
+		motes.EmissionDirection = Enum.NormalId.Top
+		motes.Acceleration = Vector3.new(0, 1.2, 0)
+		motes.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.25 * s),
+			NumberSequenceKeypoint.new(0.5, 0.45 * s),
+			NumberSequenceKeypoint.new(1.0, 0.0),
+		})
+		motes.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 1.0),
+			NumberSequenceKeypoint.new(0.2, 0.2),
+			NumberSequenceKeypoint.new(0.8, 0.35),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		motes.LightEmission = 1.0
+		motes.LightInfluence = 0
+		motes.Color = ColorSequence.new(prof.neonSecondary or prof.neonPrimary)
+		motes.Parent = att0
 	end
 
 	return crateModel

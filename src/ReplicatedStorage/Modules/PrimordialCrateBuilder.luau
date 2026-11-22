@@ -399,40 +399,104 @@ function PrimordialCrateBuilder.Build(biomeId: string, sizeScale: number?, opts:
 	ring.Transparency = 1
 	ring.CastShadow = false
 
-	-- World Rarity Beacon for wild buried crates
+	-- World Rarity Beacon for wild buried crates (Mythic and above)
 	if showBeacon then
-		local beamHeight = 102
-		local beacon = Instance.new("Part")
-		beacon.Name = "RarityBeacon"
-		beacon.Size = Vector3.new(1.55 * s, beamHeight, 1.55 * s)
-		beacon.CFrame = rootCF * CFrame.new(0, beamHeight * 0.5 + 2.25 * s, 0)
-		beacon.Color = Color3.fromRGB(255, 38, 78)
-		beacon.Material = MAT_PLASTIC
-		beacon.Transparency = 0.80
-		beacon.TopSurface = Enum.SurfaceType.Smooth
-		beacon.BottomSurface = Enum.SurfaceType.Smooth
-		beacon.Anchored = true
-		beacon.CanCollide = false
-		beacon.CanQuery = false
-		beacon.CanTouch = false
-		beacon.CastShadow = false
-		beacon.Parent = crateModel
+		-- Shorter, localized primordial beacon height (~18 studs instead of 102 studs)
+		local beamHeight = 18.0 * s
+		local topCenter = (rootCF * CFrame.new(0, 2.25 * s, 0)).Position
 
-		local innerCore = Instance.new("Part")
-		innerCore.Name = "CosmicBeaconCore"
-		innerCore.Size = Vector3.new(0.48 * s, beamHeight + 8, 0.48 * s)
-		innerCore.CFrame = rootCF * CFrame.new(0, beamHeight * 0.5 + 2.25 * s, 0)
-		innerCore.Color = Color3.fromRGB(255, 168, 74)
-		innerCore.Material = MAT_NEON
-		innerCore.Transparency = 0.65
-		innerCore.TopSurface = Enum.SurfaceType.Smooth
-		innerCore.BottomSurface = Enum.SurfaceType.Smooth
-		innerCore.Anchored = true
-		innerCore.CanCollide = false
-		innerCore.CanQuery = false
-		innerCore.CanTouch = false
-		innerCore.CastShadow = false
-		innerCore.Parent = crateModel
+		-- Create strictly upright Beacon Anchor (ZERO pitch/roll rotation, aligned with world UP)
+		local beaconAnchor = Instance.new("Part")
+		beaconAnchor.Name = "RarityBeacon"
+		beaconAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
+		beaconAnchor.CFrame = CFrame.new(topCenter)
+		beaconAnchor.Transparency = 1
+		beaconAnchor.CanCollide = false
+		beaconAnchor.CanQuery = false
+		beaconAnchor.CanTouch = false
+		beaconAnchor.CastShadow = false
+		beaconAnchor.Anchored = true
+		beaconAnchor.Parent = crateModel
+
+		local att0 = Instance.new("Attachment")
+		att0.Name = "BeaconBaseAtt"
+		att0.Position = Vector3.zero
+		att0.Parent = beaconAnchor
+
+		local att1 = Instance.new("Attachment")
+		att1.Name = "BeaconTopAtt"
+		att1.Position = Vector3.new(0, beamHeight, 0)
+		att1.Parent = beaconAnchor
+
+		-- Outer Glowing Aura Beam (Soft vertical fade, face camera, flowing texture)
+		local outerBeam = Instance.new("Beam")
+		outerBeam.Name = "AuraBeam"
+		outerBeam.Attachment0 = att0
+		outerBeam.Attachment1 = att1
+		outerBeam.FaceCamera = true
+		outerBeam.Width0 = 2.6 * s
+		outerBeam.Width1 = 3.8 * s
+		outerBeam.LightEmission = 0.85
+		outerBeam.LightInfluence = 0
+		outerBeam.Color = ColorSequence.new(CRIMSON_NEON)
+		outerBeam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.35),
+			NumberSequenceKeypoint.new(0.55, 0.58),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		outerBeam.Texture = "rbxassetid://81622479142639"
+		outerBeam.TextureSpeed = 0.55
+		outerBeam.TextureLength = 4.5
+		outerBeam.Segments = 16
+		outerBeam.Parent = beaconAnchor
+
+		-- Inner Core Beam (Brighter radiant energy core)
+		local innerBeam = Instance.new("Beam")
+		innerBeam.Name = "CoreBeam"
+		innerBeam.Attachment0 = att0
+		innerBeam.Attachment1 = att1
+		innerBeam.FaceCamera = true
+		innerBeam.Width0 = 0.85 * s
+		innerBeam.Width1 = 1.35 * s
+		innerBeam.LightEmission = 1.0
+		innerBeam.LightInfluence = 0
+		innerBeam.Color = ColorSequence.new(ROSE_CORE)
+		innerBeam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.20),
+			NumberSequenceKeypoint.new(0.60, 0.45),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		innerBeam.Texture = "rbxassetid://81622479142639"
+		innerBeam.TextureSpeed = 0.85
+		innerBeam.TextureLength = 3.5
+		innerBeam.Segments = 16
+		innerBeam.Parent = beaconAnchor
+
+		-- Lightweight Gentle Particle Motes (only ~2.5 particles/sec, purely GPU cosmetic)
+		local motes = Instance.new("ParticleEmitter")
+		motes.Name = "BeaconMotes"
+		motes.Texture = "rbxassetid://14032952906"
+		motes.Rate = 2.5
+		motes.Lifetime = NumberRange.new(1.2, 1.8)
+		motes.Speed = NumberRange.new(1.8, 3.2)
+		motes.SpreadAngle = Vector2.new(12, 12)
+		motes.EmissionDirection = Enum.NormalId.Top
+		motes.Acceleration = Vector3.new(0, 1.2, 0)
+		motes.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.25 * s),
+			NumberSequenceKeypoint.new(0.5, 0.45 * s),
+			NumberSequenceKeypoint.new(1.0, 0.0),
+		})
+		motes.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 1.0),
+			NumberSequenceKeypoint.new(0.2, 0.2),
+			NumberSequenceKeypoint.new(0.8, 0.35),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		motes.LightEmission = 1.0
+		motes.LightInfluence = 0
+		motes.Color = ColorSequence.new(ROSE_CORE)
+		motes.Parent = att0
 	end
 
 	return crateModel
