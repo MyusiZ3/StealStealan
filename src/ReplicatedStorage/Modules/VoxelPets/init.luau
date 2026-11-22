@@ -182,7 +182,7 @@ function VoxelPets.EnsureMeshTemplatesLoaded()
 	end
 end
 
-function VoxelPets.Build(speciesId: string, sizeRatio: number, mutation: Types.AnimalMutation?, lowVFX: boolean?): Model
+function VoxelPets.Build(speciesId: string, sizeRatio: number, mutation: Types.AnimalMutation?, lowVFX: boolean?, includeAnimSaves: boolean?): Model
 	local mod = registry[speciesId] or registry[orderedIds[1]]
 	assert(mod, "[VoxelPets] No registered species available for: " .. tostring(speciesId))
 
@@ -216,12 +216,14 @@ function VoxelPets.Build(speciesId: string, sizeRatio: number, mutation: Types.A
 	if not isStatic then
 		VFXPresets.AttachMutationVFX(model, s, mut)
 
-		local animCtrl = Instance.new("AnimationController")
-		animCtrl.Name = "AnimationController"
-		animCtrl.Parent = model
-		local animator = Instance.new("Animator")
-		animator.Parent = animCtrl
-		AnimArchetypes.PopulateAnimSaves(model, session.BoneSet, s, mod.Archetype)
+		if includeAnimSaves == true then
+			local animCtrl = Instance.new("AnimationController")
+			animCtrl.Name = "AnimationController"
+			animCtrl.Parent = model
+			local animator = Instance.new("Animator")
+			animator.Parent = animCtrl
+			AnimArchetypes.PopulateAnimSaves(model, session.BoneSet, s, mod.Archetype)
+		end
 	end
 
 	return model

@@ -85,8 +85,11 @@ local function buildPoseHierarchy(boneSet: { [string]: boolean }, posesByBone: B
 	return rootPose
 end
 
+local sharedPoseDeltas: { [string]: CFrame } = {}
+
 function AnimArchetypes.SamplePoseDeltas(mode: AnimMode, u: number, s: number, archetype: ArchetypeId): { [string]: CFrame }
-	local out: { [string]: CFrame } = {}
+	table.clear(sharedPoseDeltas)
+	local out = sharedPoseDeltas
 	local hasWings = (archetype == "WingedDrake")
 	local isCat = (archetype == "QuadrupedFeline")
 	local isBeast = (archetype == "QuadrupedBeast")

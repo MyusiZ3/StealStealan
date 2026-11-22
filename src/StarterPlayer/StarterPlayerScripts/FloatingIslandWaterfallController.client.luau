@@ -358,16 +358,25 @@ task.spawn(function()
 	Workspace.ChildAdded:Connect(registerIsland)
 end)
 
+local MICRO_SWAY_MAX_DIST = 165
+local MICRO_SWAY_INTERVAL = 1 / 15
+
 local animAccum = 0
+local microSwayAccum = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	local isLowMode = (currentQuality == "Low") or lowVFXEnabled
 	local maxDist = if isLowMode then 200 elseif currentQuality == "Medium" then 320 else 460
 	local stepInterval = if isLowMode then (1 / 15) elseif currentQuality == "Medium" then (1 / 30) else (1 / 45)
 	animAccum += dt
+	microSwayAccum += dt
 	if animAccum < stepInterval then
 		return
 	end
 	animAccum = 0
+	local stepMicroSway = (not isLowMode) and (microSwayAccum >= MICRO_SWAY_INTERVAL)
+	if stepMicroSway then
+		microSwayAccum = 0
+	end
 
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
@@ -401,7 +410,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 			continue
 		end
 
-		local inRange = ((anchor.Position - camPos).Magnitude <= maxDist)
+		local dist = (anchor.Position - camPos).Magnitude
+		local inRange = (dist <= maxDist)
 		if not inRange or isLowMode then
 			if state.tweensPlaying then
 				state.tweensPlaying = false
@@ -467,8 +477,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 		end
 
-		-- 4. Gently Swaying Hanging Roots & Vines (skipped on Low graphics / Low VFX)
-		if not isLowMode then
+		-- 4. Gently Swaying Hanging Roots & Vines (near camera only, 15 Hz, skipped on Low graphics / Low VFX)
+		if stepMicroSway and dist <= MICRO_SWAY_MAX_DIST then
 			for _, vn in ipairs(state.vines) do
 				if vn.part.Parent then
 					local pivotCF = originCF * CFrame.new(vn.px * s, vn.py * s, vn.pz * s)

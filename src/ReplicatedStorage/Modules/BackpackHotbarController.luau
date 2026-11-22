@@ -597,7 +597,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 					stat3 = table.concat(stat3Parts, " • "),
 				},
 				builder = function()
-					return AnimalVisualBuilder.BuildAnimalModel(anRef.speciesId, 1.0, anRef.mutation, true)
+					return AnimalVisualBuilder.BuildViewportAnimalClone(anRef.speciesId, anRef.mutation)
 				end,
 			}
 			table.insert(list, desc)

@@ -10,6 +10,7 @@ local BiomeConfig = require(game.ReplicatedStorage.Config.BiomeConfig)
 local AnimalConfig = require(game.ReplicatedStorage.Config.AnimalConfig)
 local TrailConfig = require(game.ReplicatedStorage.Config.TrailConfig)
 local VehicleConfig = require(game.ReplicatedStorage.Config.VehicleConfig)
+local FormatUtil = require(game.ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.Parent.Services.DataService)
@@ -22,8 +23,12 @@ local TrainingSystem = {}
 local lastOrbTap: { [number]: number } = {}
 local treadmillCooldownUntil: { [number]: number } = {}
 local treadmillEnteredAt: { [number]: number } = {}
+local lastTreadmillFullSync: { [number]: number } = {}
+local treadmillSyncDirty: { [number]: boolean } = {}
 local bubbleBoostUntil: { [number]: number } = {}
 local lastBubbleClaim: { [number]: number } = {}
+
+local TREADMILL_FULL_SYNC_INTERVAL = 4.0
 
 local function getTrailSpeedMult(trailId: string): number
 	for _, t in ipairs(TrailConfig) do
@@ -205,6 +210,22 @@ function TrainingSystem.Init()
 		DataService.SyncProfile(player)
 	end)
 
+	local function syncLightweightSpeedState(player: Player, profile: any)
+		local displayedSpeed, baseMult, totalMult, vehMult, trailMult, mountMult = TrainingSystem.ComputeSpeedMetrics(player, profile)
+		player:SetAttribute("RawSpeedStat", profile.speedStat)
+		player:SetAttribute("EffectiveSpeedStat", displayedSpeed)
+		player:SetAttribute("BaseSpeedMult", baseMult)
+		player:SetAttribute("TotalSpeedMult", totalMult)
+		player:SetAttribute("TrailSpeedMult", trailMult)
+		player:SetAttribute("VehicleSpeedMult", vehMult)
+		player:SetAttribute("MountSpeedMult", mountMult)
+		local ls = player:FindFirstChild("leaderstats")
+		local spd = if ls then ls:FindFirstChild("Speed") else nil
+		if spd and spd:IsA("StringValue") then
+			spd.Value = FormatUtil.Number(displayedSpeed)
+		end
+	end
+
 	Remotes.Get("TreadmillState").OnServerEvent:Connect(function(player, wantsJoin)
 		if typeof(wantsJoin) ~= "boolean" then return end
 		if not wantsJoin then
@@ -212,6 +233,11 @@ function TrainingSystem.Init()
 			player:SetAttribute("OnTreadmill", false)
 			treadmillCooldownUntil[player.UserId] = os.clock() + 2.0
 			Remotes.Get("TreadmillState"):FireClient(player, false, nil)
+			if treadmillSyncDirty[player.UserId] then
+				treadmillSyncDirty[player.UserId] = nil
+				lastTreadmillFullSync[player.UserId] = os.clock()
+				DataService.SyncProfile(player, true)
+			end
 		end
 	end)
 
@@ -285,17 +311,28 @@ function TrainingSystem.Init()
 						player:SetAttribute("OnTreadmill", false)
 						Remotes.Get("TreadmillState"):FireClient(player, false, nil)
 						isOn = false
+						if treadmillSyncDirty[player.UserId] then
+							treadmillSyncDirty[player.UserId] = nil
+							lastTreadmillFullSync[player.UserId] = now
+							DataService.SyncProfile(player, true)
+						end
 					end
 
 					if doTrainingTick and (isOn or inZone) then
 						local profile = DataService.GetProfile(player)
 						if profile then
-							TrainingSystem.ComputeSpeedMetrics(player, profile)
 							local rawGain, totalMult = computeSpeedGainPerPulse(player)
 							local gain = math.max(1, math.floor(rawGain))
 							profile.speedStat += gain
+							syncLightweightSpeedState(player, profile)
 							Remotes.Get("TrainingPulse"):FireClient(player, gain, totalMult, true)
-							DataService.SyncProfile(player, true)
+							if now - (lastTreadmillFullSync[player.UserId] or 0) >= TREADMILL_FULL_SYNC_INTERVAL then
+								lastTreadmillFullSync[player.UserId] = now
+								treadmillSyncDirty[player.UserId] = nil
+								DataService.SyncProfile(player, true)
+							else
+								treadmillSyncDirty[player.UserId] = true
+							end
 						end
 					end
 				end
@@ -307,6 +344,8 @@ function TrainingSystem.Init()
 		lastOrbTap[player.UserId] = nil
 		treadmillCooldownUntil[player.UserId] = nil
 		treadmillEnteredAt[player.UserId] = nil
+		lastTreadmillFullSync[player.UserId] = nil
+		treadmillSyncDirty[player.UserId] = nil
 		bubbleBoostUntil[player.UserId] = nil
 		lastBubbleClaim[player.UserId] = nil
 	end)

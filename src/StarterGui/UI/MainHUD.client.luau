@@ -1474,6 +1474,7 @@ rightDrawerWrap.Visible = false
 rightDrawerWrap.Parent = gui
 
 local renderRightDrawer: () -> ()
+local refreshRightDrawerMountButtons: () -> ()
 do
 	local railLayout = Instance.new("UIListLayout")
 	railLayout.FillDirection = Enum.FillDirection.Vertical
@@ -1676,6 +1677,7 @@ do
 
 	local drawerListLayout = Instance.new("UIListLayout")
 	drawerListLayout.Padding = UDim.new(0, 8)
+	drawerListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	drawerListLayout.Parent = drawerScroll
 
 	local drawerFooter = Instance.new("Frame")
@@ -1823,16 +1825,61 @@ do
 		end
 	end)
 
+	type ActivePetCardEntry = {
+		uid: string,
+		card: Frame,
+		vpWrap: Frame,
+		vpSig: string,
+		incLbl: TextLabel,
+		speedTxt: TextLabel,
+		rideGrad: UIGradient,
+		rideLbl: TextLabel,
+		isMounted: boolean,
+	}
+	local activePetCardsByUid: { [string]: ActivePetCardEntry } = {}
+	local RIDE_GRAD_STOP = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 102, 102)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(204, 38, 48)),
+	})
+	local RIDE_GRAD_GO = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(102, 238, 84)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(48, 192, 52)),
+	})
+
+	local function applyMountStateToCard(entry: ActivePetCardEntry, mounted: boolean)
+		entry.isMounted = mounted
+		entry.rideLbl.Text = if mounted then "STOP" else "RIDE"
+		entry.rideGrad.Color = if mounted then RIDE_GRAD_STOP else RIDE_GRAD_GO
+	end
+
+	refreshRightDrawerMountButtons = function()
+		if drawerCollapsed or drawerMode ~= "Active" then
+			return
+		end
+		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+		for uid, entry in pairs(activePetCardsByUid) do
+			if entry.card.Parent then
+				applyMountStateToCard(entry, activeMountUid == uid)
+			else
+				activePetCardsByUid[uid] = nil
+			end
+		end
+		refreshRideBestButtons()
+	end
+
 	renderRightDrawer = function()
 	if drawerCollapsed then
 		leftUI.drawerDirty = true
 		return
 	end
 	leftUI.drawerDirty = false
-	for _, ch in ipairs(drawerScroll:GetChildren()) do
-		if not ch:IsA("UIListLayout") then ch:Destroy() end
+	if not profile then
+		for _, ch in ipairs(drawerScroll:GetChildren()) do
+			if not ch:IsA("UIListLayout") then ch:Destroy() end
+		end
+		table.clear(activePetCardsByUid)
+		return
 	end
-	if not profile then return end
 
 	if drawerMode == "Active" then
 		drawerHeadIcon.Image = RewardConfig.ICONS.Pets
@@ -1843,168 +1890,222 @@ do
 		drawerFooter.Visible = true
 		drawerScroll.Size = UDim2.new(1, -14, 1, -126)
 
+		-- Remove any non-pet cards (e.g. switching from Crates tab)
+		for _, ch in ipairs(drawerScroll:GetChildren()) do
+			if not ch:IsA("UIListLayout") then
+				local cardUid = ch:GetAttribute("ActivePetCardUid")
+				if type(cardUid) ~= "string" or not activePetCardsByUid[cardUid] then
+					ch:Destroy()
+				end
+			end
+		end
+
+		local wantedUids: { [string]: boolean } = {}
 		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
-		for _, uid in ipairs(profile.roamingAnimalUids) do
+		for idx, uid in ipairs(profile.roamingAnimalUids) do
 			local animal = profile.inventoryAnimals[uid]
 			if animal then
+				wantedUids[uid] = true
 				local spec = AnimalConfig.GetById(animal.speciesId)
 				local inc = AnimalConfig.ComputeIncomePerSec(animal)
 				local mountMult = AnimalConfig.ComputeMountSpeedStats(animal.speciesId, animal.sizeRatio, animal.mutation)
 				local rarCol = if spec then (GameConfig.RARITY_COLORS[spec.rarity] or Color3.fromRGB(120, 190, 255)) else Color3.fromRGB(120, 190, 255)
 				local isMounted = (activeMountUid == uid)
+				local vpSig = tostring(animal.speciesId) .. "|" .. tostring(animal.mutation)
 
-				local card = Instance.new("Frame")
-				card.Size = UDim2.new(1, -4, 0, 98)
-				card.BackgroundColor3 = Color3.fromRGB(56, 66, 88)
-				card.BackgroundTransparency = 0.02
-				card.Parent = drawerScroll
-				makeCorner(card, 10)
-				makeStroke(card, 2.2, Color3.fromRGB(14, 18, 28))
-
-				local iconHolder = Instance.new("Frame")
-				iconHolder.Size = UDim2.fromOffset(54, 54)
-				iconHolder.Position = UDim2.fromOffset(8, 6)
-				iconHolder.BackgroundColor3 = Color3.new(1, 1, 1)
-				iconHolder.Parent = card
-				makeCorner(iconHolder, 8)
-				makeStroke(iconHolder, 2.0, Color3.fromRGB(14, 18, 28))
-				makeGradient(iconHolder, rarCol, rarCol:Lerp(Color3.fromRGB(14, 18, 28), 0.55))
-				local vpWrap = Instance.new("Frame")
-				vpWrap.Name = "PetViewportWrap"
-				vpWrap.Size = UDim2.new(1, -4, 1, -4)
-				vpWrap.Position = UDim2.fromOffset(2, 2)
-				vpWrap.BackgroundTransparency = 1
-				vpWrap.Interactable = false
-				vpWrap.ZIndex = 2
-				vpWrap.Parent = iconHolder
-				setViewportThumbnail(vpWrap, function()
-					return AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, 1.0, animal.mutation, true)
-				end)
-
-				local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -172, 0, 22), UDim2.fromOffset(70, 7), rarCol:Lerp(Color3.new(1, 1, 1), 0.45), 2.2)
-				nLbl.TextXAlignment = Enum.TextXAlignment.Left
-				nLbl.TextScaled = false
-				nLbl.TextSize = 16
-				nLbl.TextTruncate = Enum.TextTruncate.AtEnd
-				if spec and GameConfig.IsCosmicOrAbove(spec.rarity) then
-					require(ReplicatedStorage.Modules.RarityEffects).ApplyTextEffect(nLbl, spec.rarity)
-				end
-
-				local incIcon = Instance.new("ImageLabel")
-				incIcon.Name = "CashIcon"
-				incIcon.Size = UDim2.fromOffset(16, 16)
-				incIcon.Position = UDim2.fromOffset(70, 32)
-				incIcon.BackgroundTransparency = 1
-				incIcon.Image = RewardConfig.ICONS.Cash
-				incIcon.ScaleType = Enum.ScaleType.Fit
-				incIcon.Interactable = false
-				incIcon.Parent = card
-
-				local incLbl = makeOutlinedLabel(card, FormatUtil.Number(inc) .. "/s", UDim2.new(1, -191, 0, 18), UDim2.fromOffset(89, 31), Color3.fromRGB(122, 248, 128), 1.8)
-				incLbl.TextXAlignment = Enum.TextXAlignment.Left
-				incLbl.TextScaled = false
-				incLbl.TextSize = 13
-				incLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-				local rideBtn = Instance.new("TextButton")
-				rideBtn.Size = UDim2.fromOffset(88, 46)
-				rideBtn.Position = UDim2.new(1, -96, 0, 8)
-				rideBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-				rideBtn.Text = ""
-				rideBtn.Parent = card
-				makeCorner(rideBtn, 9)
-				makeStroke(rideBtn, 2.4)
-				if isMounted then
-					makeGradient(rideBtn, Color3.fromRGB(255, 102, 102), Color3.fromRGB(204, 38, 48))
+				local existing = activePetCardsByUid[uid]
+				if existing and existing.card.Parent then
+					existing.card.LayoutOrder = idx
+					existing.incLbl.Text = FormatUtil.Number(inc) .. "/s"
+					existing.speedTxt.Text = FormatUtil.Multiplier(mountMult) .. "x Speed"
+					applyMountStateToCard(existing, isMounted)
+					if existing.vpSig ~= vpSig then
+						existing.vpSig = vpSig
+						setViewportThumbnail(existing.vpWrap, function()
+							return AnimalVisualBuilder.BuildViewportAnimalClone(animal.speciesId, animal.mutation)
+						end)
+					end
 				else
-					makeGradient(rideBtn, Color3.fromRGB(102, 238, 84), Color3.fromRGB(48, 192, 52))
-				end
-				local rLbl = Instance.new("TextLabel")
-				rLbl.Name = "BtnLabel"
-				rLbl.Size = UDim2.fromScale(1, 1)
-				rLbl.BackgroundTransparency = 1
-				rLbl.Text = if isMounted then "STOP" else "RIDE"
-				rLbl.TextColor3 = Color3.new(1, 1, 1)
-				rLbl.Font = Enum.Font.FredokaOne
-				rLbl.TextSize = 20
-				rLbl.ZIndex = 2
-				rLbl.Interactable = false
-				rLbl.Parent = rideBtn
-				makeTextStroke(rLbl, 2.0, Color3.fromRGB(10, 12, 16))
-				rideBtn.MouseButton1Click:Connect(function()
-					playClickSFX()
-					if isMounted then
-						Remotes.Get("MountAnimal"):FireServer("")
-					else
-						Remotes.Get("MountAnimal"):FireServer(uid)
+					local card = Instance.new("Frame")
+					card.Name = "PetCard_" .. uid
+					card.LayoutOrder = idx
+					card:SetAttribute("ActivePetCardUid", uid)
+					card.Size = UDim2.new(1, -4, 0, 98)
+					card.BackgroundColor3 = Color3.fromRGB(56, 66, 88)
+					card.BackgroundTransparency = 0.02
+					card.Parent = drawerScroll
+					makeCorner(card, 10)
+					makeStroke(card, 2.2, Color3.fromRGB(14, 18, 28))
+
+					local iconHolder = Instance.new("Frame")
+					iconHolder.Size = UDim2.fromOffset(54, 54)
+					iconHolder.Position = UDim2.fromOffset(8, 6)
+					iconHolder.BackgroundColor3 = Color3.new(1, 1, 1)
+					iconHolder.Parent = card
+					makeCorner(iconHolder, 8)
+					makeStroke(iconHolder, 2.0, Color3.fromRGB(14, 18, 28))
+					makeGradient(iconHolder, rarCol, rarCol:Lerp(Color3.fromRGB(14, 18, 28), 0.55))
+					local vpWrap = Instance.new("Frame")
+					vpWrap.Name = "PetViewportWrap"
+					vpWrap.Size = UDim2.new(1, -4, 1, -4)
+					vpWrap.Position = UDim2.fromOffset(2, 2)
+					vpWrap.BackgroundTransparency = 1
+					vpWrap.Interactable = false
+					vpWrap.ZIndex = 2
+					vpWrap.Parent = iconHolder
+					setViewportThumbnail(vpWrap, function()
+						return AnimalVisualBuilder.BuildViewportAnimalClone(animal.speciesId, animal.mutation)
+					end)
+
+					local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -172, 0, 22), UDim2.fromOffset(70, 7), rarCol:Lerp(Color3.new(1, 1, 1), 0.45), 2.2)
+					nLbl.TextXAlignment = Enum.TextXAlignment.Left
+					nLbl.TextScaled = false
+					nLbl.TextSize = 16
+					nLbl.TextTruncate = Enum.TextTruncate.AtEnd
+					if spec and GameConfig.IsCosmicOrAbove(spec.rarity) then
+						require(ReplicatedStorage.Modules.RarityEffects).ApplyTextEffect(nLbl, spec.rarity)
 					end
-				end)
 
-				local badgeRow = Instance.new("Frame")
-				badgeRow.Name = "BadgeRow"
-				badgeRow.Size = UDim2.new(1, -16, 0, 24)
-				badgeRow.Position = UDim2.fromOffset(8, 66)
-				badgeRow.BackgroundTransparency = 1
-				badgeRow.Parent = card
-				do
-					local brLayout = Instance.new("UIListLayout")
-					brLayout.FillDirection = Enum.FillDirection.Horizontal
-					brLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-					brLayout.Padding = UDim.new(0, 6)
-					brLayout.SortOrder = Enum.SortOrder.LayoutOrder
-					brLayout.Parent = badgeRow
-				end
+					local incIcon = Instance.new("ImageLabel")
+					incIcon.Name = "CashIcon"
+					incIcon.Size = UDim2.fromOffset(16, 16)
+					incIcon.Position = UDim2.fromOffset(70, 32)
+					incIcon.BackgroundTransparency = 1
+					incIcon.Image = RewardConfig.ICONS.Cash
+					incIcon.ScaleType = Enum.ScaleType.Fit
+					incIcon.Interactable = false
+					incIcon.Parent = card
 
-				local function addStatBadge(order: number, bgCol: Color3, txt: string, iconAsset: string?)
-					local pill = Instance.new("Frame")
-					pill.LayoutOrder = order
-					pill.Size = UDim2.fromOffset(0, 24)
-					pill.AutomaticSize = Enum.AutomaticSize.X
-					pill.BackgroundColor3 = bgCol
-					pill.Parent = badgeRow
-					makeCorner(pill, 7)
-					makeStroke(pill, 1.6, Color3.fromRGB(14, 18, 28))
-					local pPad = Instance.new("UIPadding")
-					pPad.PaddingLeft = UDim.new(0, 8)
-					pPad.PaddingRight = UDim.new(0, 8)
-					pPad.Parent = pill
-					local pLay = Instance.new("UIListLayout")
-					pLay.FillDirection = Enum.FillDirection.Horizontal
-					pLay.VerticalAlignment = Enum.VerticalAlignment.Center
-					pLay.Padding = UDim.new(0, 4)
-					pLay.SortOrder = Enum.SortOrder.LayoutOrder
-					pLay.Parent = pill
-					if iconAsset then
-						local pImg = Instance.new("ImageLabel")
-						pImg.LayoutOrder = 1
-						pImg.Size = UDim2.fromOffset(15, 15)
-						pImg.BackgroundTransparency = 1
-						pImg.Image = iconAsset
-						pImg.ScaleType = Enum.ScaleType.Fit
-						pImg.Interactable = false
-						pImg.Parent = pill
+					local incLbl = makeOutlinedLabel(card, FormatUtil.Number(inc) .. "/s", UDim2.new(1, -191, 0, 18), UDim2.fromOffset(89, 31), Color3.fromRGB(122, 248, 128), 1.8)
+					incLbl.TextXAlignment = Enum.TextXAlignment.Left
+					incLbl.TextScaled = false
+					incLbl.TextSize = 13
+					incLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+					local rideBtn = Instance.new("TextButton")
+					rideBtn.Size = UDim2.fromOffset(88, 46)
+					rideBtn.Position = UDim2.new(1, -96, 0, 8)
+					rideBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+					rideBtn.Text = ""
+					rideBtn.Parent = card
+					makeCorner(rideBtn, 9)
+					makeStroke(rideBtn, 2.4)
+					local rideGrad = makeGradient(rideBtn, Color3.fromRGB(102, 238, 84), Color3.fromRGB(48, 192, 52))
+					local rLbl = Instance.new("TextLabel")
+					rLbl.Name = "BtnLabel"
+					rLbl.Size = UDim2.fromScale(1, 1)
+					rLbl.BackgroundTransparency = 1
+					rLbl.Text = if isMounted then "STOP" else "RIDE"
+					rLbl.TextColor3 = Color3.new(1, 1, 1)
+					rLbl.Font = Enum.Font.FredokaOne
+					rLbl.TextSize = 20
+					rLbl.ZIndex = 2
+					rLbl.Interactable = false
+					rLbl.Parent = rideBtn
+					makeTextStroke(rLbl, 2.0, Color3.fromRGB(10, 12, 16))
+
+					local badgeRow = Instance.new("Frame")
+					badgeRow.Name = "BadgeRow"
+					badgeRow.Size = UDim2.new(1, -16, 0, 24)
+					badgeRow.Position = UDim2.fromOffset(8, 66)
+					badgeRow.BackgroundTransparency = 1
+					badgeRow.Parent = card
+					do
+						local brLayout = Instance.new("UIListLayout")
+						brLayout.FillDirection = Enum.FillDirection.Horizontal
+						brLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+						brLayout.Padding = UDim.new(0, 6)
+						brLayout.SortOrder = Enum.SortOrder.LayoutOrder
+						brLayout.Parent = badgeRow
 					end
-					local pTxt = Instance.new("TextLabel")
-					pTxt.LayoutOrder = 2
-					pTxt.Size = UDim2.fromOffset(0, 24)
-					pTxt.AutomaticSize = Enum.AutomaticSize.X
-					pTxt.BackgroundTransparency = 1
-					pTxt.Text = txt
-					pTxt.TextColor3 = Color3.new(1, 1, 1)
-					pTxt.Font = Enum.Font.FredokaOne
-					pTxt.TextSize = 13
-					pTxt.Interactable = false
-					pTxt.Parent = pill
-					makeTextStroke(pTxt, 1.1, Color3.fromRGB(10, 14, 24))
-				end
 
-				addStatBadge(1, Color3.fromRGB(28, 128, 236), FormatUtil.Multiplier(mountMult) .. "x Speed", RewardConfig.ICONS.Speed)
-				local traitText = if animal.mutation ~= "None" then ("✨ " .. animal.mutation) else ("⭐ " .. (if spec then spec.rarity else "Common"))
-				addStatBadge(2, Color3.fromRGB(142, 62, 224), traitText)
+					local function addStatBadge(order: number, bgCol: Color3, txt: string, iconAsset: string?): TextLabel
+						local pill = Instance.new("Frame")
+						pill.LayoutOrder = order
+						pill.Size = UDim2.fromOffset(0, 24)
+						pill.AutomaticSize = Enum.AutomaticSize.X
+						pill.BackgroundColor3 = bgCol
+						pill.Parent = badgeRow
+						makeCorner(pill, 7)
+						makeStroke(pill, 1.6, Color3.fromRGB(14, 18, 28))
+						local pPad = Instance.new("UIPadding")
+						pPad.PaddingLeft = UDim.new(0, 8)
+						pPad.PaddingRight = UDim.new(0, 8)
+						pPad.Parent = pill
+						local pLay = Instance.new("UIListLayout")
+						pLay.FillDirection = Enum.FillDirection.Horizontal
+						pLay.VerticalAlignment = Enum.VerticalAlignment.Center
+						pLay.Padding = UDim.new(0, 4)
+						pLay.SortOrder = Enum.SortOrder.LayoutOrder
+						pLay.Parent = pill
+						if iconAsset then
+							local pImg = Instance.new("ImageLabel")
+							pImg.LayoutOrder = 1
+							pImg.Size = UDim2.fromOffset(15, 15)
+							pImg.BackgroundTransparency = 1
+							pImg.Image = iconAsset
+							pImg.ScaleType = Enum.ScaleType.Fit
+							pImg.Interactable = false
+							pImg.Parent = pill
+						end
+						local pTxt = Instance.new("TextLabel")
+						pTxt.LayoutOrder = 2
+						pTxt.Size = UDim2.fromOffset(0, 24)
+						pTxt.AutomaticSize = Enum.AutomaticSize.X
+						pTxt.BackgroundTransparency = 1
+						pTxt.Text = txt
+						pTxt.TextColor3 = Color3.new(1, 1, 1)
+						pTxt.Font = Enum.Font.FredokaOne
+						pTxt.TextSize = 13
+						pTxt.Interactable = false
+						pTxt.Parent = pill
+						makeTextStroke(pTxt, 1.1, Color3.fromRGB(10, 14, 24))
+						return pTxt
+					end
+
+					local speedTxt = addStatBadge(1, Color3.fromRGB(28, 128, 236), FormatUtil.Multiplier(mountMult) .. "x Speed", RewardConfig.ICONS.Speed)
+					local traitText = if animal.mutation ~= "None" then ("✨ " .. animal.mutation) else ("⭐ " .. (if spec then spec.rarity else "Common"))
+					addStatBadge(2, Color3.fromRGB(142, 62, 224), traitText)
+
+					local entry: ActivePetCardEntry = {
+						uid = uid,
+						card = card,
+						vpWrap = vpWrap,
+						vpSig = vpSig,
+						incLbl = incLbl,
+						speedTxt = speedTxt,
+						rideGrad = rideGrad,
+						rideLbl = rLbl,
+						isMounted = isMounted,
+					}
+					applyMountStateToCard(entry, isMounted)
+					rideBtn.MouseButton1Click:Connect(function()
+						playClickSFX()
+						if entry.isMounted then
+							Remotes.Get("MountAnimal"):FireServer("")
+						else
+							Remotes.Get("MountAnimal"):FireServer(uid)
+						end
+					end)
+					activePetCardsByUid[uid] = entry
+				end
+			end
+		end
+
+		for uid, entry in pairs(activePetCardsByUid) do
+			if not wantedUids[uid] then
+				if entry.card.Parent then
+					entry.card:Destroy()
+				end
+				activePetCardsByUid[uid] = nil
 			end
 		end
 		refreshRideBestButtons()
 	else
+		for _, ch in ipairs(drawerScroll:GetChildren()) do
+			if not ch:IsA("UIListLayout") then ch:Destroy() end
+		end
+		table.clear(activePetCardsByUid)
 		local pendingList: { Types.CrateInstance } = {}
 		for _, c in pairs(profile.pendingCrates) do
 			table.insert(pendingList, c)
@@ -3764,7 +3865,7 @@ local function renderFuseModal()
 			thumb.BackgroundTransparency = 1
 			thumb.Parent = card
 			setViewportThumbnail(thumb, function()
-				return AnimalVisualBuilder.BuildAnimalModel(a.speciesId, 1.0, a.mutation, true)
+				return AnimalVisualBuilder.BuildViewportAnimalClone(a.speciesId, a.mutation)
 			end)
 
 			if a.mutation ~= "None" then
@@ -3855,7 +3956,7 @@ local function renderFuseModal()
 			thumb.ZIndex = 3
 			thumb.Parent = box
 			setViewportThumbnail(thumb, function()
-				return AnimalVisualBuilder.BuildAnimalModel(a.speciesId, 1.0, a.mutation, true)
+				return AnimalVisualBuilder.BuildViewportAnimalClone(a.speciesId, a.mutation)
 			end)
 			makeOutlinedLabel(box, sp and sp.name or a.speciesId, UDim2.new(1, -10, 0, 20), UDim2.fromOffset(5, 4), Color3.new(1, 1, 1), 1.6).ZIndex = 3
 			makeOutlinedLabel(box, string.format("%s%.1fkg", mutText, a.weightKg), UDim2.new(1, -58, 0, 18), UDim2.fromOffset(6, 26), Color3.fromRGB(168, 224, 255), 1.4).ZIndex = 3
@@ -3947,7 +4048,7 @@ local function renderFuseModal()
 		previewThumb.Parent = resultBox
 		local topMut = (chances[1] and chances[1].mutation or "None") :: Types.AnimalMutation
 		setViewportThumbnail(previewThumb, function()
-			return AnimalVisualBuilder.BuildAnimalModel(activeSpecId, 1.0, if filledCount == 3 then topMut else "None", true)
+			return AnimalVisualBuilder.BuildViewportAnimalClone(activeSpecId, if filledCount == 3 then topMut else "None")
 		end)
 
 		local chanceParts: { string } = {}
@@ -4866,7 +4967,7 @@ do
 		vpInspect.ZIndex = 3
 		vpInspect.Parent = showcaseCard
 		setViewportThumbnail(vpInspect, function()
-			local m = AnimalVisualBuilder.BuildAnimalModel(selSpec.id, 1.0, selMut, true)
+			local m = AnimalVisualBuilder.BuildViewportAnimalClone(selSpec.id, selMut)
 			if not selIsDisc then
 				for _, d in ipairs(m:GetDescendants()) do
 					if d:IsA("BasePart") then
@@ -5138,7 +5239,7 @@ do
 				vpHolder.ZIndex = 3
 				vpHolder.Parent = cardFrame
 				setViewportThumbnail(vpHolder, function()
-					local m = AnimalVisualBuilder.BuildAnimalModel(spec.id, 1.0, mutShow, true)
+					local m = AnimalVisualBuilder.BuildViewportAnimalClone(spec.id, mutShow)
 					if not isDisc then
 						for _, d in ipairs(m:GetDescendants()) do
 							if d:IsA("BasePart") then
@@ -5585,7 +5686,7 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 			refreshSpeedAndCashDisplay()
 		end
 		if (attrName == "MountedAnimalUid" or attrName == "IsRidingVehicle") and (not drawerCollapsed) and drawerMode == "Active" then
-			renderRightDrawer()
+			refreshRightDrawerMountButtons()
 		end
 		if leftUI.bpCtrl then
 			leftUI.bpCtrl.updateSlotVisuals()
@@ -5601,6 +5702,7 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 			toastUI.show(msg, Color3.fromRGB(255, 196, 62))
 		end
 	elseif attrName == "EffectiveSpeedStat"
+		or attrName == "RawSpeedStat"
 		or attrName == "TotalSpeedMult"
 		or attrName == "BaseSpeedMult"
 		or attrName == "TrailSpeedMult"
@@ -5618,6 +5720,18 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 			local srvInc = tonumber(localPlayer:GetAttribute("IncomePerSec"))
 			if srvInc ~= nil then
 				currentPenIncome = srvInc
+			end
+		elseif attrName == "RawSpeedStat" then
+			local srvRaw = tonumber(localPlayer:GetAttribute("RawSpeedStat"))
+			if srvRaw ~= nil and profile then
+				if srvRaw > lastSpeedStat then
+					lastStepGain = srvRaw - lastSpeedStat
+				end
+				lastSpeedStat = srvRaw
+				profile.speedStat = srvRaw
+				if currentModal == "Rebirth" then
+					rewardsUI.renderRebirth()
+				end
 			end
 		end
 		if refreshSpeedAndCashDisplay then

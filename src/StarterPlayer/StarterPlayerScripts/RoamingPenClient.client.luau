@@ -31,9 +31,13 @@ type RoamingEntity = {
 	plotIndex: number,
 	model: Model,
 	archetype: string,
+	isVoxelRig: boolean,
 	isRainbow: boolean,
 	isScrambled: boolean,
 	orbitParts: { { part: BasePart, radius: number, phase: number, y: number } },
+	vfxInstances: { Instance },
+	vfxCulled: boolean,
+	rigAccum: number,
 	pos: Vector3,
 	targetPos: Vector3,
 	yaw: number,
@@ -289,6 +293,7 @@ local function rebuildEntities(forceReset: boolean?)
 								model.Parent = entitiesRoot
 
 								local entOrbits: { { part: BasePart, radius: number, phase: number, y: number } } = {}
+								local entVfx: { Instance } = {}
 								for _, d in ipairs(model:GetDescendants()) do
 									if d:IsA("BasePart") then
 										if animal.mutation == "Rainbow" and d.Name ~= "Eye" then
@@ -302,6 +307,11 @@ local function rebuildEntities(forceReset: boolean?)
 												y = tonumber(d:GetAttribute("OrbitY")) or 2.2,
 											})
 										end
+									elseif
+										(d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Highlight") or d:IsA("PointLight"))
+										and (d :: any).Enabled == true
+									then
+										table.insert(entVfx, d)
 									end
 								end
 
@@ -311,9 +321,13 @@ local function rebuildEntities(forceReset: boolean?)
 									plotIndex = plotData.plotIndex,
 									model = model,
 									archetype = tostring(model:GetAttribute("Archetype") or ""),
+									isVoxelRig = (model:GetAttribute("VoxelRig") == true),
 									isRainbow = (animal.mutation == "Rainbow"),
 									isScrambled = (animal.mutation == "Scrambled"),
 									orbitParts = entOrbits,
+									vfxInstances = entVfx,
+									vfxCulled = false,
+									rigAccum = 0,
 									pos = startLocal,
 									targetPos = randomLocalPaddockPos(paddockTopY, paddockHalfZ),
 									yaw = initYaw,
@@ -1265,7 +1279,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local horiz = Vector3.new(delta.X, 0, delta.Z)
 			local dist = horiz.Magnitude
 
-			local isVoxelRig = (ent.model:GetAttribute("VoxelRig") == true)
+			local isVoxelRig = ent.isVoxelRig
 			local wantsMove = (ent.aiState == "Walk" or ent.aiState == "Run" or ent.aiState == "Fly")
 			local isMoving = false
 			if wantsMove and dist > 0.6 then
@@ -1276,6 +1290,26 @@ RunService.RenderStepped:Connect(function(dt: number)
 				ent.yaw = math.atan2(-dir.X, -dir.Z)
 			elseif wantsMove and dist <= 0.6 then
 				ent.targetPos = randomLocalPaddockPos(ent.topY, ent.halfZ)
+			end
+
+			local entDist = (ent.paddockCF.Position - camPos).Magnitude
+			if entDist > petCullDist then
+				if not ent.vfxCulled then
+					ent.vfxCulled = true
+					for _, vfxInst in ipairs(ent.vfxInstances) do
+						if vfxInst.Parent then
+							(vfxInst :: any).Enabled = false
+						end
+					end
+				end
+				continue
+			elseif ent.vfxCulled then
+				ent.vfxCulled = false
+				for _, vfxInst in ipairs(ent.vfxInstances) do
+					if vfxInst.Parent then
+						(vfxInst :: any).Enabled = true
+					end
+				end
 			end
 
 			local hopY = ent.flyAlt
@@ -1293,22 +1327,23 @@ RunService.RenderStepped:Connect(function(dt: number)
 				end
 			end
 
-			local entDist = (ent.paddockCF.Position - camPos).Magnitude
-			if entDist > petCullDist then
-				continue
-			end
 			if entDist > petFarDist and not stepFarPets then
 				continue
 			end
 
 			if isVoxelRig then
-				local rigMode: VoxelPets.AnimMode = if ent.aiState == "Fly" or ent.flyAlt > 0.35
-					then "Fly"
-					elseif ent.aiState == "Run" and isMoving then "Ride"
-					elseif ent.aiState == "Walk" and isMoving then "Walk"
-					elseif ent.aiState == "Play" then "StressTest"
-					else "Idle"
-				VoxelPets.StepRig(ent.model, rigMode, now, ent.phase)
+				local rigInterval = if entDist <= 55 then 0 elseif entDist <= 110 then (1 / 30) else (1 / 15)
+				ent.rigAccum += dt
+				if rigInterval == 0 or ent.rigAccum >= rigInterval then
+					ent.rigAccum = 0
+					local rigMode: VoxelPets.AnimMode = if ent.aiState == "Fly" or ent.flyAlt > 0.35
+						then "Fly"
+						elseif ent.aiState == "Run" and isMoving then "Ride"
+						elseif ent.aiState == "Walk" and isMoving then "Walk"
+						elseif ent.aiState == "Play" then "StressTest"
+						else "Idle"
+					VoxelPets.StepRig(ent.model, rigMode, now, ent.phase)
+				end
 			end
 
 			local extraYaw = if ent.aiState == "Play" then math.sin(now * 3.6 + ent.phase) * 0.28 else 0

@@ -305,6 +305,47 @@ local function stripDecorPartCost(d: Instance)
 	end
 end
 
+local INTERACTIVE_NAME_PATTERNS = {
+	"pad", "zone", "trigger", "anchor", "portal", "barrier", "hitbox",
+	"door", "button", "prompt", "click", "treadmill", "cash", "collector",
+	"paddock", "spawn", "stand", "shop", "fuse", "merge", "sell", "rebirth",
+}
+
+local function isLikelyInteractivePart(part: BasePart): boolean
+	if part:FindFirstChildOfClass("ProximityPrompt") or part:FindFirstChildOfClass("ClickDetector") then
+		return true
+	end
+	if part:GetAttribute("ZoneId") ~= nil or part:GetAttribute("Interactive") == true or part:GetAttribute("PlotIndex") ~= nil then
+		return true
+	end
+	local lowerName = string.lower(part.Name)
+	for _, pat in ipairs(INTERACTIVE_NAME_PATTERNS) do
+		if string.find(lowerName, pat, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function sanitizeStaticDecorTouch(container: Instance, allowDisableQuery: boolean)
+	local processed = 0
+	for _, d in ipairs(container:GetDescendants()) do
+		if d:IsA("BasePart") and d.Anchored and not isLikelyInteractivePart(d) then
+			if d.CanTouch then
+				d.CanTouch = false
+			end
+			if allowDisableQuery and d.CanQuery and not d.CanCollide then
+				d.CanQuery = false
+			end
+		end
+		processed += 1
+		if processed >= 250 then
+			processed = 0
+			task.wait()
+		end
+	end
+end
+
 local function bindWorldFxInstance(d: Instance, isSky: boolean)
 	local parent = d.Parent
 	if (d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight")) and parent and parent:IsA("BasePart") then
@@ -446,11 +487,26 @@ task.spawn(function()
 	local hub = gw:FindFirstChild("SanctuaryHub") or gw:WaitForChild("SanctuaryHub", 10)
 	if hub then
 		watchFxContainer(hub, false)
+		task.spawn(function()
+			for _, subName in ipairs({ "HubPerimeterNature", "HubCliffEdges", "PlotTerritoryFences" }) do
+				local sub = hub:FindFirstChild(subName)
+				if sub then
+					sanitizeStaticDecorTouch(sub, true)
+				end
+			end
+			local plotsFolder = hub:FindFirstChild("Plots")
+			if plotsFolder then
+				sanitizeStaticDecorTouch(plotsFolder, false)
+			end
+		end)
 	end
 
 	local biomesFolder = gw:FindFirstChild("Biomes")
 	if biomesFolder then
 		watchFxContainer(biomesFolder, false)
+		task.spawn(function()
+			sanitizeStaticDecorTouch(biomesFolder, false)
+		end)
 		for _, b in ipairs(BiomeConfig) do
 			local bModel = biomesFolder:FindFirstChild(b.id)
 			if bModel and bModel:IsA("Folder") then

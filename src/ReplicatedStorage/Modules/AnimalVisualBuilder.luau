@@ -455,6 +455,41 @@ function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: numb
 	return model
 end
 
+local viewportAnimalTemplates: { [string]: Model } = {}
+
+function AnimalVisualBuilder.BuildViewportAnimalClone(speciesId: string, mutation: Types.AnimalMutation?): Model
+	local spec = AnimalConfig.GetById(speciesId) or AnimalConfig.ALL[1]
+	local mut: Types.AnimalMutation = (mutation or "None") :: Types.AnimalMutation
+	local key = spec.id .. "|" .. tostring(mut)
+	local tpl = viewportAnimalTemplates[key]
+	if not tpl then
+		local built = AnimalVisualBuilder.BuildAnimalModel(spec.id, 1.0, mut, true)
+		for _, desc in ipairs(built:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = true
+				desc.CanCollide = false
+				desc.CanTouch = false
+				desc.CanQuery = false
+				desc.CastShadow = false
+			elseif
+				desc:IsA("JointInstance")
+				or desc:IsA("ParticleEmitter")
+				or desc:IsA("Beam")
+				or desc:IsA("Trail")
+				or desc:IsA("Highlight")
+				or desc:IsA("PointLight")
+				or desc:IsA("BillboardGui")
+				or desc:IsA("AnimationController")
+			then
+				desc:Destroy()
+			end
+		end
+		viewportAnimalTemplates[key] = built
+		tpl = built
+	end
+	return tpl:Clone()
+end
+
 local BIOME_CRATE_VARIANTS: { [string]: { string } } = {
 	PineWoods = { "Pine Crate", "Timber Chest", "Forest Relic" },
 	MangroveSwamp = { "Bamboo Cage", "Mire Chest", "Lotus Pod" },
