@@ -150,6 +150,7 @@ export type PlayerProfileSchema = {
 	saveVersion: number?,
 	itemSerialCounter: number?,
 	consumedUids: { string }?,
+	processedReceipts: { string }?,
 	sessionLock: {
 		jobId: string,
 		timestamp: number,

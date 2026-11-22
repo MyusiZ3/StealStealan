@@ -63,7 +63,13 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 
-	local profile = DataService.LoadProfile(player)
+	local profile, loadErr = DataService.LoadProfile(player)
+	if not profile then
+		if player.Parent then
+			player:Kick(loadErr or "Your save data could not be loaded safely. Please rejoin!")
+		end
+		return
+	end
 	if not player.Parent then
 		DataService.ReleaseProfile(player)
 		return

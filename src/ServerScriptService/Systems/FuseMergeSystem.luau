@@ -87,6 +87,11 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 			Remotes.Get("NotifyClient"):FireClient(player, "One of the selected pets is no longer in your Backpack!", Color3.fromRGB(255, 86, 86))
 			return
 		end
+		if a.locked then
+			DataService.ReleaseTransactionLock(player.UserId, cleanUids)
+			Remotes.Get("NotifyClient"):FireClient(player, "Cannot merge locked pets! Unlock them first.", Color3.fromRGB(255, 196, 62))
+			return
+		end
 		table.insert(animals, a)
 		table.insert(forecastInputs, { sizeRatio = a.sizeRatio, mutation = a.mutation, weightKg = a.weightKg })
 		local spec = AnimalConfig.GetById(a.speciesId) or AnimalConfig.ALL[1]
@@ -121,20 +126,28 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 	local boostedSize, crateScale, chances, fMeta = GameConfig.ComputeMergeForecast(forecastInputs, chosenSpec.baseWeightKg, chosenSpec.rarity)
 	local rolledMut = rollForecastMutation(chances)
 
-	-- Consume all input pets & record their UIDs in consumedUids tombstone list FIRST!
-	for _, uid in ipairs(cleanUids) do
-		removeAnimalFromPenAndInventory(profile, uid)
-		DataService.MarkUidConsumed(profile, uid)
-	end
-	DataService.ReleaseTransactionLock(player.UserId, cleanUids)
+	-- Consume all input pets, dismount if ridden, record tombstones, & mint merged crate atomically under lock!
+	local crateUid: string? = nil
+	local txOk, txErr = pcall(function()
+		for _, uid in ipairs(cleanUids) do
+			DataService.ForceDismountIfMatches(player, uid)
+			removeAnimalFromPenAndInventory(profile, uid)
+			DataService.MarkUidConsumed(profile, uid)
+		end
 
-	-- Merged result is delivered inside an oversized Merge Crate AND automatically held in player's hand!
-	local crateUid = PlotService.AddCrateToInventory(player, chosenSpec.biomeId, chosenSpec.rarity, chosenSpec.id, crateScale, {
-		customSizeRatio = boostedSize,
-		customMutation = rolledMut,
-		originSource = "Merge",
-		parentUids = cleanUids,
-	})
+		-- Merged result is delivered inside an oversized Merge Crate AND automatically held in player's hand!
+		crateUid = PlotService.AddCrateToInventory(player, chosenSpec.biomeId, chosenSpec.rarity, chosenSpec.id, crateScale, {
+			customSizeRatio = boostedSize,
+			customMutation = rolledMut,
+			originSource = "Merge",
+			parentUids = cleanUids,
+		})
+	end)
+	DataService.ReleaseTransactionLock(player.UserId, cleanUids)
+	if not txOk then
+		warn("[FuseMergeSystem] Transaction error:", txErr)
+		return
+	end
 	PlotService.RefreshPlotBoardVisuals(player)
 	PlotService.BroadcastAllPlotsSync()
 	DataService.SyncProfile(player)

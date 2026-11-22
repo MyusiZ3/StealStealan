@@ -95,7 +95,8 @@ local savingPlayers: { [number]: boolean } = {}
 -- ============================================================================
 -- ANTI-DUPE ENGINE: Global UID Registry, Consumed Tombstones & Transaction Mutex
 -- ============================================================================
-local MAX_CONSUMED_HISTORY = 160
+local MAX_CONSUMED_HISTORY = 600
+local MAX_PROCESSED_RECEIPTS = 120
 local SESSION_LOCK_TTL = 75
 local SERVER_SESSION_ID = if game.JobId ~= "" then game.JobId else ("Studio_" .. HttpService:GenerateGUID(false))
 
@@ -106,6 +107,46 @@ local playerTxLocks: { [number]: boolean } = {}
 
 function DataService.NewGuid(): string
 	return HttpService:GenerateGUID(false)
+end
+
+function DataService.ForceDismountIfMatches(player: Player, animalUid: string)
+	if typeof(animalUid) ~= "string" or animalUid == "" then
+		return
+	end
+	if tostring(player:GetAttribute("MountedAnimalUid") or "") == animalUid then
+		player:SetAttribute("MountedAnimalUid", "")
+		player:SetAttribute("MountedAnimalId", "")
+		player:SetAttribute("MountedAnimalMutation", "None")
+		player:SetAttribute("MountedAnimalSize", 1)
+		player:SetAttribute("MountedAnimalSpeedBonus", 0)
+		player:SetAttribute("MountedAnimalSpeedMult", 1)
+	end
+end
+
+function DataService.HasProcessedReceipt(profile: Types.PlayerProfileSchema, purchaseId: string): boolean
+	if typeof(purchaseId) ~= "string" or purchaseId == "" then
+		return false
+	end
+	if type(profile.processedReceipts) ~= "table" then
+		return false
+	end
+	return table.find(profile.processedReceipts, purchaseId) ~= nil
+end
+
+function DataService.MarkReceiptProcessed(profile: Types.PlayerProfileSchema, purchaseId: string)
+	if typeof(purchaseId) ~= "string" or purchaseId == "" then
+		return
+	end
+	if type(profile.processedReceipts) ~= "table" then
+		profile.processedReceipts = {}
+	end
+	local list = profile.processedReceipts :: { string }
+	if not table.find(list, purchaseId) then
+		table.insert(list, purchaseId)
+		while #list > MAX_PROCESSED_RECEIPTS do
+			table.remove(list, 1)
+		end
+	end
 end
 
 function DataService.IsUidConsumed(profile: Types.PlayerProfileSchema, uid: string): boolean
@@ -344,6 +385,7 @@ function DataService.CreateDefaultProfile(): Types.PlayerProfileSchema
 		saveVersion = 1,
 		itemSerialCounter = 0,
 		consumedUids = {},
+		processedReceipts = {},
 	}
 end
 
@@ -377,6 +419,9 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 	raw.itemSerialCounter = math.max(0, tonumber(raw.itemSerialCounter) or 0)
 	if type(raw.consumedUids) ~= "table" then
 		raw.consumedUids = {}
+	end
+	if type(raw.processedReceipts) ~= "table" then
+		raw.processedReceipts = {}
 	end
 	if type(raw.crateInventory) ~= "table" then
 		raw.crateInventory = {}
@@ -549,13 +594,15 @@ function DataService.ResetProfileData(player: Player): Types.PlayerProfileSchema
 	return fresh
 end
 
-function DataService.LoadProfile(player: Player): Types.PlayerProfileSchema
+function DataService.LoadProfile(player: Player): (Types.PlayerProfileSchema?, string?)
 	local userId = player.UserId
 	local key = "player_" .. tostring(userId)
 	local loaded: any = nil
+	local loadSucceeded = false
+	local blockedByActiveLock = false
 
 	if playerStore then
-		for attempt = 1, 3 do
+		for attempt = 1, 4 do
 			local lockedByOther = false
 			local ok, result = pcall(function()
 				return (playerStore :: DataStore):UpdateAsync(key, function(oldData: any)
@@ -563,7 +610,7 @@ function DataService.LoadProfile(player: Player): Types.PlayerProfileSchema
 					if type(oldData) == "table" and type(oldData.sessionLock) == "table" then
 						local lockJob = tostring(oldData.sessionLock.jobId or "")
 						local lockTime = tonumber(oldData.sessionLock.timestamp) or 0
-						if lockJob ~= "" and lockJob ~= SERVER_SESSION_ID and (now - lockTime) < SESSION_LOCK_TTL and attempt < 3 then
+						if lockJob ~= "" and lockJob ~= SERVER_SESSION_ID and (now - lockTime) < SESSION_LOCK_TTL then
 							lockedByOther = true
 							return nil
 						end
@@ -579,23 +626,37 @@ function DataService.LoadProfile(player: Player): Types.PlayerProfileSchema
 			end)
 			if ok and not lockedByOther then
 				loaded = result
+				loadSucceeded = true
 				print(string.format("[DataService] Loaded DataStore profile for %s (%s)", player.Name, if result then "existing" else "new"))
 				break
+			end
+			if lockedByOther then
+				blockedByActiveLock = true
 			end
 			if not ok and string.find(tostring(result), "StudioAccessToApisNotAllowed", 1, true) then
 				warn("[DataService] Studio API Access is OFF. Enable 'Enable Studio Access to API Services' in Game Settings -> Security for cloud DataStore persistence in Studio.")
 				playerStore = nil
 				banStore = nil
+				loadSucceeded = true
 				break
 			end
-			task.wait(0.5 * attempt)
+			task.wait(0.75 * attempt)
+		end
+
+		if playerStore and not loadSucceeded then
+			if blockedByActiveLock then
+				warn(string.format("[AntiDupe] Rejected join for %s: profile sessionLock still active on another server!", player.Name))
+				return nil, "Your save data is still closing on another server. Please rejoin in a few seconds!"
+			end
+			warn(string.format("[AntiDupe] Rejected join for %s: DataStore failed to load safely.", player.Name))
+			return nil, "Could not load your save data safely (DataStore busy). Please rejoin!"
 		end
 	end
 
 	local profile = migrateProfile(loaded)
 	DataService.SanitizeProfileIntegrity(userId, profile)
 	profiles[userId] = profile
-	return profile
+	return profile, nil
 end
 
 function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): boolean
@@ -624,6 +685,16 @@ function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): 
 		local rejectedByVersion = false
 		local ok, err = pcall(function()
 			(playerStore :: DataStore):UpdateAsync(key, function(oldData: any)
+				local now = os.time()
+				if type(oldData) == "table" and type(oldData.sessionLock) == "table" then
+					local lockJob = tostring(oldData.sessionLock.jobId or "")
+					local lockTime = tonumber(oldData.sessionLock.timestamp) or 0
+					if lockJob ~= "" and lockJob ~= SERVER_SESSION_ID and (now - lockTime) < SESSION_LOCK_TTL then
+						warn(string.format("[AntiDupe] Blocked save overwrite for %s (owned by server %s)", player.Name, lockJob))
+						rejectedByVersion = true
+						return nil
+					end
+				end
 				local oldVer = if type(oldData) == "table" then (tonumber(oldData.saveVersion) or 0) else 0
 				local curVer = tonumber(profile.saveVersion) or 1
 				if oldVer > curVer then
@@ -637,7 +708,7 @@ function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): 
 				if releaseSessionLock then
 					snapshot.sessionLock = nil
 				else
-					snapshot.sessionLock = { jobId = SERVER_SESSION_ID, timestamp = os.time() }
+					snapshot.sessionLock = { jobId = SERVER_SESSION_ID, timestamp = now }
 				end
 				return snapshot
 			end)

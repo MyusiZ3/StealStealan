@@ -2078,10 +2078,16 @@ do
 		drawerFooter.Visible = false
 		drawerScroll.Size = UDim2.new(1, -14, 1, -60)
 
+		local nowUnix = math.floor(Workspace:GetServerTimeNow())
+		local instantNow = (Workspace:GetAttribute("InstantUnboxParty") == true) or (localPlayer:GetAttribute("AdminInstantUnbox") == true)
+
 		for _, crate in ipairs(pendingList) do
-			local rem = math.max(0, crate.unlockAt - os.time())
+			local rem = math.max(0, (crate.unlockAt or 0) - nowUnix)
+			local isReady = (rem <= 0) or instantNow
 			local rarCol = GameConfig.RARITY_COLORS[crate.rarity] or Color3.new(1, 1, 1)
 			local card = Instance.new("Frame")
+			card.Name = "CrateCard_" .. crate.uid
+			card:SetAttribute("CrateUnlockAt", crate.unlockAt or 0)
 			card.Size = UDim2.new(1, -4, 0, 52)
 			card.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
 			card.BackgroundTransparency = 0.03
@@ -2106,17 +2112,27 @@ do
 			end
 			tLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
-			local sLbl = makeOutlinedLabel(card, if rem > 0 then ("Ready in " .. FormatUtil.Time(rem)) else "READY TO OPEN!", UDim2.new(1, -94, 0, 17), UDim2.fromOffset(14, 28), Color3.fromRGB(215, 224, 238), 1.6)
+			local statusTxt = if rem <= 0
+				then "READY TO OPEN!"
+				elseif instantNow then "⚡ INSTANT HATCH READY!"
+				else ("Ready in " .. FormatUtil.Time(rem))
+			local statusCol = if rem <= 0
+				then Color3.fromRGB(116, 255, 148)
+				elseif instantNow then Color3.fromRGB(56, 224, 255)
+				else Color3.fromRGB(215, 224, 238)
+			local sLbl = makeOutlinedLabel(card, statusTxt, UDim2.new(1, -94, 0, 17), UDim2.fromOffset(14, 28), statusCol, 1.6)
+			sLbl.Name = "CrateStatusLabel"
 			sLbl.TextXAlignment = Enum.TextXAlignment.Left
 			sLbl.TextScaled = false
 			sLbl.TextSize = 12
 			sLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 			local opBtn = Instance.new("TextButton")
+			opBtn.Name = "CrateOpenBtn"
 			opBtn.Size = UDim2.fromOffset(70, 32)
 			opBtn.Position = UDim2.new(1, -76, 0, 10)
-			opBtn.BackgroundColor3 = if rem > 0 then Color3.fromRGB(71, 85, 105) else Color3.fromRGB(34, 197, 94)
-			opBtn.Text = if rem > 0 then FormatUtil.Time(rem) else "OPEN"
+			opBtn.BackgroundColor3 = if isReady then (if rem > 0 and instantNow then Color3.fromRGB(28, 178, 228) else Color3.fromRGB(34, 197, 94)) else Color3.fromRGB(71, 85, 105)
+			opBtn.Text = if isReady then "OPEN" else FormatUtil.Time(rem)
 			opBtn.TextColor3 = Color3.new(1, 1, 1)
 			opBtn.Font = Enum.Font.FredokaOne
 			opBtn.TextSize = 13
@@ -2130,19 +2146,64 @@ do
 	end
 end
 
+local function refreshCageDrawerCooldowns()
+	if drawerCollapsed or drawerMode ~= "Crates" then
+		return
+	end
+	local nowUnix = math.floor(Workspace:GetServerTimeNow())
+	local instantNow = (Workspace:GetAttribute("InstantUnboxParty") == true) or (localPlayer:GetAttribute("AdminInstantUnbox") == true)
+	for _, card in ipairs(drawerScroll:GetChildren()) do
+		if card:IsA("Frame") and card:GetAttribute("CrateUnlockAt") ~= nil then
+			local unlockAt = tonumber(card:GetAttribute("CrateUnlockAt")) or 0
+			local rem = math.max(0, unlockAt - nowUnix)
+			local isReady = (rem <= 0) or instantNow
+			local sLbl = card:FindFirstChild("CrateStatusLabel")
+			if sLbl and sLbl:IsA("TextLabel") then
+				if rem <= 0 then
+					sLbl.Text = "READY TO OPEN!"
+					sLbl.TextColor3 = Color3.fromRGB(116, 255, 148)
+				elseif instantNow then
+					sLbl.Text = "⚡ INSTANT HATCH READY!"
+					sLbl.TextColor3 = Color3.fromRGB(56, 224, 255)
+				else
+					sLbl.Text = "Ready in " .. FormatUtil.Time(rem)
+					sLbl.TextColor3 = Color3.fromRGB(215, 224, 238)
+				end
+			end
+			local opBtn = card:FindFirstChild("CrateOpenBtn")
+			if opBtn and opBtn:IsA("TextButton") then
+				opBtn.Text = if isReady then "OPEN" else FormatUtil.Time(rem)
+				opBtn.BackgroundColor3 = if isReady
+					then (if rem > 0 and instantNow then Color3.fromRGB(28, 178, 228) else Color3.fromRGB(34, 197, 94))
+					else Color3.fromRGB(71, 85, 105)
+			end
+		end
+	end
+end
+
+Workspace:GetAttributeChangedSignal("InstantUnboxParty"):Connect(refreshCageDrawerCooldowns)
+localPlayer:GetAttributeChangedSignal("AdminInstantUnbox"):Connect(refreshCageDrawerCooldowns)
+task.spawn(function()
+	while true do
+		task.wait(1)
+		refreshCageDrawerCooldowns()
+	end
+end)
+
 drawerTopActionBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	if drawerMode == "Active" then
 		Remotes.Get("UpgradePen"):FireServer()
 	elseif profile then
 		local nowUnix = math.floor(Workspace:GetServerTimeNow())
+		local instantNow = (Workspace:GetAttribute("InstantUnboxParty") == true) or (localPlayer:GetAttribute("AdminInstantUnbox") == true)
 		local totalCount = 0
 		local readyUids: { string } = {}
 		local minRem: number? = nil
 		for uid, c in pairs(profile.pendingCrates) do
 			totalCount += 1
 			local rem = math.max(0, (c.unlockAt or 0) - nowUnix)
-			if rem <= 0 then
+			if rem <= 0 or instantNow then
 				table.insert(readyUids, uid)
 			else
 				if not minRem or rem < minRem then

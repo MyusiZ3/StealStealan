@@ -425,6 +425,13 @@ function PassManager.Init()
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 
+		local purchaseId = tostring(receiptInfo.PurchaseId or "")
+		-- Idempotency guard: never grant the same PurchaseId twice across retries/crashes
+		if purchaseId ~= "" and DataService.HasProcessedReceipt(profile, purchaseId) then
+			local persisted = DataService.SaveProfile(player, false)
+			return if persisted then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+
 		local prodId = receiptInfo.ProductId
 		if prodId == MonetizationConfig.DEVELOPER_PRODUCTS.ServerLuckBoost.id and prodId ~= 0 then
 			serverLuckBoostExpiresAt = os.time() + 900
@@ -439,13 +446,16 @@ function PassManager.Init()
 			end
 			Remotes.Get("NotifyClient"):FireClient(player, string.format("SKIPPED REBIRTH #%d (Kept All Cash & Stats!)", profile.rebirths), Color3.fromRGB(255, 118, 224))
 		elseif prodId == MonetizationConfig.DEVELOPER_PRODUCTS.StarterPack.id and prodId ~= 0 then
+			local alreadyOwned = profile.ownedLassos.TaserTether and profile.ownedVehicles.MudBuggy and profile.ownedTrails.SparkTrail
 			profile.ownedLassos.TaserTether = true
 			profile.equippedLasso = "TaserTether"
 			profile.ownedVehicles.MudBuggy = true
 			profile.equippedVehicle = "MudBuggy"
 			profile.ownedTrails.SparkTrail = true
 			profile.equippedTrail = "SparkTrail"
-			profile.coins += 100000
+			if not alreadyOwned then
+				profile.coins += 100000
+			end
 			Remotes.Get("NotifyClient"):FireClient(player, "Unlocked Starter Ranger Pack (+$100K & Gear)!", Color3.fromRGB(84, 245, 148))
 		else
 			local granted = false
@@ -471,8 +481,13 @@ function PassManager.Init()
 				end
 			end
 		end
+
+		if purchaseId ~= "" then
+			DataService.MarkReceiptProcessed(profile, purchaseId)
+		end
 		DataService.SyncProfile(player)
-		return Enum.ProductPurchaseDecision.PurchaseGranted
+		local saved = DataService.SaveProfile(player, false)
+		return if saved then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
 	Players.PlayerRemoving:Connect(function(player)

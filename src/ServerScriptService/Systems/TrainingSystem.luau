@@ -57,9 +57,9 @@ local function getMountedPetStats(player: Player, profile: any): (boolean, numbe
 		local mult, bonus = AnimalConfig.ComputeMountSpeedStats(animal.speciesId, animal.sizeRatio, animal.mutation)
 		return true, mult, bonus
 	end
-	local attrMult = math.max(1.0, tonumber(player:GetAttribute("MountedAnimalSpeedMult")) or 1.0)
-	local attrBonus = math.max(0, tonumber(player:GetAttribute("MountedAnimalSpeedBonus")) or 0)
-	return true, attrMult, attrBonus
+	-- Anti-dupe ghost mount cleanup: never fall back to stale attributes when pet was sold/merged
+	DataService.ForceDismountIfMatches(player, uid)
+	return false, 1.0, 0
 end
 
 local function computeBaseAndTotalMultiplier(player: Player, profile: any): (number, number, number, number, number, number, number)

@@ -476,6 +476,16 @@ function PlotService.AddCrateToInventory(
 end
 
 function PlotService.PlaceCrateInPen(player: Player, crateUid: string, targetLocalX: number, targetLocalZ: number): boolean
+	if
+		typeof(targetLocalX) ~= "number"
+		or typeof(targetLocalZ) ~= "number"
+		or targetLocalX ~= targetLocalX
+		or targetLocalZ ~= targetLocalZ
+		or math.abs(targetLocalX) > 1e6
+		or math.abs(targetLocalZ) > 1e6
+	then
+		return false
+	end
 	local profile = DataService.GetProfile(player)
 	if not profile or type(profile.crateInventory) ~= "table" then
 		return false
@@ -670,25 +680,32 @@ function PlotService.OpenCrate(player: Player, crateUid: string)
 		localX = crate.localX,
 		localZ = crate.localZ,
 	}
-	-- Consume crate & record tombstone FIRST before minting hatched pet!
-	profile.pendingCrates[crateUid] = nil
-	profile.crateInventory[crateUid] = nil
-	DataService.MarkUidConsumed(profile, crateUid)
+	-- Consume crate, record tombstone, & mint hatched pet atomically under transaction lock!
+	local animal: Types.AnimalInstance? = nil
+	local txOk, txErr = pcall(function()
+		profile.pendingCrates[crateUid] = nil
+		profile.crateInventory[crateUid] = nil
+		DataService.MarkUidConsumed(profile, crateUid)
+
+		local currentOpened = (player:GetAttribute("CratesOpened") or 0) + 1
+		player:SetAttribute("CratesOpened", currentOpened)
+
+		local targetSpeciesId = crate.speciesId
+		local existingSpec = AnimalConfig.GetById(targetSpeciesId)
+		if not existingSpec or existingSpec.rarity ~= crate.rarity then
+			targetSpeciesId = AnimalConfig.RollSpeciesForRarity(crate.rarity, crate.biomeId).id
+		end
+
+		animal = PlotService.GrantAnimalToPlayer(player, targetSpeciesId, crate.customSizeRatio, crate.customMutation, {
+			originSource = "Hatch",
+			parentUids = { crateUid },
+		})
+	end)
 	DataService.ReleaseTransactionLock(player.UserId, { crateUid })
-
-	local currentOpened = (player:GetAttribute("CratesOpened") or 0) + 1
-	player:SetAttribute("CratesOpened", currentOpened)
-
-	local targetSpeciesId = crate.speciesId
-	local existingSpec = AnimalConfig.GetById(targetSpeciesId)
-	if not existingSpec or existingSpec.rarity ~= crate.rarity then
-		targetSpeciesId = AnimalConfig.RollSpeciesForRarity(crate.rarity, crate.biomeId).id
+	if not txOk then
+		warn("[PlotService] OpenCrate transaction error:", txErr)
+		return
 	end
-
-	local animal = PlotService.GrantAnimalToPlayer(player, targetSpeciesId, crate.customSizeRatio, crate.customMutation, {
-		originSource = "Hatch",
-		parentUids = { crateUid },
-	})
 	if animal then
 		local spec = AnimalConfig.GetById(animal.speciesId)
 		local mutText = if animal.mutation ~= "None" then ("[" .. animal.mutation .. "] ") else ""

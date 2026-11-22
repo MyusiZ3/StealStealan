@@ -258,7 +258,8 @@ function EconomyService.Init()
 			return
 		end
 		local sellValue = math.floor(AnimalConfig.ComputeIncomePerSec(animal) * 35)
-		-- Consume pet & record tombstone FIRST before granting coins
+		-- Consume pet, dismount if ridden, & record tombstone FIRST before granting coins
+		DataService.ForceDismountIfMatches(player, animalUid)
 		profile.inventoryAnimals[animalUid] = nil
 		for i = #profile.roamingAnimalUids, 1, -1 do
 			if profile.roamingAnimalUids[i] == animalUid then
@@ -272,6 +273,7 @@ function EconomyService.Init()
 		PlotService.RefreshPlotBoardVisuals(player)
 		PlotService.BroadcastAllPlotsSync()
 		DataService.SyncProfile(player)
+		task.spawn(DataService.SaveProfile, player)
 		Remotes.Get("NotifyClient"):FireClient(player, "Sold animal for $" .. FormatUtil.Number(sellValue), Color3.fromRGB(84, 245, 148))
 	end)
 
