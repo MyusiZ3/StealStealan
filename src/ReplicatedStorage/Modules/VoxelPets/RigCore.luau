@@ -11,7 +11,7 @@ local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 
 local RigCore = {}
 
-export type AnimMode = "Idle" | "Walk" | "Fly" | "Ride" | "StressTest"
+export type AnimMode = "Idle" | "Walk" | "Fly" | "Ride" | "StressTest" | "Sit" | "Sleep" | "Roar" | "HappyJump"
 export type ArchetypeId =
 	"WingedDrake"
 	| "QuadrupedFeline"

@@ -320,6 +320,10 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 			then 8.2
 			elseif mode == "Walk" then 5.4
 			elseif mode == "Fly" then 3.2
+			elseif mode == "HappyJump" then 5.2
+			elseif mode == "Roar" then 3.0
+			elseif mode == "Sit" then 1.6
+			elseif mode == "Sleep" then 1.0
 			elseif mode == "StressTest" then 2.0
 			else 1.85
 	else
@@ -327,6 +331,10 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 			then 11.5
 			elseif mode == "Walk" then 7.8
 			elseif mode == "Fly" then 4.2
+			elseif mode == "HappyJump" then 6.2
+			elseif mode == "Roar" then 3.6
+			elseif mode == "Sit" then 1.9
+			elseif mode == "Sleep" then 1.15
 			elseif mode == "StressTest" then 2.2
 			else 2.6
 	end
