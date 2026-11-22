@@ -640,10 +640,18 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 	local previewPet = AnimalVisualBuilder.BuildAnimalModel(info.speciesId, 1.0, mut :: any, false)
 	previewPet:PivotTo(CFrame.new(0, 0, 0))
 	previewPet.Parent = worldModel
-	local bbCF, bbSz = previewPet:GetBoundingBox()
-	local maxDim = math.max(bbSz.X, bbSz.Y, bbSz.Z, 2.2)
-	local centerPos = bbCF.Position
-	local camDist = maxDim * 1.95
+	local centerPos, bbSz = AnimalVisualBuilder.ComputeVisibleBounds(previewPet, true)
+	local maxDim = math.max(bbSz.X, bbSz.Y, bbSz.Z, 2.0)
+	local camDist = maxDim * 1.62
+	local previewArch = tostring(previewPet:GetAttribute("Archetype") or "")
+	local previewMode: VoxelPets.AnimMode = if (
+			previewArch == "WingedDrake"
+			or previewArch == "EasternSerpent"
+			or previewArch == "AquaticPlesiosaur"
+			or previewArch == "CataclysmColossus"
+		)
+		then "Fly"
+		else "HappyJump"
 
 	-- Rarity Header
 	local headerLbl = Instance.new("TextLabel")
@@ -756,7 +764,7 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 			centerPos
 		)
 		if previewPet:GetAttribute("VoxelRig") == true then
-			VoxelPets.StepRig(previewPet, "Fly", el, 0)
+			VoxelPets.StepRig(previewPet, previewMode, el, 0)
 		end
 	end)
 
@@ -1016,6 +1024,15 @@ function CinematicVFX.PlayCrateHatchSequence(params: HatchSequenceParams)
 		local popStart = os.clock()
 		local hoverPos = originPos + Vector3.new(0, 4.4, 0)
 		local isVoxel = (animPet:GetAttribute("VoxelRig") == true)
+		local leapArch = tostring(animPet:GetAttribute("Archetype") or "")
+		local leapMode: VoxelPets.AnimMode = if (
+				leapArch == "WingedDrake"
+				or leapArch == "EasternSerpent"
+				or leapArch == "AquaticPlesiosaur"
+				or leapArch == "CataclysmColossus"
+			)
+			then "Fly"
+			else "HappyJump"
 
 		while os.clock() - popStart < popDur and animPet.Parent do
 			local el = os.clock() - popStart
@@ -1037,7 +1054,7 @@ function CinematicVFX.PlayCrateHatchSequence(params: HatchSequenceParams)
 				animPet:ScaleTo(0.35 + math.min(1, easeOut * 1.4) * 0.95)
 			end)
 			if isVoxel then
-				VoxelPets.StepRig(animPet, "Fly", el, 0)
+				VoxelPets.StepRig(animPet, leapMode, el, 0)
 			end
 			RunService.RenderStepped:Wait()
 		end
@@ -1063,7 +1080,7 @@ function CinematicVFX.PlayCrateHatchSequence(params: HatchSequenceParams)
 				animPet:ScaleTo(math.max(0.18, 1.3 - a * 1.12))
 			end)
 			if isVoxel then
-				VoxelPets.StepRig(animPet, "Fly", el, 0)
+				VoxelPets.StepRig(animPet, leapMode, el, 0)
 			end
 			RunService.RenderStepped:Wait()
 		end

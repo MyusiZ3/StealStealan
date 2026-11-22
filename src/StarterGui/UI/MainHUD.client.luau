@@ -207,18 +207,14 @@ local function setViewportThumbnail(holder: Instance, modelBuilder: () -> Model?
 
 	local wm = Instance.new("WorldModel")
 	wm.Parent = vp
-
-	local cf, size = m:GetBoundingBox()
-	m:PivotTo(m:GetPivot() - cf.Position)
 	m.Parent = wm
 
-	local maxDim = math.max(size.X, size.Y, size.Z, 1.0)
-	local dist = maxDim * 1.42
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 40
-	cam.CFrame = CFrame.lookAt(Vector3.new(dist * 0.58, dist * 0.36, -dist * 0.92), Vector3.zero)
-	cam.Parent = vp
-	vp.CurrentCamera = cam
+	AnimalVisualBuilder.FrameViewportCamera(vp, m, {
+		fov = 38,
+		yawDeg = 32,
+		pitchDeg = 18,
+		fill = 0.82,
+	})
 end
 
 local function makeWindowHeader(parent: Frame, titleText: string, topCol: Color3, botCol: Color3, onClose: () -> ()): Frame
@@ -278,79 +274,35 @@ end
 
 local function makeAnimalIconFrame(parent: Instance, speciesId: string, mutation: Types.AnimalMutation?, locked: boolean?): Frame
 	local spec = AnimalConfig.GetById(speciesId) or AnimalConfig.ALL[1]
-	local rarityCol = GameConfig.RARITY_COLORS[spec.rarity] or Color3.fromRGB(150, 160, 175)
-	local mutInfo = if mutation then GameConfig.MUTATIONS[mutation] else GameConfig.MUTATIONS.None
-
-	local cardBg = if locked
-		then rarityCol:Lerp(Color3.fromRGB(16, 18, 22), 0.55)
-		elseif mutation and mutation ~= "None" then mutInfo.color
-		else rarityCol
+	local mut: Types.AnimalMutation = (mutation or "None") :: Types.AnimalMutation
 
 	local box = Instance.new("Frame")
 	box.Size = UDim2.fromScale(1, 1)
-	box.BackgroundColor3 = cardBg
+	box.ZIndex = 1
 	box.Parent = parent
 	makeCorner(box, 8)
 	makeStroke(box, 2)
-	makeGradient(box, cardBg:Lerp(Color3.new(1, 1, 1), if locked then 0.08 else 0.25), cardBg:Lerp(Color3.new(0, 0, 0), 0.25))
+	RarityEffects.ApplyThumbnailBackdrop(box, spec.rarity, not locked, mut)
 
-	local bodyCol = if locked then Color3.fromRGB(18, 20, 24) else spec.bodyColor
-	local secCol = if locked then Color3.fromRGB(14, 16, 20) else spec.secondaryColor
-	if not locked and mutation == "Golden" then
-		bodyCol = Color3.fromRGB(255, 206, 54)
-		secCol = Color3.fromRGB(224, 152, 24)
-	elseif not locked and mutation == "Albino" then
-		bodyCol = Color3.fromRGB(246, 248, 255)
-		secCol = Color3.fromRGB(218, 224, 236)
-	elseif not locked and mutation == "Diamond" then
-		bodyCol = Color3.fromRGB(112, 232, 255)
-		secCol = Color3.fromRGB(205, 248, 255)
-	elseif not locked and mutation == "Celestial" then
-		bodyCol = Color3.fromRGB(78, 34, 148)
-		secCol = Color3.fromRGB(255, 214, 92)
-	end
+	local vpHolder = Instance.new("Frame")
+	vpHolder.Size = UDim2.new(1, -6, 1, -6)
+	vpHolder.Position = UDim2.fromOffset(3, 3)
+	vpHolder.BackgroundTransparency = 1
+	vpHolder.ZIndex = 3
+	vpHolder.Parent = box
 
-	-- Blocky Ears / Horns
-	for _, ex in { 0.23, 0.61 } do
-		local ear = Instance.new("Frame")
-		ear.Size = UDim2.fromScale(0.16, 0.20)
-		ear.Position = UDim2.fromScale(ex, 0.11)
-		ear.BackgroundColor3 = secCol
-		ear.BorderSizePixel = 0
-		ear.Parent = box
-		makeCorner(ear, 3)
-	end
-
-	-- Blocky Head
-	local head = Instance.new("Frame")
-	head.Size = UDim2.fromScale(0.58, 0.50)
-	head.Position = UDim2.fromScale(0.21, 0.24)
-	head.BackgroundColor3 = bodyCol
-	head.BorderSizePixel = 0
-	head.Parent = box
-	makeCorner(head, 6)
-	makeStroke(head, 1.5)
-
-	if not locked then
-		-- Eyes
-		for _, lx in { 0.22, 0.64 } do
-			local eye = Instance.new("Frame")
-			eye.Size = UDim2.fromScale(0.14, 0.22)
-			eye.Position = UDim2.fromScale(lx, 0.30)
-			eye.BackgroundColor3 = Color3.fromRGB(16, 18, 22)
-			eye.BorderSizePixel = 0
-			eye.Parent = head
-			makeCorner(eye, 2)
+	setViewportThumbnail(vpHolder, function()
+		local m = AnimalVisualBuilder.BuildViewportAnimalClone(spec.id, mut)
+		if locked then
+			for _, d in ipairs(m:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Color = Color3.fromRGB(14, 16, 22)
+					d.Material = Enum.Material.SmoothPlastic
+				end
+			end
 		end
-		-- Snout
-		local snout = Instance.new("Frame")
-		snout.Size = UDim2.fromScale(0.42, 0.26)
-		snout.Position = UDim2.fromScale(0.29, 0.62)
-		snout.BackgroundColor3 = secCol
-		snout.BorderSizePixel = 0
-		snout.Parent = head
-		makeCorner(snout, 3)
-	end
+		return m
+	end)
 
 	return box
 end
@@ -2756,12 +2708,12 @@ do
 		makeOutlinedLabel(featCard, "Limited Time! Top Rare & Mythic Pets", UDim2.fromOffset(260, 20), UDim2.fromOffset(84, 40), Color3.fromRGB(240, 245, 255), 2).TextXAlignment = Enum.TextXAlignment.Left
 
 		local featuredSpecies = {
-			{ id = "AntlerStag", chance = "48%" },
-			{ id = "AlbinoGator", chance = "30.9%" },
-			{ id = "SolarManeLion", chance = "15%" },
-			{ id = "GlacierMammoth", chance = "5%" },
-			{ id = "InfernoPhoenix", chance = "1%" },
-			{ id = "MythicWhiteTiger", chance = "0.1%" },
+			{ id = "SunfireRoc", chance = "Mythic" },
+			{ id = "BlizzardGriffin", chance = "Mythic" },
+			{ id = "CosmicPyroRaptor", chance = "Cosmic" },
+			{ id = "SecretShadowWyrm", chance = "Secret" },
+			{ id = "MythicWhiteTiger", chance = "Mythic" },
+			{ id = "AncientFrostDragon", chance = "Primordial" },
 		}
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, -20, 0, 82)

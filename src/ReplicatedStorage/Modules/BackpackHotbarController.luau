@@ -136,18 +136,14 @@ local function populateViewportThumb(holder: Instance, builder: () -> Model?)
 
 	local wm = Instance.new("WorldModel")
 	wm.Parent = vp
-
-	local cf, sz = m:GetBoundingBox()
-	m:PivotTo(m:GetPivot() - cf.Position)
 	m.Parent = wm
 
-	local maxDim = math.max(sz.X, sz.Y, sz.Z, 1.0)
-	local dist = maxDim * 1.38
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 38
-	cam.CFrame = CFrame.lookAt(Vector3.new(dist * 0.56, dist * 0.34, -dist * 0.90), Vector3.zero)
-	cam.Parent = vp
-	vp.CurrentCamera = cam
+	AnimalVisualBuilder.FrameViewportCamera(vp, m, {
+		fov = 36,
+		yawDeg = 32,
+		pitchDeg = 18,
+		fill = 0.84,
+	})
 end
 
 local function populateItemThumb(holder: Instance, desc: ItemDescriptor)

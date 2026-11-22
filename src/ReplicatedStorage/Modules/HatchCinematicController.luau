@@ -314,17 +314,17 @@ end
 
 local function buildReelThumbTemplate(speciesId: string, mutation: string): ReelThumbTemplate?
 	local ok, m = pcall(function()
-		return AnimalVisualBuilder.BuildAnimalModel(speciesId, 1.0, mutation :: any, true)
+		return AnimalVisualBuilder.BuildViewportAnimalClone(speciesId, mutation :: any)
 	end)
 	if not ok or not m or not m:IsA("Model") then
 		return nil
 	end
-	local cf, sz = m:GetBoundingBox()
+	local center, sz = AnimalVisualBuilder.ComputeVisibleBounds(m, true)
 	local maxDim = math.max(sz.X, sz.Y, sz.Z, 1.0)
 	return {
 		model = m,
-		centerOffset = -cf.Position,
-		dist = maxDim * 1.42,
+		centerOffset = -center,
+		dist = maxDim * 1.38,
 	}
 end
 
@@ -346,15 +346,13 @@ local function populateReelCardViewport(holder: Frame, tpl: ReelThumbTemplate?)
 	wm.Parent = vp
 
 	local clone = tpl.model:Clone()
-	clone:PivotTo(clone:GetPivot() + tpl.centerOffset)
 	clone.Parent = wm
-
-	local dist = tpl.dist
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 38
-	cam.CFrame = CFrame.lookAt(Vector3.new(dist * 0.56, dist * 0.34, -dist * 0.90), Vector3.zero)
-	cam.Parent = vp
-	vp.CurrentCamera = cam
+	AnimalVisualBuilder.FrameViewportCamera(vp, clone, {
+		fov = 38,
+		yawDeg = 32,
+		pitchDeg = 18,
+		fill = 0.82,
+	})
 end
 
 local function applySilhouetteStyle(model: Model, rimCol: Color3)

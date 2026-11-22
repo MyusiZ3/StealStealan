@@ -639,6 +639,13 @@ local function rebuildHeldVisual()
 		local speciesId = tostring(localPlayer:GetAttribute("HeldItemSpecies") or "RustyFox")
 		local mutation = tostring(localPlayer:GetAttribute("HeldItemMutation") or "None") :: any
 		local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, 0.36, mutation, true)
+		local _, visSz = AnimalVisualBuilder.ComputeVisibleBounds(m, true)
+		local maxVis = math.max(visSz.X, visSz.Y, visSz.Z, 0.8)
+		if maxVis > 1.85 then
+			pcall(function()
+				m:ScaleTo(math.clamp(1.65 / maxVis, 0.45, 1.0))
+			end)
+		end
 		attachModelToRightHand(m, CFrame.new(0, 0.35, -0.55) * CFrame.Angles(0, math.rad(165), 0))
 	elseif hType == "Crate" then
 		local biomeId = tostring(localPlayer:GetAttribute("HeldItemBiome") or "PineWoods")
@@ -760,7 +767,15 @@ local function rebuildMountVisual()
 	local sizeRatio = tonumber(localPlayer:GetAttribute("MountedAnimalSize")) or 1.0
 	local vpMod = VoxelPets.GetSpeciesModule(speciesId)
 	local isColossus = (vpMod ~= nil and vpMod.Archetype == "CataclysmColossus")
-	local isWingedVoxel = (vpMod ~= nil and (vpMod.Archetype == "WingedDrake" or vpMod.Archetype == "CataclysmColossus" or vpMod.Archetype == "EasternSerpent"))
+	local isWingedVoxel = (
+		vpMod ~= nil
+		and (
+			vpMod.Archetype == "WingedDrake"
+			or vpMod.Archetype == "CataclysmColossus"
+			or vpMod.Archetype == "EasternSerpent"
+			or vpMod.Archetype == "AquaticPlesiosaur"
+		)
+	)
 	local spec = AnimalConfig.GetById(speciesId)
 	local keepRig = VoxelPets.IsVoxelRigSpecies(speciesId)
 	local isLegacyBird = (not keepRig) and (spec ~= nil and spec.shapeStyle == "Bird")

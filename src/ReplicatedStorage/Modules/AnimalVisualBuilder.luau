@@ -457,6 +457,80 @@ end
 
 local viewportAnimalTemplates: { [string]: Model } = {}
 
+function AnimalVisualBuilder.ComputeVisibleBounds(model: Model, ignoreFloating: boolean?): (Vector3, Vector3)
+	local minX, minY, minZ = math.huge, math.huge, math.huge
+	local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
+	local found = false
+
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") and desc.Transparency < 0.95 then
+			if not (ignoreFloating and desc:GetAttribute("AllowFloating") == true) then
+				local cf = desc.CFrame
+				local half = desc.Size * 0.5
+				local _, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22 = cf:GetComponents()
+				local hx = math.abs(r00) * half.X + math.abs(r01) * half.Y + math.abs(r02) * half.Z
+				local hy = math.abs(r10) * half.X + math.abs(r11) * half.Y + math.abs(r12) * half.Z
+				local hz = math.abs(r20) * half.X + math.abs(r21) * half.Y + math.abs(r22) * half.Z
+				local p = cf.Position
+				minX = math.min(minX, p.X - hx)
+				maxX = math.max(maxX, p.X + hx)
+				minY = math.min(minY, p.Y - hy)
+				maxY = math.max(maxY, p.Y + hy)
+				minZ = math.min(minZ, p.Z - hz)
+				maxZ = math.max(maxZ, p.Z + hz)
+				found = true
+			end
+		end
+	end
+
+	if not found then
+		local cf, sz = model:GetBoundingBox()
+		return cf.Position, sz
+	end
+	local center = Vector3.new((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5)
+	local size = Vector3.new(math.max(0.2, maxX - minX), math.max(0.2, maxY - minY), math.max(0.2, maxZ - minZ))
+	return center, size
+end
+
+function AnimalVisualBuilder.FrameViewportCamera(
+	vp: ViewportFrame,
+	model: Model,
+	opts: { fov: number?, yawDeg: number?, pitchDeg: number?, fill: number? }?
+): Camera
+	local center, size = AnimalVisualBuilder.ComputeVisibleBounds(model, true)
+	model:PivotTo(model:GetPivot() - center)
+
+	local fov = if opts and opts.fov then opts.fov else 38
+	local yaw = math.rad(if opts and opts.yawDeg then opts.yawDeg else 32)
+	local pitch = math.rad(if opts and opts.pitchDeg then opts.pitchDeg else 18)
+	local fill = if opts and opts.fill then opts.fill else 0.80
+
+	-- Camera looks toward origin from front-right 3/4 hero angle (-Z is front of all VoxelPets)
+	local dir = Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch)).Unit
+	local testCamCF = CFrame.lookAt(dir * 10, Vector3.zero)
+	local rightV = testCamCF.RightVector
+	local upV = testCamCF.UpVector
+	local fwdV = -testCamCF.LookVector
+
+	-- Project tight visible box onto camera axes so wide wings & long dragons fit tightly without excess whitespace
+	local half = size * 0.5
+	local projX = math.abs(rightV.X) * half.X + math.abs(rightV.Y) * half.Y + math.abs(rightV.Z) * half.Z
+	local projY = math.abs(upV.X) * half.X + math.abs(upV.Y) * half.Y + math.abs(upV.Z) * half.Z
+	local projZ = math.abs(fwdV.X) * half.X + math.abs(fwdV.Y) * half.Y + math.abs(fwdV.Z) * half.Z
+
+	local halfFovRad = math.rad(fov * 0.5)
+	local tanHalf = math.tan(halfFovRad)
+	local fitSpan = math.max(projX, projY, 0.5) / math.max(0.4, fill)
+	local dist = (fitSpan / tanHalf) + projZ * 0.85
+
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = fov
+	cam.CFrame = CFrame.lookAt(dir * dist, Vector3.zero)
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	return cam
+end
+
 function AnimalVisualBuilder.BuildViewportAnimalClone(speciesId: string, mutation: Types.AnimalMutation?): Model
 	local spec = AnimalConfig.GetById(speciesId) or AnimalConfig.ALL[1]
 	local mut: Types.AnimalMutation = (mutation or "None") :: Types.AnimalMutation
@@ -464,15 +538,21 @@ function AnimalVisualBuilder.BuildViewportAnimalClone(speciesId: string, mutatio
 	local tpl = viewportAnimalTemplates[key]
 	if not tpl then
 		local built = AnimalVisualBuilder.BuildAnimalModel(spec.id, 1.0, mut, true)
+		local toDestroy: { Instance } = {}
 		for _, desc in ipairs(built:GetDescendants()) do
 			if desc:IsA("BasePart") then
-				desc.Anchored = true
-				desc.CanCollide = false
-				desc.CanTouch = false
-				desc.CanQuery = false
-				desc.CastShadow = false
+				if desc.Transparency >= 0.99 and desc ~= built.PrimaryPart then
+					table.insert(toDestroy, desc)
+				else
+					desc.Anchored = true
+					desc.CanCollide = false
+					desc.CanTouch = false
+					desc.CanQuery = false
+					desc.CastShadow = false
+				end
 			elseif
 				desc:IsA("JointInstance")
+				or desc:IsA("WeldConstraint")
 				or desc:IsA("ParticleEmitter")
 				or desc:IsA("Beam")
 				or desc:IsA("Trail")
@@ -481,7 +561,12 @@ function AnimalVisualBuilder.BuildViewportAnimalClone(speciesId: string, mutatio
 				or desc:IsA("BillboardGui")
 				or desc:IsA("AnimationController")
 			then
-				desc:Destroy()
+				table.insert(toDestroy, desc)
+			end
+		end
+		for _, inst in ipairs(toDestroy) do
+			if inst.Parent then
+				inst:Destroy()
 			end
 		end
 		viewportAnimalTemplates[key] = built
