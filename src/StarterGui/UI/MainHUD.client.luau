@@ -1716,17 +1716,31 @@ do
 		b.LayoutOrder = orderIdx
 		b.Size = UDim2.fromOffset(90, 40)
 		b.BackgroundColor3 = Color3.new(1, 1, 1)
-		b.Text = text
-		b.TextColor3 = Color3.new(1, 1, 1)
-		b.Font = Enum.Font.FredokaOne
-		b.TextScaled = false
-		b.TextWrapped = false
-		b.TextSize = 12
+		b.Text = ""
 		b.Parent = footerButtons
 		makeCorner(b, 9)
 		makeStroke(b, 2.2)
-		makeTextStroke(b, 1.8)
 		local g = makeGradient(b, cTop, cBot)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "BtnLabel"
+		lbl.Size = UDim2.new(1, -8, 0.76, 0)
+		lbl.Position = UDim2.new(0, 4, 0.12, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = text
+		lbl.TextColor3 = Color3.new(1, 1, 1)
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextScaled = true
+		lbl.TextWrapped = false
+		lbl.ZIndex = 2
+		lbl.Interactable = false
+		lbl.Parent = b
+		local szCap = Instance.new("UITextSizeConstraint")
+		szCap.Name = "SizeCap"
+		szCap.MinTextSize = 10
+		szCap.MaxTextSize = 15
+		szCap.Parent = lbl
+		makeTextStroke(lbl, 1.8, Color3.fromRGB(10, 12, 16))
 		return b, g
 	end
 
@@ -1769,11 +1783,25 @@ do
 		local isVeh = localPlayer:GetAttribute("IsRidingVehicle") == true
 		local isRidingAny = (activeMountUid ~= "") or isVeh
 		local hasPets = getBestRideablePetUid() ~= nil
-		rideBestBtn.Text = if hasPets then "RIDE BEST" else "RIDE CAR"
-		stopRidingBtn.BackgroundTransparency = if isRidingAny then 0 else 0.40
-		stopRidingBtn.TextTransparency = if isRidingAny then 0 else 0.30
+		local rideLbl = rideBestBtn:FindFirstChild("BtnLabel")
+		if rideLbl and rideLbl:IsA("TextLabel") then
+			rideLbl.Text = if hasPets then "RIDE BEST" else "RIDE CAR"
+		end
+		stopRidingBtn.Visible = isRidingAny
+		stopRidingBtn.BackgroundTransparency = 0
+		local btnSize = if isRidingAny then UDim2.new(0.25, -4, 0, 40) else UDim2.new(1 / 3, -4, 0, 40)
+		local maxTxtSz = if isRidingAny then 13 else 15
+		for _, btn in ipairs({ equipBestBtn, unequipAllBtn, rideBestBtn, stopRidingBtn }) do
+			btn.Size = btnSize
+			local lbl = btn:FindFirstChild("BtnLabel")
+			local cap = if lbl then lbl:FindFirstChild("SizeCap") else nil
+			if cap and cap:IsA("UITextSizeConstraint") then
+				cap.MaxTextSize = maxTxtSz
+			end
+		end
 	end
 	leftUI.refreshRideBest = refreshRideBestButtons
+	refreshRideBestButtons()
 
 	rideBestBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
@@ -1826,7 +1854,7 @@ do
 				local isMounted = (activeMountUid == uid)
 
 				local card = Instance.new("Frame")
-				card.Size = UDim2.new(1, -4, 0, 96)
+				card.Size = UDim2.new(1, -4, 0, 98)
 				card.BackgroundColor3 = Color3.fromRGB(56, 66, 88)
 				card.BackgroundTransparency = 0.02
 				card.Parent = drawerScroll
@@ -1841,7 +1869,17 @@ do
 				makeCorner(iconHolder, 8)
 				makeStroke(iconHolder, 2.0, Color3.fromRGB(14, 18, 28))
 				makeGradient(iconHolder, rarCol, rarCol:Lerp(Color3.fromRGB(14, 18, 28), 0.55))
-				makeAnimalIconFrame(iconHolder, animal.speciesId, animal.mutation, false)
+				local vpWrap = Instance.new("Frame")
+				vpWrap.Name = "PetViewportWrap"
+				vpWrap.Size = UDim2.new(1, -4, 1, -4)
+				vpWrap.Position = UDim2.fromOffset(2, 2)
+				vpWrap.BackgroundTransparency = 1
+				vpWrap.Interactable = false
+				vpWrap.ZIndex = 2
+				vpWrap.Parent = iconHolder
+				setViewportThumbnail(vpWrap, function()
+					return AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, 1.0, animal.mutation, true)
+				end)
 
 				local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -172, 0, 22), UDim2.fromOffset(70, 7), rarCol:Lerp(Color3.new(1, 1, 1), 0.45), 2.2)
 				nLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -1872,19 +1910,27 @@ do
 				rideBtn.Size = UDim2.fromOffset(88, 46)
 				rideBtn.Position = UDim2.new(1, -96, 0, 8)
 				rideBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-				rideBtn.Text = if isMounted then "STOP" else "RIDE"
-				rideBtn.TextColor3 = Color3.new(1, 1, 1)
-				rideBtn.Font = Enum.Font.FredokaOne
-				rideBtn.TextSize = 19
+				rideBtn.Text = ""
 				rideBtn.Parent = card
 				makeCorner(rideBtn, 9)
 				makeStroke(rideBtn, 2.4)
-				makeTextStroke(rideBtn, 2.4)
 				if isMounted then
 					makeGradient(rideBtn, Color3.fromRGB(255, 102, 102), Color3.fromRGB(204, 38, 48))
 				else
 					makeGradient(rideBtn, Color3.fromRGB(102, 238, 84), Color3.fromRGB(48, 192, 52))
 				end
+				local rLbl = Instance.new("TextLabel")
+				rLbl.Name = "BtnLabel"
+				rLbl.Size = UDim2.fromScale(1, 1)
+				rLbl.BackgroundTransparency = 1
+				rLbl.Text = if isMounted then "STOP" else "RIDE"
+				rLbl.TextColor3 = Color3.new(1, 1, 1)
+				rLbl.Font = Enum.Font.FredokaOne
+				rLbl.TextSize = 20
+				rLbl.ZIndex = 2
+				rLbl.Interactable = false
+				rLbl.Parent = rideBtn
+				makeTextStroke(rLbl, 2.0, Color3.fromRGB(10, 12, 16))
 				rideBtn.MouseButton1Click:Connect(function()
 					playClickSFX()
 					if isMounted then
@@ -1896,7 +1942,7 @@ do
 
 				local badgeRow = Instance.new("Frame")
 				badgeRow.Name = "BadgeRow"
-				badgeRow.Size = UDim2.new(1, -16, 0, 22)
+				badgeRow.Size = UDim2.new(1, -16, 0, 24)
 				badgeRow.Position = UDim2.fromOffset(8, 66)
 				badgeRow.BackgroundTransparency = 1
 				badgeRow.Parent = card
@@ -1910,25 +1956,25 @@ do
 				end
 
 				local function addStatBadge(order: number, bgCol: Color3, txt: string, iconAsset: string?)
+					local pill = Instance.new("Frame")
+					pill.LayoutOrder = order
+					pill.Size = UDim2.fromOffset(0, 24)
+					pill.AutomaticSize = Enum.AutomaticSize.X
+					pill.BackgroundColor3 = bgCol
+					pill.Parent = badgeRow
+					makeCorner(pill, 7)
+					makeStroke(pill, 1.6, Color3.fromRGB(14, 18, 28))
+					local pPad = Instance.new("UIPadding")
+					pPad.PaddingLeft = UDim.new(0, 8)
+					pPad.PaddingRight = UDim.new(0, 8)
+					pPad.Parent = pill
+					local pLay = Instance.new("UIListLayout")
+					pLay.FillDirection = Enum.FillDirection.Horizontal
+					pLay.VerticalAlignment = Enum.VerticalAlignment.Center
+					pLay.Padding = UDim.new(0, 4)
+					pLay.SortOrder = Enum.SortOrder.LayoutOrder
+					pLay.Parent = pill
 					if iconAsset then
-						local pill = Instance.new("Frame")
-						pill.LayoutOrder = order
-						pill.Size = UDim2.fromOffset(0, 22)
-						pill.AutomaticSize = Enum.AutomaticSize.X
-						pill.BackgroundColor3 = bgCol
-						pill.Parent = badgeRow
-						makeCorner(pill, 6)
-						makeStroke(pill, 1.8)
-						local pPad = Instance.new("UIPadding")
-						pPad.PaddingLeft = UDim.new(0, 7)
-						pPad.PaddingRight = UDim.new(0, 7)
-						pPad.Parent = pill
-						local pLay = Instance.new("UIListLayout")
-						pLay.FillDirection = Enum.FillDirection.Horizontal
-						pLay.VerticalAlignment = Enum.VerticalAlignment.Center
-						pLay.Padding = UDim.new(0, 4)
-						pLay.SortOrder = Enum.SortOrder.LayoutOrder
-						pLay.Parent = pill
 						local pImg = Instance.new("ImageLabel")
 						pImg.LayoutOrder = 1
 						pImg.Size = UDim2.fromOffset(15, 15)
@@ -1937,43 +1983,27 @@ do
 						pImg.ScaleType = Enum.ScaleType.Fit
 						pImg.Interactable = false
 						pImg.Parent = pill
-						local pTxt = Instance.new("TextLabel")
-						pTxt.LayoutOrder = 2
-						pTxt.Size = UDim2.fromOffset(0, 22)
-						pTxt.AutomaticSize = Enum.AutomaticSize.X
-						pTxt.BackgroundTransparency = 1
-						pTxt.Text = txt
-						pTxt.TextColor3 = Color3.new(1, 1, 1)
-						pTxt.Font = Enum.Font.FredokaOne
-						pTxt.TextSize = 12
-						pTxt.Parent = pill
-						makeTextStroke(pTxt, 1.4)
-						return
 					end
-					local pill = Instance.new("TextLabel")
-					pill.LayoutOrder = order
-					pill.Size = UDim2.fromOffset(0, 22)
-					pill.AutomaticSize = Enum.AutomaticSize.X
-					pill.BackgroundColor3 = bgCol
-					pill.Text = txt
-					pill.TextColor3 = Color3.new(1, 1, 1)
-					pill.Font = Enum.Font.FredokaOne
-					pill.TextSize = 12
-					pill.Parent = badgeRow
-					makeCorner(pill, 6)
-					makeStroke(pill, 1.8)
-					makeTextStroke(pill, 1.4)
-					local pPad = Instance.new("UIPadding")
-					pPad.PaddingLeft = UDim.new(0, 8)
-					pPad.PaddingRight = UDim.new(0, 8)
-					pPad.Parent = pill
+					local pTxt = Instance.new("TextLabel")
+					pTxt.LayoutOrder = 2
+					pTxt.Size = UDim2.fromOffset(0, 24)
+					pTxt.AutomaticSize = Enum.AutomaticSize.X
+					pTxt.BackgroundTransparency = 1
+					pTxt.Text = txt
+					pTxt.TextColor3 = Color3.new(1, 1, 1)
+					pTxt.Font = Enum.Font.FredokaOne
+					pTxt.TextSize = 13
+					pTxt.Interactable = false
+					pTxt.Parent = pill
+					makeTextStroke(pTxt, 1.1, Color3.fromRGB(10, 14, 24))
 				end
 
-				addStatBadge(1, Color3.fromRGB(46, 152, 255), FormatUtil.Multiplier(mountMult) .. "x Speed", RewardConfig.ICONS.Speed)
+				addStatBadge(1, Color3.fromRGB(28, 128, 236), FormatUtil.Multiplier(mountMult) .. "x Speed", RewardConfig.ICONS.Speed)
 				local traitText = if animal.mutation ~= "None" then ("✨ " .. animal.mutation) else ("⭐ " .. (if spec then spec.rarity else "Common"))
-				addStatBadge(2, Color3.fromRGB(168, 86, 242), traitText)
+				addStatBadge(2, Color3.fromRGB(142, 62, 224), traitText)
 			end
 		end
+		refreshRideBestButtons()
 	else
 		local pendingList: { Types.CrateInstance } = {}
 		for _, c in pairs(profile.pendingCrates) do
