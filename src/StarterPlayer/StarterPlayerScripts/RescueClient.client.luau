@@ -462,9 +462,18 @@ Remotes.Get("PullProgressSync").OnClientEvent:Connect(function(data)
 end)
 
 local function toggleSlowMode()
-	isSlowMode = not isSlowMode
-	localPlayer:SetAttribute("SlowMode", isSlowMode)
-	Remotes.Get("SetMovementState"):FireServer("SlowMode", isSlowMode)
+	local nextState = not (localPlayer:GetAttribute("SlowMode") == true)
+	isSlowMode = nextState
+	localPlayer:SetAttribute("SlowMode", nextState)
+	Remotes.Get("SetMovementState"):FireServer("SlowMode", nextState)
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if hum and nextState
+		and localPlayer:GetAttribute("FrozenByAdmin") ~= true
+		and localPlayer:GetAttribute("OnTreadmill") ~= true
+		and os.clock() >= (tonumber(localPlayer:GetAttribute("StunnedUntil")) or 0) then
+		hum.WalkSpeed = GameConfig.SPEED.BASE_WALK_SPEED
+	end
 end
 
 UserInputService.InputBegan:Connect(function(input, gp)

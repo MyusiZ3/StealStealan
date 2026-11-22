@@ -107,6 +107,9 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	if player:GetAttribute("OnTreadmill") == true then
 		return 0
 	end
+	if player:GetAttribute("SlowMode") == true then
+		return GameConfig.SPEED.BASE_WALK_SPEED
+	end
 	local profile = DataService.GetProfile(player)
 	if not profile then
 		return GameConfig.SPEED.BASE_WALK_SPEED
@@ -135,9 +138,6 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 		end
 	end
 
-	if player:GetAttribute("SlowMode") == true then
-		total *= GameConfig.SPEED.SLOW_MODE_MULTIPLIER
-	end
 	if player:GetAttribute("AdminSuperSpeed") == true then
 		total = math.max(total, 140)
 	end

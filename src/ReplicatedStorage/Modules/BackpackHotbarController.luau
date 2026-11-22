@@ -442,6 +442,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	local customPins: { [number]: PinnedSlotItem } = {}
 	local pinsInitialized = false
 	local knownPinUids: { [string]: boolean } = {}
+	local manuallyUnpinned: { [string]: boolean } = {}
 	local selectedSlot = 0 -- 0=none, 1=lasso, 2=vehicle, 3..9=custom
 	local activeTab: "All" | "Pets" | "Crates" | "Locked" | "Gear" = "All"
 	local sortMode: "Rarest" | "Income" | "Newest" = "Rarest"
@@ -659,25 +660,53 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		return list, byKey
 	end
 
-	local function reconcilePins(byKey: { [string]: ItemDescriptor }, itemList: { ItemDescriptor })
+	local function compactCustomPins(byKey: { [string]: ItemDescriptor }?): ({ PinnedSlotItem }, { [string]: boolean })
+		local compacted: { PinnedSlotItem } = {}
 		local seen: { [string]: boolean } = {}
-		local hasPinnedPet = false
 		for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
 			local p = customPins[s]
 			if p then
 				local dKey = p.kind .. ":" .. p.uid
-				if not byKey[dKey] or seen[dKey] then
-					customPins[s] = nil
-				else
+				if (not byKey or byKey[dKey]) and not seen[dKey] then
 					seen[dKey] = true
-					if p.kind == "Pet" then
-						hasPinnedPet = true
-					end
+					table.insert(compacted, p)
 				end
 			end
+			customPins[s] = nil
 		end
+		for i, p in ipairs(compacted) do
+			customPins[CUSTOM_SLOT_MIN + i - 1] = p
+		end
+		return compacted, seen
+	end
 
-		-- Collect crates (newest first) + top pets
+	local function findFirstEmptyCustomSlot(): number?
+		for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
+			if not customPins[s] then
+				return s
+			end
+		end
+		return nil
+	end
+
+	local function findPinnedSlotByUid(kind: string, uid: string): number?
+		for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
+			local p = customPins[s]
+			if p and p.kind == kind and p.uid == uid then
+				return s
+			end
+		end
+		return nil
+	end
+
+	local function reconcilePins(byKey: { [string]: ItemDescriptor }, itemList: { ItemDescriptor })
+		local selectedPinBefore: PinnedSlotItem? = if selectedSlot >= CUSTOM_SLOT_MIN and selectedSlot <= CUSTOM_SLOT_MAX
+			then customPins[selectedSlot]
+			else nil
+
+		local _, seen = compactCustomPins(byKey)
+
+		-- Sort Crates before Pets; within kind, rarest / highest income / newest first
 		local cratesAndPets: { ItemDescriptor } = {}
 		for _, d in ipairs(itemList) do
 			if d.kind == "Crate" or d.kind == "Pet" then
@@ -691,41 +720,67 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			if a.sortTier ~= b.sortTier then
 				return a.sortTier > b.sortTier
 			end
-			return a.sortIncome > b.sortIncome
+			if math.abs(a.sortIncome - b.sortIncome) > 0.01 then
+				return a.sortIncome > b.sortIncome
+			end
+			if a.sortTime ~= b.sortTime then
+				return a.sortTime > b.sortTime
+			end
+			return a.uid < b.uid
 		end)
 
+		local newCrates: { ItemDescriptor } = {}
 		if not pinsInitialized then
 			pinsInitialized = true
 			for _, d in ipairs(cratesAndPets) do
 				knownPinUids[d.uid] = true
-				if d.kind == "Crate" or (d.kind == "Pet" and not hasPinnedPet) then
-					for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-						if not customPins[s] and not seen[d.key] then
-							customPins[s] = { kind = d.kind :: "Crate" | "Pet", uid = d.uid }
-							seen[d.key] = true
-							if d.kind == "Pet" then
-								hasPinnedPet = true
-							end
-							break
-						end
-					end
-				end
 			end
 		else
 			for _, d in ipairs(cratesAndPets) do
 				if not knownPinUids[d.uid] then
 					knownPinUids[d.uid] = true
-					if d.kind == "Crate" and not seen[d.key] then
-						for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-							if not customPins[s] then
-								customPins[s] = { kind = "Crate", uid = d.uid }
-								seen[d.key] = true
-								break
-							end
+					if d.kind == "Crate" then
+						manuallyUnpinned[d.key] = nil
+						table.insert(newCrates, d)
+					end
+				end
+			end
+		end
+
+		-- Newly rescued/received Crates replace a trailing Pet if slots 3..9 are full
+		for _, d in ipairs(newCrates) do
+			if not seen[d.key] then
+				local emptyS = findFirstEmptyCustomSlot()
+				if emptyS then
+					customPins[emptyS] = { kind = "Crate", uid = d.uid }
+					seen[d.key] = true
+				else
+					for s = CUSTOM_SLOT_MAX, CUSTOM_SLOT_MIN, -1 do
+						local cur = customPins[s]
+						if cur and cur.kind == "Pet" then
+							customPins[s] = { kind = "Crate", uid = d.uid }
+							seen[d.key] = true
+							break
 						end
 					end
 				end
 			end
+		end
+
+		-- Auto-fill remaining empty slots left-to-right from available Crates & Pets
+		for _, d in ipairs(cratesAndPets) do
+			local emptyS = findFirstEmptyCustomSlot()
+			if not emptyS then
+				break
+			end
+			if not seen[d.key] and not manuallyUnpinned[d.key] then
+				customPins[emptyS] = { kind = d.kind :: "Crate" | "Pet", uid = d.uid }
+				seen[d.key] = true
+			end
+		end
+
+		if selectedPinBefore then
+			selectedSlot = findPinnedSlotByUid(selectedPinBefore.kind, selectedPinBefore.uid) or 0
 		end
 	end
 
@@ -1022,22 +1077,39 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		local pKind = state.desc.kind
 		if (pKind == "Pet" or pKind == "Crate") and dropSlot then
 			local kindTyped = pKind :: "Crate" | "Pet"
-			if state.fromSlot then
-				local prev = customPins[dropSlot]
-				customPins[dropSlot] = { kind = kindTyped, uid = state.desc.uid }
-				customPins[state.fromSlot] = prev
-				if selectedSlot == state.fromSlot then
-					selectedSlot = dropSlot
-				end
-			else
-				for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-					local existing = customPins[s]
-					if existing and existing.uid == state.desc.uid then
-						customPins[s] = nil
+			manuallyUnpinned[state.desc.key] = nil
+			local sourceSlot = state.fromSlot or findPinnedSlotByUid(kindTyped, state.desc.uid)
+			if sourceSlot then
+				local targetPin = customPins[dropSlot]
+				local draggedPin = customPins[sourceSlot]
+				if targetPin then
+					customPins[dropSlot] = draggedPin
+					customPins[sourceSlot] = targetPin
+					if selectedSlot == sourceSlot then
+						selectedSlot = dropSlot
+					elseif selectedSlot == dropSlot then
+						selectedSlot = sourceSlot
+					end
+				elseif draggedPin then
+					-- Moving onto an empty trailing slot compacts left and places at end (no left gap)
+					local selPinBefore: PinnedSlotItem? = if selectedSlot >= CUSTOM_SLOT_MIN and selectedSlot <= CUSTOM_SLOT_MAX
+						then customPins[selectedSlot]
+						else nil
+					customPins[sourceSlot] = nil
+					compactCustomPins(nil)
+					local endSlot = findFirstEmptyCustomSlot() or CUSTOM_SLOT_MAX
+					customPins[endSlot] = draggedPin
+					if selPinBefore then
+						selectedSlot = findPinnedSlotByUid(selPinBefore.kind, selPinBefore.uid) or 0
 					end
 				end
+			elseif customPins[dropSlot] then
 				customPins[dropSlot] = { kind = kindTyped, uid = state.desc.uid }
 				selectedSlot = dropSlot
+			else
+				local firstEmpty = findFirstEmptyCustomSlot() or dropSlot
+				customPins[firstEmpty] = { kind = kindTyped, uid = state.desc.uid }
+				selectedSlot = firstEmpty
 			end
 			deps.playClickSFX()
 			destroyDragGhost()
@@ -1048,15 +1120,16 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			end
 			return
 		elseif state.fromSlot and invWindow.Visible and isScreenPtInObj(loc, invWindow, 8) then
-			-- Unpin when dragged back into Inventory window
+			-- Unpin when dragged back into Inventory window, then compact & backfill right away
+			manuallyUnpinned[state.desc.key] = true
 			customPins[state.fromSlot] = nil
 			if selectedSlot == state.fromSlot then
 				selectedSlot = 0
-				syncHeldToServer()
 			end
 			deps.playClickSFX()
 			destroyDragGhost()
 			renderHotbarFn()
+			syncHeldToServer()
 			if deps.getCurrentModal() == "Inventory" then
 				renderInventoryFn()
 			end
@@ -1344,16 +1417,9 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			Remotes.Get("EquipVehicle"):FireServer(d.uid)
 			return
 		elseif d.kind == "Crate" then
-			local targetSlot: number? = nil
-			for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-				if customPins[s] and customPins[s].uid == d.uid then
-					targetSlot = s
-					break
-				elseif not customPins[s] and not targetSlot then
-					targetSlot = s
-				end
-			end
-			local sNum = targetSlot or CUSTOM_SLOT_MAX
+			manuallyUnpinned[d.key] = nil
+			local existingSlot = findPinnedSlotByUid("Crate", d.uid)
+			local sNum = existingSlot or findFirstEmptyCustomSlot() or CUSTOM_SLOT_MAX
 			customPins[sNum] = { kind = "Crate", uid = d.uid }
 			selectedSlot = sNum
 			if localPlayer:GetAttribute("IsRidingVehicle") == true then
@@ -1388,18 +1454,11 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				return
 			end
 
-			local targetSlot: number? = nil
-			for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-				if customPins[s] and customPins[s].uid == d.uid then
-					targetSlot = s
-					break
-				elseif not customPins[s] and not targetSlot then
-					targetSlot = s
-				end
-			end
-			local sNum = targetSlot or CUSTOM_SLOT_MAX
+			manuallyUnpinned[d.key] = nil
+			local existingSlot = findPinnedSlotByUid("Pet", d.uid)
+			local sNum = existingSlot or findFirstEmptyCustomSlot() or CUSTOM_SLOT_MAX
 			customPins[sNum] = { kind = "Pet", uid = d.uid }
-			selectedSlot = if selectedSlot == sNum and customPins[sNum].uid == d.uid then 0 else sNum
+			selectedSlot = if existingSlot ~= nil and selectedSlot == existingSlot then 0 else sNum
 			renderHotbarFn()
 			syncHeldToServer()
 			renderInventoryFn()

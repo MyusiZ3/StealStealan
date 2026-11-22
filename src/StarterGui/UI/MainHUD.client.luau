@@ -403,56 +403,7 @@ do
 		return btn
 	end
 
-	local bpBtn = makeTopBarCircleButton("TopBarBackpackButton", 1)
-	do
-		local handle = Instance.new("Frame")
-		handle.Name = "Handle"
-		handle.Size = UDim2.fromScale(0.24, 0.14)
-		handle.Position = UDim2.fromScale(0.38, 0.19)
-		handle.BackgroundTransparency = 1
-		handle.Active = false
-		handle.Interactable = false
-		handle.Parent = bpBtn
-		makeCorner(handle, 3)
-		makeStroke(handle, 1.8, Color3.new(1, 1, 1))
-
-		local packBody = Instance.new("Frame")
-		packBody.Name = "PackBody"
-		packBody.Size = UDim2.fromScale(0.44, 0.48)
-		packBody.Position = UDim2.fromScale(0.28, 0.30)
-		packBody.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-		packBody.BackgroundTransparency = 0.55
-		packBody.Active = false
-		packBody.Interactable = false
-		packBody.Parent = bpBtn
-		makeCorner(packBody, 5)
-		makeStroke(packBody, 1.8, Color3.new(1, 1, 1))
-
-		local clasp = Instance.new("Frame")
-		clasp.Name = "Clasp"
-		clasp.Size = UDim2.fromScale(0.32, 0.12)
-		clasp.Position = UDim2.fromScale(0.34, 0.24)
-		clasp.BackgroundColor3 = Color3.new(1, 1, 1)
-		clasp.BackgroundTransparency = 0.10
-		clasp.BorderSizePixel = 0
-		clasp.Active = false
-		clasp.Interactable = false
-		clasp.Parent = packBody
-		makeCorner(clasp, 2)
-
-		local pocket = Instance.new("Frame")
-		pocket.Name = "Pocket"
-		pocket.Size = UDim2.fromScale(0.66, 0.42)
-		pocket.Position = UDim2.fromScale(0.17, 0.48)
-		pocket.BackgroundTransparency = 1
-		pocket.Active = false
-		pocket.Interactable = false
-		pocket.Parent = packBody
-		makeCorner(pocket, 3)
-		makeStroke(pocket, 1.6, Color3.new(1, 1, 1))
-	end
-
-	local btn = makeTopBarCircleButton("TopBarSettingsButton", 2)
+	local btn = makeTopBarCircleButton("TopBarSettingsButton", 1)
 	btn.Text = "⚙️"
 	btn.TextColor3 = Color3.fromRGB(238, 244, 255)
 	btn.TextSize = 20
@@ -468,12 +419,8 @@ do
 			else 46
 		local sz = math.clamp(math.floor(barH - 8), 32, 42)
 		local topY = math.clamp(math.round((barH - sz) * 0.5), 4, 10)
-		topBarPillRow.Size = UDim2.fromOffset(sz * 2 + 8, sz)
+		topBarPillRow.Size = UDim2.fromOffset(sz, sz)
 		topBarPillRow.Position = UDim2.fromOffset(6, topY)
-		local bpBtn = topBarPillRow:FindFirstChild("TopBarBackpackButton")
-		if bpBtn and bpBtn:IsA("GuiObject") then
-			bpBtn.Size = UDim2.fromOffset(sz, sz)
-		end
 		settingsTopBtn.Size = UDim2.fromOffset(sz, sz)
 		settingsTopBtn.TextSize = math.round(sz * 0.52)
 	end
@@ -1041,6 +988,8 @@ do
 	slowKnob.Size = UDim2.fromOffset(20, 18)
 	slowKnob.Position = UDim2.fromOffset(4, 4)
 	slowKnob.BackgroundColor3 = Color3.fromRGB(218, 46, 46)
+	slowKnob.Active = false
+	slowKnob.Interactable = false
 	slowKnob.Parent = slowSwitchTrack
 	makeCorner(slowKnob, 4)
 	makeStroke(slowKnob, 1.8)
@@ -1050,19 +999,33 @@ do
 	slowText.TextSize = 14
 	slowText.TextXAlignment = Enum.TextXAlignment.Left
 
+	local slowLabelBtn = Instance.new("TextButton")
+	slowLabelBtn.Name = "SlowModeLabelButton"
+	slowLabelBtn.Size = UDim2.fromOffset(92, 26)
+	slowLabelBtn.Position = UDim2.fromOffset(66, 176)
+	slowLabelBtn.BackgroundTransparency = 1
+	slowLabelBtn.Text = ""
+	slowLabelBtn.ZIndex = 4
+	slowLabelBtn.Parent = leftStack
+
 	local function updateSlowModeVisual(on: boolean)
+		slowSwitchTrack.BackgroundColor3 = if on then Color3.fromRGB(48, 128, 48) else Color3.fromRGB(56, 72, 22)
 		slowKnob.Position = if on then UDim2.fromOffset(32, 4) else UDim2.fromOffset(4, 4)
 		slowKnob.BackgroundColor3 = if on then Color3.fromRGB(72, 224, 72) else Color3.fromRGB(218, 46, 46)
 	end
 
-	slowSwitchTrack.MouseButton1Click:Connect(function()
+	local function fireSlowModeToggle()
 		localPlayer:SetAttribute("ToggleSlowModeRequest", not (localPlayer:GetAttribute("ToggleSlowModeRequest") == true))
-	end)
+	end
+
+	slowSwitchTrack.MouseButton1Click:Connect(fireSlowModeToggle)
+	slowLabelBtn.MouseButton1Click:Connect(fireSlowModeToggle)
 	localPlayer.AttributeChanged:Connect(function(attr)
 		if attr == "SlowMode" then
 			updateSlowModeVisual(localPlayer:GetAttribute("SlowMode") == true)
 		end
 	end)
+	updateSlowModeVisual(localPlayer:GetAttribute("SlowMode") == true)
 
 	local function refreshRebirthBadge()
 		if not profile then
@@ -1413,31 +1376,6 @@ do
 	speedMultLbl.TextXAlignment = Enum.TextXAlignment.Left
 	speedMultLbl.Active = false
 	speedMultLbl.Interactable = false
-
-	do
-		local srcPill = Instance.new("TextLabel")
-		srcPill.Name = "SpeedSourcePill"
-		srcPill.LayoutOrder = 4
-		srcPill.Size = UDim2.fromOffset(0, 20)
-		srcPill.AutomaticSize = Enum.AutomaticSize.X
-		srcPill.BackgroundColor3 = Color3.fromRGB(28, 88, 168)
-		srcPill.BackgroundTransparency = 0.14
-		srcPill.Text = "⚡ x1"
-		srcPill.TextColor3 = Color3.new(1, 1, 1)
-		srcPill.Font = Enum.Font.FredokaOne
-		srcPill.TextSize = 11
-		srcPill.Active = false
-		srcPill.Interactable = false
-		srcPill.Visible = false
-		srcPill.Parent = speedRow
-		makeCorner(srcPill, 10)
-		makeStroke(srcPill, 1.4, Color3.fromRGB(110, 220, 255))
-		makeTextStroke(srcPill, 1.4)
-		local pPad = Instance.new("UIPadding")
-		pPad.PaddingLeft = UDim.new(0, 7)
-		pPad.PaddingRight = UDim.new(0, 7)
-		pPad.Parent = srcPill
-	end
 
 	-- 3. Cash Row
 	cashRow = Instance.new("Frame")
@@ -5489,15 +5427,6 @@ if leftUI.managePetsBtn then
 		openModal("Inventory")
 	end)
 end
-do
-	local bpBtn = topBarPillRow:FindFirstChild("TopBarBackpackButton")
-	if bpBtn and bpBtn:IsA("TextButton") then
-		bpBtn.MouseButton1Click:Connect(function()
-			playClickSFX()
-			openModal("Inventory")
-		end)
-	end
-end
 settingsTopBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	openModal("Settings")
@@ -5553,7 +5482,8 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		or attrName == "CashMult"
 		or attrName == "IncomePerSec"
 		or attrName == "Coins"
-		or attrName == "Rebirths" then
+		or attrName == "Rebirths"
+		or attrName == "SlowMode" then
 		if attrName == "IncomePerSec" then
 			local srvInc = tonumber(localPlayer:GetAttribute("IncomePerSec"))
 			if srvInc ~= nil then
@@ -5814,36 +5744,17 @@ refreshSpeedAndCashDisplay = function()
 	local cashMult = if cashMultAttr and cashMultAttr > 0 then cashMultAttr else 1
 
 	currentSpeedMult = effectiveMult
+	local isSlowModeOn = (localPlayer:GetAttribute("SlowMode") == true)
 	speedValLbl.Text = FormatUtil.Number(displayedSpeed)
-	speedMultLbl.Text = "(x" .. FormatUtil.Multiplier(effectiveMult) .. ")"
+	if isSlowModeOn then
+		speedMultLbl.Text = "(SLOW x1)"
+		speedMultLbl.TextColor3 = Color3.fromRGB(255, 196, 72)
+	else
+		speedMultLbl.Text = "(x" .. FormatUtil.Multiplier(effectiveMult) .. ")"
+		speedMultLbl.TextColor3 = Color3.fromRGB(96, 248, 108)
+	end
 	cashValLbl.Text = "$" .. FormatUtil.Number(profile.coins)
 	cashMultLbl.Text = "(x" .. FormatUtil.Multiplier(cashMult) .. ")"
-
-	do
-		local speedRowObj = statsCorner:FindFirstChild("SpeedRow")
-		local srcPill = if speedRowObj then speedRowObj:FindFirstChild("SpeedSourcePill") else nil
-		if srcPill and srcPill:IsA("TextLabel") then
-			local st = srcPill:FindFirstChildOfClass("UIStroke")
-			if isRidingVeh then
-				srcPill.Text = "🚙 x" .. FormatUtil.Multiplier(vehMult)
-				srcPill.BackgroundColor3 = Color3.fromRGB(24, 128, 82)
-				if st then st.Color = Color3.fromRGB(94, 248, 168) end
-				srcPill.Visible = true
-			elseif isRidingPet then
-				srcPill.Text = "🐾 x" .. FormatUtil.Multiplier(mountMult)
-				srcPill.BackgroundColor3 = Color3.fromRGB(24, 124, 148)
-				if st then st.Color = Color3.fromRGB(102, 242, 232) end
-				srcPill.Visible = true
-			elseif trailMult > 1.0 then
-				srcPill.Text = "⚡ x" .. FormatUtil.Multiplier(trailMult)
-				srcPill.BackgroundColor3 = Color3.fromRGB(32, 92, 178)
-				if st then st.Color = Color3.fromRGB(110, 220, 255) end
-				srcPill.Visible = true
-			else
-				srcPill.Visible = false
-			end
-		end
-	end
 
 	if leftUI.refreshRebirthBadge then
 		leftUI.refreshRebirthBadge()
