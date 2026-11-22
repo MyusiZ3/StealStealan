@@ -92,7 +92,7 @@ task.spawn(function()
 	end)
 end)
 
-RunService.Heartbeat:Connect(function(dt: number)
+RunService.Stepped:Connect(function(_, dt: number)
 	local rawDt = math.min(dt, 0.1)
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera

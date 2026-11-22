@@ -4,6 +4,7 @@
 -- KeyframeSequence AnimSaves, 60 FPS procedural animation, and geometry validation.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local AnimalConfig = require(ReplicatedStorage.Config.AnimalConfig)
@@ -229,10 +230,35 @@ function VoxelPets.Build(speciesId: string, sizeRatio: number, mutation: Types.A
 	return model
 end
 
-local cachedJointMaps: { [Model]: { [string]: MotorCacheEntry } } = setmetatable({}, { __mode = "k" }) :: any
+type CachedRigState = {
+	joints: { [string]: MotorCacheEntry },
+	sizeRatio: number,
+	archetype: ArchetypeId,
+	lastAppliedScale: number,
+}
 
-local function getJointMap(model: Model): { [string]: MotorCacheEntry }
-	local cached = cachedJointMaps[model]
+local cachedRigStates: { [Model]: CachedRigState } = setmetatable({}, { __mode = "k" }) :: any
+
+local function resolveArchetype(model: Model): ArchetypeId
+	local archAttr = model:GetAttribute("Archetype")
+	if
+		archAttr == "WingedDrake"
+		or archAttr == "QuadrupedFeline"
+		or archAttr == "QuadrupedBeast"
+		or archAttr == "EasternSerpent"
+		or archAttr == "ArachnidScorpion"
+		or archAttr == "AquaticPlesiosaur"
+		or archAttr == "CataclysmColossus"
+	then
+		return archAttr :: ArchetypeId
+	end
+	local spId = tostring(model:GetAttribute("SpeciesId") or "")
+	local mod = registry[spId]
+	return if mod then mod.Archetype elseif spId == "CelestiaStarCat" then "QuadrupedFeline" else "WingedDrake"
+end
+
+local function getRigState(model: Model): CachedRigState
+	local cached = cachedRigStates[model]
 	if cached then
 		return cached
 	end
@@ -244,8 +270,14 @@ local function getJointMap(model: Model): { [string]: MotorCacheEntry }
 			map[desc.Name] = { motor = desc, baseC0 = baseCF }
 		end
 	end
-	cachedJointMaps[model] = map
-	return map
+	local st: CachedRigState = {
+		joints = map,
+		sizeRatio = tonumber(model:GetAttribute("SizeRatio")) or 1.0,
+		archetype = resolveArchetype(model),
+		lastAppliedScale = -1,
+	}
+	cachedRigStates[model] = st
+	return st
 end
 
 local function scaleCFramePos(cf: CFrame, factor: number): CFrame
@@ -255,15 +287,19 @@ local function scaleCFramePos(cf: CFrame, factor: number): CFrame
 	return CFrame.new(cf.Position * factor) * cf.Rotation
 end
 
+local IDENTITY_CF = CFrame.identity
+
 function VoxelPets.ResetRig(model: Model)
 	if not model or not model.Parent then
 		return
 	end
 	local modelScale = model:GetScale()
-	local joints = getJointMap(model)
-	for _, entry in pairs(joints) do
+	local st = getRigState(model)
+	st.lastAppliedScale = modelScale
+	for _, entry in pairs(st.joints) do
 		if entry.motor.Parent then
 			entry.motor.C0 = scaleCFramePos(entry.baseC0, modelScale)
+			entry.motor.Transform = IDENTITY_CF
 		end
 	end
 end
@@ -272,26 +308,10 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 	if not model or not model.Parent then
 		return
 	end
-	local s = tonumber(model:GetAttribute("SizeRatio")) or 1.0
+	local st = getRigState(model)
 	local modelScale = model:GetScale()
-	local effScale = s * modelScale
-	local archAttr = model:GetAttribute("Archetype")
-	local archetype: ArchetypeId
-	if
-		archAttr == "WingedDrake"
-		or archAttr == "QuadrupedFeline"
-		or archAttr == "QuadrupedBeast"
-		or archAttr == "EasternSerpent"
-		or archAttr == "ArachnidScorpion"
-		or archAttr == "AquaticPlesiosaur"
-		or archAttr == "CataclysmColossus"
-	then
-		archetype = archAttr :: ArchetypeId
-	else
-		local spId = tostring(model:GetAttribute("SpeciesId") or "")
-		local mod = registry[spId]
-		archetype = if mod then mod.Archetype elseif spId == "CelestiaStarCat" then "QuadrupedFeline" else "WingedDrake"
-	end
+	local effScale = st.sizeRatio * modelScale
+	local archetype = st.archetype
 
 	local ph = phase or 0
 	local freq: number
@@ -313,12 +333,31 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 	local u = now * freq + ph
 
 	local deltas = AnimArchetypes.SamplePoseDeltas(mode, u, effScale, archetype)
-	local joints = getJointMap(model)
-	for jName, entry in pairs(joints) do
-		if entry.motor.Parent then
-			local baseScaled = scaleCFramePos(entry.baseC0, modelScale)
-			local d = deltas[jName]
-			entry.motor.C0 = if d then (baseScaled * d) else baseScaled
+	local joints = st.joints
+
+	if RunService:IsRunning() then
+		-- Fast path: mutate ONLY Motor6D.Transform so Roblox never rebuilds the 200+ part rigid assembly every frame!
+		if math.abs(modelScale - st.lastAppliedScale) >= 0.001 then
+			st.lastAppliedScale = modelScale
+			for _, entry in pairs(joints) do
+				if entry.motor.Parent then
+					entry.motor.C0 = scaleCFramePos(entry.baseC0, modelScale)
+				end
+			end
+		end
+		for jName, entry in pairs(joints) do
+			if entry.motor.Parent then
+				entry.motor.Transform = deltas[jName] or IDENTITY_CF
+			end
+		end
+	else
+		-- Edit-mode / static fallback where physics Transform step isn't running
+		for jName, entry in pairs(joints) do
+			if entry.motor.Parent then
+				local baseScaled = scaleCFramePos(entry.baseC0, modelScale)
+				local d = deltas[jName]
+				entry.motor.C0 = if d then (baseScaled * d) else baseScaled
+			end
 		end
 	end
 end

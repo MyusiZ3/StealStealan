@@ -30,6 +30,9 @@ type RoamingEntity = {
 	uid: string,
 	plotIndex: number,
 	model: Model,
+	root: BasePart,
+	rootRelToPivot: CFrame,
+	fastRootMove: boolean,
 	archetype: string,
 	isVoxelRig: boolean,
 	isRainbow: boolean,
@@ -294,6 +297,7 @@ local function rebuildEntities(forceReset: boolean?)
 
 								local entOrbits: { { part: BasePart, radius: number, phase: number, y: number } } = {}
 								local entVfx: { Instance } = {}
+								local hasExtraAnchored = false
 								for _, d in ipairs(model:GetDescendants()) do
 									if d:IsA("BasePart") then
 										if animal.mutation == "Rainbow" and d.Name ~= "Eye" then
@@ -306,6 +310,8 @@ local function rebuildEntities(forceReset: boolean?)
 												phase = tonumber(d:GetAttribute("OrbitPhase")) or 0,
 												y = tonumber(d:GetAttribute("OrbitY")) or 2.2,
 											})
+										elseif d ~= root and d.Anchored then
+											hasExtraAnchored = true
 										end
 									elseif
 										(d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Highlight") or d:IsA("PointLight"))
@@ -315,13 +321,18 @@ local function rebuildEntities(forceReset: boolean?)
 									end
 								end
 
+								local isVoxRig = (model:GetAttribute("VoxelRig") == true)
+								local rootRelToPivot = model:GetPivot():ToObjectSpace(root.CFrame)
 								local initNow = os.clock()
 								local newEnt: RoamingEntity = {
 									uid = animal.uid,
 									plotIndex = plotData.plotIndex,
 									model = model,
+									root = root,
+									rootRelToPivot = rootRelToPivot,
+									fastRootMove = isVoxRig and root.Anchored and (not hasExtraAnchored),
 									archetype = tostring(model:GetAttribute("Archetype") or ""),
-									isVoxelRig = (model:GetAttribute("VoxelRig") == true),
+									isVoxelRig = isVoxRig,
 									isRainbow = (animal.mutation == "Rainbow"),
 									isScrambled = (animal.mutation == "Scrambled"),
 									orbitParts = entOrbits,
@@ -1146,14 +1157,14 @@ local farPetAccum = 0
 local cratePruneAccum = 0
 
 local crateAnimAccum = 0
-local wildCrateAnimAccum = 0
-RunService.Heartbeat:Connect(function(dt: number)
+local petBulkParts: { BasePart } = {}
+local petBulkCFs: { CFrame } = {}
+RunService.Stepped:Connect(function(_, dt: number)
 	local now = os.clock()
 	timerAccum += dt
 	farPetAccum += dt
 	cratePruneAccum += dt
 	crateAnimAccum += dt
-	wildCrateAnimAccum += dt
 	local refreshTimers = timerAccum >= 0.35
 	if refreshTimers then
 		timerAccum = 0
@@ -1165,10 +1176,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local stepPenCrateAnim = crateAnimAccum >= (1 / 20)
 	if stepPenCrateAnim then
 		crateAnimAccum = 0
-	end
-	local stepWildCrateAnim = wildCrateAnimAccum >= (1 / 15)
-	if stepWildCrateAnim then
-		wildCrateAnimAccum = 0
 	end
 	local cam = Workspace.CurrentCamera
 	local camPos = if cam then cam.CFrame.Position else Vector3.zero
@@ -1273,45 +1280,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 
-	-- Subtle periodic struggle animation on nearby wild buried crates (15 Hz & <= 75 studs, skip inside Sanctuary Hub!)
-	if stepWildCrateAnim and (currentSettings :: any).graphicsQuality ~= "Low" and not currentSettings.lowVFX and camPos.Z >= 90 then
-		local gw = Workspace:FindFirstChild("GameWorld")
-		local cratesFolder = if gw then gw:FindFirstChild("ActiveCrates") else nil
-		if cratesFolder then
-			for _, cr in ipairs(cratesFolder:GetChildren()) do
-				if cr:IsA("Model") and cr.PrimaryPart then
-					if not activeCrateBaseCF[cr] then
-						activeCrateBaseCF[cr] = cr:GetPivot()
-					end
-					local baseCF = activeCrateBaseCF[cr]
-					if (baseCF.Position - camPos).Magnitude < 75 then
-						local cycle = (now + math.abs(baseCF.Position.X) * 0.13) % 3.2
-						if cycle < 0.45 then
-							activeCrateAtRest[cr] = false
-							local wob = math.sin(cycle * 28) * 0.12
-							cr:PivotTo(baseCF * CFrame.Angles(wob, 0, wob * 0.8))
-						elseif not activeCrateAtRest[cr] then
-							activeCrateAtRest[cr] = true
-							cr:PivotTo(baseCF)
-						end
-					elseif not activeCrateAtRest[cr] then
-						activeCrateAtRest[cr] = true
-						cr:PivotTo(baseCF)
-					end
-				end
-			end
-		end
-	end
-	if cratePruneAccum >= 1.0 then
-		cratePruneAccum = 0
-		for m in pairs(activeCrateBaseCF) do
-			if not m.Parent then
-				activeCrateBaseCF[m] = nil
-				activeCrateAtRest[m] = nil
-			end
-		end
-	end
-
 	if #activeEntities == 0 then return end
 
 	local curQuality = tostring((currentSettings :: any).graphicsQuality or "Medium")
@@ -1319,7 +1287,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local petCullDist = if isLowQ then 135 elseif curQuality == "Medium" then 185 else 220
 	local petFarDist = if isLowQ then 65 elseif curQuality == "Medium" then 95 else 110
 
-	if #rainbowParts > 0 and (curQuality == "High" or stepFarPets) then
+	-- Distance-culled Rainbow hue cycle (only near Sanctuary Hub at 20 Hz; never wastes CPU in biomes!)
+	if #rainbowParts > 0 and stepFarPets and camPos.Z < 220 then
 		local hueCol = Color3.fromHSV((now * 0.35) % 1, 0.85, 1)
 		for _, p in ipairs(rainbowParts) do
 			if p.Parent then
@@ -1327,6 +1296,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 		end
 	end
+
+	table.clear(petBulkParts)
+	table.clear(petBulkCFs)
+	local bulkCount = 0
 
 	for _, ent in ipairs(activeEntities) do
 		if ent.model and ent.model.Parent then
@@ -1412,18 +1385,30 @@ RunService.Heartbeat:Connect(function(dt: number)
 			if ent.isScrambled and not currentSettings.lowVFX then
 				worldCF = worldCF * CFrame.new(math.sin(now * 38 + ent.phase) * 0.08, 0, math.cos(now * 43) * 0.08)
 			end
-			ent.model:PivotTo(worldCF)
+			if ent.fastRootMove and ent.root.Parent then
+				bulkCount += 1
+				petBulkParts[bulkCount] = ent.root
+				petBulkCFs[bulkCount] = worldCF * ent.rootRelToPivot
+			else
+				ent.model:PivotTo(worldCF)
+			end
 			if #ent.orbitParts > 0 and not currentSettings.lowVFX and entDist <= petCullDist then
 				local basePiv = worldCF
 				for _, orb in ipairs(ent.orbitParts) do
 					if orb.part.Parent then
 						local a = orb.phase + now * 2.2
 						local bob = math.sin(now * 3.4 + orb.phase) * 0.22
-						orb.part.CFrame = basePiv * CFrame.new(math.cos(a) * orb.radius, orb.y + bob, math.sin(a) * orb.radius) * CFrame.Angles(now * 1.4, a, 0)
+						bulkCount += 1
+						petBulkParts[bulkCount] = orb.part
+						petBulkCFs[bulkCount] = basePiv * CFrame.new(math.cos(a) * orb.radius, orb.y + bob, math.sin(a) * orb.radius) * CFrame.Angles(now * 1.4, a, 0)
 					end
 				end
 			end
 		end
+	end
+
+	if bulkCount > 0 then
+		Workspace:BulkMoveTo(petBulkParts, petBulkCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)
 

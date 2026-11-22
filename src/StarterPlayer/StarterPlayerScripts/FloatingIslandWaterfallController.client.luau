@@ -361,12 +361,15 @@ end)
 local MICRO_SWAY_MAX_DIST = 165
 local MICRO_SWAY_INTERVAL = 1 / 15
 
+local bulkParts: { BasePart } = {}
+local bulkCFrames: { CFrame } = {}
+
 local animAccum = 0
 local microSwayAccum = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	local isLowMode = (currentQuality == "Low") or lowVFXEnabled
 	local maxDist = if isLowMode then 200 elseif currentQuality == "Medium" then 320 else 460
-	local stepInterval = if isLowMode then (1 / 15) elseif currentQuality == "Medium" then (1 / 30) else (1 / 45)
+	local stepInterval = if isLowMode then (1 / 12) elseif currentQuality == "Medium" then (1 / 20) else (1 / 30)
 	animAccum += dt
 	microSwayAccum += dt
 	if animAccum < stepInterval then
@@ -381,6 +384,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
 	local camPos = if cam then cam.CFrame.Position else Vector3.new()
+	table.clear(bulkParts)
+	table.clear(bulkCFrames)
+	local bulkCount = 0
 
 	for model, state in pairs(trackedIslands) do
 		if model.Parent == nil then
@@ -436,18 +442,23 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local originCF = anchor.CFrame
 		local s = tonumber(model:GetAttribute("IslandScale")) or 1.0
 
-		-- 1. Continuous Downward & Forward Waterfall Segments (recycled seamlessly with end-fades)
+		-- 1. Continuous Downward & Forward Waterfall Segments (batched via BulkMoveTo!)
 		for _, ws in ipairs(state.waterSegs) do
 			if ws.part.Parent then
 				local p = (now * ws.speed + ws.phase) % 1
 				local curVal = ws.startVal + (ws.endVal - ws.startVal) * p
 				local alpha = smoothEdgeEnvelope(p)
 				local shimmer = 0.04 * math.sin(now * 6.5 + ws.phase * 14.0)
-				ws.part.Transparency = math.clamp(1 - (1 - ws.baseTrans) * alpha + shimmer, 0.02, 1)
+				local nextTrans = math.clamp(1 - (1 - ws.baseTrans) * alpha + shimmer, 0.02, 1)
+				if math.abs(ws.part.Transparency - nextTrans) >= 0.025 then
+					ws.part.Transparency = nextTrans
+				end
+				bulkCount += 1
+				bulkParts[bulkCount] = ws.part
 				if ws.isForward then
-					ws.part.CFrame = originCF * CFrame.new(ws.lx * s, ws.ly * s, curVal * s)
+					bulkCFrames[bulkCount] = originCF * CFrame.new(ws.lx * s, ws.ly * s, curVal * s)
 				else
-					ws.part.CFrame = originCF * CFrame.new(ws.lx * s, curVal * s, ws.lz * s)
+					bulkCFrames[bulkCount] = originCF * CFrame.new(ws.lx * s, curVal * s, ws.lz * s)
 				end
 			end
 		end
@@ -460,8 +471,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 				local curY = dr.startY + (dr.endY - dr.startY) * fallP
 				local curZ = dr.lz + dr.outArcZ * math.sin(p * math.pi * 0.72)
 				local alpha = smoothEdgeEnvelope(p)
-				dr.part.Transparency = math.clamp(1 - (1 - dr.baseTrans) * alpha, 0, 1)
-				dr.part.CFrame = originCF * CFrame.new(dr.lx * s, curY * s, curZ * s) * CFrame.Angles(p * 4.2, p * 3.1, 0)
+				local nextTrans = math.clamp(1 - (1 - dr.baseTrans) * alpha, 0, 1)
+				if math.abs(dr.part.Transparency - nextTrans) >= 0.025 then
+					dr.part.Transparency = nextTrans
+				end
+				bulkCount += 1
+				bulkParts[bulkCount] = dr.part
+				bulkCFrames[bulkCount] = originCF * CFrame.new(dr.lx * s, curY * s, curZ * s) * CFrame.Angles(p * 4.2, p * 3.1, 0)
 			end
 		end
 
@@ -472,8 +488,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 				local scaleMul = 0.55 + p * 1.25
 				rp.part.Size = Vector3.new(rp.baseSX * scaleMul, rp.baseSY, rp.baseSZ * scaleMul)
 				local baseRot = rp.baseCF - rp.baseCF.Position
-				rp.part.CFrame = originCF * CFrame.new(rp.baseCF.Position * s) * baseRot
-				rp.part.Transparency = math.clamp(0.32 + p * 0.66, 0.2, 1)
+				bulkCount += 1
+				bulkParts[bulkCount] = rp.part
+				bulkCFrames[bulkCount] = originCF * CFrame.new(rp.baseCF.Position * s) * baseRot
+				local nextTrans = math.clamp(0.32 + p * 0.66, 0.2, 1)
+				if math.abs(rp.part.Transparency - nextTrans) >= 0.025 then
+					rp.part.Transparency = nextTrans
+				end
 			end
 		end
 
@@ -484,7 +505,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 					local pivotCF = originCF * CFrame.new(vn.px * s, vn.py * s, vn.pz * s)
 					local rx = math.sin(now * 1.35 + vn.phase) * vn.amp
 					local rz = math.cos(now * 1.05 + vn.phase) * vn.amp * 0.75
-					vn.part.CFrame = pivotCF * CFrame.Angles(rx, 0, rz) * CFrame.new(0, -vn.halfLen * s, 0)
+					bulkCount += 1
+					bulkParts[bulkCount] = vn.part
+					bulkCFrames[bulkCount] = pivotCF * CFrame.Angles(rx, 0, rz) * CFrame.new(0, -vn.halfLen * s, 0)
 				end
 			end
 
@@ -494,7 +517,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 					local baseRot = lf.baseLocalCF - lf.baseLocalCF.Position
 					local rx = math.sin(now * 1.55 + lf.phase) * 0.032
 					local rz = math.cos(now * 1.25 + lf.phase) * 0.028
-					lf.part.CFrame = originCF * CFrame.new(lf.baseLocalCF.Position * s) * baseRot * CFrame.Angles(rx, 0, rz)
+					bulkCount += 1
+					bulkParts[bulkCount] = lf.part
+					bulkCFrames[bulkCount] = originCF * CFrame.new(lf.baseLocalCF.Position * s) * baseRot * CFrame.Angles(rx, 0, rz)
 				end
 			end
 		end
@@ -505,8 +530,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 				local bobY = math.sin(now * 1.2 + rk.phase) * rk.bobAmp
 				local baseRot = rk.baseLocalCF - rk.baseLocalCF.Position
 				local yaw = math.sin(now * 0.42 + rk.phase) * 0.08
-				rk.part.CFrame = originCF * CFrame.new((rk.baseLocalCF.Position + Vector3.new(0, bobY, 0)) * s) * baseRot * CFrame.Angles(0, yaw, 0)
+				bulkCount += 1
+				bulkParts[bulkCount] = rk.part
+				bulkCFrames[bulkCount] = originCF * CFrame.new((rk.baseLocalCF.Position + Vector3.new(0, bobY, 0)) * s) * baseRot * CFrame.Angles(0, yaw, 0)
 			end
 		end
+	end
+
+	if bulkCount > 0 then
+		Workspace:BulkMoveTo(bulkParts, bulkCFrames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)

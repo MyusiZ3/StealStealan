@@ -1059,7 +1059,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local mountRot = CFrame.lookAt(Vector3.zero, flatLook) * CFrame.Angles(mountSmoothPitch, 0, mountSmoothBank)
 		local anchorOffsetWorld: Vector3
 		if isVoxelRig and activeMountRootJoint and activeMountAnchor then
-			local anchorRelPivot = activeMountRootRelPivot * (activeMountRootJoint.C0 * activeMountRootJoint.C1:Inverse()) * activeMountAnchor.CFrame
+			local anchorRelPivot = activeMountRootRelPivot * (activeMountRootJoint.C0 * activeMountRootJoint.Transform * activeMountRootJoint.C1:Inverse()) * activeMountAnchor.CFrame
 			anchorOffsetWorld = (mountRot * anchorRelPivot).Position
 		elseif activeMountAnchor then
 			anchorOffsetWorld = (mountRot * activeMountLegacyAnchorRelPivot).Position

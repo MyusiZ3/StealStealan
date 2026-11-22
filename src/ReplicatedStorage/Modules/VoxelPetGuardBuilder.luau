@@ -7,6 +7,8 @@
 -- Higher biome tiers scale dramatically taller, broader, more ornate, and more menacing.
 -- Pure Roblox Parts (Anchored, CanCollide = false by default, zero external asset IDs).
 
+local RunService = game:GetService("RunService")
+
 local VoxelPetGuardBuilder = {}
 
 export type GuardPalette = {
@@ -1064,7 +1066,9 @@ local function getJointMap(model: Model): { [string]: MotorCacheEntry }
 	return map
 end
 
---- Steps all Motor6D joints smoothly for a rigged Guard Model using a 60 FPS procedural cycle.
+local IDENTITY_CF = CFrame.identity
+
+--- Steps all Motor6D joints smoothly for a rigged Guard Model using Motor6D.Transform (zero rigid-assembly rebuild!).
 function VoxelPetGuardBuilder.StepRig(
 	model: Model,
 	mode: GuardAnimMode,
@@ -1080,15 +1084,29 @@ function VoxelPetGuardBuilder.StepRig(
 	local deltas = VoxelPetGuardBuilder.SamplePoseDeltas(mode, u, s, tier, attackProgress)
 	local joints = getJointMap(model)
 	local alpha = math.clamp(blendAlpha or 1.0, 0.05, 1.0)
-	for jName, entry in pairs(joints) do
-		local m = entry.motor
-		if m.Parent then
-			local d = deltas[jName]
-			local targetC0 = if d then (entry.baseC0 * d) else entry.baseC0
-			if alpha >= 0.99 then
-				m.C0 = targetC0
-			else
-				m.C0 = m.C0:Lerp(targetC0, alpha)
+	if RunService:IsRunning() then
+		for jName, entry in pairs(joints) do
+			local m = entry.motor
+			if m.Parent then
+				local targetD = deltas[jName] or IDENTITY_CF
+				if alpha >= 0.99 then
+					m.Transform = targetD
+				else
+					m.Transform = m.Transform:Lerp(targetD, alpha)
+				end
+			end
+		end
+	else
+		for jName, entry in pairs(joints) do
+			local m = entry.motor
+			if m.Parent then
+				local d = deltas[jName]
+				local targetC0 = if d then (entry.baseC0 * d) else entry.baseC0
+				if alpha >= 0.99 then
+					m.C0 = targetC0
+				else
+					m.C0 = m.C0:Lerp(targetC0, alpha)
+				end
 			end
 		end
 	end
@@ -1103,6 +1121,7 @@ function VoxelPetGuardBuilder.ResetRig(model: Model)
 	for _, entry in pairs(joints) do
 		if entry.motor.Parent then
 			entry.motor.C0 = entry.baseC0
+			entry.motor.Transform = IDENTITY_CF
 		end
 	end
 end
