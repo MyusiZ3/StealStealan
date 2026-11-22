@@ -357,6 +357,48 @@ local function populateReelCardViewport(holder: Frame, tpl: ReelThumbTemplate?)
 	vp.CurrentCamera = cam
 end
 
+local function applySilhouetteStyle(model: Model, rimCol: Color3)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.CastShadow = false
+			if d.Transparency < 0.99 then
+				d.Color = Color3.fromRGB(12, 16, 30)
+				d.Material = Enum.Material.SmoothPlastic
+				d.Transparency = 0.06
+			end
+		elseif
+			d:IsA("JointInstance")
+			or d:IsA("WeldConstraint")
+			or d:IsA("Decal")
+			or d:IsA("Texture")
+			or d:IsA("ParticleEmitter")
+			or d:IsA("Beam")
+			or d:IsA("Trail")
+			or d:IsA("PointLight")
+			or d:IsA("SurfaceLight")
+			or d:IsA("SpotLight")
+			or d:IsA("Sparkles")
+			or d:IsA("Fire")
+			or d:IsA("Smoke")
+			or d:IsA("Highlight")
+		then
+			d:Destroy()
+		end
+	end
+	local hl = Instance.new("Highlight")
+	hl.Name = "SilhouetteHighlight"
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.FillColor = Color3.fromRGB(10, 14, 28)
+	hl.FillTransparency = 0.08
+	hl.OutlineColor = rimCol:Lerp(Color3.new(1, 1, 1), 0.36)
+	hl.OutlineTransparency = 0
+	hl.Parent = model
+end
+
 local function spawnLiveHeroPet(
 	stage: Model,
 	speciesId: string,
@@ -874,7 +916,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	rHeader.Size = UDim2.new(1, -36, 1, 0)
 	rHeader.Position = UDim2.fromOffset(32, 0)
 	rHeader.BackgroundTransparency = 1
-	rHeader.Text = "Rolling Pet..."
+	rHeader.Text = "Rolling Mutation..."
 	rHeader.TextColor3 = Color3.new(1, 1, 1)
 	rHeader.Font = Enum.Font.FredokaOne
 	rHeader.TextSize = 18
@@ -1510,6 +1552,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	local conns: { RBXScriptConnection } = {}
 	local tempCrate: Model? = nil
 	local tempPet: Model? = nil
+	local tempSilhouette: Model? = nil
 	local thumbTemplates: { [string]: ReelThumbTemplate } = {}
 
 	table.insert(conns, ui.skipBtn.MouseButton1Click:Connect(function()
@@ -1566,6 +1609,9 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		end
 		if tempPet and tempPet.Parent then
 			tempPet:Destroy()
+		end
+		if tempSilhouette and tempSilhouette.Parent then
+			tempSilhouette:Destroy()
 		end
 		if tempVfx.Parent then
 			tempVfx:Destroy()
@@ -1882,40 +1928,27 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			ui.rouletteWrap.Visible = false
 		end
 
-		-- PHASE 2A: Roll Pet Species inside this Tier (3D Pet Thumbnails, Locks onto Server Species)
+		-- PHASE 2A: Crate Burst -> 3D Pet Silhouette Teaser on Pedestal (NO UI Reel)
 		local totalCards = 22
 		local winIdx = 18
-		local spPool = getSpeciesPoolForTier(rarity, params.speciesId)
-		local petCards: { ReelCardSpec } = {}
-		for i = 1, totalCards do
-			local cardSpec = if i == winIdx and spec then spec else spPool[((i + tier - 1) % #spPool) + 1]
-			local cRarity = tostring(cardSpec.rarity or rarity)
-			local cCol = (GameConfig.RARITY_COLORS :: any)[cRarity] or rarCol
-			table.insert(petCards, {
-				title = cardSpec.name,
-				subTitle = cRarity,
-				speciesId = cardSpec.id,
-				mutation = "None",
-				color = cCol,
-				readoutText = string.upper(cardSpec.name) .. "  •  " .. string.upper(cRarity),
-			})
-		end
-
 		local petYawNow = 0.24
 		local baseCamDist = 11.6
 		local baseCamHeight = pedestalBasePos.Y + 4.1
-		populateAndSpinReel(petCards, "Rolling Pet...", UDim2.fromScale(0.5, 0.48), winIdx, 1.45, function(el: number, a: number)
-			local sweepA = 1 - math.pow(1 - a, 2.2)
-			local yaw = sweepA * 0.24
-			local dist = 15.0 - sweepA * 3.4
-			local camY = pedestalBasePos.Y + 4.4 - sweepA * 0.3
+
+		-- Sub-step A: Crate Lift & Squash Burst (0.36s)
+		local burstDur = 0.36
+		local burstStart = os.clock()
+		while not aborted and (os.clock() - burstStart) < burstDur do
+			local el = os.clock() - burstStart
+			local a = math.clamp(el / burstDur, 0, 1)
+			local easeA = 1 - math.pow(1 - a, 2)
+			local yaw = easeA * 0.10
+			local dist = 15.0 - easeA * 2.0
+			local camY = pedestalBasePos.Y + 4.4 - easeA * 0.15
 			local camPos = pedestalBasePos + Vector3.new(math.sin(yaw) * dist, camY - pedestalBasePos.Y, math.cos(yaw) * dist)
 			local lookPos = pedestalBasePos + Vector3.new(0, 1.65 * sc, 0)
-			petYawNow = yaw
-			baseCamDist = dist
-			baseCamHeight = camY
 			if tempCrate and tempCrate.Parent then
-				local sq = if a > 0.85 then math.max(0.32, 1.0 - ((a - 0.85) / 0.15) * 0.68) else (1 + math.sin(el * 28) * 0.08)
+				local sq = if a > 0.72 then math.max(0.28, 1.0 - ((a - 0.72) / 0.28) * 0.72) else (1 + math.sin(el * 32) * 0.08)
 				tempCrate:PivotTo(crateCF * CFrame.new(0, 0.4 + a * 1.1, 0) * CFrame.Angles(0, a * 4.5, 0))
 				pcall(function()
 					(tempCrate :: Model):ScaleTo(sq)
@@ -1923,10 +1956,11 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			end
 			if cam then
 				cam.CFrame = CFrame.lookAt(camPos, lookPos)
-				cam.FieldOfView = 50 + sweepA * (profile.fovPeak - 50)
+				cam.FieldOfView = 50 + (profile.fovPeak - 50) * (easeA * 0.42)
 			end
 			stepArenaAndDOF(camPos, lookPos)
-		end)
+			RunService.RenderStepped:Wait()
+		end
 
 		if tempCrate and tempCrate.Parent then
 			tempCrate:Destroy()
@@ -1936,9 +1970,117 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			return
 		end
 
-		-- Spawn Base (Unmutated) Live 3D Hero Pet on Pedestal before Mutation Roll
-		ui.impactFlash.BackgroundTransparency = 0.24
-		TweenService:Create(ui.impactFlash, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+		ui.impactFlash.BackgroundTransparency = 0.28
+		TweenService:Create(ui.impactFlash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+		playSFX(SoundConfig.SFX.CratePop, 0.88, 1.04, activeSounds)
+		spawnRingWave(tempVfx, pedestalBasePos + Vector3.new(0, 1.6, 0), 1.6, 10.5, 0.28, rarCol, 0.45)
+
+		-- Sub-step B: 3D Pet Silhouette Teaser on Pedestal (No UI Box)
+		local spPool = getSpeciesPoolForTier(rarity, params.speciesId)
+		local decoys: { any } = {}
+		for _, sp in ipairs(spPool) do
+			if sp.id ~= params.speciesId then
+				table.insert(decoys, sp)
+			end
+		end
+		if #decoys == 0 then
+			decoys = spPool
+		end
+
+		local stepDurs = { 0.09, 0.11, 0.13, 0.16, 0.20, 0.28 }
+		local silSpecies: { string } = {}
+		local lastDecoyId = ""
+		local decoyIdx = ((tier - 1) % #decoys) + 1
+		for stepIdx = 1, #stepDurs - 1 do
+			local chosen = decoys[decoyIdx]
+			if #decoys > 1 and chosen.id == lastDecoyId then
+				decoyIdx = (decoyIdx % #decoys) + 1
+				chosen = decoys[decoyIdx]
+			end
+			lastDecoyId = chosen.id
+			table.insert(silSpecies, chosen.id)
+			decoyIdx = (decoyIdx % #decoys) + 1
+		end
+		table.insert(silSpecies, params.speciesId)
+
+		local totalTeaserDur = 0
+		for _, d in ipairs(stepDurs) do
+			totalTeaserDur += d
+		end
+		local elapsedBefore = 0
+		for stepIdx, stepDur in ipairs(stepDurs) do
+			if aborted then
+				break
+			end
+			if tempSilhouette and tempSilhouette.Parent then
+				tempSilhouette:Destroy()
+				tempSilhouette = nil
+			end
+
+			local tpl = getCachedThumb(silSpecies[stepIdx], "None")
+			local silHoverY = pedestalBasePos.Y + 1.8
+			if tpl and tpl.model then
+				local sil = tpl.model:Clone()
+				sil.Name = "CinematicSilhouetteClone"
+				applySilhouetteStyle(sil, rarCol)
+				local _, rawSz = sil:GetBoundingBox()
+				local rawMax = math.max(rawSz.X, rawSz.Y, rawSz.Z, 1.0)
+				local silScale = math.clamp(4.8 / rawMax, 0.45, 1.85)
+				pcall(function()
+					sil:ScaleTo(silScale)
+				end)
+				sil.Parent = stage
+				tempSilhouette = sil
+				local footBotRel, _ = AnimalVisualBuilder.GetModelVerticalBounds(sil)
+				silHoverY = pedestalBasePos.Y + 0.92 - footBotRel
+			end
+
+			local stepProg = (stepIdx - 1) / math.max(1, #stepDurs - 1)
+			playSFX(SoundConfig.SFX.LassoPullTick, 0.56 + stepProg * 0.28, 0.90 + stepProg * 0.46, activeSounds)
+			if stepIdx == #stepDurs then
+				spawnRingWave(tempVfx, pedestalBasePos + Vector3.new(0, 1.8, 0), 1.4, 8.8, 0.26, rarCol, 0.42)
+			end
+
+			local stepStart = os.clock()
+			while not aborted and (os.clock() - stepStart) < stepDur do
+				local silEl = os.clock() - stepStart
+				local overallA = math.clamp((elapsedBefore + silEl) / totalTeaserDur, 0, 1)
+				local overallEase = 1 - math.pow(1 - overallA, 2.0)
+				local yaw = 0.10 + overallEase * 0.14
+				local dist = 13.0 - overallEase * 1.4
+				local camY = pedestalBasePos.Y + 4.25 - overallEase * 0.15
+				local camPos = Vector3.new(STAGE_ORIGIN.X + math.sin(yaw) * dist, camY, STAGE_ORIGIN.Z + math.cos(yaw) * dist)
+				local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + 1.65 * sc + overallEase * 0.55, STAGE_ORIGIN.Z)
+				petYawNow = yaw
+				baseCamDist = dist
+				baseCamHeight = camY
+				if tempSilhouette and tempSilhouette.Parent then
+					tempSilhouette:PivotTo(
+						CFrame.new(STAGE_ORIGIN.X, silHoverY + math.sin(silEl * 6.0) * 0.16, STAGE_ORIGIN.Z)
+							* CFrame.Angles(0, math.rad(175) + silEl * 0.65, 0)
+					)
+				end
+				if cam then
+					cam.CFrame = CFrame.lookAt(camPos, lookPos)
+					cam.FieldOfView = 50 + (profile.fovPeak - 50) * (0.42 + overallEase * 0.58)
+				end
+				stepArenaAndDOF(camPos, lookPos)
+				RunService.RenderStepped:Wait()
+			end
+			elapsedBefore += stepDur
+		end
+
+		if tempSilhouette and tempSilhouette.Parent then
+			tempSilhouette:Destroy()
+			tempSilhouette = nil
+		end
+		if aborted then
+			return
+		end
+
+		-- Sub-step C: Unveil Base (Unmutated) Live 3D Hero Pet on Pedestal
+		ui.impactFlash.BackgroundTransparency = 0.22
+		TweenService:Create(ui.impactFlash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 		playSFX(SoundConfig.SFX.CratePop, 0.95, 1.0, activeSounds)
 
 		local buildScale = math.clamp(tonumber(params.sizeRatio) or 1.0, 0.85, 1.65)
@@ -1958,9 +2100,9 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			stepArenaAndDOF(camPos, lookPos)
 		end
 
-		-- Brief 0.45s base pet showcase beat before rolling mutation
+		-- Brief 0.38s base pet showcase beat before rolling mutation
 		local baseBeatStart = os.clock()
-		while not aborted and (os.clock() - baseBeatStart) < 0.45 and heroPet.model.Parent do
+		while not aborted and (os.clock() - baseBeatStart) < 0.38 and heroPet.model.Parent do
 			local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + heroPet.petHeight * 0.56 + 0.55, STAGE_ORIGIN.Z)
 			local camPos = Vector3.new(STAGE_ORIGIN.X + math.sin(petYawNow) * baseCamDist, baseCamHeight, STAGE_ORIGIN.Z + math.cos(petYawNow) * baseCamDist)
 			if cam then
@@ -2009,7 +2151,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		end
 
 		local mutRollDur = math.max(1.65, profile.rouletteDur)
-		populateAndSpinReel(mutCards, "Rolling Mutation...", UDim2.fromScale(0.5, 0.255), winIdx, mutRollDur, function(_el: number, _a: number)
+		populateAndSpinReel(mutCards, "Rolling Mutation...", UDim2.fromScale(0.5, 0.46), winIdx, mutRollDur, function(_el: number, _a: number)
 			local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + heroPet.petHeight * 0.56 + 0.55, STAGE_ORIGIN.Z)
 			local camPos = Vector3.new(STAGE_ORIGIN.X + math.sin(petYawNow) * baseCamDist, baseCamHeight, STAGE_ORIGIN.Z + math.cos(petYawNow) * baseCamDist)
 			if cam then
