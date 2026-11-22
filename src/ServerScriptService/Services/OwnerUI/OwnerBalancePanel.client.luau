@@ -54,15 +54,15 @@ end
 local gui: ScreenGui
 if script.Parent and script.Parent:IsA("ScreenGui") then
 	gui = script.Parent
-	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.IgnoreGuiInset = false
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 22
 else
 	gui = Instance.new("ScreenGui")
 	gui.Name = "OwnerBalanceGui"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false
-	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 22
 	gui.Parent = playerGui
@@ -73,7 +73,7 @@ local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "OwnerBalanceToggleBtn"
 toggleBtn.AnchorPoint = Vector2.new(1, 0)
 toggleBtn.Size = UDim2.fromOffset(136, 32)
-toggleBtn.Position = UDim2.new(1, -148, 0, 4)
+toggleBtn.Position = UDim2.new(1, -152, 0, 10)
 toggleBtn.BackgroundColor3 = Color3.fromRGB(38, 92, 168)
 toggleBtn.Text = "⚖️ BALANCE (F4)"
 toggleBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -114,7 +114,7 @@ do
 		end
 		local tScale = math.clamp(math.min(vp.X / 1100, vp.Y / 560), 0.56, 1.05)
 		toggleScale.Scale = tScale
-		toggleBtn.Position = UDim2.new(1, -math.round(140 * tScale) - 8, 0, 4)
+		toggleBtn.Position = UDim2.new(1, -math.round(140 * tScale) - 12, 0, 10)
 		frameScale.Scale = math.clamp(math.min((vp.X - 24) / 740, (vp.Y - 24) / 560), 0.45, 1.12)
 	end
 	local function bindCam()

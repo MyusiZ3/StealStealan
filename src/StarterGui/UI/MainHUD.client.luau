@@ -130,8 +130,8 @@ local viewCratesEnabled = true
 local gui = Instance.new("ScreenGui")
 gui.Name = "MainGameHUD"
 gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = false
-gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+gui.IgnoreGuiInset = true
+gui.ScreenInsets = Enum.ScreenInsets.None
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
@@ -765,11 +765,12 @@ do
 	}
 end
 
--- Danger Red Edge Vignette & Bold "RUN!" Chase Banner (responsive across all aspect ratios)
+-- Danger Red Edge Vignette & Bold "RUN!" Chase Banner (full edge-to-edge across all mobile safe areas)
 local dangerOverlayGui = Instance.new("ScreenGui")
 dangerOverlayGui.Name = "DangerOverlayHUD"
 dangerOverlayGui.ResetOnSpawn = false
 dangerOverlayGui.IgnoreGuiInset = true
+dangerOverlayGui.ScreenInsets = Enum.ScreenInsets.None
 dangerOverlayGui.DisplayOrder = 15
 dangerOverlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 dangerOverlayGui.Parent = playerGui
@@ -788,17 +789,17 @@ runTint.Size = UDim2.fromScale(1, 1)
 runTint.Position = UDim2.fromScale(0, 0)
 runTint.BackgroundColor3 = Color3.fromRGB(235, 24, 32)
 runTint.BorderSizePixel = 0
-runTint.BackgroundTransparency = 0.88
+runTint.BackgroundTransparency = 0.90
 runTint.ZIndex = 1
 runTint.Parent = runVignette
 
 local runEdgeStrips: { { bar: Frame, grad: UIGradient } } = {}
 do
 	local edgeDefs = {
-		{ size = UDim2.new(1, 0, 0.35, 0), pos = UDim2.fromScale(0, 0), rot = 90 },
-		{ size = UDim2.new(1, 0, 0.35, 0), pos = UDim2.fromScale(0, 0.65), rot = 270 },
-		{ size = UDim2.new(0.28, 0, 1, 0), pos = UDim2.fromScale(0, 0), rot = 0 },
-		{ size = UDim2.new(0.28, 0, 1, 0), pos = UDim2.fromScale(0.72, 0), rot = 180 },
+		{ size = UDim2.new(1, 0, 0.26, 0), pos = UDim2.fromScale(0, 0), rot = 90 },
+		{ size = UDim2.new(1, 0, 0.26, 0), pos = UDim2.fromScale(0, 0.74), rot = 270 },
+		{ size = UDim2.new(0.18, 0, 1, 0), pos = UDim2.fromScale(0, 0), rot = 0 },
+		{ size = UDim2.new(0.18, 0, 1, 0), pos = UDim2.fromScale(0.82, 0), rot = 180 },
 	}
 	for idx, ed in ipairs(edgeDefs) do
 		local bar = Instance.new("Frame")
@@ -812,8 +813,8 @@ do
 		local gr = Instance.new("UIGradient")
 		gr.Rotation = ed.rot
 		gr.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0.0, 0.08),
-			NumberSequenceKeypoint.new(0.55, 0.65),
+			NumberSequenceKeypoint.new(0.0, 0.12),
+			NumberSequenceKeypoint.new(0.55, 0.68),
 			NumberSequenceKeypoint.new(1.0, 1.0),
 		})
 		gr.Parent = bar
@@ -6832,32 +6833,15 @@ do
 	globalScale.Name = "GlobalHudScale"
 	globalScale.Parent = hudRoot
 
-	-- ZONE 1: Left Column (LeftActionSlot + Spacer + BottomLeftStats)
-	local leftZone = Instance.new("Frame")
-	leftZone.Name = "LeftHudZone"
-	leftZone.AnchorPoint = Vector2.new(0, 1)
-	leftZone.Position = UDim2.new(0, 12, 1, -8)
-	leftZone.Size = UDim2.new(0, 260, 1, -16)
-	leftZone.BackgroundTransparency = 1
-	leftZone.Active = false
-	leftZone.ClipsDescendants = false
-	leftZone.Parent = hudRoot
-
-	local leftZoneLayout = Instance.new("UIListLayout")
-	leftZoneLayout.FillDirection = Enum.FillDirection.Vertical
-	leftZoneLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
-	leftZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	leftZoneLayout.Padding = UDim.new(0, 0)
-	leftZoneLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	leftZoneLayout.Parent = leftZone
-
+	-- ZONE 1: Left Action Rail (Vertically Centered Symmetrically with Right Rail) + Bottom-Left Stats Corner
 	local leftActionSlot = Instance.new("Frame")
 	leftActionSlot.Name = "LeftActionSlot"
-	leftActionSlot.LayoutOrder = 1
+	leftActionSlot.AnchorPoint = Vector2.new(0, 0.5)
+	leftActionSlot.Position = UDim2.new(0, 14, 0.48, 0)
 	leftActionSlot.Size = UDim2.fromOffset(174, 206)
 	leftActionSlot.BackgroundTransparency = 1
 	leftActionSlot.Active = false
-	leftActionSlot.Parent = leftZone
+	leftActionSlot.Parent = hudRoot
 
 	clearLegacyScale(leftStack)
 	leftStack.AnchorPoint = Vector2.new(0, 0.5)
@@ -6873,20 +6857,13 @@ do
 		leftUI.treadPromoStack.Parent = leftActionSlot
 	end
 
-	local leftMidSpacer = Instance.new("Frame")
-	leftMidSpacer.Name = "LeftMidSpacer"
-	leftMidSpacer.LayoutOrder = 2
-	leftMidSpacer.Size = UDim2.fromOffset(1, 20)
-	leftMidSpacer.BackgroundTransparency = 1
-	leftMidSpacer.Active = false
-	leftMidSpacer.Parent = leftZone
-
 	clearLegacyScale(statsCorner)
-	statsCorner.LayoutOrder = 3
+	statsCorner.AnchorPoint = Vector2.new(0, 1)
+	statsCorner.Position = UDim2.new(0, 14, 1, -10)
 	statsCorner.Size = UDim2.fromOffset(0, 78)
 	statsCorner.AutomaticSize = Enum.AutomaticSize.XY
 	statsCorner.Active = false
-	statsCorner.Parent = leftZone
+	statsCorner.Parent = hudRoot
 	do
 		local stLayout = statsCorner:FindFirstChildOfClass("UIListLayout")
 		local fRow = statsCorner:FindFirstChild("FriendBoostRow")
@@ -6984,10 +6961,11 @@ do
 	placeTopBanner(rescueSuccessLbl, 4, 580, 44)
 	placeTopBanner(crateAnnounceFeed, 5, 680, nil)
 
+	local currentTopLogical = 56
 	do
 		local lastTopOffset = -1
 		leftUI.syncTopCenterOffset = function()
-			local wantY = if runAlertBanner.Visible then 66 else 6
+			local wantY = currentTopLogical + (if runAlertBanner.Visible then 64 else 6)
 			if wantY ~= lastTopOffset then
 				lastTopOffset = wantY
 				topCenterZone.Position = UDim2.new(0.5, 0, 0, wantY)
@@ -7062,48 +7040,52 @@ do
 
 		topLeftRow.Visible = false
 
-		local hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1.12)
+		local isTouch = UserInputService.TouchEnabled
+		local baseScale = math.min(vp.X / 1280, vp.Y / 720)
+		-- Boost mobile HUD scale so icons stay crisp & comfortable without tiny cramping
+		local hudScale = if isTouch
+			then math.clamp(baseScale * 1.26, 0.66, 1.06)
+			else math.clamp(baseScale, 0.60, 1.12)
 		globalScale.Scale = hudScale
 		hudRoot.Size = UDim2.fromScale(1 / hudScale, 1 / hudScale)
 		local logicalW = vp.X / hudScale
 		local logicalH = vp.Y / hudScale
 
-		local isTouch = UserInputService.TouchEnabled
+		local topInsetVec = GuiService:GetGuiInset()
+		local topInsetPx = math.max(if isTouch then 44 else 36, topInsetVec.Y)
+		currentTopLogical = math.round(topInsetPx / hudScale)
+
 		local isPortraitPhone = (vp.X < 620)
 		local isCompact = (vp.Y < 540) or isPortraitPhone or (isTouch and vp.X < 1050)
-		local isShortOrTouch = isTouch or (logicalH < 640)
+		local isWideNotchPhone = isTouch and (vp.X / math.max(1, vp.Y) >= 1.85) and (vp.Y <= 520)
+
+		-- Tight, balanced edge padding (no giant 60px side gaps on modern notch phones!)
+		local leftEdgePad = if isWideNotchPhone then 38 elseif isTouch then 16 else 14
+		local rightEdgePad = 14
+		local railCenterY = if isTouch then 0.45 else 0.48
 
 		topCenterConstraint.MaxSize = Vector2.new(if isPortraitPhone then 370 else 700, 9999)
 
-		-- Left Column vertical spacing: Touch/short pushes actions to top-left above thumbstick; Desktop centers them
-		local midSpacerH: number
-		if isShortOrTouch then
-			midSpacerH = math.max(14, math.floor(logicalH - 16 - 206 - 80 - 6))
-		else
-			local maxMid = math.max(16, math.floor(logicalH - 16 - 206 - 80 - 12))
-			midSpacerH = math.clamp(math.floor(logicalH * 0.58 - 103 - 80 - 8), 16, maxMid)
-		end
-		leftMidSpacer.Size = UDim2.fromOffset(1, midSpacerH)
+		-- Left Action Rail & Right Action Rail stay symmetrically centered vertically!
+		leftActionSlot.AnchorPoint = Vector2.new(0, 0.5)
+		leftActionSlot.Position = UDim2.new(0, leftEdgePad, railCenterY, 0)
+		statsCorner.Position = UDim2.new(0, leftEdgePad, 1, if isTouch then -8 else -10)
 
-		-- Right Zone positioning + defensive drawer height clamp on ultra-short touch screens
-		if isShortOrTouch then
-			rightZone.AnchorPoint = Vector2.new(1, 0)
-			rightZone.Position = UDim2.new(1, -12, 0, 8)
-			rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Top
-			local maxDrawerH = math.clamp(math.floor(logicalH - math.round(104 / hudScale) - 64), 220, 436)
+		rightZone.AnchorPoint = Vector2.new(1, 0.5)
+		rightZone.Position = UDim2.new(1, -rightEdgePad, railCenterY, 0)
+		rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		if isTouch then
+			local maxDrawerH = math.clamp(math.floor(logicalH - currentTopLogical - 110), 220, 436)
 			rightDrawerWrap.Size = UDim2.fromOffset(388, maxDrawerH)
 		else
-			rightZone.AnchorPoint = Vector2.new(1, 0.5)
-			rightZone.Position = UDim2.new(1, -12, 0.48, 0)
-			rightZoneLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 			rightDrawerWrap.Size = UDim2.fromOffset(388, 436)
 		end
 
-		-- Bottom-Right Event Timer clears mobile Jump Button only when TouchEnabled
+		-- Bottom-Right Event Timer clears mobile Jump Button cleanly while staying flush with right edge
 		if isTouch then
-			eventTimerBox.Position = UDim2.new(1, -12, 1, -math.round(104 / hudScale))
+			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -math.round(108 / hudScale))
 		else
-			eventTimerBox.Position = UDim2.new(1, -14, 1, -12)
+			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -12)
 		end
 
 		-- Bottom-Center HUD clears custom BottomHotbar (62px at -8px = 70px) cleanly on all devices
@@ -7117,7 +7099,7 @@ do
 		toastUI.stack.Size = UDim2.fromOffset(math.min(620, math.max(300, math.floor(logicalW - 24))), 150)
 		toastUI.stack.Position = UDim2.new(0.5, 0, 0, math.round(10 * hudScale))
 		ensureUiScale(runAlertBanner).Scale = hudScale
-		runAlertBanner.Position = UDim2.new(0.5, 0, 0, math.round(8 * hudScale))
+		runAlertBanner.Position = UDim2.new(0.5, 0, 0, topInsetPx + math.round(6 * hudScale))
 		if leftUI.syncTopCenterOffset then
 			leftUI.syncTopCenterOffset()
 		end
@@ -7162,17 +7144,23 @@ do
 			if modal == indexWindow then
 				effW = mw + 114
 				shiftX = -57
+				local availH = math.max(240, vp.Y - topInsetPx - 20)
+				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, availH / mh), 0.44, 1.12)
+				ensureUiScale(modal).Scale = perModalScale
+				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round(topInsetPx * 0.35))
 			elseif modal == invWindow then
 				local hotbarClearPx = math.round(80 * hudScale)
 				effW = if isPortraitPhone then mw else (mw + 118)
 				shiftX = if isPortraitPhone then 0 else 56
-				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, (vp.Y - hotbarClearPx - 20) / mh), 0.44, 1.06)
+				local availH = math.max(220, vp.Y - topInsetPx - hotbarClearPx - 14)
+				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, availH / mh), 0.44, 1.06)
 				ensureUiScale(modal).Scale = perModalScale
-				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, -math.round(hotbarClearPx * 0.45))
+				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round((topInsetPx - hotbarClearPx) * 0.42))
 			else
-				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, (vp.Y - 24) / mh), 0.44, 1.12)
+				local availH = math.max(240, vp.Y - topInsetPx - 20)
+				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, availH / mh), 0.44, 1.12)
 				ensureUiScale(modal).Scale = perModalScale
-				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round(shiftY * perModalScale))
+				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round(topInsetPx * 0.35 + shiftY * perModalScale))
 			end
 		end
 	end

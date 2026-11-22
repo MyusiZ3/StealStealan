@@ -132,15 +132,15 @@ end
 local gui: ScreenGui
 if script.Parent and script.Parent:IsA("ScreenGui") then
 	gui = script.Parent
-	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	gui.IgnoreGuiInset = false
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 20
 else
 	gui = Instance.new("ScreenGui")
 	gui.Name = "AdminControlPanel"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false
-	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.DisplayOrder = 20
 	gui.Parent = playerGui
@@ -150,7 +150,7 @@ local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "AdminToggleButton"
 toggleBtn.AnchorPoint = Vector2.new(1, 0)
 toggleBtn.Size = UDim2.fromOffset(132, 32)
-toggleBtn.Position = UDim2.new(1, -8, 0, 4)
+toggleBtn.Position = UDim2.new(1, -12, 0, 10)
 toggleBtn.BackgroundColor3 = C.AccentPink
 toggleBtn.Text = "ADMIN (F2)"
 toggleBtn.TextColor3 = Color3.new(1, 1, 1)
