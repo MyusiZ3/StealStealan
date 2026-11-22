@@ -16,6 +16,7 @@ local LassoConfig = require(game.ReplicatedStorage.Config.LassoConfig)
 local VehicleConfig = require(game.ReplicatedStorage.Config.VehicleConfig)
 local AnimalConfig = require(game.ReplicatedStorage.Config.AnimalConfig)
 local AnimalVisualBuilder = require(game.ReplicatedStorage.Modules.AnimalVisualBuilder)
+local DynamicGateBuilder = require(game.ReplicatedStorage.Modules.DynamicGateBuilder)
 local FormatUtil = require(game.ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
@@ -762,176 +763,46 @@ local CRATES_PER_BIOME_WAVE: { [string]: number } = {
 local biomeGroundRayParams = RaycastParams.new()
 biomeGroundRayParams.FilterType = Enum.RaycastFilterType.Include
 
-local function buildSakuraBlossom(parent: Instance, name: string, pos: UDim2, sizePx: number, baseRot: number)
-	local wrap = Instance.new("Frame")
-	wrap.Name = name
-	wrap.AnchorPoint = Vector2.new(0.5, 0.5)
-	wrap.Position = pos
-	wrap.Size = UDim2.fromOffset(sizePx, sizePx)
-	wrap.BackgroundTransparency = 1
-	wrap.ZIndex = 2
-	wrap.Parent = parent
+local waveResetCounter = 0
 
-	local outlineCol = Color3.fromRGB(198, 86, 138)
-	local petalFillCol = Color3.fromRGB(252, 204, 226)
-	for i = 1, 5 do
-		local spoke = Instance.new("Frame")
-		spoke.Name = "PetalSpoke_" .. i
-		spoke.AnchorPoint = Vector2.new(0.5, 0.5)
-		spoke.Position = UDim2.fromScale(0.5, 0.5)
-		spoke.Size = UDim2.fromScale(1, 1)
-		spoke.Rotation = baseRot + (i - 1) * 72
-		spoke.BackgroundTransparency = 1
-		spoke.ZIndex = 2
-		spoke.Parent = wrap
-
-		local petal = Instance.new("Frame")
-		petal.Name = "Petal"
-		petal.AnchorPoint = Vector2.new(0.5, 0.5)
-		petal.Position = UDim2.fromScale(0.5, 0.25)
-		petal.Size = UDim2.fromScale(0.36, 0.48)
-		petal.BackgroundColor3 = petalFillCol
-		petal.BorderSizePixel = 0
-		petal.ZIndex = 2
-		petal.Parent = spoke
-
-		local pc = Instance.new("UICorner")
-		pc.CornerRadius = UDim.new(0.5, 0)
-		pc.Parent = petal
-
-		local ps = Instance.new("UIStroke")
-		ps.Thickness = 4.2
-		ps.Color = outlineCol
-		ps.Parent = petal
+local function determineActiveGateTheme(): DynamicGateBuilder.GateTheme
+	-- 1. Manual forced theme attribute if set for events/testing
+	local forced = Workspace:GetAttribute("ForcedGateTheme") :: string?
+	if forced and (forced == "Wood" or forced == "Ice" or forced == "Lava" or forced == "Cosmic") then
+		return forced :: DynamicGateBuilder.GateTheme
 	end
 
-	local center = Instance.new("Frame")
-	center.Name = "CenterBud"
-	center.AnchorPoint = Vector2.new(0.5, 0.5)
-	center.Position = UDim2.fromScale(0.5, 0.5)
-	center.Size = UDim2.fromScale(0.24, 0.24)
-	center.BackgroundColor3 = Color3.fromRGB(246, 152, 194)
-	center.BorderSizePixel = 0
-	center.ZIndex = 3
-	center.Parent = wrap
-
-	local cc = Instance.new("UICorner")
-	cc.CornerRadius = UDim.new(0.5, 0)
-	cc.Parent = center
-
-	local cs = Instance.new("UIStroke")
-	cs.Thickness = 3.2
-	cs.Color = outlineCol
-	cs.Parent = center
-end
-
-local function ensureGateSurfaceText(barrier: Part, face: Enum.NormalId): (SurfaceGui, TextLabel, TextLabel)
-	local guiName = "GateClosedSign_" .. face.Name
-	local sg = barrier:FindFirstChild(guiName) :: SurfaceGui?
-	-- Rebuild legacy gate sign if it lacks the redesigned CenterPanel
-	if sg then
-		local existingHolder = sg:FindFirstChild("SignHolder")
-		if not existingHolder or not existingHolder:FindFirstChild("CenterPanel") then
-			sg:Destroy()
-			sg = nil
-		end
+	-- 2. Check Admin / Global Live Events
+	if AdminService.IsEventActive("SuperLuck5x") or AdminService.IsEventActive("CrateRain") or AdminService.GetRarityLuckMultiplier() > 1.5 then
+		return "Cosmic"
 	end
-	if not sg then
-		sg = Instance.new("SurfaceGui") :: SurfaceGui
-		sg.Name = guiName
-		sg.Face = face
-		sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-		sg.CanvasSize = Vector2.new(2720, 280)
-		sg.LightInfluence = 0
-		sg.Brightness = 1.05
-		sg.Parent = barrier
-
-		local holder = Instance.new("Frame")
-		holder.Name = "SignHolder"
-		holder.Size = UDim2.fromScale(1, 1)
-		holder.BackgroundColor3 = Color3.new(1, 1, 1)
-		holder.BackgroundTransparency = 0.03
-		holder.BorderSizePixel = 0
-		holder.Parent = sg
-
-		local bgGrad = Instance.new("UIGradient")
-		bgGrad.Rotation = 90
-		bgGrad.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(252, 238, 248)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(240, 212, 234)),
-		})
-		bgGrad.Parent = holder
-
-		for _, bSpec in ipairs({
-			{ name = "TopTrim", pos = UDim2.fromOffset(0, 0) },
-			{ name = "BottomTrim", pos = UDim2.new(0, 0, 1, -5) },
-		}) do
-			local trim = Instance.new("Frame")
-			trim.Name = bSpec.name
-			trim.Size = UDim2.new(1, 0, 0, 5)
-			trim.Position = bSpec.pos
-			trim.BackgroundColor3 = Color3.fromRGB(224, 168, 206)
-			trim.BorderSizePixel = 0
-			trim.ZIndex = 2
-			trim.Parent = holder
-		end
-
-		buildSakuraBlossom(holder, "SakuraLeft", UDim2.new(0.5, -310, 0.52, 0), 158, -14)
-		buildSakuraBlossom(holder, "SakuraRight", UDim2.new(0.5, 310, 0.48, 0), 124, 18)
-
-		local centerPanel = Instance.new("Frame")
-		centerPanel.Name = "CenterPanel"
-		centerPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-		centerPanel.Position = UDim2.fromScale(0.5, 0.5)
-		centerPanel.Size = UDim2.fromOffset(500, 224)
-		centerPanel.BackgroundTransparency = 1
-		centerPanel.ZIndex = 4
-		centerPanel.Parent = holder
-
-		local topLbl = Instance.new("TextLabel")
-		topLbl.Name = "TitleLabel"
-		topLbl.Size = UDim2.fromScale(1, 0.30)
-		topLbl.Position = UDim2.fromScale(0, 0.10)
-		topLbl.BackgroundTransparency = 1
-		topLbl.Text = "CRATES RESET IN"
-		topLbl.TextColor3 = Color3.fromRGB(172, 74, 228)
-		topLbl.Font = Enum.Font.FredokaOne
-		topLbl.TextScaled = true
-		topLbl.ZIndex = 5
-		topLbl.Parent = centerPanel
-		local s1 = Instance.new("UIStroke")
-		s1.Thickness = 3.8
-		s1.Color = Color3.fromRGB(48, 20, 74)
-		s1.Parent = topLbl
-
-		local cdLbl = Instance.new("TextLabel")
-		cdLbl.Name = "CountdownLabel"
-		cdLbl.Size = UDim2.fromScale(1, 0.52)
-		cdLbl.Position = UDim2.fromScale(0, 0.40)
-		cdLbl.BackgroundTransparency = 1
-		cdLbl.Text = "30s"
-		cdLbl.TextColor3 = Color3.fromRGB(238, 228, 255)
-		cdLbl.Font = Enum.Font.FredokaOne
-		cdLbl.TextScaled = true
-		cdLbl.ZIndex = 5
-		cdLbl.Parent = centerPanel
-		local s2 = Instance.new("UIStroke")
-		s2.Thickness = 5.2
-		s2.Color = Color3.fromRGB(58, 34, 92)
-		s2.Parent = cdLbl
+	if AdminService.IsEventActive("PoacherStampede") or AdminService.IsEventActive("VolcanoBurst") then
+		return "Lava"
 	end
-	local h = (sg :: SurfaceGui):FindFirstChild("SignHolder") :: Frame
-	local cp = h:FindFirstChild("CenterPanel") :: Frame
-	return sg :: SurfaceGui, cp:FindFirstChild("TitleLabel") :: TextLabel, cp:FindFirstChild("CountdownLabel") :: TextLabel
+	if AdminService.IsEventActive("WinterBlizzard") or AdminService.IsEventActive("FrostEvent") then
+		return "Ice"
+	end
+
+	-- 3. Cycle by wave reset counter (Wood -> Ice -> Lava -> Cosmic)
+	local cycle = waveResetCounter % 4
+	if cycle == 1 then
+		return "Ice"
+	elseif cycle == 2 then
+		return "Lava"
+	elseif cycle == 3 then
+		return "Cosmic"
+	else
+		return "Wood"
+	end
 end
 
 local function updateStartGateVisuals(isClosed: boolean, remainingSec: number)
 	local gw = Workspace:FindFirstChild("GameWorld")
 	local hub = if gw then gw:FindFirstChild("SanctuaryHub") else nil
 	local gate = if hub then hub:FindFirstChild("SanctuaryExitGate") else nil
-	if not gate then return end
+	if not gate or not hub then return end
 
-	-- Clean up any legacy gapura archway instances if still present in saved workspace
+	-- Clean up legacy gapura parts if any remain in old saves
 	for _, legacyName in ipairs({ "GatePillarLeft", "GatePillarRight", "GateBanner" }) do
 		local legacyObj = gate:FindFirstChild(legacyName)
 		if legacyObj then
@@ -939,48 +810,41 @@ local function updateStartGateVisuals(isClosed: boolean, remainingSec: number)
 		end
 	end
 
+	-- Tall invisible anti-fling barrier (120 studs high, impenetrable collider against physics glitches/flings)
 	local barrier = gate:FindFirstChild("BiomeResetBarrier") :: Part?
 	if not barrier then
 		local p = Instance.new("Part")
 		p.Name = "BiomeResetBarrier"
-		p.Size = Vector3.new(272, 28, 3.2)
-		p.CFrame = CFrame.new(0, 14, 148.5)
-		p.Color = Color3.fromRGB(246, 224, 238)
-		p.Material = Enum.Material.SmoothPlastic
 		p.Anchored = true
 		p.CanQuery = false
+		p.CanTouch = false
 		p.CastShadow = false
 		p.Parent = gate
 		barrier = p
 	end
 
-	local sec = math.max(0, math.floor(remainingSec + 0.5))
-	local cdText = if sec < 60
-		then string.format("%ds", sec)
-		else string.format("%dm %02ds", math.floor(sec / 60), sec % 60)
-
 	if barrier then
-		for _, legacyTrim in ipairs({ "GateTrimTop", "GateTrimBot" }) do
-			local oldTrim = barrier:FindFirstChild(legacyTrim)
-			if oldTrim then
-				oldTrim:Destroy()
+		-- Clean up legacy surface guis / trims so collider is 100% invisible
+		for _, legacyTrim in ipairs({ "GateTrimTop", "GateTrimBot", "GateClosedSign_Back", "GateClosedSign_Front" }) do
+			local oldObj = barrier:FindFirstChild(legacyTrim)
+			if oldObj then
+				oldObj:Destroy()
 			end
 		end
 
-		barrier.Size = Vector3.new(272, 28, 3.2)
-		barrier.CFrame = CFrame.new(0, 14, 148.5)
-		barrier.Color = Color3.fromRGB(246, 224, 238)
-		barrier.Material = Enum.Material.SmoothPlastic
+		-- Tall anti-fling collider (Height 120 studs: from Y = 0 to Y = 120, completely transparent)
+		barrier.Size = Vector3.new(280, 120, 4.0)
+		barrier.CFrame = CFrame.new(0, 60, 144.5)
+		barrier.Transparency = 1
 		barrier.CanCollide = isClosed
-		barrier.Transparency = if isClosed then 0 else 1
-
-		for _, face in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
-			local sg, titleL, cdL = ensureGateSurfaceText(barrier, face)
-			sg.Enabled = isClosed
-			titleL.Text = "CRATES RESET IN"
-			cdL.Text = cdText
-		end
+		barrier.CanQuery = false
+		barrier.CanTouch = false
+		barrier.CastShadow = false
 	end
+
+	-- Update 3D Dynamic Gate (Wood, Ice, Lava, Cosmic)
+	local activeTheme = determineActiveGateTheme()
+	DynamicGateBuilder.UpdateGate(hub, isClosed, remainingSec, activeTheme)
 end
 
 local function sampleBiomeCrateGroundPos(biome: Types.BiomeDefinition, zMinOverride: number?, zMaxOverride: number?): Vector3
@@ -1292,6 +1156,7 @@ function LassoRescueSystem.Init()
 
 				if rem <= 0 then
 					local resetDur = math.random(20, 40)
+					waveResetCounter += 1
 					wavePhase = "RESETTING"
 					waveTotalSec = resetDur
 					waveEndsAt = os.time() + resetDur
