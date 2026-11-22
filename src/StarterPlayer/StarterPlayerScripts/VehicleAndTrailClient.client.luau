@@ -34,6 +34,8 @@ type PlayerTrailState = {
 	root: BasePart?,
 	mainTrail: Trail?,
 	coreTrail: Trail?,
+	sideTrailL: Trail?,
+	sideTrailR: Trail?,
 	auraEmitter: ParticleEmitter?,
 	runBurstEmitter: ParticleEmitter?,
 	light: PointLight?,
@@ -124,6 +126,8 @@ local function clearPlayerTrailFX(p: Player)
 	end
 	if st.mainTrail then st.mainTrail:Destroy() end
 	if st.coreTrail then st.coreTrail:Destroy() end
+	if st.sideTrailL then st.sideTrailL:Destroy() end
+	if st.sideTrailR then st.sideTrailR:Destroy() end
 	if st.auraEmitter then st.auraEmitter:Destroy() end
 	if st.runBurstEmitter then st.runBurstEmitter:Destroy() end
 	if st.light then st.light:Destroy() end
@@ -174,13 +178,17 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 		return
 	end
 
-	local a0 = ensureAttachment(root, "TrailAttach0", Vector3.new(0, 1.35, 0.55))
-	local a1 = ensureAttachment(root, "TrailAttach1", Vector3.new(0, -1.35, 0.55))
-	local ac0 = ensureAttachment(root, "TrailCoreA0", Vector3.new(0, 0.52, 0.55))
-	local ac1 = ensureAttachment(root, "TrailCoreA1", Vector3.new(0, -0.52, 0.55))
+	local a0 = ensureAttachment(root, "TrailAttach0", Vector3.new(0, 0.72, 0.0))
+	local a1 = ensureAttachment(root, "TrailAttach1", Vector3.new(0, -0.82, 0.0))
+	local ac0 = ensureAttachment(root, "TrailCoreA0", Vector3.new(0, 0.28, 0.0))
+	local ac1 = ensureAttachment(root, "TrailCoreA1", Vector3.new(0, -0.28, 0.0))
+	local sl0 = ensureAttachment(root, "TrailSideLA0", Vector3.new(-0.72, 0.19, 0.04))
+	local sl1 = ensureAttachment(root, "TrailSideLA1", Vector3.new(-0.72, -0.09, 0.04))
+	local sr0 = ensureAttachment(root, "TrailSideRA0", Vector3.new(0.72, 0.19, 0.04))
+	local sr1 = ensureAttachment(root, "TrailSideRA1", Vector3.new(0.72, -0.09, 0.04))
 
 	local isRainbow = (def.isRainbow == true)
-	local baseLifetime = 0.48 + math.min(0.72, def.tier * 0.07)
+	local baseLifetime = 0.42 + math.min(0.62, def.tier * 0.06)
 	local colorSeq = if isRainbow then makeRainbowColorSeq(0) else makeGradientColorSeq(def.colorPrimary, def.colorSecondary)
 
 	local trail = Instance.new("Trail")
@@ -189,40 +197,94 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 	trail.Attachment1 = a1
 	trail.FaceCamera = true
 	trail.Lifetime = baseLifetime
-	trail.MinLength = 0.06
-	trail.LightEmission = if def.tier >= 6 then 0.55 elseif def.tier >= 3 then 0.36 else 0.22
+	trail.MinLength = 0.04
+	trail.LightInfluence = 0
+	trail.LightEmission = if def.tier >= 6 then 0.85 elseif def.tier >= 3 then 0.72 else 0.58
 	trail.Color = colorSeq
 	trail.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.06),
-		NumberSequenceKeypoint.new(0.7, 0.35),
-		NumberSequenceKeypoint.new(1, 1),
+		NumberSequenceKeypoint.new(0.00, 1.00),
+		NumberSequenceKeypoint.new(0.09, 0.56),
+		NumberSequenceKeypoint.new(0.22, 0.34),
+		NumberSequenceKeypoint.new(0.64, 0.58),
+		NumberSequenceKeypoint.new(1.00, 1.00),
 	})
 	trail.WidthScale = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.0),
-		NumberSequenceKeypoint.new(0.65, 0.65),
-		NumberSequenceKeypoint.new(1, 0),
+		NumberSequenceKeypoint.new(0.00, 0.08),
+		NumberSequenceKeypoint.new(0.12, 0.86),
+		NumberSequenceKeypoint.new(0.28, 1.00),
+		NumberSequenceKeypoint.new(0.72, 0.42),
+		NumberSequenceKeypoint.new(1.00, 0.00),
 	})
 	trail.Enabled = false
 	trail.Parent = root
 
 	local core: Trail? = nil
-	if def.tier >= 3 then
+	if def.tier >= 2 then
 		local c = Instance.new("Trail")
 		c.Name = "RangerTrailCore"
 		c.Attachment0 = ac0
 		c.Attachment1 = ac1
 		c.FaceCamera = true
-		c.Lifetime = baseLifetime * 0.72
-		c.MinLength = 0.06
-		c.LightEmission = 0.55
-		c.Color = ColorSequence.new(Color3.new(1, 1, 1), def.colorPrimary)
+		c.Lifetime = baseLifetime * 0.68
+		c.MinLength = 0.04
+		c.LightInfluence = 0
+		c.LightEmission = 0.92
+		c.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.45, def.colorPrimary:Lerp(Color3.new(1, 1, 1), 0.35)),
+			ColorSequenceKeypoint.new(1, def.colorSecondary),
+		})
+		c.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.00, 1.00),
+			NumberSequenceKeypoint.new(0.10, 0.54),
+			NumberSequenceKeypoint.new(0.24, 0.38),
+			NumberSequenceKeypoint.new(0.66, 0.74),
+			NumberSequenceKeypoint.new(1.00, 1.00),
+		})
 		c.WidthScale = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.85),
-			NumberSequenceKeypoint.new(1, 0),
+			NumberSequenceKeypoint.new(0.00, 0.04),
+			NumberSequenceKeypoint.new(0.14, 0.78),
+			NumberSequenceKeypoint.new(0.42, 0.52),
+			NumberSequenceKeypoint.new(1.00, 0.00),
 		})
 		c.Enabled = false
 		c.Parent = root
 		core = c
+	end
+
+	local sideTrailL: Trail? = nil
+	local sideTrailR: Trail? = nil
+	if def.tier >= 3 and not lowVFXEnabled then
+		local function makeSideTrail(tName: string, att0: Attachment, att1: Attachment): Trail
+			local st = Instance.new("Trail")
+			st.Name = tName
+			st.Attachment0 = att0
+			st.Attachment1 = att1
+			st.FaceCamera = true
+			st.Lifetime = baseLifetime * 0.78
+			st.MinLength = 0.04
+			st.LightInfluence = 0
+			st.LightEmission = 0.85
+			st.Color = colorSeq
+			st.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0.00, 1.00),
+				NumberSequenceKeypoint.new(0.10, 0.46),
+				NumberSequenceKeypoint.new(0.26, 0.34),
+				NumberSequenceKeypoint.new(0.70, 0.70),
+				NumberSequenceKeypoint.new(1.00, 1.00),
+			})
+			st.WidthScale = NumberSequence.new({
+				NumberSequenceKeypoint.new(0.00, 0.00),
+				NumberSequenceKeypoint.new(0.14, 0.92),
+				NumberSequenceKeypoint.new(0.40, 0.72),
+				NumberSequenceKeypoint.new(1.00, 0.00),
+			})
+			st.Enabled = false
+			st.Parent = root
+			return st
+		end
+		sideTrailL = makeSideTrail("RangerSideTrailL", sl0, sl1)
+		sideTrailR = makeSideTrail("RangerSideTrailR", sr0, sr1)
 	end
 
 	local aura: ParticleEmitter? = nil
@@ -234,8 +296,11 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 		local auraParent = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or root
 		local em = Instance.new("ParticleEmitter")
 		em.Name = "TrailAuraEmitter"
+		em.Texture = "rbxassetid://1360388830"
 		em.Color = colorSeq
-		em.LightEmission = if def.tier >= 6 then 0.38 else 0.22
+		em.LightInfluence = 0
+		em.LightEmission = if def.tier >= 6 then 0.82 else 0.65
+		em.ZOffset = -0.35
 		em.Lifetime = NumberRange.new(0.45, 0.85 + def.tier * 0.05)
 		em.Rate = baseAuraRate
 		em.Speed = NumberRange.new(1.5, 4.0 + def.tier * 0.4)
@@ -248,8 +313,10 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 			NumberSequenceKeypoint.new(1, 0),
 		})
 		em.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.15),
-			NumberSequenceKeypoint.new(1, 1),
+			NumberSequenceKeypoint.new(0, 1.0),
+			NumberSequenceKeypoint.new(0.18, 0.42),
+			NumberSequenceKeypoint.new(0.72, 0.70),
+			NumberSequenceKeypoint.new(1, 1.0),
 		})
 		if def.id == "BreezeTrail" then
 			em.EmissionDirection = Enum.NormalId.Back
@@ -278,20 +345,27 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 		em.Parent = auraParent
 		aura = em
 
-		-- Rear-streaming burst particles when actively running or training on treadmill
+		-- Rear-streaming velocity-stretched streaks when actively running or training on treadmill
 		local rb = Instance.new("ParticleEmitter")
 		rb.Name = "TrailRunBurst"
+		rb.Texture = "rbxassetid://1360388830"
+		rb.Orientation = Enum.ParticleOrientation.VelocityParallel
+		rb.Squash = NumberSequence.new(0.62)
 		rb.Color = colorSeq
-		rb.LightEmission = if def.tier >= 5 then 0.45 else 0.25
+		rb.LightInfluence = 0
+		rb.LightEmission = if def.tier >= 5 then 0.88 else 0.72
+		rb.ZOffset = -0.25
 		rb.EmissionDirection = Enum.NormalId.Back
-		rb.SpreadAngle = Vector2.new(24, 24)
+		rb.SpreadAngle = Vector2.new(14, 14)
 		rb.Speed = NumberRange.new(4, 10 + def.tier * 0.6)
 		rb.Lifetime = NumberRange.new(0.28, 0.55)
 		rb.Rate = 10 + def.tier * 2
 		rb.Size = NumberSequence.new(0.26 + def.tier * 0.02, 0)
 		rb.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.12),
-			NumberSequenceKeypoint.new(1, 1),
+			NumberSequenceKeypoint.new(0, 1.0),
+			NumberSequenceKeypoint.new(0.14, 0.30),
+			NumberSequenceKeypoint.new(0.70, 0.68),
+			NumberSequenceKeypoint.new(1, 1.0),
 		})
 		rb.Enabled = false
 		rb.Parent = root
@@ -315,6 +389,8 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 		root = root,
 		mainTrail = trail,
 		coreTrail = core,
+		sideTrailL = sideTrailL,
+		sideTrailR = sideTrailR,
 		auraEmitter = aura,
 		runBurstEmitter = runBurst,
 		light = lt,
@@ -1029,30 +1105,55 @@ RunService.RenderStepped:Connect(function(dt: number)
 				continue
 			end
 			local dist = (stRoot.Position - camPos).Magnitude
+			local trailMoving = false
 			local isRunning = false
 			if dist <= 160 then
 				local v = stRoot.AssemblyLinearVelocity
 				local horizSpeed = math.sqrt(v.X * v.X + v.Z * v.Z)
 				local onTread = p:GetAttribute("OnTreadmill") == true
-				isRunning = (horizSpeed > 1.8) or onTread
-				if isRunning then
+				trailMoving = (horizSpeed > 1.8)
+				isRunning = trailMoving or onTread
+				if trailMoving then
 					local lifeScale = math.clamp(0.78 + horizSpeed / 65, 0.78, 1.55)
+					local rSeq = if st.isRainbow then makeRainbowColorSeq((nowSec * 0.45) % 1) else nil
 					if st.mainTrail then
 						st.mainTrail.Lifetime = st.baseLifetime * lifeScale
-						if st.isRainbow then
-							st.mainTrail.Color = makeRainbowColorSeq((nowSec * 0.45) % 1)
+						if rSeq then
+							st.mainTrail.Color = rSeq
 						end
 					end
 					if st.coreTrail then
-						st.coreTrail.Lifetime = st.baseLifetime * 0.72 * lifeScale
+						st.coreTrail.Lifetime = st.baseLifetime * 0.68 * lifeScale
+						if st.isRainbow then
+							local hueShift = (nowSec * 0.45) % 1
+							st.coreTrail.Color = ColorSequence.new({
+								ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+								ColorSequenceKeypoint.new(0.45, Color3.fromHSV((hueShift + 0.15) % 1, 0.45, 1)),
+								ColorSequenceKeypoint.new(1, Color3.fromHSV((hueShift + 0.55) % 1, 0.80, 1)),
+							})
+						end
 					end
-					if st.auraEmitter then
-						st.auraEmitter.Rate = st.baseAuraRate * math.clamp(0.8 + horizSpeed / 45, 0.8, 2.2)
+					if st.sideTrailL then
+						st.sideTrailL.Lifetime = st.baseLifetime * 0.78 * lifeScale
+						if rSeq then
+							st.sideTrailL.Color = rSeq
+						end
+					end
+					if st.sideTrailR then
+						st.sideTrailR.Lifetime = st.baseLifetime * 0.78 * lifeScale
+						if rSeq then
+							st.sideTrailR.Color = rSeq
+						end
 					end
 				end
+				if isRunning and st.auraEmitter then
+					st.auraEmitter.Rate = st.baseAuraRate * math.clamp(0.8 + horizSpeed / 45, 0.8, 2.2)
+				end
 			end
-			if st.mainTrail then st.mainTrail.Enabled = isRunning end
-			if st.coreTrail then st.coreTrail.Enabled = isRunning end
+			if st.mainTrail then st.mainTrail.Enabled = trailMoving end
+			if st.coreTrail then st.coreTrail.Enabled = trailMoving end
+			if st.sideTrailL then st.sideTrailL.Enabled = trailMoving end
+			if st.sideTrailR then st.sideTrailR.Enabled = trailMoving end
 			if st.auraEmitter then st.auraEmitter.Enabled = isRunning end
 			if st.runBurstEmitter then st.runBurstEmitter.Enabled = isRunning end
 		end

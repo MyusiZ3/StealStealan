@@ -1,6 +1,6 @@
 --!strict
 -- ActiveEventBuffsHUD.client.luau
--- Renders compact Icon + Countdown Badges directly above BottomCenterHUD inventory/hotbar
+-- Renders compact Icon + Countdown Badges directly above BottomRightTimer (bottom-right HUD)
 -- for all active Admin Abuse events, Server Luck boosts, and live Admin multipliers.
 -- Displays a floating detail tooltip on Mouse Hover or Touch/Mouse Hold.
 
@@ -66,18 +66,18 @@ local function formatLongCountdown(sec: number): string
 	return string.format("%02d:%02d", m, remS)
 end
 
-local function findBottomCenterHud(root: Instance, timeoutSec: number): GuiObject?
-	local found = root:FindFirstChild("BottomCenterHUD", true)
+local function findBottomRightTimer(root: Instance, timeoutSec: number): GuiObject?
+	local found = root:FindFirstChild("BottomRightTimer", true)
 	if found and found:IsA("GuiObject") then
 		return found
 	end
 	local deadline = os.clock() + timeoutSec
 	while os.clock() < deadline and root.Parent do
 		local desc = root.DescendantAdded:Wait()
-		if desc.Name == "BottomCenterHUD" and desc:IsA("GuiObject") then
+		if desc.Name == "BottomRightTimer" and desc:IsA("GuiObject") then
 			return desc
 		end
-		local retry = root:FindFirstChild("BottomCenterHUD", true)
+		local retry = root:FindFirstChild("BottomRightTimer", true)
 		if retry and retry:IsA("GuiObject") then
 			return retry
 		end
@@ -85,9 +85,15 @@ local function findBottomCenterHud(root: Instance, timeoutSec: number): GuiObjec
 	return nil
 end
 
--- Locate MainGameHUD.HudRoot.BottomCenterHUD (recursive) so we share its exact bottom anchoring & GlobalHudScale
+-- Locate BottomRightTimer inside MainGameHUD (recursive) and mount sibling to it inside HudRoot
 local mainHud = playerGui:FindFirstChild("MainGameHUD") or playerGui:WaitForChild("MainGameHUD", 25)
-local bottomCenterHud: GuiObject? = if mainHud then findBottomCenterHud(mainHud, 25) else nil
+if mainHud then
+	local legacy = mainHud:FindFirstChild("ActiveEventBuffsBar", true)
+	if legacy then
+		legacy:Destroy()
+	end
+end
+local timerBox: GuiObject? = if mainHud then findBottomRightTimer(mainHud, 25) else nil
 
 local oldFallback = playerGui:FindFirstChild("ActiveEventBuffsFallbackGui")
 if oldFallback then
@@ -96,12 +102,8 @@ end
 
 local parentContainer: Instance
 local fallbackGui: ScreenGui? = nil
-if bottomCenterHud then
-	local oldBar = bottomCenterHud:FindFirstChild("ActiveEventBuffsBar")
-	if oldBar then
-		oldBar:Destroy()
-	end
-	parentContainer = bottomCenterHud
+if timerBox and timerBox.Parent then
+	parentContainer = timerBox.Parent
 else
 	local g = Instance.new("ScreenGui")
 	g.Name = "ActiveEventBuffsFallbackGui"
@@ -116,34 +118,28 @@ end
 
 local trayFrame = Instance.new("Frame")
 trayFrame.Name = "ActiveEventBuffsBar"
-trayFrame.AnchorPoint = Vector2.new(0.5, 1)
-trayFrame.Size = UDim2.fromOffset(540, 50)
-trayFrame.Position = UDim2.new(0.5, 0, 1, -128)
+trayFrame.AnchorPoint = Vector2.new(1, 1)
+trayFrame.Size = UDim2.fromOffset(320, 48)
+trayFrame.Position = UDim2.new(1, -14, 1, -64)
 trayFrame.BackgroundTransparency = 1
 trayFrame.ZIndex = 25
 trayFrame.Visible = false
 trayFrame.Parent = parentContainer
 
-local luckyWidget: Instance? = nil
-local mountActionBtn: Instance? = nil
-local dropCrateBtn: Instance? = nil
+local anchoredTimerBox: GuiObject? = nil
 local watchConns: { RBXScriptConnection } = {}
 local updateTrayPosition: () -> () = function() end
 
-local function bindBottomCenterChildren(bc: GuiObject)
+local function bindTimerBox(tb: GuiObject)
 	for _, conn in ipairs(watchConns) do
 		conn:Disconnect()
 	end
 	table.clear(watchConns)
-	luckyWidget = bc:FindFirstChild("LuckyCagesWidget")
-	mountActionBtn = bc:FindFirstChild("MountActionButton")
-	dropCrateBtn = bc:FindFirstChild("DropCrateButton")
-	for _, watchObj in ipairs({ luckyWidget, mountActionBtn, dropCrateBtn }) do
-		if watchObj and watchObj:IsA("GuiObject") then
-			table.insert(watchConns, watchObj:GetPropertyChangedSignal("Visible"):Connect(function()
-				updateTrayPosition()
-			end))
-		end
+	anchoredTimerBox = tb
+	for _, prop in ipairs({ "Parent", "Position", "Size", "Visible" }) do
+		table.insert(watchConns, tb:GetPropertyChangedSignal(prop):Connect(function()
+			updateTrayPosition()
+		end))
 	end
 	updateTrayPosition()
 end
@@ -152,18 +148,13 @@ end
 playerGui.ChildAdded:Connect(function(ch)
 	if ch.Name == "MainGameHUD" then
 		task.spawn(function()
-			local bc = findBottomCenterHud(ch, 10)
-			if bc and trayFrame.Parent ~= bc then
-				local dup = bc:FindFirstChild("ActiveEventBuffsBar")
+			local tb = findBottomRightTimer(ch, 10)
+			if tb then
+				local dup = ch:FindFirstChild("ActiveEventBuffsBar", true)
 				if dup and dup ~= trayFrame then
 					dup:Destroy()
 				end
-				trayFrame.Parent = bc
-				if fallbackGui then
-					fallbackGui:Destroy()
-					fallbackGui = nil
-				end
-				bindBottomCenterChildren(bc)
+				bindTimerBox(tb)
 			end
 		end)
 	end
@@ -178,19 +169,19 @@ iconRow.Parent = trayFrame
 
 local rowLayout = Instance.new("UIListLayout")
 rowLayout.FillDirection = Enum.FillDirection.Horizontal
-rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
-rowLayout.Padding = UDim.new(0, 10)
+rowLayout.Padding = UDim.new(0, 8)
 rowLayout.Parent = iconRow
 
 -- Floating Tooltip Pill (only appears on hover or touch/click hold)
 local tooltip = Instance.new("Frame")
 tooltip.Name = "BuffHoverTooltip"
-tooltip.AnchorPoint = Vector2.new(0.5, 1)
+tooltip.AnchorPoint = Vector2.new(1, 1)
 tooltip.AutomaticSize = Enum.AutomaticSize.X
 tooltip.Size = UDim2.fromOffset(0, 44)
-tooltip.Position = UDim2.new(0.5, 0, 0, -8)
+tooltip.Position = UDim2.new(1, 0, 0, -10)
 tooltip.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
 tooltip.BackgroundTransparency = 0.04
 tooltip.ZIndex = 60
@@ -256,26 +247,28 @@ ttDetail.ZIndex = 61
 ttDetail.Parent = tooltip
 
 updateTrayPosition = function()
-	if fallbackGui then
-		trayFrame.Position = UDim2.new(0.5, 0, 1, -86)
+	if anchoredTimerBox and anchoredTimerBox.Parent then
+		if trayFrame.Parent ~= anchoredTimerBox.Parent then
+			local dup = anchoredTimerBox.Parent:FindFirstChild("ActiveEventBuffsBar")
+			if dup and dup ~= trayFrame then
+				dup:Destroy()
+			end
+			trayFrame.Parent = anchoredTimerBox.Parent
+			if fallbackGui then
+				fallbackGui:Destroy()
+				fallbackGui = nil
+			end
+		end
+		local p = anchoredTimerBox.Position
+		local h = math.max(34, anchoredTimerBox.Size.Y.Offset)
+		trayFrame.Position = UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset - h - 12)
 		return
 	end
-	local luckyVis = luckyWidget ~= nil and luckyWidget:IsA("GuiObject") and luckyWidget.Visible
-	local mountVis = mountActionBtn ~= nil and mountActionBtn:IsA("GuiObject") and mountActionBtn.Visible
-	local dropVis = dropCrateBtn ~= nil and dropCrateBtn:IsA("GuiObject") and dropCrateBtn.Visible
-	local topActionVis = mountVis or dropVis
-
-	if topActionVis then
-		trayFrame.Position = UDim2.new(0.5, 0, 1, -112)
-	elseif luckyVis then
-		trayFrame.Position = UDim2.new(0.5, 0, 1, -60)
-	else
-		trayFrame.Position = UDim2.new(0.5, 0, 1, -8)
-	end
+	trayFrame.Position = UDim2.new(1, -14, 1, -64)
 end
 
-if bottomCenterHud then
-	bindBottomCenterChildren(bottomCenterHud)
+if timerBox then
+	bindTimerBox(timerBox)
 else
 	updateTrayPosition()
 end
@@ -312,15 +305,16 @@ local function refreshTooltip()
 	ttTitle.Text = string.format("%s %s%s", buff.icon, buff.shortLabel, remText)
 	ttDetail.Text = buff.detail
 
-	-- Center tooltip horizontally above the target icon button using normalized scaleX (safe across any UIScale!)
+	-- Right-align tooltip above the target icon button, clamped <= 1.0 so it never clips off the right screen edge
 	local barWidth = math.max(1, trayFrame.AbsoluteSize.X)
 	local iconAbsPos = widget.button.AbsolutePosition
 	local iconAbsSize = widget.button.AbsoluteSize
 	local barAbsPos = trayFrame.AbsolutePosition
-	local centerScaleX = if iconAbsSize.X > 0
-		then math.clamp((iconAbsPos.X + iconAbsSize.X * 0.5 - barAbsPos.X) / barWidth, 0.14, 0.86)
-		else 0.5
-	tooltip.Position = UDim2.new(centerScaleX, 0, 0, -8)
+	local iconRight = (iconAbsPos.X + iconAbsSize.X) - barAbsPos.X
+	local rightScaleX = if iconAbsSize.X > 0
+		then math.clamp((iconRight + 8) / barWidth, 0.45, 1.0)
+		else 1.0
+	tooltip.Position = UDim2.new(rightScaleX, 0, 0, -10)
 	tooltip.Visible = true
 end
 
