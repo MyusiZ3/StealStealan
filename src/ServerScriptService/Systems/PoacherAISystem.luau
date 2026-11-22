@@ -480,9 +480,11 @@ function PoacherAISystem.Init()
 			local isReturningHome = (not chasingPlayer) and (currPos.Z < ag.zMin - 4 or currPos.Z > ag.zMax + 4)
 			-- Directly synced to the exact same WalkSpeed curve as TrainingSystem at this biome's recommendedSpeed!
 			local recEffectiveWalk = GameConfig.ComputeStatWalkSpeed(math.max(10, ag.recommendedSpeed), ag.speedPenalty)
+			local guardRatio = tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72
+			local bossRatio = tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80
 			local alertChaseSpeed = math.min(
 				ag.baseSpeed,
-				recEffectiveWalk * (if ag.isBoss then 0.80 else 0.72)
+				recEffectiveWalk * (if ag.isBoss then bossRatio else guardRatio)
 			)
 			local moveSpeed = if chasingPlayer
 				then (alertChaseSpeed * speedMult)
@@ -561,6 +563,27 @@ function PoacherAISystem.Init()
 		playerBiomeAggro[player.UserId] = nil
 		lastCatchTick[player.UserId] = nil
 	end)
+end
+
+function PoacherAISystem.RefreshBiomeBalance()
+	local byId: { [string]: Types.BiomeDefinition } = {}
+	for _, b in ipairs(BiomeConfig) do
+		byId[b.id] = b
+	end
+	for _, ag in ipairs(agents) do
+		local b = byId[ag.biomeId]
+		if b then
+			ag.recommendedSpeed = b.recommendedSpeed
+			ag.speedPenalty = b.speedPenalty
+			if ag.isBoss then
+				ag.baseSpeed = b.bossSpeed
+			elseif string.find(ag.id, "_Guard2", 1, true) ~= nil then
+				ag.baseSpeed = b.poacherSpeed * 1.05
+			else
+				ag.baseSpeed = b.poacherSpeed
+			end
+		end
+	end
 end
 
 return PoacherAISystem

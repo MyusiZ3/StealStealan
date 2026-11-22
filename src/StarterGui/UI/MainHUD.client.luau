@@ -6535,6 +6535,28 @@ do
 	local secAccum = 0
 	local lastBiomeBannerId: string? = nil
 	local biomeBannerExpiresAt = 0
+
+	-- Read-only client mirror of Owner-tuned Speed & Biome Recommended values (never writable from client)
+	Remotes.Get("OwnerBalanceSync").OnClientEvent:Connect(function(snap)
+		if type(snap) ~= "table" then return end
+		if type(snap.baseWalkSpeed) == "number" then GameConfig.SPEED.BASE_WALK_SPEED = snap.baseWalkSpeed end
+		if type(snap.logScale) == "number" then GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE = snap.logScale end
+		if type(snap.maxWalkSpeed) == "number" then GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED = snap.maxWalkSpeed end
+		if type(snap.guardChaseRatio) == "number" then GameConfig.SPEED.GUARD_CHASE_RATIO = snap.guardChaseRatio end
+		if type(snap.bossChaseRatio) == "number" then GameConfig.SPEED.BOSS_CHASE_RATIO = snap.bossChaseRatio end
+		if type(snap.biomes) == "table" then
+			for _, b in ipairs(BiomeConfig) do
+				local entry = snap.biomes[b.id]
+				if type(entry) == "table" then
+					if type(entry.recommendedSpeed) == "number" then b.recommendedSpeed = entry.recommendedSpeed end
+					if type(entry.speedPenalty) == "number" then b.speedPenalty = entry.speedPenalty end
+					if type(entry.poacherSpeed) == "number" then b.poacherSpeed = entry.poacherSpeed end
+					if type(entry.bossSpeed) == "number" then b.bossSpeed = entry.bossSpeed end
+				end
+			end
+		end
+		lastBiomeBannerId = nil
+	end)
 	local cachedShopZones: { BasePart } = {}
 	local zoneHubBound: Instance? = nil
 

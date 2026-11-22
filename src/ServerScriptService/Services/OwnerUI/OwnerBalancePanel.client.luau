@@ -1,0 +1,520 @@
+--!strict
+-- OwnerBalancePanel.client.luau (PROVISIONED SERVER-SIDE ONLY via ServerScriptService.Services.OwnerUI)
+-- Server-cloned into PlayerGui exclusively for verified Rank >= 3 (Owner) players.
+-- Standalone Speed & Biome Balance Tuner completely separate from AdminPanel.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local BiomeConfig = require(ReplicatedStorage.Config.BiomeConfig)
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+local C = {
+	ModalBg = Color3.fromRGB(16, 18, 28),
+	PanelBg = Color3.fromRGB(11, 13, 21),
+	CardBg = Color3.fromRGB(24, 29, 44),
+	CardStroke = Color3.fromRGB(64, 74, 102),
+	InputBg = Color3.fromRGB(13, 16, 26),
+	Gold = Color3.fromRGB(244, 190, 52),
+	GoldDark = Color3.fromRGB(168, 114, 18),
+	Green = Color3.fromRGB(24, 168, 78),
+	Red = Color3.fromRGB(196, 46, 58),
+	Cyan = Color3.fromRGB(56, 189, 248),
+	TextMain = Color3.fromRGB(244, 247, 252),
+	TextMuted = Color3.fromRGB(156, 168, 192),
+}
+
+local function addStroke(inst: Instance, thickness: number, color: Color3): UIStroke
+	local s = Instance.new("UIStroke")
+	s.Thickness = thickness
+	s.Color = color
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = inst
+	return s
+end
+
+local function addPad(inst: Instance, px: number, py: number?)
+	local p = Instance.new("UIPadding")
+	p.PaddingLeft = UDim.new(0, px)
+	p.PaddingRight = UDim.new(0, px)
+	if py and py > 0 then
+		p.PaddingTop = UDim.new(0, py)
+		p.PaddingBottom = UDim.new(0, py)
+	end
+	p.Parent = inst
+end
+
+local gui: ScreenGui
+if script.Parent and script.Parent:IsA("ScreenGui") then
+	gui = script.Parent
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.IgnoreGuiInset = false
+	gui.DisplayOrder = 22
+else
+	gui = Instance.new("ScreenGui")
+	gui.Name = "OwnerBalanceGui"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 22
+	gui.Parent = playerGui
+end
+
+-- Standalone Toggle Button positioned cleanly left of OWNER (F2) button
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "OwnerBalanceToggleBtn"
+toggleBtn.AnchorPoint = Vector2.new(1, 0)
+toggleBtn.Size = UDim2.fromOffset(136, 32)
+toggleBtn.Position = UDim2.new(1, -148, 0, 4)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(38, 92, 168)
+toggleBtn.Text = "⚖️ BALANCE (F4)"
+toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+toggleBtn.Font = Enum.Font.FredokaOne
+toggleBtn.TextSize = 14
+toggleBtn.Parent = gui
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+addStroke(toggleBtn, 1.8, C.Gold)
+local toggleScale = Instance.new("UIScale")
+toggleScale.Name = "ResponsiveScale"
+toggleScale.Parent = toggleBtn
+
+-- Main Modal Frame
+local frame = Instance.new("Frame")
+frame.Name = "OwnerBalanceModal"
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.Size = UDim2.fromOffset(720, 540)
+frame.Position = UDim2.fromScale(0.5, 0.5)
+frame.BackgroundColor3 = C.ModalBg
+frame.Visible = false
+frame.Parent = gui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
+addStroke(frame, 2.2, C.GoldDark)
+local frameScale = Instance.new("UIScale")
+frameScale.Name = "ResponsiveScale"
+frameScale.Parent = frame
+
+do
+	local vpConn: RBXScriptConnection? = nil
+	local function updateScale()
+		local cam = Workspace.CurrentCamera
+		local vp = gui.AbsoluteSize
+		if vp.X < 100 or vp.Y < 100 then
+			vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+		end
+		if vp.X < 100 or vp.Y < 100 then
+			vp = Vector2.new(1280, 720)
+		end
+		local tScale = math.clamp(math.min(vp.X / 1100, vp.Y / 560), 0.56, 1.05)
+		toggleScale.Scale = tScale
+		toggleBtn.Position = UDim2.new(1, -math.round(140 * tScale) - 8, 0, 4)
+		frameScale.Scale = math.clamp(math.min((vp.X - 24) / 740, (vp.Y - 24) / 560), 0.45, 1.12)
+	end
+	local function bindCam()
+		if vpConn then vpConn:Disconnect() vpConn = nil end
+		local cam = Workspace.CurrentCamera
+		if cam then
+			vpConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+		end
+		updateScale()
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateScale)
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCam)
+	bindCam()
+	task.defer(updateScale)
+end
+
+-- Header
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Size = UDim2.new(1, -60, 0, 28)
+titleLbl.Position = UDim2.fromOffset(14, 8)
+titleLbl.BackgroundTransparency = 1
+titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.Text = "⚖️ OWNER SPEED & BIOME BALANCE TUNER"
+titleLbl.TextColor3 = C.Gold
+titleLbl.Font = Enum.Font.FredokaOne
+titleLbl.TextSize = 18
+titleLbl.Parent = frame
+
+local subLbl = Instance.new("TextLabel")
+subLbl.Size = UDim2.new(1, -60, 0, 16)
+subLbl.Position = UDim2.fromOffset(14, 34)
+subLbl.BackgroundTransparency = 1
+subLbl.TextXAlignment = Enum.TextXAlignment.Left
+subLbl.Text = "Server-Verified Owner Only • Perubahan langsung berlaku live & tersimpan ke semua server"
+subLbl.TextColor3 = C.TextMuted
+subLbl.Font = Enum.Font.Gotham
+subLbl.TextSize = 11
+subLbl.Parent = frame
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.fromOffset(28, 28)
+closeBtn.Position = UDim2.new(1, -40, 0, 10)
+closeBtn.BackgroundColor3 = C.Red
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Font = Enum.Font.FredokaOne
+closeBtn.TextSize = 15
+closeBtn.Parent = frame
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 7)
+closeBtn.MouseButton1Click:Connect(function()
+	frame.Visible = false
+end)
+
+-- Scrollable Body
+local body = Instance.new("ScrollingFrame")
+body.Size = UDim2.new(1, -28, 1, -108)
+body.Position = UDim2.fromOffset(14, 56)
+body.BackgroundColor3 = C.PanelBg
+body.BorderSizePixel = 0
+body.ScrollBarThickness = 6
+body.AutomaticCanvasSize = Enum.AutomaticSize.Y
+body.CanvasSize = UDim2.fromScale(0, 0)
+body.Parent = frame
+Instance.new("UICorner", body).CornerRadius = UDim.new(0, 10)
+addPad(body, 10, 10)
+
+local bodyLayout = Instance.new("UIListLayout")
+bodyLayout.Padding = UDim.new(0, 8)
+bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+bodyLayout.Parent = body
+
+-- Footer Action Bar
+local footer = Instance.new("Frame")
+footer.Size = UDim2.new(1, -28, 0, 38)
+footer.Position = UDim2.new(0, 14, 1, -46)
+footer.BackgroundTransparency = 1
+footer.Parent = frame
+
+local saveBtn = Instance.new("TextButton")
+saveBtn.Size = UDim2.new(0.62, -6, 1, 0)
+saveBtn.Position = UDim2.fromOffset(0, 0)
+saveBtn.BackgroundColor3 = C.Green
+saveBtn.Text = "💾 Save & Apply Live (All Servers)"
+saveBtn.TextColor3 = Color3.new(1, 1, 1)
+saveBtn.Font = Enum.Font.FredokaOne
+saveBtn.TextSize = 15
+saveBtn.Parent = footer
+Instance.new("UICorner", saveBtn).CornerRadius = UDim.new(0, 8)
+addStroke(saveBtn, 1.4, Color3.fromRGB(10, 14, 20))
+
+local resetBtn = Instance.new("TextButton")
+resetBtn.Size = UDim2.new(0.38, 0, 1, 0)
+resetBtn.Position = UDim2.fromScale(0.62, 0)
+resetBtn.BackgroundColor3 = C.Red
+resetBtn.Text = "↺ Reset Default"
+resetBtn.TextColor3 = Color3.new(1, 1, 1)
+resetBtn.Font = Enum.Font.FredokaOne
+resetBtn.TextSize = 14
+resetBtn.Parent = footer
+Instance.new("UICorner", resetBtn).CornerRadius = UDim.new(0, 8)
+addStroke(resetBtn, 1.4, Color3.fromRGB(10, 14, 20))
+
+-- Input State
+type BiomeInputRefs = {
+	recBox: TextBox,
+	penBox: TextBox,
+	guardBox: TextBox,
+	bossBox: TextBox,
+	previewLbl: TextLabel,
+}
+
+local globalBoxes: { [string]: TextBox } = {}
+local biomeBoxes: { [string]: BiomeInputRefs } = {}
+
+local function mkField(parent: Instance, labelText: string, defaultText: string, widthScale: number, isPureDots: boolean, onEdit: () -> ()): TextBox
+	local wrap = Instance.new("Frame")
+	wrap.Size = UDim2.new(widthScale, -4, 0, 44)
+	wrap.BackgroundTransparency = 1
+	wrap.Parent = parent
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, 0, 0, 16)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = C.TextMuted
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 10
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Parent = wrap
+
+	local tb = Instance.new("TextBox")
+	tb.Size = UDim2.new(1, 0, 0, 26)
+	tb.Position = UDim2.fromOffset(0, 18)
+	tb.BackgroundColor3 = C.InputBg
+	tb.Text = defaultText
+	tb.ClearTextOnFocus = false
+	tb.TextColor3 = C.TextMain
+	tb.Font = Enum.Font.GothamBold
+	tb.TextSize = 12
+	tb.Parent = wrap
+	Instance.new("UICorner", tb).CornerRadius = UDim.new(0, 6)
+	addStroke(tb, 1.1, C.CardStroke)
+
+	local formatting = false
+	tb:GetPropertyChangedSignal("Text"):Connect(function()
+		if formatting then return end
+		formatting = true
+		if isPureDots then
+			local fmt = FormatUtil.WithThousandDots(tb.Text)
+			if tb.Text ~= fmt then
+				tb.Text = fmt
+				if tb:IsFocused() then
+					tb.CursorPosition = #fmt + 1
+				end
+			end
+		end
+		formatting = false
+		onEdit()
+	end)
+	return tb
+end
+
+local function parseDecimal(raw: string, fallback: number): number
+	local cleaned = string.gsub(raw, ",", ".")
+	local n = tonumber(cleaned)
+	if not n or n ~= n or n == math.huge or n == -math.huge then
+		return fallback
+	end
+	return n
+end
+
+local function computeLivePreview()
+	local baseW = math.clamp(parseDecimal(globalBoxes.baseWalkSpeed.Text, GameConfig.SPEED.BASE_WALK_SPEED), 10, 60)
+	local logSc = math.clamp(parseDecimal(globalBoxes.logScale.Text, GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE), 2, 25)
+	local maxW = math.clamp(parseDecimal(globalBoxes.maxWalkSpeed.Text, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 60, 400)
+	local gRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.25)
+	local bRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.35)
+
+	local function calcWalk(statVal: number, penFrac: number): number
+		local sb = if statVal > 0 then math.log10(1 + statVal) * logSc else 0
+		return math.clamp((baseW + sb) * (1 - penFrac), 6, maxW)
+	end
+
+	for _, b in ipairs(BiomeConfig) do
+		local refs = biomeBoxes[b.id]
+		if refs then
+			local rec = math.max(1, FormatUtil.ParsePureInteger(refs.recBox.Text) or b.recommendedSpeed)
+			local penFrac = math.clamp(parseDecimal(refs.penBox.Text, b.speedPenalty * 100) / 100, 0, 0.75)
+			local gMax = math.clamp(parseDecimal(refs.guardBox.Text, b.poacherSpeed), 6, 300)
+			local bMax = math.clamp(parseDecimal(refs.bossBox.Text, b.bossSpeed), 6, 320)
+
+			local wRec = calcWalk(rec, penFrac)
+			local gChase = math.min(gMax, wRec * gRatio)
+			local bChase = math.min(bMax, wRec * bRatio)
+			local w1Qa = calcWalk(1e15, penFrac)
+			refs.previewLbl.Text = string.format(
+				"Live Sim → Player @Rec (%s): %.1f | Guard: %.1f | Boss: %.1f | @1Qa: %.1f stud/s",
+				FormatUtil.Number(rec),
+				wRec,
+				gChase,
+				bChase,
+				w1Qa
+			)
+		end
+	end
+end
+
+-- Build Section 1: Global Speed Curve
+do
+	local sec = Instance.new("TextLabel")
+	sec.LayoutOrder = 1
+	sec.Size = UDim2.new(1, 0, 0, 20)
+	sec.BackgroundTransparency = 1
+	sec.Text = "GLOBAL SPEED CURVE & POACHER CHASE RATIO"
+	sec.TextColor3 = C.Gold
+	sec.Font = Enum.Font.GothamBlack
+	sec.TextSize = 11
+	sec.TextXAlignment = Enum.TextXAlignment.Left
+	sec.Parent = body
+
+	local card = Instance.new("Frame")
+	card.LayoutOrder = 2
+	card.Size = UDim2.new(1, 0, 0, 62)
+	card.BackgroundColor3 = C.CardBg
+	card.Parent = body
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
+	addStroke(card, 1.2, C.CardStroke)
+	addPad(card, 8, 8)
+
+	local row = Instance.new("Frame")
+	row.Size = UDim2.fromScale(1, 1)
+	row.BackgroundTransparency = 1
+	row.Parent = card
+	local rl = Instance.new("UIListLayout")
+	rl.FillDirection = Enum.FillDirection.Horizontal
+	rl.Padding = UDim.new(0, 5)
+	rl.Parent = row
+
+	globalBoxes.baseWalkSpeed = mkField(row, "Base Walk (10-60)", tostring(GameConfig.SPEED.BASE_WALK_SPEED), 0.20, false, computeLivePreview)
+	globalBoxes.logScale = mkField(row, "Log10 Scale (2-25)", tostring(GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE), 0.20, false, computeLivePreview)
+	globalBoxes.maxWalkSpeed = mkField(row, "Max Walk (60-400)", tostring(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 0.20, false, computeLivePreview)
+	globalBoxes.guardChasePct = mkField(row, "Guard % of Rec", tostring(math.floor(((tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72) * 100) + 0.5)), 0.20, false, computeLivePreview)
+	globalBoxes.bossChasePct = mkField(row, "Boss % of Rec", tostring(math.floor(((tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80) * 100) + 0.5)), 0.20, false, computeLivePreview)
+end
+
+-- Build Section 2: Per-Biome Cards
+do
+	local sec = Instance.new("TextLabel")
+	sec.LayoutOrder = 3
+	sec.Size = UDim2.new(1, 0, 0, 20)
+	sec.BackgroundTransparency = 1
+	sec.Text = "PER-BIOME RECOMMENDED SPEED, TERRAIN SLOW & GUARD/BOSS MAX"
+	sec.TextColor3 = C.Cyan
+	sec.Font = Enum.Font.GothamBlack
+	sec.TextSize = 11
+	sec.TextXAlignment = Enum.TextXAlignment.Left
+	sec.Parent = body
+
+	for idx, b in ipairs(BiomeConfig) do
+		local card = Instance.new("Frame")
+		card.LayoutOrder = 3 + idx
+		card.Size = UDim2.new(1, 0, 0, 92)
+		card.BackgroundColor3 = C.CardBg
+		card.Parent = body
+		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
+		addStroke(card, 1.3, b.accentColor)
+		addPad(card, 10, 6)
+
+		local header = Instance.new("TextLabel")
+		header.Size = UDim2.new(1, 0, 0, 18)
+		header.BackgroundTransparency = 1
+		header.Text = string.format("%d. %s (%s)", idx, b.name, b.id)
+		header.TextColor3 = b.accentColor:Lerp(Color3.new(1, 1, 1), 0.45)
+		header.Font = Enum.Font.FredokaOne
+		header.TextSize = 14
+		header.TextXAlignment = Enum.TextXAlignment.Left
+		header.Parent = card
+
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, 0, 0, 44)
+		row.Position = UDim2.fromOffset(0, 20)
+		row.BackgroundTransparency = 1
+		row.Parent = card
+		local rl = Instance.new("UIListLayout")
+		rl.FillDirection = Enum.FillDirection.Horizontal
+		rl.Padding = UDim.new(0, 5)
+		rl.Parent = row
+
+		local recBox = mkField(row, "Recommended Speed (Angka Murni)", FormatUtil.WithThousandDots(b.recommendedSpeed), 0.44, true, computeLivePreview)
+		local penBox = mkField(row, "Terrain Slow %", tostring(math.floor(b.speedPenalty * 100 + 0.5)), 0.18, false, computeLivePreview)
+		local guardBox = mkField(row, "Guard Max", tostring(b.poacherSpeed), 0.19, false, computeLivePreview)
+		local bossBox = mkField(row, "Boss Max", tostring(b.bossSpeed), 0.19, false, computeLivePreview)
+
+		local prevLbl = Instance.new("TextLabel")
+		prevLbl.Size = UDim2.new(1, 0, 0, 16)
+		prevLbl.Position = UDim2.fromOffset(0, 66)
+		prevLbl.BackgroundTransparency = 1
+		prevLbl.Text = ""
+		prevLbl.TextColor3 = Color3.fromRGB(132, 244, 164)
+		prevLbl.Font = Enum.Font.GothamBold
+		prevLbl.TextSize = 11
+		prevLbl.TextXAlignment = Enum.TextXAlignment.Left
+		prevLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		prevLbl.Parent = card
+
+		biomeBoxes[b.id] = {
+			recBox = recBox,
+			penBox = penBox,
+			guardBox = guardBox,
+			bossBox = bossBox,
+			previewLbl = prevLbl,
+		}
+	end
+end
+
+local function loadSnapshotIntoInputs(snap: any)
+	if type(snap) ~= "table" then return end
+	if type(snap.baseWalkSpeed) == "number" then globalBoxes.baseWalkSpeed.Text = tostring(snap.baseWalkSpeed) end
+	if type(snap.logScale) == "number" then globalBoxes.logScale.Text = tostring(snap.logScale) end
+	if type(snap.maxWalkSpeed) == "number" then globalBoxes.maxWalkSpeed.Text = tostring(snap.maxWalkSpeed) end
+	if type(snap.guardChaseRatio) == "number" then globalBoxes.guardChasePct.Text = tostring(math.floor(snap.guardChaseRatio * 100 + 0.5)) end
+	if type(snap.bossChaseRatio) == "number" then globalBoxes.bossChasePct.Text = tostring(math.floor(snap.bossChaseRatio * 100 + 0.5)) end
+	if type(snap.biomes) == "table" then
+		for _, b in ipairs(BiomeConfig) do
+			local entry = snap.biomes[b.id]
+			local refs = biomeBoxes[b.id]
+			if type(entry) == "table" and refs then
+				if type(entry.recommendedSpeed) == "number" then
+					refs.recBox.Text = FormatUtil.WithThousandDots(entry.recommendedSpeed)
+				end
+				if type(entry.speedPenalty) == "number" then
+					refs.penBox.Text = tostring(math.floor(entry.speedPenalty * 100 + 0.5))
+				end
+				if type(entry.poacherSpeed) == "number" then
+					refs.guardBox.Text = tostring(entry.poacherSpeed)
+				end
+				if type(entry.bossSpeed) == "number" then
+					refs.bossBox.Text = tostring(entry.bossSpeed)
+				end
+			end
+		end
+	end
+	if type(snap.updatedBy) == "string" and snap.updatedBy ~= "" then
+		subLbl.Text = string.format("Server-Verified Owner Only • Terakhir diubah oleh: %s", snap.updatedBy)
+	end
+	computeLivePreview()
+end
+
+saveBtn.MouseButton1Click:Connect(function()
+	local biomesPayload: { [string]: any } = {}
+	for _, b in ipairs(BiomeConfig) do
+		local refs = biomeBoxes[b.id]
+		if refs then
+			biomesPayload[b.id] = {
+				recommendedSpeed = FormatUtil.ParsePureInteger(refs.recBox.Text) or b.recommendedSpeed,
+				speedPenalty = math.clamp(parseDecimal(refs.penBox.Text, b.speedPenalty * 100) / 100, 0, 0.75),
+				poacherSpeed = parseDecimal(refs.guardBox.Text, b.poacherSpeed),
+				bossSpeed = parseDecimal(refs.bossBox.Text, b.bossSpeed),
+			}
+		end
+	end
+	Remotes.Get("OwnerBalanceCommand"):FireServer("SaveConfig", {
+		baseWalkSpeed = parseDecimal(globalBoxes.baseWalkSpeed.Text, GameConfig.SPEED.BASE_WALK_SPEED),
+		logScale = parseDecimal(globalBoxes.logScale.Text, GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE),
+		maxWalkSpeed = parseDecimal(globalBoxes.maxWalkSpeed.Text, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED),
+		guardChaseRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.25),
+		bossChaseRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.35),
+		biomes = biomesPayload,
+	})
+end)
+
+resetBtn.MouseButton1Click:Connect(function()
+	Remotes.Get("OwnerBalanceCommand"):FireServer("ResetDefaults", {})
+end)
+
+toggleBtn.MouseButton1Click:Connect(function()
+	frame.Visible = not frame.Visible
+	if frame.Visible then
+		Remotes.Get("OwnerBalanceCommand"):FireServer("RequestSync", {})
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.F4 then
+		frame.Visible = not frame.Visible
+		if frame.Visible then
+			Remotes.Get("OwnerBalanceCommand"):FireServer("RequestSync", {})
+		end
+	end
+end)
+
+Remotes.Get("OwnerBalanceSync").OnClientEvent:Connect(function(snap)
+	local focused = UserInputService:GetFocusedTextBox()
+	if focused and focused:IsDescendantOf(body) then
+		return
+	end
+	loadSnapshotIntoInputs(snap)
+end)
+
+computeLivePreview()
+Remotes.Get("OwnerBalanceCommand"):FireServer("RequestSync", {})

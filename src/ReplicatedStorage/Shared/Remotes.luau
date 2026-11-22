@@ -69,6 +69,8 @@ local EVENT_NAMES = {
 	-- Admin Panel & Live Events
 	"AdminCommand",
 	"AdminStateSync",
+	"OwnerBalanceCommand",
+	"OwnerBalanceSync",
 	"ActiveEventsSync",
 	"GlobalEventBanner",
 	"BiomeWaveSync",

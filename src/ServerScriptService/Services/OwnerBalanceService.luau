@@ -1,0 +1,329 @@
+--!strict
+-- OwnerBalanceService.luau
+-- Strictly Server-Side Zero-Trust Owner-Only (Rank >= 3) Speed & Biome Balance Tuning Service.
+-- Provisions OwnerUI.OwnerBalancePanel LocalScript exclusively to server-verified Owners (never in StarterGui).
+-- Persists live tuning to DataStore and relays updates across all servers via MessagingService.
+
+local DataStoreService = game:GetService("DataStoreService")
+local MessagingService = game:GetService("MessagingService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local BiomeConfig = require(ReplicatedStorage.Config.BiomeConfig)
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local AdminService = require(script.Parent.AdminService)
+local DataService = require(script.Parent.DataService)
+
+local OwnerBalanceService = {}
+
+local STORE_NAME = "OwnerBalanceTuning_v1"
+local STORE_KEY = "SpeedBiomeConfig_v1"
+local MESSAGING_TOPIC = "StealStealan_OwnerBalance_v1"
+
+local balanceStore: DataStore? = nil
+pcall(function()
+	balanceStore = DataStoreService:GetDataStore(STORE_NAME)
+end)
+
+export type BiomeBalanceEntry = {
+	recommendedSpeed: number,
+	speedPenalty: number,
+	poacherSpeed: number,
+	bossSpeed: number,
+}
+
+export type OwnerBalanceSnapshot = {
+	baseWalkSpeed: number,
+	logScale: number,
+	maxWalkSpeed: number,
+	guardChaseRatio: number,
+	bossChaseRatio: number,
+	biomes: { [string]: BiomeBalanceEntry },
+	updatedAt: number,
+	updatedBy: string,
+}
+
+-- Capture immutable factory defaults before any DataStore override is applied
+local DEFAULT_CONFIG: OwnerBalanceSnapshot = {
+	baseWalkSpeed = GameConfig.SPEED.BASE_WALK_SPEED,
+	logScale = GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE,
+	maxWalkSpeed = GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED,
+	guardChaseRatio = tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72,
+	bossChaseRatio = tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80,
+	biomes = {},
+	updatedAt = 0,
+	updatedBy = "Default",
+}
+for _, b in ipairs(BiomeConfig) do
+	DEFAULT_CONFIG.biomes[b.id] = {
+		recommendedSpeed = b.recommendedSpeed,
+		speedPenalty = b.speedPenalty,
+		poacherSpeed = b.poacherSpeed,
+		bossSpeed = b.bossSpeed,
+	}
+end
+
+local currentSnapshot: OwnerBalanceSnapshot = {
+	baseWalkSpeed = DEFAULT_CONFIG.baseWalkSpeed,
+	logScale = DEFAULT_CONFIG.logScale,
+	maxWalkSpeed = DEFAULT_CONFIG.maxWalkSpeed,
+	guardChaseRatio = DEFAULT_CONFIG.guardChaseRatio,
+	bossChaseRatio = DEFAULT_CONFIG.bossChaseRatio,
+	biomes = {},
+	updatedAt = 0,
+	updatedBy = "Default",
+}
+for id, entry in pairs(DEFAULT_CONFIG.biomes) do
+	currentSnapshot.biomes[id] = table.clone(entry)
+end
+
+local onBalanceAppliedCallbacks: { () -> () } = {}
+local lastCommandAt: { [number]: number } = {}
+
+function OwnerBalanceService.RegisterAppliedCallback(fn: () -> ())
+	table.insert(onBalanceAppliedCallbacks, fn)
+end
+
+local function clampFinite(raw: any, minV: number, maxV: number, fallback: number): number
+	local n: number? = nil
+	if type(raw) == "number" then
+		n = raw
+	elseif type(raw) == "string" then
+		n = FormatUtil.ParsePureInteger(raw) or tonumber(raw)
+	end
+	if not n or n ~= n or n == math.huge or n == -math.huge then
+		return fallback
+	end
+	return math.clamp(n, minV, maxV)
+end
+
+local function sanitizeSnapshot(raw: any, actorName: string): OwnerBalanceSnapshot
+	local src = if type(raw) == "table" then raw else {}
+	local out: OwnerBalanceSnapshot = {
+		baseWalkSpeed = math.floor(clampFinite(src.baseWalkSpeed, 10, 60, currentSnapshot.baseWalkSpeed) * 10 + 0.5) / 10,
+		logScale = math.floor(clampFinite(src.logScale, 2.0, 25.0, currentSnapshot.logScale) * 100 + 0.5) / 100,
+		maxWalkSpeed = math.floor(clampFinite(src.maxWalkSpeed, 60, 400, currentSnapshot.maxWalkSpeed) + 0.5),
+		guardChaseRatio = math.floor(clampFinite(src.guardChaseRatio, 0.25, 1.25, currentSnapshot.guardChaseRatio) * 100 + 0.5) / 100,
+		bossChaseRatio = math.floor(clampFinite(src.bossChaseRatio, 0.25, 1.35, currentSnapshot.bossChaseRatio) * 100 + 0.5) / 100,
+		biomes = {},
+		updatedAt = os.time(),
+		updatedBy = actorName,
+	}
+
+	local rawBiomes = if type(src.biomes) == "table" then src.biomes else {}
+	for _, b in ipairs(BiomeConfig) do
+		local def = DEFAULT_CONFIG.biomes[b.id]
+		local cur = currentSnapshot.biomes[b.id] or def
+		local rb = if type(rawBiomes[b.id]) == "table" then rawBiomes[b.id] else {}
+		out.biomes[b.id] = {
+			recommendedSpeed = math.floor(clampFinite(rb.recommendedSpeed, 1, 1e30, cur.recommendedSpeed) + 0.5),
+			speedPenalty = math.floor(clampFinite(rb.speedPenalty, 0, 0.75, cur.speedPenalty) * 100 + 0.5) / 100,
+			poacherSpeed = math.floor(clampFinite(rb.poacherSpeed, 6, 300, cur.poacherSpeed) + 0.5),
+			bossSpeed = math.floor(clampFinite(rb.bossSpeed, 6, 320, cur.bossSpeed) + 0.5),
+		}
+	end
+	return out
+end
+
+local function applySnapshotToRuntime(snap: OwnerBalanceSnapshot)
+	currentSnapshot = snap
+	GameConfig.SPEED.BASE_WALK_SPEED = snap.baseWalkSpeed
+	GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE = snap.logScale
+	GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED = snap.maxWalkSpeed
+	GameConfig.SPEED.GUARD_CHASE_RATIO = snap.guardChaseRatio
+	GameConfig.SPEED.BOSS_CHASE_RATIO = snap.bossChaseRatio
+
+	for _, b in ipairs(BiomeConfig) do
+		local entry = snap.biomes[b.id]
+		if entry then
+			b.recommendedSpeed = entry.recommendedSpeed
+			b.speedPenalty = entry.speedPenalty
+			b.poacherSpeed = entry.poacherSpeed
+			b.bossSpeed = entry.bossSpeed
+		end
+	end
+
+	for _, cb in ipairs(onBalanceAppliedCallbacks) do
+		task.spawn(function()
+			local ok, err = pcall(cb)
+			if not ok then
+				warn("[OwnerBalanceService] AppliedCallback error:", err)
+			end
+		end)
+	end
+
+	-- Broadcast read-only sync to all clients (updates MainHUD Biome Banner & Owner UI)
+	Remotes.Get("OwnerBalanceSync"):FireAllClients(currentSnapshot)
+
+	-- Re-sync online players' speed metrics so WalkSpeed & EffectiveSpeedStat reflect immediately
+	for _, p in ipairs(Players:GetPlayers()) do
+		if DataService.GetProfile(p) then
+			DataService.SyncProfile(p, true)
+		end
+	end
+end
+
+local function persistSnapshot(snap: OwnerBalanceSnapshot)
+	if balanceStore then
+		task.spawn(function()
+			local ok, err = pcall(function()
+				(balanceStore :: DataStore):SetAsync(STORE_KEY, snap)
+			end)
+			if not ok then
+				warn("[OwnerBalanceService] DataStore save failed:", err)
+			end
+		end)
+	end
+	task.spawn(function()
+		pcall(function()
+			MessagingService:PublishAsync(MESSAGING_TOPIC, {
+				sourceJobId = game.JobId,
+				snapshot = snap,
+			})
+		end)
+	end)
+end
+
+local function stripOwnerUI(player: Player)
+	local pgui = player:FindFirstChildOfClass("PlayerGui")
+	if pgui then
+		local existing = pgui:FindFirstChild("OwnerBalanceGui")
+		if existing then
+			existing:Destroy()
+		end
+	end
+end
+
+local function provisionOwnerUI(player: Player)
+	-- STRICT ZERO-TRUST CHECK: Only Rank >= 3 (Owner) ever receives the LocalScript
+	if AdminService.GetVerifiedRank(player) < 3 then
+		stripOwnerUI(player)
+		return
+	end
+	local pgui = player:WaitForChild("PlayerGui", 10)
+	if not pgui or not player.Parent then
+		return
+	end
+	if pgui:FindFirstChild("OwnerBalanceGui") then
+		return
+	end
+
+	local ownerUiFolder = script.Parent:FindFirstChild("OwnerUI")
+	local panelTemplate = if ownerUiFolder then ownerUiFolder:FindFirstChild("OwnerBalancePanel") else nil
+	if not panelTemplate or not panelTemplate:IsA("LocalScript") then
+		warn("[OwnerBalanceService] ServerScriptService.Services.OwnerUI.OwnerBalancePanel LocalScript missing!")
+		return
+	end
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "OwnerBalanceGui"
+	screenGui.ResetOnSpawn = false
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screenGui.DisplayOrder = 22
+
+	local cloned = panelTemplate:Clone()
+	cloned.Parent = screenGui
+	screenGui.Parent = pgui
+end
+
+function OwnerBalanceService.GetSnapshot(): OwnerBalanceSnapshot
+	return currentSnapshot
+end
+
+function OwnerBalanceService.OnPlayerJoined(player: Player)
+	-- Send read-only balance values to every client so MainHUD Biome Recommended Speed matches live config
+	Remotes.Get("OwnerBalanceSync"):FireClient(player, currentSnapshot)
+	-- Provision Owner Balance Panel EXCLUSIVELY to verified Rank >= 3 Owners
+	task.spawn(function()
+		provisionOwnerUI(player)
+	end)
+end
+
+function OwnerBalanceService.Init()
+	-- Load persisted Owner tuning from DataStore on server startup
+	if balanceStore then
+		task.spawn(function()
+			local ok, saved = pcall(function()
+				return (balanceStore :: DataStore):GetAsync(STORE_KEY)
+			end)
+			if ok and type(saved) == "table" then
+				local clean = sanitizeSnapshot(saved, tostring(saved.updatedBy or "Saved"))
+				applySnapshotToRuntime(clean)
+			end
+		end)
+	end
+
+	-- Subscribe to cross-server Owner balance updates
+	task.spawn(function()
+		pcall(function()
+			MessagingService:SubscribeAsync(MESSAGING_TOPIC, function(msg)
+				local data = msg and msg.Data
+				if type(data) ~= "table" or data.sourceJobId == game.JobId then
+					return
+				end
+				if type(data.snapshot) == "table" then
+					local clean = sanitizeSnapshot(data.snapshot, tostring(data.snapshot.updatedBy or "Owner"))
+					applySnapshotToRuntime(clean)
+				end
+			end)
+		end)
+	end)
+
+	-- Automatically grant or revoke Owner UI if Owner title is granted/revoked at runtime
+	AdminService.RegisterRoleChangedCallback(function(player: Player, rank: number)
+		if rank >= 3 then
+			provisionOwnerUI(player)
+			Remotes.Get("OwnerBalanceSync"):FireClient(player, currentSnapshot)
+		else
+			stripOwnerUI(player)
+		end
+	end)
+
+	-- Strictly Server-Validated Owner-Only Remote Handler
+	Remotes.Get("OwnerBalanceCommand").OnServerEvent:Connect(function(player: Player, action: any, payload: any)
+		-- 1. Zero-Trust Server Rank Verification (NEVER trusts client attributes or UI presence)
+		local rank = AdminService.GetVerifiedRank(player)
+		if rank < 3 then
+			stripOwnerUI(player)
+			warn(string.format("[OwnerBalanceService] Blocked unauthorized OwnerBalanceCommand from %s (%d, rank=%d)", player.Name, player.UserId, rank))
+			return
+		end
+
+		if typeof(action) ~= "string" then
+			return
+		end
+
+		-- 2. Rate Limiting
+		local now = os.clock()
+		if now - (lastCommandAt[player.UserId] or 0) < 0.35 then
+			return
+		end
+		lastCommandAt[player.UserId] = now
+
+		if action == "RequestSync" then
+			Remotes.Get("OwnerBalanceSync"):FireClient(player, currentSnapshot)
+		elseif action == "SaveConfig" then
+			if type(payload) ~= "table" then
+				return
+			end
+			local clean = sanitizeSnapshot(payload, player.Name)
+			applySnapshotToRuntime(clean)
+			persistSnapshot(clean)
+			Remotes.Get("NotifyClient"):FireClient(player, "⚖️ Speed & Biome Balance disimpan & disinkronkan ke semua server!", Color3.fromRGB(84, 245, 148))
+		elseif action == "ResetDefaults" then
+			local fresh = sanitizeSnapshot(DEFAULT_CONFIG, player.Name .. " (Default)")
+			applySnapshotToRuntime(fresh)
+			persistSnapshot(fresh)
+			Remotes.Get("NotifyClient"):FireClient(player, "↺ Speed & Biome Balance dikembalikan ke default!", Color3.fromRGB(255, 206, 62))
+		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		lastCommandAt[player.UserId] = nil
+	end)
+end
+
+return OwnerBalanceService

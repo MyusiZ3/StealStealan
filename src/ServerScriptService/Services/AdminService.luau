@@ -137,11 +137,20 @@ local function verifyPlayerRole(player: Player): VerifiedRoleRecord
 	return { rank = 0, title = "", isRoot = false, username = uname }
 end
 
+local roleChangedCallbacks: { (Player, number) -> () } = {}
+
+function AdminService.RegisterRoleChangedCallback(fn: (Player, number) -> ())
+	table.insert(roleChangedCallbacks, fn)
+end
+
 local function refreshRoleCacheForPlayer(player: Player): VerifiedRoleRecord
 	local rec = verifyPlayerRole(player)
 	verifiedRoles[player.UserId] = rec
 	player:SetAttribute("AdminRank", rec.rank)
 	player:SetAttribute("AdminTitle", rec.title)
+	for _, cb in ipairs(roleChangedCallbacks) do
+		task.spawn(cb, player, rec.rank)
+	end
 	return rec
 end
 
