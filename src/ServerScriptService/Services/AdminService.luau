@@ -1135,12 +1135,28 @@ function AdminService.Init()
 			local tRoot = if tChar then tChar:FindFirstChild("HumanoidRootPart") else nil
 			if target and aRoot and tRoot and aRoot:IsA("BasePart") and tRoot:IsA("BasePart") then
 				if action == "TeleportTo" then
-					aRoot.AssemblyLinearVelocity = Vector3.zero
-					aRoot.CFrame = tRoot.CFrame + Vector3.new(0, 4, 4)
+					local destCF = tRoot.CFrame + Vector3.new(0, 4, 4)
+					task.spawn(function()
+						pcall(function()
+							adminPlayer:RequestStreamAroundAsync(destCF.Position, 2.5)
+						end)
+						if aRoot.Parent then
+							aRoot.AssemblyLinearVelocity = Vector3.zero
+							aRoot.CFrame = destCF
+						end
+					end)
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Teleported to " .. target.Name, Color3.fromRGB(58, 188, 255))
 				else
-					tRoot.AssemblyLinearVelocity = Vector3.zero
-					tRoot.CFrame = aRoot.CFrame + Vector3.new(0, 4, 4)
+					local destCF = aRoot.CFrame + Vector3.new(0, 4, 4)
+					task.spawn(function()
+						pcall(function()
+							target:RequestStreamAroundAsync(destCF.Position, 2.5)
+						end)
+						if tRoot.Parent then
+							tRoot.AssemblyLinearVelocity = Vector3.zero
+							tRoot.CFrame = destCF
+						end
+					end)
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Brought " .. target.Name .. " to you", Color3.fromRGB(58, 188, 255))
 				end
 			else
@@ -1158,8 +1174,16 @@ function AdminService.Init()
 			local char = target.Character
 			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 			if root and root:IsA("BasePart") then
-				root.AssemblyLinearVelocity = Vector3.zero
-				root.CFrame = getZoneTeleportCFrame(zoneId)
+				local destCF = getZoneTeleportCFrame(zoneId)
+				task.spawn(function()
+					pcall(function()
+						target:RequestStreamAroundAsync(destCF.Position, 2.5)
+					end)
+					if root.Parent then
+						root.AssemblyLinearVelocity = Vector3.zero
+						root.CFrame = destCF
+					end
+				end)
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Teleported %s -> %s", target.Name, zoneId), Color3.fromRGB(58, 188, 255))
 			end
 
@@ -1278,7 +1302,8 @@ function AdminService.Init()
 		elseif action == "GiveCoins" or action == "SetCoins" then
 			local target = findTargetPlayer(payload) or adminPlayer
 			local prof = DataService.GetProfile(target)
-			local parsed = FormatUtil.ParseCompactNumber(tostring(payload.amount or "1M"))
+			local rawStr = tostring(payload.amount or "")
+			local parsed = FormatUtil.ParsePureInteger(rawStr) or FormatUtil.ParseCompactNumber(rawStr)
 			local amt = isFiniteNonNeg(parsed, 1e35)
 			if prof and amt then
 				prof.coins = if action == "SetCoins" then amt else math.min(1e35, prof.coins + amt)
@@ -1289,12 +1314,15 @@ function AdminService.Init()
 					string.format("%s Coins ($%s) -> %s", if action == "SetCoins" then "Set" else "Gave", FormatUtil.Number(amt), target.Name),
 					Color3.fromRGB(84, 245, 148)
 				)
+			elseif not amt then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Nominal Cash tidak valid! Masukkan angka murni.", Color3.fromRGB(255, 96, 96))
 			end
 
 		elseif action == "GiveSpeed" or action == "SetSpeed" then
 			local target = findTargetPlayer(payload) or adminPlayer
 			local prof = DataService.GetProfile(target)
-			local parsed = FormatUtil.ParseCompactNumber(tostring(payload.amount or "500"))
+			local rawStr = tostring(payload.amount or "")
+			local parsed = FormatUtil.ParsePureInteger(rawStr) or FormatUtil.ParseCompactNumber(rawStr)
 			local amt = isFiniteNonNeg(parsed, 1e30)
 			if prof and amt then
 				prof.speedStat = if action == "SetSpeed" then math.floor(amt) else math.min(1e30, prof.speedStat + math.floor(amt))
@@ -1305,12 +1333,15 @@ function AdminService.Init()
 					string.format("%s Speed (%s) -> %s", if action == "SetSpeed" then "Set" else "Added", FormatUtil.Number(amt), target.Name),
 					Color3.fromRGB(58, 188, 255)
 				)
+			elseif not amt then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Nominal Speed tidak valid! Masukkan angka murni.", Color3.fromRGB(255, 96, 96))
 			end
 
 		elseif action == "GiveRebirth" or action == "SetRebirth" then
 			local target = findTargetPlayer(payload) or adminPlayer
 			local prof = DataService.GetProfile(target)
-			local val = isFiniteNonNeg(tonumber(payload.amount) or 1, 10000)
+			local parsedReb = FormatUtil.ParsePureInteger(tostring(payload.amount or "1"))
+			local val = isFiniteNonNeg(parsedReb or tonumber(payload.amount) or 1, 10000)
 			if prof and val then
 				if action == "SetRebirth" then
 					prof.rebirths = math.floor(val)

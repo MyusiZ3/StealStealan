@@ -89,7 +89,18 @@ function PlotService.TeleportPlayerToPlot(player: Player)
 	local cf = PlotService.GetPlotSpawnCFrame(idx)
 	local char = player.Character
 	if cf and char then
-		char:PivotTo(cf)
+		task.spawn(function()
+			pcall(function()
+				player:RequestStreamAroundAsync(cf.Position, 2.5)
+			end)
+			if player.Parent and player.Character == char and char.Parent then
+				local hrp = char:FindFirstChild("HumanoidRootPart")
+				if hrp and hrp:IsA("BasePart") then
+					hrp.AssemblyLinearVelocity = Vector3.zero
+				end
+				char:PivotTo(cf)
+			end
+		end)
 	end
 end
 

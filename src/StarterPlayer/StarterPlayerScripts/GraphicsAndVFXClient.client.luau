@@ -360,9 +360,17 @@ local function bindWorldFxInstance(d: Instance, isSky: boolean)
 end
 
 local function watchFxContainer(container: Instance, isSky: boolean)
-	for _, d in ipairs(container:GetDescendants()) do
-		bindWorldFxInstance(d, isSky)
-	end
+	task.spawn(function()
+		local n = 0
+		for _, d in ipairs(container:GetDescendants()) do
+			bindWorldFxInstance(d, isSky)
+			n += 1
+			if n >= 500 then
+				n = 0
+				task.wait()
+			end
+		end
+	end)
 	container.DescendantAdded:Connect(function(d)
 		bindWorldFxInstance(d, isSky)
 	end)
@@ -656,10 +664,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	-- Streaming-Safe Render Distance Visual Culling via LocalTransparencyModifier (preserves Roblox stream-out!)
-	if refPos and (forceRefreshCull or visualCullAccum >= 0.30) then
+	if refPos and (forceRefreshCull or visualCullAccum >= 0.35) then
 		visualCullAccum = 0
 		local applyAllNow = forceRefreshCull
-		local budget = if applyAllNow then math.huge else 30
+		local budget = if applyAllNow then math.huge else 12
 
 		for inst, entry in pairs(streamedSkyProps) do
 			if not inst.Parent then

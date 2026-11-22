@@ -70,6 +70,11 @@ local uiState = {
 	customEventSeconds = 120,
 	useDefaultEventDuration = false,
 	eventCategory = "All", -- "All" | "Economy" | "Luck" | "Chaos"
+	-- Tab 5: Economy & Progression persistent inputs (pure digits with thousand dots)
+	ecoCashText = "100.000.000",
+	ecoSpeedText = "10.000",
+	ecoLevelText = "12",
+	ecoRebirthText = "1",
 }
 
 local EVENT_CATEGORIES: { [string]: string } = {
@@ -421,6 +426,27 @@ local function mkInput(parent: Instance, defaultText: string, placeholder: strin
 	Instance.new("UICorner", tb).CornerRadius = UDim.new(0, 7)
 	addStroke(tb, 1.1, C.CardStroke)
 	return tb
+end
+
+local function bindPureIntegerInput(tb: TextBox, onChange: (string) -> ())
+	local formatting = false
+	local function sanitize()
+		if formatting then
+			return
+		end
+		formatting = true
+		local formatted = FormatUtil.WithThousandDots(tb.Text)
+		if tb.Text ~= formatted then
+			tb.Text = formatted
+			if tb:IsFocused() then
+				tb.CursorPosition = #formatted + 1
+			end
+		end
+		onChange(formatted)
+		formatting = false
+	end
+	tb:GetPropertyChangedSignal("Text"):Connect(sanitize)
+	sanitize()
 end
 
 local function mkChipRow(parent: Instance, items: { { id: string, label: string, color: Color3? } }, selectedId: string, onSelect: (string) -> ())
@@ -1365,39 +1391,65 @@ local function buildModTab()
 	ev.Padding = UDim.new(0, 6)
 	ev.Parent = ecoCard
 
-	local function addPairRow(defaultVal: string, labelA: string, colA: Color3, fnA: (string) -> (), labelB: string?, colB: Color3?, fnB: ((string) -> ())?)
+	local function addPairRow(
+		stateKey: string,
+		placeholder: string,
+		labelA: string,
+		colA: Color3,
+		fnA: (string) -> (),
+		labelB: string?,
+		colB: Color3?,
+		fnB: ((string) -> ())?
+	)
 		local r = Instance.new("Frame")
 		r.Size = UDim2.new(1, 0, 0, 28)
 		r.BackgroundTransparency = 1
 		r.Parent = ecoCard
-		local tb = mkInput(r, defaultVal, "Amount", UDim2.new(0.42, -4, 1, 0))
+		local initVal = tostring((uiState :: any)[stateKey] or "")
+		local tb = mkInput(r, initVal, placeholder, UDim2.new(0.42, -4, 1, 0))
+		bindPureIntegerInput(tb, function(formatted)
+			(uiState :: any)[stateKey] = formatted
+		end)
 		if labelB and fnB and colB then
-			mkBtn(r, labelA, colA, UDim2.new(0.28, -4, 1, 0), function() fnA(tb.Text) end).Position = UDim2.fromScale(0.43, 0)
-			mkBtn(r, labelB, colB, UDim2.new(0.28, 0, 1, 0), function() fnB(tb.Text) end).Position = UDim2.fromScale(0.72, 0)
+			mkBtn(r, labelA, colA, UDim2.new(0.28, -4, 1, 0), function()
+				local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
+				fnA(rawVal)
+			end).Position = UDim2.fromScale(0.43, 0)
+			mkBtn(r, labelB, colB, UDim2.new(0.28, 0, 1, 0), function()
+				local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
+				fnB(rawVal)
+			end).Position = UDim2.fromScale(0.72, 0)
 		else
-			mkBtn(r, labelA, colA, UDim2.new(0.57, 0, 1, 0), function() fnA(tb.Text) end).Position = UDim2.fromScale(0.43, 0)
+			mkBtn(r, labelA, colA, UDim2.new(0.57, 0, 1, 0), function()
+				local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
+				fnA(rawVal)
+			end).Position = UDim2.fromScale(0.43, 0)
 		end
 	end
 
-	addPairRow("100M", "+ Give Cash", C.AccentGreen, function(v)
+	addPairRow("ecoCashText", "Contoh: 1.000.000.000", "+ Give Cash", C.AccentGreen, function(v)
 		fireAdmin("GiveCoins", { targetUserId = uiState.selectedTargetUserId, amount = v })
 	end, "Set Cash", C.AccentAmber, function(v)
 		fireAdmin("SetCoins", { targetUserId = uiState.selectedTargetUserId, amount = v })
 	end)
-	addPairRow("10K", "+ Give Speed", C.AccentBlue, function(v)
+	addPairRow("ecoSpeedText", "Contoh: 100.000", "+ Give Speed", C.AccentBlue, function(v)
 		fireAdmin("GiveSpeed", { targetUserId = uiState.selectedTargetUserId, amount = v })
 	end, "Set Speed", C.AccentTeal, function(v)
 		fireAdmin("SetSpeed", { targetUserId = uiState.selectedTargetUserId, amount = v })
 	end)
-	addPairRow("12", "Set Treadmill Lv (1-12)", C.AccentPurple, function(v)
-		fireAdmin("SetTreadmillLevel", { targetUserId = uiState.selectedTargetUserId, level = tonumber(v) or 12 })
+	addPairRow("ecoLevelText", "Angka (1-25)", "Set Treadmill Lv (1-12)", C.AccentPurple, function(v)
+		local n = FormatUtil.ParsePureInteger(v) or 12
+		fireAdmin("SetTreadmillLevel", { targetUserId = uiState.selectedTargetUserId, level = n })
 	end, "Set Pen Cap (8-25)", C.AccentPink, function(v)
-		fireAdmin("SetPenCapacity", { targetUserId = uiState.selectedTargetUserId, capacity = tonumber(v) or 20 })
+		local n = FormatUtil.ParsePureInteger(v) or 20
+		fireAdmin("SetPenCapacity", { targetUserId = uiState.selectedTargetUserId, capacity = n })
 	end)
-	addPairRow("1", "+ Give Rebirth", C.AccentPink, function(v)
-		fireAdmin("GiveRebirth", { targetUserId = uiState.selectedTargetUserId, amount = tonumber(v) or 1 })
+	addPairRow("ecoRebirthText", "Contoh: 10", "+ Give Rebirth", C.AccentPink, function(v)
+		local n = FormatUtil.ParsePureInteger(v) or 1
+		fireAdmin("GiveRebirth", { targetUserId = uiState.selectedTargetUserId, amount = n })
 	end, "Set Rebirth", C.AccentAmber, function(v)
-		fireAdmin("SetRebirth", { targetUserId = uiState.selectedTargetUserId, amount = tonumber(v) or 0 })
+		local n = FormatUtil.ParsePureInteger(v) or 0
+		fireAdmin("SetRebirth", { targetUserId = uiState.selectedTargetUserId, amount = n })
 	end)
 
 	-- Moderation & Owner Tools

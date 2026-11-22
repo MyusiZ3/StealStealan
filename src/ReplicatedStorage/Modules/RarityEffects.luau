@@ -60,10 +60,17 @@ local function startSharedLoop()
 		return
 	end
 	loopStarted = true
+	local stepAccum = 0
 	local primAccum = 0
-	RunService.RenderStepped:Connect(function(dt: number)
+	RunService.Heartbeat:Connect(function(dt: number)
+		stepAccum += dt
+		if stepAccum < (1 / 30) then
+			return
+		end
+		local stepDt = stepAccum
+		stepAccum = 0
 		local t = os.clock()
-		primAccum += dt
+		primAccum += stepDt
 		local updatePrimordialColors = (primAccum >= (1 / 15))
 		if updatePrimordialColors then
 			primAccum = 0
@@ -74,7 +81,7 @@ local function startSharedLoop()
 			if not item.img.Parent then
 				table.remove(trackedSunbursts, i)
 			elseif isGuiEffectVisible(item.img) then
-				item.img.Rotation = (item.img.Rotation + dt * item.speedDeg) % 360
+				item.img.Rotation = (item.img.Rotation + stepDt * item.speedDeg) % 360
 				if item.grad then
 					local wave = math.sin(t * 2.2) * 0.25
 					item.grad.Offset = Vector2.new(wave, 0)
@@ -361,8 +368,13 @@ function RarityEffects.BindWorldCrateEffects()
 			inspectWildBillboard(desc)
 		end
 		cratesFolder.DescendantAdded:Connect(function(desc)
+			if not desc:IsA("BillboardGui") then
+				return
+			end
 			task.defer(function()
-				inspectWildBillboard(desc)
+				if desc.Parent then
+					inspectWildBillboard(desc)
+				end
 			end)
 		end)
 	end)

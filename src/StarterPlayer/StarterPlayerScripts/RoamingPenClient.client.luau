@@ -1108,11 +1108,15 @@ local timerAccum = 0
 local farPetAccum = 0
 local cratePruneAccum = 0
 
-RunService.RenderStepped:Connect(function(dt: number)
+local crateAnimAccum = 0
+local wildCrateAnimAccum = 0
+RunService.Heartbeat:Connect(function(dt: number)
 	local now = os.clock()
 	timerAccum += dt
 	farPetAccum += dt
 	cratePruneAccum += dt
+	crateAnimAccum += dt
+	wildCrateAnimAccum += dt
 	local refreshTimers = timerAccum >= 0.35
 	if refreshTimers then
 		timerAccum = 0
@@ -1120,6 +1124,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local stepFarPets = farPetAccum >= 0.05
 	if stepFarPets then
 		farPetAccum = 0
+	end
+	local stepPenCrateAnim = crateAnimAccum >= (1 / 20)
+	if stepPenCrateAnim then
+		crateAnimAccum = 0
+	end
+	local stepWildCrateAnim = wildCrateAnimAccum >= (1 / 15)
+	if stepWildCrateAnim then
+		wildCrateAnimAccum = 0
 	end
 	local cam = Workspace.CurrentCamera
 	local camPos = if cam then cam.CFrame.Position else Vector3.zero
@@ -1156,21 +1168,25 @@ RunService.RenderStepped:Connect(function(dt: number)
 		destroyPlacementGhost()
 	end
 
-	-- Update Placed Crates inside Pens (hatch countdown + gradual Steal-an-Egg growth + egg wiggle)
-	if #activePlacedCrates > 0 then
+	-- Update Placed Crates inside Pens (distance-culled + 20 Hz throttled to avoid 350-part PivotTo storms!)
+	if #activePlacedCrates > 0 and (refreshTimers or stepPenCrateAnim) then
 		local nowUnix = math.floor(Workspace:GetServerTimeNow())
 		for _, cr in ipairs(activePlacedCrates) do
 			if cr.model and cr.model.Parent then
-				local rem = math.max(0, cr.unlockAt - nowUnix)
-				local prog = if cr.hatchDuration > 0 then math.clamp(1 - (rem / cr.hatchDuration), 0, 1) else 1
-				local targetRelScale = 0.72 + prog * 0.34
-				if math.abs(targetRelScale - cr.lastRelScale) >= 0.015 then
-					cr.lastRelScale = targetRelScale
-					pcall(function()
-						cr.model:ScaleTo(targetRelScale)
-					end)
+				local crDist = (cr.baseCF.Position - camPos).Magnitude
+				if crDist > 165 then
+					continue
 				end
+				local rem = math.max(0, cr.unlockAt - nowUnix)
 				if refreshTimers then
+					local prog = if cr.hatchDuration > 0 then math.clamp(1 - (rem / cr.hatchDuration), 0, 1) else 1
+					local targetRelScale = 0.72 + prog * 0.34
+					if math.abs(targetRelScale - cr.lastRelScale) >= 0.015 then
+						cr.lastRelScale = targetRelScale
+						pcall(function()
+							cr.model:ScaleTo(targetRelScale)
+						end)
+					end
 					local instantNow = isClientInstantUnbox(cr.isOwn)
 					if rem > 0 and instantNow then
 						cr.statusLabel.Text = "⚡ INSTANT UNBOX! [E]"
@@ -1193,30 +1209,35 @@ RunService.RenderStepped:Connect(function(dt: number)
 					end
 				end
 
-				if not currentSettings.lowVFX then
-					if rem <= 0 then
-						cr.atRest = false
-						local jump = math.abs(math.sin(now * 6.5 + cr.phase)) * 0.45
-						local wob = math.sin(now * 14 + cr.phase) * 0.11
-						cr.model:PivotTo(cr.baseCF * CFrame.new(0, jump, 0) * CFrame.Angles(wob, 0, wob * 0.7))
-					else
-						local pulse = (now + cr.phase) % 2.6
-						if pulse < 0.35 then
+				if stepPenCrateAnim and not currentSettings.lowVFX then
+					if crDist <= 85 then
+						if rem <= 0 then
 							cr.atRest = false
-							local wob = math.sin(pulse * 26) * 0.08
-							cr.model:PivotTo(cr.baseCF * CFrame.Angles(0, 0, wob))
-						elseif not cr.atRest then
-							cr.atRest = true
-							cr.model:PivotTo(cr.baseCF)
+							local jump = math.abs(math.sin(now * 6.5 + cr.phase)) * 0.45
+							local wob = math.sin(now * 14 + cr.phase) * 0.11
+							cr.model:PivotTo(cr.baseCF * CFrame.new(0, jump, 0) * CFrame.Angles(wob, 0, wob * 0.7))
+						else
+							local pulse = (now + cr.phase) % 2.6
+							if pulse < 0.35 then
+								cr.atRest = false
+								local wob = math.sin(pulse * 26) * 0.08
+								cr.model:PivotTo(cr.baseCF * CFrame.Angles(0, 0, wob))
+							elseif not cr.atRest then
+								cr.atRest = true
+								cr.model:PivotTo(cr.baseCF)
+							end
 						end
+					elseif not cr.atRest then
+						cr.atRest = true
+						cr.model:PivotTo(cr.baseCF)
 					end
 				end
 			end
 		end
 	end
 
-	-- Subtle periodic struggle animation on nearby wild buried crates (skip inside Sanctuary Hub!)
-	if (currentSettings :: any).graphicsQuality ~= "Low" and not currentSettings.lowVFX and camPos.Z >= 90 then
+	-- Subtle periodic struggle animation on nearby wild buried crates (15 Hz & <= 75 studs, skip inside Sanctuary Hub!)
+	if stepWildCrateAnim and (currentSettings :: any).graphicsQuality ~= "Low" and not currentSettings.lowVFX and camPos.Z >= 90 then
 		local gw = Workspace:FindFirstChild("GameWorld")
 		local cratesFolder = if gw then gw:FindFirstChild("ActiveCrates") else nil
 		if cratesFolder then
@@ -1226,7 +1247,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 						activeCrateBaseCF[cr] = cr:GetPivot()
 					end
 					local baseCF = activeCrateBaseCF[cr]
-					if (baseCF.Position - camPos).Magnitude < 130 then
+					if (baseCF.Position - camPos).Magnitude < 75 then
 						local cycle = (now + math.abs(baseCF.Position.X) * 0.13) % 3.2
 						if cycle < 0.45 then
 							activeCrateAtRest[cr] = false
@@ -1236,6 +1257,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 							activeCrateAtRest[cr] = true
 							cr:PivotTo(baseCF)
 						end
+					elseif not activeCrateAtRest[cr] then
+						activeCrateAtRest[cr] = true
+						cr:PivotTo(baseCF)
 					end
 				end
 			end

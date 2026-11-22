@@ -767,11 +767,17 @@ local function registerPlotTreadmillRig(tm: Model)
 end
 
 local rigScanAccum = 0
+local farRigAccum = 0
 local animElapsed = 0
 
-RunService.RenderStepped:Connect(function(dt: number)
+RunService.Heartbeat:Connect(function(dt: number)
 	animElapsed += dt
 	rigScanAccum += dt
+	farRigAccum += dt
+	local stepFarRigs = farRigAccum >= (1 / 20)
+	if stepFarRigs then
+		farRigAccum = 0
+	end
 	if rigScanAccum >= 0.8 then
 		rigScanAccum = 0
 		for tm, rig in pairs(beltRigs) do
@@ -795,10 +801,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
+	local cam = Workspace.CurrentCamera
+	local camPos = if cam then cam.CFrame.Position else Vector3.zero
 	local boosted = isBoostActive()
 	local nowUnix = math.floor(Workspace:GetServerTimeNow())
 	for tm, rig in pairs(beltRigs) do
 		if tm.Parent and (not rig.model.PrimaryPart or rig.model.PrimaryPart.Transparency < 1) then
+			local rigDist = (rig.originCF.Position - camPos).Magnitude
+			if rigDist > 145 then
+				continue
+			end
+			if rigDist > 70 and not stepFarRigs then
+				continue
+			end
 			local plotM = tm.Parent
 			local ownerId = if plotM then (tonumber(plotM:GetAttribute("OwnerUserId")) or 0) else 0
 			local ownerPlr = if ownerId > 0 then Players:GetPlayerByUserId(ownerId) else nil

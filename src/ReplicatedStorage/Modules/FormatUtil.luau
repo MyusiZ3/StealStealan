@@ -60,8 +60,46 @@ function FormatUtil.Multiplier(value: number): string
 	return twoDec
 end
 
+function FormatUtil.WithThousandDots(raw: string | number): string
+	local digits: string
+	if type(raw) == "number" then
+		if raw ~= raw or raw == math.huge or raw == -math.huge then
+			return "0"
+		end
+		digits = string.format("%.0f", math.max(0, math.floor(raw + 0.5)))
+	else
+		digits = string.gsub(tostring(raw), "%D+", "")
+	end
+	if digits == "" then
+		return ""
+	end
+	digits = string.gsub(digits, "^0+(%d)", "%1")
+	local rev = string.reverse(digits)
+	local grouped = string.gsub(rev, "(%d%d%d)", "%1.")
+	grouped = string.gsub(grouped, "%.$", "")
+	return string.reverse(grouped)
+end
+
+function FormatUtil.ParsePureInteger(raw: string): number?
+	local cleaned = string.gsub(tostring(raw or ""), "[%s%.,_]+", "")
+	if cleaned == "" or string.match(cleaned, "^%d+$") == nil then
+		return nil
+	end
+	return tonumber(cleaned)
+end
+
 function FormatUtil.ParseCompactNumber(raw: string): number?
-	local trimmed = string.gsub(raw, "%s+", "")
+	local trimmed = string.gsub(tostring(raw or ""), "%s+", "")
+	if trimmed == "" then
+		return nil
+	end
+	-- Support Indonesian/EU thousand-dot integers like "100.000" or "250.000.000.000"
+	if string.match(trimmed, "^[%d%.]+$") ~= nil then
+		local noDots, dotCount = string.gsub(trimmed, "%.", "")
+		if dotCount >= 2 or string.match(trimmed, "^%d%d?%d?%.%d%d%d$") ~= nil then
+			return tonumber(noDots)
+		end
+	end
 	local direct = tonumber(trimmed)
 	if direct then
 		return direct

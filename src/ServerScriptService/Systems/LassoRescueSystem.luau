@@ -1009,12 +1009,18 @@ local function sampleBiomeCrateGroundPos(biome: Types.BiomeDefinition, zMinOverr
 	return Vector3.new(rx, y + 0.1, rz)
 end
 
-local function clearFieldCratesForReset()
+local function clearFieldCratesForReset(yieldBatches: boolean?)
+	local destroyed = 0
 	for uid, crate in pairs(worldCrates) do
+		worldCrates[uid] = nil
 		if crate.model and crate.model.Parent then
 			crate.model:Destroy()
+			destroyed += 1
+			if yieldBatches and destroyed >= 6 then
+				destroyed = 0
+				task.wait()
+			end
 		end
-		worldCrates[uid] = nil
 	end
 	for uid, _ in pairs(playerPullingCrateId) do
 		local p = Players:GetPlayerByUserId(uid)
@@ -1025,14 +1031,14 @@ local function clearFieldCratesForReset()
 	end
 	for id, dRec in pairs(droppedCrates) do
 		dRec.pickedUp = true
+		droppedCrates[id] = nil
 		if dRec.model and dRec.model.Parent then
 			dRec.model:Destroy()
 		end
-		droppedCrates[id] = nil
 	end
 end
 
-local function spawnSingleBiomeWaveBatch(biome: Types.BiomeDefinition, announceHighlights: boolean?): (number, { WorldCrate })
+local function spawnSingleBiomeWaveBatch(biome: Types.BiomeDefinition, announceHighlights: boolean?, yieldBetweenCrates: boolean?): (number, { WorldCrate })
 	local count = CRATES_PER_BIOME_WAVE[biome.id] or 10
 	local spawned: { WorldCrate } = {}
 	local totalRarityScore = 0
@@ -1044,6 +1050,9 @@ local function spawnSingleBiomeWaveBatch(biome: Types.BiomeDefinition, announceH
 		local rec = spawnCrateAt(biome.id, pos, isOnboard, nil, false)
 		if rec then
 			table.insert(spawned, rec)
+		end
+		if yieldBetweenCrates then
+			task.wait(0.06)
 		end
 	end
 	if announceHighlights and #spawned > 0 then
@@ -1116,21 +1125,30 @@ function LassoRescueSystem.SpawnCustomCrate(biomeId: string, rarity: Types.Anima
 	return rec ~= nil
 end
 
+local immediateResetInProgress = false
+
 function LassoRescueSystem.TriggerImmediateWaveReset()
-	clearFieldCratesForReset()
-	local allSpawned: { WorldCrate } = {}
-	for _, biome in ipairs(BiomeConfig) do
-		local _, spawned = spawnSingleBiomeWaveBatch(biome, false)
-		for _, c in ipairs(spawned) do
-			table.insert(allSpawned, c)
-		end
+	if immediateResetInProgress then
+		return
 	end
-	local openSec = computeWaveOpenSeconds()
-	wavePhase = "OPEN"
-	waveTotalSec = openSec
-	waveEndsAt = os.time() + openSec
-	broadcastWaveState()
-	announceWaveResetBatch("ALL CRATES RESET!", allSpawned)
+	immediateResetInProgress = true
+	task.spawn(function()
+		clearFieldCratesForReset(true)
+		local allSpawned: { WorldCrate } = {}
+		for _, biome in ipairs(BiomeConfig) do
+			local _, spawned = spawnSingleBiomeWaveBatch(biome, false, true)
+			for _, c in ipairs(spawned) do
+				table.insert(allSpawned, c)
+			end
+		end
+		local openSec = computeWaveOpenSeconds()
+		wavePhase = "OPEN"
+		waveTotalSec = openSec
+		waveEndsAt = os.time() + openSec
+		broadcastWaveState()
+		announceWaveResetBatch("ALL CRATES RESET!", allSpawned)
+		immediateResetInProgress = false
+	end)
 end
 
 function LassoRescueSystem.Init()
@@ -1179,11 +1197,54 @@ function LassoRescueSystem.Init()
 	local firstJoinAnnounced = false
 	local pendingResetCrates: { WorldCrate } = {}
 	local resetSpawningDone = true
+	local preStreamedWaveEndsAt = 0
+	local streamingReturnInFlight: { [number]: boolean } = {}
+
+	local function safeTeleportToSafeZone(p: Player, destPos: Vector3, notifyMsg: string?)
+		if streamingReturnInFlight[p.UserId] then
+			return
+		end
+		streamingReturnInFlight[p.UserId] = true
+		task.spawn(function()
+			-- Pre-stream Safe Zone around destination BEFORE moving HRP so StreamingEnabled never pauses gameplay!
+			pcall(function()
+				p:RequestStreamAroundAsync(destPos, 2.5)
+			end)
+			if p.Parent then
+				local char = p.Character
+				local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+				if hrp and hrp:IsA("BasePart") and hrp.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX - 2 then
+					hrp.AssemblyLinearVelocity = Vector3.zero
+					hrp.CFrame = CFrame.new(destPos)
+					if notifyMsg then
+						Remotes.Get("NotifyClient"):FireClient(p, notifyMsg, Color3.fromRGB(255, 206, 62))
+					end
+				end
+			end
+			streamingReturnInFlight[p.UserId] = nil
+		end)
+	end
+
 	task.spawn(function()
 		while true do
 			task.wait(1)
 			local rem = waveEndsAt - os.time()
 			if wavePhase == "OPEN" then
+				-- Pre-stream Safe Zone 5s before reset so players in far biomes never hit "Waiting until content loads"
+				if rem <= 5 and rem > 0 and preStreamedWaveEndsAt ~= waveEndsAt then
+					preStreamedWaveEndsAt = waveEndsAt
+					for _, p in ipairs(Players:GetPlayers()) do
+						local char = p.Character
+						local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+						if hrp and hrp:IsA("BasePart") and hrp.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 40 then
+							task.spawn(function()
+								pcall(function()
+									p:RequestStreamAroundAsync(Vector3.new(0, 5, 134), 3.0)
+								end)
+							end)
+						end
+					end
+				end
 				-- On first wave after first player finishes loading, spawn or announce one fresh wild crate soon
 				if not firstJoinAnnounced and #Players:GetPlayers() > 0 then
 					firstJoinAnnounced = true
@@ -1243,18 +1304,17 @@ function LassoRescueSystem.Init()
 						local char = p.Character
 						local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
 						if hrp and hrp:IsA("BasePart") and hrp.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX - 2 then
-							hrp.CFrame = CFrame.new(math.random(-8, 8), 4.5, 134)
-							Remotes.Get("NotifyClient"):FireClient(p, "Gate closed for biome reset! Returning to Safe Zone...", Color3.fromRGB(255, 206, 62))
+							safeTeleportToSafeZone(p, Vector3.new(math.random(-8, 8), 4.5, 134), "Gate closed for biome reset! Returning to Safe Zone...")
 						end
 					end
 
-					clearFieldCratesForReset()
-					-- Stagger random spawn in background so the gate's 1s countdown updates smoothly every second
+					-- Stagger clearing + random spawn in background so the gate's 1s countdown updates smoothly without replication spikes
 					task.spawn(function()
+						clearFieldCratesForReset(true)
 						local stepWait = math.max(1.0, (resetDur - 6) / #BiomeConfig)
 						for _, biome in ipairs(BiomeConfig) do
 							task.wait(stepWait)
-							local _, spawned = spawnSingleBiomeWaveBatch(biome, false)
+							local _, spawned = spawnSingleBiomeWaveBatch(biome, false, true)
 							for _, c in ipairs(spawned) do
 								table.insert(pendingResetCrates, c)
 							end
@@ -1270,7 +1330,7 @@ function LassoRescueSystem.Init()
 					local char = p.Character
 					local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
 					if hrp and hrp:IsA("BasePart") and hrp.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX - 1 then
-						hrp.CFrame = CFrame.new(math.clamp(hrp.Position.X, -80, 80), 4.5, 138)
+						safeTeleportToSafeZone(p, Vector3.new(math.clamp(hrp.Position.X, -80, 80), 4.5, 138), nil)
 					end
 				end
 
