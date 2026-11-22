@@ -37,6 +37,7 @@ local liveGetters = {
 }
 
 local penDropHandler: ((Player) -> ())? = nil
+local lastCashClaimTick: { [number]: number } = {}
 
 function PlotService.RegisterLiveGetters(getters: typeof(liveGetters))
 	liveGetters = getters
@@ -864,8 +865,6 @@ local function bindPlotPrompts()
 		end
 	end
 end
-
-local lastCashClaimTick: { [number]: number } = {}
 
 function PlotService.ClaimPenCoins(player: Player)
 	local now = os.clock()

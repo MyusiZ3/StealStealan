@@ -32,12 +32,10 @@ local RewardConfig = require(ReplicatedStorage.Config.RewardConfig)
 local SoundConfig = require(ReplicatedStorage.Config.SoundConfig)
 local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 local AnimalVisualBuilder = require(ReplicatedStorage.Modules.AnimalVisualBuilder)
+local RarityEffects = require(ReplicatedStorage.Modules.RarityEffects)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
-do
-	local RarityEffects = require(ReplicatedStorage.Modules.RarityEffects)
-	RarityEffects.BindWorldCrateEffects()
-end
+RarityEffects.BindWorldCrateEffects()
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -262,7 +260,6 @@ local function makeWindowHeader(parent: Frame, titleText: string, topCol: Color3
 	makeStroke(closeBtn, 2, Color3.fromRGB(20, 24, 34))
 	makeTextStroke(closeBtn, 1.8)
 	makeGradient(closeBtn, Color3.fromRGB(252, 86, 94), Color3.fromRGB(192, 26, 38))
-	closeCap.Parent = closeBtn
 	closeBtn.MouseButton1Click:Connect(onClose)
 
 	return header
@@ -485,6 +482,13 @@ makeCorner(inviteFriendsBtn, 8)
 makeStroke(inviteFriendsBtn, 2)
 makeTextStroke(inviteFriendsBtn, 1.6)
 makeGradient(inviteFriendsBtn, Color3.fromRGB(102, 186, 255), Color3.fromRGB(48, 114, 218))
+local toastUI: {
+	stack: Frame,
+	latestLabel: TextLabel,
+	show: (string, Color3?) -> (),
+	isVisible: () -> boolean,
+}
+
 inviteFriendsBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	local okCan, canInvite = pcall(function()
@@ -496,7 +500,7 @@ inviteFriendsBtn.MouseButton1Click:Connect(function()
 			SocialService:PromptGameInvite(localPlayer)
 		end)
 	end
-	if not (okCan and canInvite and okPrompt) then
+	if not (okCan and canInvite and okPrompt) and toastUI then
 		toastUI.show("Friend Invite is only available in live Roblox servers!", Color3.fromRGB(255, 196, 62))
 	end
 end)
@@ -553,12 +557,6 @@ crateAnnounceFeed.Visible = false
 crateAnnounceFeed.Parent = gui
 
 -- Topmost ScreenGui Popup Notification Stack (renders above ALL modals, TopBar, & Admin overlay)
-local toastUI: {
-	stack: Frame,
-	latestLabel: TextLabel,
-	show: (string, Color3?) -> (),
-	isVisible: () -> boolean,
-}
 do
 	local popupGui = Instance.new("ScreenGui")
 	popupGui.Name = "PopupToastGui"
