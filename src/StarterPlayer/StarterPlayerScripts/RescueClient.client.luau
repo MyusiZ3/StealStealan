@@ -57,10 +57,9 @@ local function updatePullLayout()
 	if vp.X < 100 or vp.Y < 100 then
 		vp = Vector2.new(1280, 720)
 	end
-	local hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.56, 1.05)
+	local hudScale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1.12)
 	scObj.Scale = hudScale
-	local isTouch = UserInputService.TouchEnabled
-	local physHotbar = if isTouch then (if vp.X < 520 then 112 else 78) else 88
+	local physHotbar = math.round(84 * hudScale)
 	local luckyClearance = math.round(88 * hudScale)
 	pnl.Position = UDim2.new(0.5, 0, 1, -(physHotbar + luckyClearance))
 end

@@ -57,14 +57,15 @@ do
 	end
 end
 
--- Enable Roblox's built-in CoreGui Backpack (1-9, 0, and ` hotbar + inventory drawer managed via native Tools)
-local function enableCoreBackpack()
+-- Disable Roblox's built-in text-only CoreGui Backpack; custom Thumbnail Hotbar & Inventory handle equip & drag/drop
+local function disableCoreBackpack()
 	pcall(function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 	end)
 end
-enableCoreBackpack()
-task.delay(0.5, enableCoreBackpack)
+disableCoreBackpack()
+task.delay(0.5, disableCoreBackpack)
+task.delay(2.0, disableCoreBackpack)
 
 -- Read-only server-replicated Admin Title chat prefix ([OWNER] / [ADMIN])
 pcall(function()
@@ -108,9 +109,6 @@ local profile: Types.PlayerProfileSchema? = nil
 local currentModal: string? = nil -- "Shop" | "Trails" | "Lassos" | "Vehicles" | "Fuse" | "Rebirth" | "Daily" | "Index" | "Settings" | "Inventory"
 local indexRightTab = "Normal" -- "Normal" | "Limited" | "Mutations"
 local selectedIndexSpeciesId = AnimalConfig.ALL[1].id
-local invLeftTab = "Pets" -- "Pets" | "Crates" | "Mounts" | "Fuse"
-local sellModeActive = false
-local invSearchQuery = ""
 local selectedFuseUids: { string } = {}
 local fuseSlotUids: { [number]: string? } = {}
 local fusePickerSlot: number? = nil
@@ -2096,34 +2094,13 @@ setDrawerCollapsed(true, "Active")
 end
 
 -- ============================================================================
--- 5. BOTTOM-CENTER 10-SLOT FROSTED HOTBAR (1-2 GEAR + 3-0 DRAG & DROP SLOTS, Image 1)
+-- 5. BOTTOM-CENTER FLOATING HUD (DROP CRATE + LUCKY CAGES PROGRESS)
 -- ============================================================================
-type HotbarSlotItem = { kind: "Crate" | "Pet", uid: string }
-type DragPayload = {
-	kind: "Crate" | "Pet",
-	uid: string,
-	fromSlot: number?,
-	label: string,
-	builder: (() -> Model?)?,
-	onClick: () -> (),
-}
-
-local CUSTOM_SLOT_MIN = 3
-local CUSTOM_SLOT_MAX = 8
-
-local selectedHotbarSlot = 0 -- 0 = empty hands, 1 = Lasso, 2 = Vehicle, 3..8 = Crates / Mount Pets
-local selectedCustomCrateUid: string? = nil
-local hotbarItems: { [number]: HotbarSlotItem } = {}
-local customHotbarPins: { [number]: HotbarSlotItem } = {}
-local hotbarPinsInitialized = false
-local knownPinUids: { [string]: boolean } = {}
-local lastMountThumbKey = ""
-
 local bottomCenterHud = Instance.new("Frame")
 bottomCenterHud.Name = "BottomCenterHUD"
 bottomCenterHud.AnchorPoint = Vector2.new(0.5, 1)
 bottomCenterHud.Size = UDim2.fromOffset(340, 124)
-bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -88)
+bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -84)
 bottomCenterHud.BackgroundTransparency = 1
 bottomCenterHud.Parent = gui
 
@@ -2283,27 +2260,10 @@ do
 	end)
 end
 
-local hotbar = Instance.new("Frame")
-hotbar.Name = "BottomHotbar"
-hotbar.AnchorPoint = Vector2.new(0.5, 1)
-hotbar.Size = UDim2.fromOffset(554, 66)
-hotbar.Position = UDim2.new(0.5, 0, 1, 0)
-hotbar.BackgroundTransparency = 1
-hotbar.Visible = false
-hotbar.Parent = bottomCenterHud
-
-local hbLayout = Instance.new("UIListLayout")
-hbLayout.FillDirection = Enum.FillDirection.Horizontal
-hbLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-hbLayout.Padding = UDim.new(0, 6)
-hbLayout.SortOrder = Enum.SortOrder.LayoutOrder
-hbLayout.Parent = hotbar
-
 local refreshMountButton: () -> ()
 local renderHotbar: () -> ()
 local openModal: (string?, boolean?) -> ()
 local invWindowRef: Frame? = nil
-local invScrollRef: ScrollingFrame? = nil
 local renderInventoryModalRef: (() -> ())? = nil
 
 local function findVehicleDefById(id: string): Types.VehicleDefinition
@@ -2321,7 +2281,9 @@ local function findLassoDefById(id: string): Types.LassoDefinition
 end
 
 local function syncHeldItemFromHotbar()
-	-- Managed natively via Roblox Backpack Tools & BackpackToolService
+	if leftUI.bpCtrl then
+		leftUI.bpCtrl.syncHeldToServer()
+	end
 end
 
 refreshMountButton = function()
@@ -2356,427 +2318,10 @@ mountActionBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-local function refreshHotbarSelectionVisuals(dragHoverSlot: number?)
-	for _, ch in ipairs(hotbar:GetChildren()) do
-		if ch:IsA("TextButton") then
-			local idx = ch.LayoutOrder
-			local isSel = (idx == selectedHotbarSlot)
-			local isHover = (dragHoverSlot ~= nil and idx == dragHoverSlot)
-			ch.BackgroundColor3 = if isHover then Color3.fromRGB(62, 74, 92) elseif isSel then Color3.fromRGB(48, 56, 68) else Color3.fromRGB(16, 18, 22)
-			ch.BackgroundTransparency = if isSel or isHover then 0.12 else 0.28
-			local st = ch:FindFirstChild("SlotStroke")
-			if st and st:IsA("UIStroke") then
-				st.Thickness = if isHover then 2.8 elseif isSel then 2.5 else 1.5
-				st.Color = if isHover then Color3.fromRGB(128, 255, 96) elseif isSel then Color3.new(1, 1, 1) else Color3.fromRGB(0, 0, 0)
-				st.Transparency = if isSel or isHover then 0 else 0.35
-			end
-		end
-	end
-end
-
-local function selectHotbarSlot(idx: number)
-	selectedCustomCrateUid = nil
-	if selectedHotbarSlot == idx then
-		selectedHotbarSlot = 0
-	else
-		selectedHotbarSlot = idx
-	end
-	refreshHotbarSelectionVisuals()
-	syncHeldItemFromHotbar()
-	refreshMountButton()
-end
-
--- Unified Drag-and-Drop Controller between Backpack & Hotbar Slots (3..10)
-local activeDragPress: {
-	payload: DragPayload,
-	startPos: Vector2,
-	dragging: boolean,
-}? = nil
-local dragGhostFrame: Frame? = nil
-
-local function destroyDragGhost()
-	if dragGhostFrame then
-		dragGhostFrame:Destroy()
-		dragGhostFrame = nil
-	end
-	refreshHotbarSelectionVisuals()
-end
-
-local function toHudSpacePos(screenPos: Vector2): Vector2
-	local insetTopLeft, _ = GuiService:GetGuiInset()
-	return Vector2.new(screenPos.X - insetTopLeft.X, screenPos.Y - insetTopLeft.Y)
-end
-
-local function isPointInGuiObject(hudPt: Vector2, obj: GuiObject): boolean
-	local pos = obj.AbsolutePosition
-	local sz = obj.AbsoluteSize
-	return hudPt.X >= pos.X and hudPt.X <= pos.X + sz.X and hudPt.Y >= pos.Y and hudPt.Y <= pos.Y + sz.Y
-end
-
-local function findHoveredCustomHotbarSlot(screenPos: Vector2): number?
-	local hudPt = toHudSpacePos(screenPos)
-	for _, ch in ipairs(hotbar:GetChildren()) do
-		if ch:IsA("TextButton") and ch.LayoutOrder >= CUSTOM_SLOT_MIN and ch.LayoutOrder <= CUSTOM_SLOT_MAX then
-			if isPointInGuiObject(hudPt, ch) then
-				return ch.LayoutOrder
-			end
-		end
-	end
-	return nil
-end
-
-local function attachDragAndDrop(btn: TextButton, payload: DragPayload)
-	btn.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			local loc = UserInputService:GetMouseLocation()
-			activeDragPress = {
-				payload = payload,
-				startPos = loc,
-				dragging = false,
-			}
-			if not payload.fromSlot and invScrollRef then
-				invScrollRef.ScrollingEnabled = false
-			end
-		end
-	end)
-end
-
-UserInputService.InputChanged:Connect(function(inp)
-	if not activeDragPress then return end
-	if inp.UserInputType ~= Enum.UserInputType.MouseMovement and inp.UserInputType ~= Enum.UserInputType.Touch then
-		return
-	end
-	local loc = UserInputService:GetMouseLocation()
-	if not activeDragPress.dragging then
-		if (loc - activeDragPress.startPos).Magnitude >= 8 then
-			activeDragPress.dragging = true
-			local gf = Instance.new("Frame")
-			gf.Name = "BackpackDragGhost"
-			gf.AnchorPoint = Vector2.new(0.5, 0.5)
-			gf.Size = UDim2.fromOffset(62, 62)
-			gf.Position = UDim2.fromOffset(loc.X, loc.Y)
-			gf.BackgroundColor3 = Color3.fromRGB(20, 24, 30)
-			gf.BackgroundTransparency = 0.2
-			gf.ZIndex = 40
-			gf.Parent = topBarGui
-			makeCorner(gf, 8)
-			makeStroke(gf, 2.2, Color3.new(1, 1, 1))
-			local vpHolder = Instance.new("Frame")
-			vpHolder.Size = UDim2.new(1, -10, 1, -20)
-			vpHolder.Position = UDim2.fromOffset(5, 4)
-			vpHolder.BackgroundTransparency = 1
-			vpHolder.ZIndex = 41
-			vpHolder.Parent = gf
-			if activeDragPress.payload.builder then
-				setViewportThumbnail(vpHolder, activeDragPress.payload.builder)
-			end
-			makeOutlinedLabel(gf, activeDragPress.payload.label, UDim2.new(1, -6, 0, 16), UDim2.new(0, 3, 1, -17), Color3.new(1, 1, 1), 1.6).ZIndex = 42
-			dragGhostFrame = gf
-		end
-	end
-	if activeDragPress.dragging and dragGhostFrame then
-		dragGhostFrame.Position = UDim2.fromOffset(loc.X, loc.Y)
-		local hoverSlot = findHoveredCustomHotbarSlot(loc)
-		refreshHotbarSelectionVisuals(hoverSlot)
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(inp)
-	if not activeDragPress then return end
-	if inp.UserInputType ~= Enum.UserInputType.MouseButton1 and inp.UserInputType ~= Enum.UserInputType.Touch then
-		return
-	end
-	local state = activeDragPress
-	activeDragPress = nil
-	if invScrollRef then
-		invScrollRef.ScrollingEnabled = true
-	end
-	local loc = UserInputService:GetMouseLocation()
-
-	if not state.dragging then
-		destroyDragGhost()
-		playClickSFX()
-		state.payload.onClick()
-		return
-	end
-
-	local targetSlot = findHoveredCustomHotbarSlot(loc)
-	local pld = state.payload
-	if targetSlot then
-		if pld.fromSlot then
-			-- Swap two Hotbar slots cleanly
-			local prevTarget = customHotbarPins[targetSlot]
-			customHotbarPins[targetSlot] = { kind = pld.kind, uid = pld.uid }
-			if prevTarget then
-				customHotbarPins[pld.fromSlot] = prevTarget
-			else
-				customHotbarPins[pld.fromSlot] = nil
-			end
-			if selectedHotbarSlot == pld.fromSlot then
-				selectedHotbarSlot = targetSlot
-			end
-		else
-			-- Dragged from Backpack into specific Hotbar slot
-			for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-				if customHotbarPins[s] and customHotbarPins[s].uid == pld.uid then
-					customHotbarPins[s] = nil
-				end
-			end
-			customHotbarPins[targetSlot] = { kind = pld.kind, uid = pld.uid }
-			selectedCustomCrateUid = nil
-			selectedHotbarSlot = targetSlot
-		end
-		playClickSFX()
-		renderHotbar()
-		refreshMountButton()
-		if renderInventoryModalRef and currentModal == "Inventory" then
-			renderInventoryModalRef()
-		end
-	elseif pld.fromSlot then
-		-- Dragged from Hotbar back out (unslot back into Backpack)
-		local hudPt = toHudSpacePos(loc)
-		local inInv = invWindowRef and invWindowRef.Visible and isPointInGuiObject(hudPt, invWindowRef)
-		if inInv or currentModal == "Inventory" then
-			customHotbarPins[pld.fromSlot] = nil
-			if selectedHotbarSlot == pld.fromSlot then
-				selectedHotbarSlot = 0
-			end
-			playClickSFX()
-			renderHotbar()
-			refreshMountButton()
-			if renderInventoryModalRef and currentModal == "Inventory" then
-				renderInventoryModalRef()
-			end
-		end
-	end
-	destroyDragGhost()
-end)
-
-local function isItemPinnedInHotbar(uid: string): number?
-	for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-		local item = customHotbarPins[s]
-		if item and item.uid == uid then
-			return s
-		end
-	end
-	return nil
-end
-
-local function assignOrSelectItemInHotbar(kind: "Crate" | "Pet", uid: string)
-	local pinnedSlot = isItemPinnedInHotbar(uid)
-	if not pinnedSlot then
-		local openSlot: number? = nil
-		for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-			if not customHotbarPins[s] then
-				openSlot = s
-				break
-			end
-		end
-		pinnedSlot = openSlot or CUSTOM_SLOT_MAX
-		customHotbarPins[pinnedSlot :: number] = { kind = kind, uid = uid }
-		renderHotbar()
-	end
-	selectedCustomCrateUid = nil
-	if selectedHotbarSlot == pinnedSlot then
-		selectedHotbarSlot = 0
-	else
-		selectedHotbarSlot = pinnedSlot :: number
-	end
-	refreshHotbarSelectionVisuals()
-	syncHeldItemFromHotbar()
-	refreshMountButton()
-end
-
-local function createHotbarSlot(slotIndex: number, modelBuilder: (() -> Model?)?, fallbackIcon: string, label: string, _isLocked: boolean, isSelected: boolean, _borderCol: Color3?, onClick: () -> ()): TextButton
-	local slot = Instance.new("TextButton")
-	slot.Name = "Slot_" .. tostring(slotIndex)
-	slot.LayoutOrder = slotIndex
-	slot.Size = UDim2.fromOffset(64, 64)
-	slot.BackgroundColor3 = if isSelected then Color3.fromRGB(48, 56, 68) else Color3.fromRGB(16, 18, 22)
-	slot.BackgroundTransparency = if isSelected then 0.12 else 0.28
-	slot.Text = ""
-	slot.AutoButtonColor = false
-	slot.Parent = hotbar
-	makeCorner(slot, 8)
-	local slotStroke = makeStroke(slot, if isSelected then 2.5 else 1.5, if isSelected then Color3.new(1, 1, 1) else Color3.fromRGB(0, 0, 0))
-	slotStroke.Transparency = if isSelected then 0 else 0.35
-	slotStroke.Name = "SlotStroke"
-
-	local keyTxt = if slotIndex == 10 then "0" else tostring(slotIndex)
-	local k = makeOutlinedLabel(slot, keyTxt, UDim2.fromOffset(18, 16), UDim2.fromOffset(5, 2), Color3.fromRGB(226, 232, 240), 1.6)
-	k.TextXAlignment = Enum.TextXAlignment.Left
-	k.TextScaled = false
-	k.TextSize = 12
-	k.ZIndex = 3
-
-	local thumbBox = Instance.new("Frame")
-	thumbBox.Size = UDim2.fromOffset(48, 38)
-	thumbBox.Position = UDim2.fromOffset(8, 6)
-	thumbBox.BackgroundTransparency = 1
-	thumbBox.Interactable = false
-	thumbBox.ZIndex = 2
-	thumbBox.Parent = slot
-
-	if modelBuilder then
-		setViewportThumbnail(thumbBox, modelBuilder)
-	elseif fallbackIcon ~= "" then
-		local ic = Instance.new("TextLabel")
-		ic.Size = UDim2.fromScale(1, 1)
-		ic.BackgroundTransparency = 1
-		ic.Text = fallbackIcon
-		ic.TextScaled = true
-		ic.Interactable = false
-		ic.ZIndex = 2
-		ic.Parent = thumbBox
-	end
-
-	if label ~= "" then
-		local nmLbl = makeOutlinedLabel(slot, label, UDim2.new(1, -6, 0, 16), UDim2.new(0, 3, 1, -18), Color3.new(1, 1, 1), 1.6)
-		nmLbl.TextScaled = true
-		nmLbl.Font = Enum.Font.GothamBold
-		nmLbl.TextTruncate = Enum.TextTruncate.None
-		nmLbl.Interactable = false
-		nmLbl.ZIndex = 3
-		local szConstraint = Instance.new("UITextSizeConstraint")
-		szConstraint.MinTextSize = 8
-		szConstraint.MaxTextSize = 11
-		szConstraint.Parent = nmLbl
-	end
-
-	if slotIndex < CUSTOM_SLOT_MIN then
-		slot.MouseButton1Click:Connect(function()
-			playClickSFX()
-			onClick()
-		end)
-	end
-	return slot
-end
-
-local function reconcileHotbarPins()
-	if not profile then
-		table.clear(customHotbarPins)
-		return
-	end
-
-	-- Prune stale or duplicated pins across simplified 8-slot hotbar (3..8)
-	local seen: { [string]: boolean } = {}
-	local hasPinnedMountPet = false
-	for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-		local item = customHotbarPins[s]
-		if item then
-			local exists = if item.kind == "Crate"
-				then (type(profile.crateInventory) == "table" and profile.crateInventory[item.uid] ~= nil)
-				else (profile.inventoryAnimals[item.uid] ~= nil)
-			if not exists or seen[item.uid] then
-				customHotbarPins[s] = nil
-			else
-				seen[item.uid] = true
-				if item.kind == "Pet" then
-					hasPinnedMountPet = true
-				end
-			end
-		end
-	end
-
-	local candidateList: { HotbarSlotItem } = {}
-	if type(profile.crateInventory) == "table" then
-		local invCrates: { Types.InventoryCrate } = {}
-		for _, c in pairs(profile.crateInventory) do
-			table.insert(invCrates, c)
-		end
-		table.sort(invCrates, function(a, b) return (a.acquiredAt or 0) > (b.acquiredAt or 0) end)
-		for _, c in ipairs(invCrates) do
-			table.insert(candidateList, { kind = "Crate", uid = c.uid })
-		end
-	end
-
-	-- Auto-populate ONLY essential mount/ride pet(s): active mounted pet or single best rideable pet
-	local mountedUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
-	if mountedUid ~= "" and profile.inventoryAnimals[mountedUid] then
-		table.insert(candidateList, { kind = "Pet", uid = mountedUid })
-	end
-	if not hasPinnedMountPet then
-		local bestUid: string? = nil
-		local bestTier = -1
-		local bestSize = -1
-		local bestIncome = -1
-		for uid, a in pairs(profile.inventoryAnimals) do
-			local sp = AnimalConfig.GetById(a.speciesId)
-			local tier = if sp then GameConfig.GetRarityTier(sp.rarity) else 1
-			local sz = tonumber(a.sizeRatio) or 1
-			local inc = AnimalConfig.ComputeIncomePerSec(a)
-			if tier > bestTier
-				or (tier == bestTier and sz > bestSize)
-				or (tier == bestTier and sz == bestSize and inc > bestIncome) then
-				bestTier = tier
-				bestSize = sz
-				bestIncome = inc
-				bestUid = uid
-			end
-		end
-		if bestUid and bestUid ~= mountedUid then
-			table.insert(candidateList, { kind = "Pet", uid = bestUid })
-		end
-	end
-
-	if not hotbarPinsInitialized then
-		hotbarPinsInitialized = true
-		for _, cand in ipairs(candidateList) do
-			knownPinUids[cand.uid] = true
-			if not seen[cand.uid] then
-				for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-					if not customHotbarPins[s] then
-						customHotbarPins[s] = cand
-						seen[cand.uid] = true
-						break
-					end
-				end
-			end
-		end
-	else
-		-- Auto-slot newly acquired Crates (or first ride pet if none pinned) cleanly without overwriting user's layout
-		for _, cand in ipairs(candidateList) do
-			if not knownPinUids[cand.uid] then
-				knownPinUids[cand.uid] = true
-				if cand.kind == "Crate" and not seen[cand.uid] then
-					for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-						if not customHotbarPins[s] then
-							customHotbarPins[s] = cand
-							seen[cand.uid] = true
-							break
-						end
-					end
-				end
-			elseif cand.kind == "Pet" and not hasPinnedMountPet and not seen[cand.uid] then
-				for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
-					if not customHotbarPins[s] then
-						customHotbarPins[s] = cand
-						seen[cand.uid] = true
-						hasPinnedMountPet = true
-						break
-					end
-				end
-			end
-		end
-	end
-end
-
-local renderedHotbarKeys: { [number]: string } = {}
-
-local function upsertHotbarSlot(slotIndex: number, renderKey: string, factoryFn: () -> TextButton)
-	local existing = hotbar:FindFirstChild("Slot_" .. tostring(slotIndex))
-	if existing and renderedHotbarKeys[slotIndex] == renderKey then
-		return
-	end
-	if existing then
-		existing:Destroy()
-	end
-	renderedHotbarKeys[slotIndex] = renderKey
-	factoryFn()
-end
-
 renderHotbar = function()
-	-- Custom hotbar disabled; Roblox default CoreGui Backpack renders Tools synced by BackpackToolService
+	if leftUI.bpCtrl then
+		leftUI.bpCtrl.renderHotbar()
+	end
 end
 
 local eventTimerBox = Instance.new("Frame")
@@ -5630,608 +5175,23 @@ do
 	end
 end
 
--- C. CLEAN TRANSLUCENT FROSTED BACKPACK & DRAG-AND-DROP INVENTORY (Image 1 Style)
+-- C. CLEAN DENSE THUMBNAIL BACKPACK & DRAG-AND-DROP INVENTORY (Image 2 Style, Managed by BackpackHotbarController)
 local invWindow = Instance.new("Frame")
 invWindow.Name = "InventoryModal"
 invWindow.AnchorPoint = Vector2.new(0.5, 0.5)
-invWindow.Size = UDim2.fromOffset(664, 300)
+invWindow.Size = UDim2.fromOffset(664, 386)
 invWindow.Position = UDim2.fromScale(0.5, 0.5)
-invWindow.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
-invWindow.BackgroundTransparency = 0.22
+invWindow.BackgroundColor3 = Color3.fromRGB(24, 28, 40)
+invWindow.BackgroundTransparency = 0.06
 invWindow.Visible = false
 invWindow.Parent = gui
-makeCorner(invWindow, 10)
-do
-	local invSt = makeStroke(invWindow, 1.8, Color3.new(1, 1, 1))
-	invSt.Transparency = 0.80
-end
 invWindowRef = invWindow
 
-local sellToggleBtn = Instance.new("TextButton")
-sellToggleBtn.Size = UDim2.fromOffset(96, 36)
-sellToggleBtn.Position = UDim2.fromOffset(0, -44)
-sellToggleBtn.BackgroundColor3 = Color3.fromRGB(204, 42, 54)
-sellToggleBtn.Text = "Sell"
-sellToggleBtn.TextColor3 = Color3.new(1, 1, 1)
-sellToggleBtn.Font = Enum.Font.FredokaOne
-sellToggleBtn.TextSize = 17
-sellToggleBtn.Parent = invWindow
-makeCorner(sellToggleBtn, 8)
-makeStroke(sellToggleBtn, 2.2)
-makeTextStroke(sellToggleBtn, 2)
-
-local invLeftTabs = Instance.new("Frame")
-invLeftTabs.Size = UDim2.fromOffset(58, 260)
-invLeftTabs.Position = UDim2.fromOffset(-66, 8)
-invLeftTabs.BackgroundTransparency = 1
-invLeftTabs.Parent = invWindow
-
-local invTitleLbl = makeOutlinedLabel(invWindow, "All Pets", UDim2.fromOffset(220, 28), UDim2.fromOffset(16, 8), Color3.new(1, 1, 1), 2.2)
-invTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-invTitleLbl.TextScaled = false
-invTitleLbl.TextSize = 20
-
-local searchBox = Instance.new("TextBox")
-searchBox.Size = UDim2.fromOffset(204, 30)
-searchBox.Position = UDim2.new(1, -252, 0, 7)
-searchBox.BackgroundColor3 = Color3.fromRGB(30, 36, 48)
-searchBox.BackgroundTransparency = 0.15
-searchBox.PlaceholderText = "Search..."
-searchBox.PlaceholderColor3 = Color3.fromRGB(165, 178, 198)
-searchBox.Text = ""
-searchBox.TextXAlignment = Enum.TextXAlignment.Left
-searchBox.TextColor3 = Color3.new(1, 1, 1)
-searchBox.Font = Enum.Font.GothamBold
-searchBox.TextSize = 14
-searchBox.Parent = invWindow
-makeCorner(searchBox, 7)
-do
-	local sbPad = Instance.new("UIPadding")
-	sbPad.PaddingLeft = UDim.new(0, 10)
-	sbPad.PaddingRight = UDim.new(0, 10)
-	sbPad.Parent = searchBox
-	local sbSt = makeStroke(searchBox, 1.4, Color3.fromRGB(82, 96, 124))
-	sbSt.Transparency = 0.25
-end
-
-local invCloseBtn = Instance.new("TextButton")
-invCloseBtn.Name = "BackpackCloseButton"
-invCloseBtn.Size = UDim2.fromOffset(30, 30)
-invCloseBtn.Position = UDim2.new(1, -38, 0, 7)
-invCloseBtn.BackgroundColor3 = Color3.fromRGB(204, 42, 54)
-invCloseBtn.BackgroundTransparency = 0.05
-invCloseBtn.Text = "X"
-invCloseBtn.TextColor3 = Color3.new(1, 1, 1)
-invCloseBtn.Font = Enum.Font.FredokaOne
-invCloseBtn.TextSize = 17
-invCloseBtn.ZIndex = 12
-invCloseBtn.Parent = invWindow
-makeCorner(invCloseBtn, 8)
-makeStroke(invCloseBtn, 2.0)
-makeTextStroke(invCloseBtn, 1.8)
-invCloseBtn.MouseButton1Click:Connect(function()
-	playClickSFX()
-	openModal(nil)
-end)
-
-local invScroll = Instance.new("ScrollingFrame")
-invScroll.Size = UDim2.new(1, -20, 1, -50)
-invScroll.Position = UDim2.fromOffset(10, 42)
-invScroll.BackgroundTransparency = 1
-invScroll.ScrollBarThickness = 6
-invScroll.ScrollBarImageColor3 = Color3.fromRGB(210, 218, 232)
-invScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-invScroll.CanvasSize = UDim2.fromScale(0, 0)
-invScroll.Parent = invWindow
-invScrollRef = invScroll
-local invGrid = Instance.new("UIGridLayout")
-invGrid.CellSize = UDim2.fromOffset(96, 94)
-invGrid.CellPadding = UDim2.fromOffset(8, 8)
-invGrid.Parent = invScroll
-local invPad = Instance.new("UIPadding")
-invPad.PaddingTop = UDim.new(0, 4)
-invPad.PaddingLeft = UDim.new(0, 4)
-invPad.Parent = invScroll
-
-local invTabRefs: { [string]: { btn: TextButton, st: UIStroke } } = {}
-local invGearListSig = ""
-local invGearCards: { { id: string, btn: TextButton, stroke: UIStroke, accent: Color3 } } = {}
-
-do
-	local petCardPool: {
-		[string]: {
-			card: TextButton,
-			cSt: UIStroke,
-			lockBtn: TextButton,
-			lockStroke: UIStroke,
-			kgLbl: TextLabel,
-			animal: Types.AnimalInstance,
-			sig: string,
-		}
-	} = {}
-
-	local function detachPooledPetCards()
-		for _, rec in pairs(petCardPool) do
-			rec.card.Parent = nil
-		end
-	end
-
-	leftUI.clearInvPool = function()
-		for _, rec in pairs(petCardPool) do
-			if rec.card then
-				rec.card:Destroy()
-			end
-		end
-		table.clear(petCardPool)
-	end
-
-	renderInventoryModalRef = function()
-		local catTabs = {
-			{ id = "Pets", icon = "🐾", label = "Pets" },
-			{ id = "Crates", icon = "🥚", label = "Crates" },
-			{ id = "Mounts", icon = "🏇", label = "Mounted" },
-			{ id = "Gear", icon = "🤠", label = "Lassos" },
-		}
-		if next(invTabRefs) == nil then
-			for i, ct in ipairs(catTabs) do
-				local b = Instance.new("TextButton")
-				b.Size = UDim2.fromOffset(56, 56)
-				b.Position = UDim2.fromOffset(0, (i - 1) * 62)
-				b.BackgroundColor3 = Color3.fromRGB(14, 16, 20)
-				b.Text = ""
-				b.Parent = invLeftTabs
-				makeCorner(b, 8)
-				local tabSt = makeStroke(b, 1.4, Color3.fromRGB(0, 0, 0))
-				makeOutlinedLabel(b, ct.icon, UDim2.fromScale(1, 0.58), UDim2.fromScale(0, 0.06), Color3.new(1, 1, 1), 1.4)
-				makeOutlinedLabel(b, ct.label, UDim2.fromScale(0.94, 0.30), UDim2.fromScale(0.03, 0.66), Color3.new(1, 1, 1), 1.6)
-				b.MouseButton1Click:Connect(function()
-					playClickSFX()
-					invLeftTab = ct.id
-					invGearListSig = ""
-					if renderInventoryModalRef then
-						renderInventoryModalRef()
-					end
-				end)
-				invTabRefs[ct.id] = { btn = b, st = tabSt }
-			end
-		end
-		for _, ct in ipairs(catTabs) do
-			local ref = invTabRefs[ct.id]
-			if ref then
-				local isAct = (invLeftTab == ct.id)
-				ref.btn.BackgroundTransparency = if isAct then 0.14 else 0.30
-				ref.st.Thickness = if isAct then 2.5 else 1.4
-				ref.st.Color = if isAct then Color3.new(1, 1, 1) else Color3.fromRGB(0, 0, 0)
-				ref.st.Transparency = if isAct then 0 else 0.45
-			end
-		end
-
-		local canReuseGearGrid = (invLeftTab == "Mounts" or invLeftTab == "Gear") and profile ~= nil
-		local isPetsTab = (invLeftTab == "Pets") and profile ~= nil
-		if not canReuseGearGrid then
-			invGearListSig = ""
-			table.clear(invGearCards)
-			detachPooledPetCards()
-			for _, ch in ipairs(invScroll:GetChildren()) do
-				if not ch:IsA("UIGridLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
-			end
-		else
-			detachPooledPetCards()
-		end
-
-		sellToggleBtn.Visible = (invLeftTab == "Pets")
-		sellToggleBtn.Text = if sellModeActive then "SELL: ON" else "Sell"
-		sellToggleBtn.BackgroundColor3 = if sellModeActive then Color3.fromRGB(255, 62, 62) else Color3.fromRGB(212, 36, 36)
-
-		invGrid.CellSize = if (invLeftTab == "Mounts" or invLeftTab == "Gear") then UDim2.fromOffset(132, 134) else UDim2.fromOffset(96, 94)
-
-		if not profile then return end
-
-		if isPetsTab then
-			local count = 0
-			local q = string.lower(invSearchQuery)
-			local sortedPets: { { uid: string, animal: Types.AnimalInstance, name: string, income: number } } = {}
-			for uid, animal in pairs(profile.inventoryAnimals) do
-				count += 1
-				local spec = AnimalConfig.GetById(animal.speciesId)
-				local nameStr = spec and spec.name or animal.speciesId
-				if q == "" or string.find(string.lower(nameStr), q, 1, true) then
-					table.insert(sortedPets, {
-						uid = uid,
-						animal = animal,
-						name = nameStr,
-						income = AnimalConfig.ComputeIncomePerSec(animal),
-					})
-				end
-			end
-			-- Clean up pool entries for removed pets
-			for uid, rec in pairs(petCardPool) do
-				if not profile.inventoryAnimals[uid] then
-					rec.card:Destroy()
-					petCardPool[uid] = nil
-				else
-					rec.card.Visible = false
-				end
-			end
-			table.sort(sortedPets, function(a, b) return a.income > b.income end)
-
-			local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
-			for orderIdx, item in ipairs(sortedPets) do
-				local uid = item.uid
-				local animal = item.animal
-				local nameStr = item.name
-				local isPinned = isItemPinnedInHotbar(uid) ~= nil
-				local isMounted = (activeMountUid == uid)
-				local isLocked = (animal.locked == true)
-				local cardSig = string.format("%s|%s", animal.speciesId, animal.mutation)
-
-				local rec = petCardPool[uid]
-				if rec and rec.sig == cardSig then
-					rec.animal = animal
-					rec.card.LayoutOrder = orderIdx
-					rec.card.Visible = true
-					rec.card.Parent = invScroll
-					rec.cSt.Thickness = if isMounted or isPinned then 2.2 else 1.4
-					rec.cSt.Color = if isMounted then Color3.fromRGB(84, 255, 132) elseif isPinned then Color3.new(1, 1, 1) else Color3.fromRGB(48, 58, 80)
-					rec.cSt.Transparency = if isMounted or isPinned then 0 else 0.15
-					rec.lockBtn.BackgroundColor3 = if isLocked then Color3.fromRGB(220, 48, 48) else Color3.fromRGB(28, 34, 48)
-					rec.lockBtn.BackgroundTransparency = if isLocked then 0.12 else 0.50
-					rec.lockBtn.Text = if isLocked then "🔒" else "🔓"
-					rec.lockStroke.Color = if isLocked then Color3.fromRGB(255, 120, 120) else Color3.fromRGB(72, 84, 110)
-					rec.lockStroke.Transparency = if isLocked then 0.1 else 0.4
-					rec.kgLbl.Text = string.format("%s KG", FormatUtil.Number(math.floor(animal.weightKg + 0.5)))
-				else
-					if rec then
-						rec.card:Destroy()
-					end
-					local card = Instance.new("TextButton")
-					card.BackgroundColor3 = Color3.fromRGB(24, 30, 42)
-					card.BackgroundTransparency = 0.10
-					card.Text = ""
-					card.AutoButtonColor = false
-					card.LayoutOrder = orderIdx
-					card.Parent = invScroll
-					makeCorner(card, 8)
-					local cSt = makeStroke(card, if isMounted or isPinned then 2.2 else 1.4, if isMounted then Color3.fromRGB(84, 255, 132) elseif isPinned then Color3.new(1, 1, 1) else Color3.fromRGB(48, 58, 80))
-					cSt.Transparency = if isMounted or isPinned then 0 else 0.15
-
-					local vpBox = Instance.new("Frame")
-					vpBox.Size = UDim2.new(1, -12, 0, 50)
-					vpBox.Position = UDim2.fromOffset(6, 4)
-					vpBox.BackgroundTransparency = 1
-					vpBox.Parent = card
-					local builderFn = function()
-						return AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, 1.0, animal.mutation, true)
-					end
-					setViewportThumbnail(vpBox, builderFn)
-
-					local petNameLbl = makeOutlinedLabel(card, nameStr, UDim2.new(1, -8, 0, 17), UDim2.new(0, 4, 1, -36), Color3.new(1, 1, 1), 1.6)
-					petNameLbl.TextScaled = false
-					petNameLbl.TextSize = 12
-					petNameLbl.Font = Enum.Font.GothamBold
-					petNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-					local petKgLbl = makeOutlinedLabel(card, string.format("%s KG", FormatUtil.Number(math.floor(animal.weightKg + 0.5))), UDim2.new(1, -8, 0, 15), UDim2.new(0, 4, 1, -18), Color3.fromRGB(165, 185, 212), 1.4)
-					petKgLbl.TextScaled = false
-					petKgLbl.TextSize = 11
-					petKgLbl.Font = Enum.Font.GothamBold
-
-					local lockBtn = Instance.new("TextButton")
-					lockBtn.Name = "PetLockBtn"
-					lockBtn.Size = UDim2.fromOffset(24, 24)
-					lockBtn.Position = UDim2.fromOffset(4, 4)
-					lockBtn.ZIndex = 12
-					lockBtn.AutoButtonColor = true
-					lockBtn.BackgroundColor3 = if isLocked then Color3.fromRGB(220, 48, 48) else Color3.fromRGB(28, 34, 48)
-					lockBtn.BackgroundTransparency = if isLocked then 0.12 else 0.50
-					lockBtn.Text = if isLocked then "🔒" else "🔓"
-					lockBtn.TextSize = 13
-					lockBtn.Parent = card
-					makeCorner(lockBtn, 6)
-					local lockStroke = makeStroke(lockBtn, 1.5, if isLocked then Color3.fromRGB(255, 120, 120) else Color3.fromRGB(72, 84, 110))
-					lockStroke.Transparency = if isLocked then 0.1 else 0.4
-
-					local entryRec = {
-						card = card,
-						cSt = cSt,
-						lockBtn = lockBtn,
-						lockStroke = lockStroke,
-						kgLbl = petKgLbl,
-						animal = animal,
-						sig = cardSig,
-					}
-					petCardPool[uid] = entryRec
-
-					lockBtn.InputBegan:Connect(function(inp)
-						if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-							activeDragPress = nil
-						end
-					end)
-					lockBtn.MouseButton1Click:Connect(function()
-						activeDragPress = nil
-						entryRec.animal.locked = not entryRec.animal.locked
-						Remotes.Get("ToggleLockAnimal"):FireServer(uid)
-						if renderInventoryModalRef then
-							renderInventoryModalRef()
-						end
-					end)
-
-					attachDragAndDrop(card, {
-						kind = "Pet",
-						uid = uid,
-						fromSlot = nil,
-						label = nameStr,
-						builder = builderFn,
-						onClick = function()
-							if sellModeActive then
-								Remotes.Get("SellAnimal"):FireServer(uid)
-							else
-								assignOrSelectItemInHotbar("Pet", uid)
-							end
-						end,
-					})
-				end
-			end
-			invTitleLbl.Text = if sellModeActive then "Click Pet to Sell" else string.format("All Pets (%d/%d)", count, GameConfig.PEN.MAX_INVENTORY_FREE)
-		elseif invLeftTab == "Crates" then
-		local q = string.lower(invSearchQuery)
-		local cnt = 0
-		if type(profile.crateInventory) == "table" then
-			for uid, crate in pairs(profile.crateInventory) do
-				local sp = AnimalConfig.GetById(crate.speciesId)
-				local varIdx = if sp then ((sp.indexNumber % 3) + 1) else 1
-				local cTitle = AnimalVisualBuilder.GetCrateVariantInfo(crate.biomeId, crate.rarity, varIdx)
-				if q == "" or string.find(string.lower(cTitle .. " " .. crate.rarity), q, 1, true) then
-					cnt += 1
-					local isPinned = isItemPinnedInHotbar(uid) ~= nil
-					local rarCol = GameConfig.RARITY_COLORS[crate.rarity] or Color3.new(1, 1, 1)
-
-					local card = Instance.new("TextButton")
-					card.BackgroundColor3 = Color3.fromRGB(24, 30, 42)
-					card.BackgroundTransparency = 0.10
-					card.Text = ""
-					card.AutoButtonColor = false
-					card.Parent = invScroll
-					makeCorner(card, 8)
-					local cSt = makeStroke(card, if isPinned then 2.2 else 1.5, if isPinned then Color3.new(1, 1, 1) else rarCol)
-					cSt.Transparency = if isPinned then 0 else 0.2
-
-					local vpBox = Instance.new("Frame")
-					vpBox.Size = UDim2.new(1, -12, 0, 50)
-					vpBox.Position = UDim2.fromOffset(6, 4)
-					vpBox.BackgroundTransparency = 1
-					vpBox.Parent = card
-					local crRef = crate
-					local builderFn = function()
-						return AnimalVisualBuilder.BuildCrateModel(crRef.rarity, crRef.biomeId, 1.0, {
-							isBuried = false, canCollide = false, showBeacon = false, variant = varIdx,
-						})
-					end
-					setViewportThumbnail(vpBox, builderFn)
-					local mergePrefix = if crate.originSource == "Merge" then "⚡ " else ""
-					local crTitleLbl = makeOutlinedLabel(card, mergePrefix .. cTitle, UDim2.new(1, -8, 0, 17), UDim2.new(0, 4, 1, -36), if crate.originSource == "Merge" then Color3.fromRGB(118, 240, 255) else Color3.new(1, 1, 1), 1.6)
-					crTitleLbl.TextScaled = false
-					crTitleLbl.TextSize = 12
-					crTitleLbl.Font = Enum.Font.GothamBold
-					crTitleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-					local crRarLbl = makeOutlinedLabel(card, crate.rarity, UDim2.new(1, -8, 0, 15), UDim2.new(0, 4, 1, -18), rarCol, 1.5)
-					crRarLbl.TextScaled = false
-					crRarLbl.TextSize = 11
-					crRarLbl.Font = Enum.Font.GothamBold
-
-					attachDragAndDrop(card, {
-						kind = "Crate",
-						uid = uid,
-						fromSlot = nil,
-						label = cTitle,
-						builder = builderFn,
-						onClick = function()
-							assignOrSelectItemInHotbar("Crate", uid)
-							openModal(nil)
-							localPlayer:SetAttribute("ClientToastSeq", (tonumber(localPlayer:GetAttribute("ClientToastSeq")) or 0) + 1)
-							localPlayer:SetAttribute("ClientToastText", "Click an open spot inside your Pen to place Crate!")
-						end,
-					})
-				end
-			end
-		end
-		invTitleLbl.Text = string.format("Crates (%d)", cnt)
-
-	elseif invLeftTab == "Mounts" then
-		invTitleLbl.Text = "Owned Mounts"
-		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
-		local q = string.lower(invSearchQuery)
-		local ownedIds: { string } = {}
-		local ownedList: { Types.VehicleDefinition } = {}
-		for _, v in ipairs(VehicleConfig) do
-			if profile.ownedVehicles[v.id] == true and (q == "" or string.find(string.lower(v.name), q, 1, true)) then
-				table.insert(ownedIds, v.id)
-				table.insert(ownedList, v)
-			end
-		end
-		local listSig = "Mounts|" .. activeMountUid .. "|" .. table.concat(ownedIds, ",")
-		if listSig == invGearListSig and #invGearCards > 0 then
-			for _, rec in ipairs(invGearCards) do
-				local eq = profile.equippedVehicle == rec.id
-				rec.btn.Text = if eq then "EQUIPPED" else "EQUIP"
-				rec.btn.BackgroundColor3 = if eq then Color3.fromRGB(76, 178, 86) else Color3.fromRGB(48, 138, 224)
-				rec.stroke.Thickness = if eq then 2.4 else 1.5
-				rec.stroke.Color = if eq then Color3.new(1, 1, 1) else rec.accent
-			end
-			return
-		end
-
-		invGearListSig = listSig
-		table.clear(invGearCards)
-		for _, ch in ipairs(invScroll:GetChildren()) do
-			if not ch:IsA("UIGridLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
-		end
-
-		if activeMountUid ~= "" then
-			local disBtn = Instance.new("TextButton")
-			disBtn.BackgroundColor3 = Color3.fromRGB(168, 52, 42)
-			disBtn.BackgroundTransparency = 0.15
-			disBtn.Text = "🐎 Dismount\n" .. tostring(localPlayer:GetAttribute("MountedAnimalId") or "Pet")
-			disBtn.TextColor3 = Color3.new(1, 1, 1)
-			disBtn.Font = Enum.Font.FredokaOne
-			disBtn.TextScaled = true
-			disBtn.Parent = invScroll
-			makeCorner(disBtn, 8)
-			makeStroke(disBtn, 1.8)
-			makeTextStroke(disBtn, 1.8)
-			disBtn.MouseButton1Click:Connect(function()
-				playClickSFX()
-				Remotes.Get("MountAnimal"):FireServer("")
-			end)
-		end
-
-		for _, v in ipairs(ownedList) do
-			local eq = profile.equippedVehicle == v.id
-			local vRef = v
-			local card = Instance.new("Frame")
-			card.BackgroundColor3 = Color3.fromRGB(24, 28, 34)
-			card.BackgroundTransparency = 0.22
-			card.Parent = invScroll
-			makeCorner(card, 8)
-			local cSt = makeStroke(card, if eq then 2.4 else 1.5, if eq then Color3.new(1, 1, 1) else v.primaryColor)
-
-			local vpBox = Instance.new("Frame")
-			vpBox.Size = UDim2.new(1, -16, 0, 56)
-			vpBox.Position = UDim2.fromOffset(8, 4)
-			vpBox.BackgroundTransparency = 1
-			vpBox.Parent = card
-			setViewportThumbnail(vpBox, function()
-				return AnimalVisualBuilder.BuildVehicleModel(vRef, 1.0)
-			end)
-
-			local mNameLbl = makeOutlinedLabel(card, v.name, UDim2.new(1, -8, 0, 17), UDim2.new(0, 4, 0, 62), Color3.new(1, 1, 1), 1.5)
-			mNameLbl.TextScaled = false
-			mNameLbl.TextSize = 12
-			mNameLbl.Font = Enum.Font.GothamBold
-			mNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-			local mStatLbl = makeOutlinedLabel(card, string.format("x%s Spd | %d Tow", FormatUtil.Number(v.speedMultiplier), v.towCapacity), UDim2.new(1, -8, 0, 15), UDim2.new(0, 4, 0, 80), v.primaryColor:Lerp(Color3.new(1, 1, 1), 0.35), 1.4)
-			mStatLbl.TextScaled = false
-			mStatLbl.TextSize = 11
-			mStatLbl.Font = Enum.Font.GothamBold
-
-			local eqBtn = Instance.new("TextButton")
-			eqBtn.Size = UDim2.new(1, -14, 0, 26)
-			eqBtn.Position = UDim2.new(0, 7, 1, -32)
-			eqBtn.BackgroundColor3 = if eq then Color3.fromRGB(22, 163, 74) else Color3.fromRGB(37, 99, 235)
-			eqBtn.Text = if eq then "EQUIPPED" else "EQUIP"
-			eqBtn.TextColor3 = Color3.new(1, 1, 1)
-			eqBtn.Font = Enum.Font.FredokaOne
-			eqBtn.TextSize = 13
-			eqBtn.Parent = card
-			makeCorner(eqBtn, 6)
-			makeStroke(eqBtn, 1.6)
-			makeTextStroke(eqBtn, 1.5)
-			eqBtn.MouseButton1Click:Connect(function()
-				playClickSFX()
-				if profile and profile.equippedVehicle ~= vRef.id then
-					Remotes.Get("EquipVehicle"):FireServer(vRef.id)
-				end
-			end)
-			table.insert(invGearCards, { id = v.id, btn = eqBtn, stroke = cSt, accent = v.primaryColor })
-		end
-
-	elseif invLeftTab == "Gear" then
-		invTitleLbl.Text = "Owned Lassos"
-		local q = string.lower(invSearchQuery)
-		local ownedIds: { string } = {}
-		local ownedList: { Types.LassoDefinition } = {}
-		for _, l in ipairs(LassoConfig) do
-			if profile.ownedLassos[l.id] == true and (q == "" or string.find(string.lower(l.name), q, 1, true)) then
-				table.insert(ownedIds, l.id)
-				table.insert(ownedList, l)
-			end
-		end
-		local listSig = "Gear|" .. table.concat(ownedIds, ",")
-		if listSig == invGearListSig and #invGearCards > 0 then
-			for _, rec in ipairs(invGearCards) do
-				local eq = profile.equippedLasso == rec.id
-				rec.btn.Text = if eq then "EQUIPPED" else "EQUIP"
-				rec.btn.BackgroundColor3 = if eq then Color3.fromRGB(76, 178, 86) else Color3.fromRGB(48, 138, 224)
-				rec.stroke.Thickness = if eq then 2.4 else 1.5
-				rec.stroke.Color = if eq then Color3.new(1, 1, 1) else rec.accent
-			end
-			return
-		end
-
-		invGearListSig = listSig
-		table.clear(invGearCards)
-		for _, ch in ipairs(invScroll:GetChildren()) do
-			if not ch:IsA("UIGridLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
-		end
-
-		for _, l in ipairs(ownedList) do
-			local eq = profile.equippedLasso == l.id
-			local lRef = l
-			local card = Instance.new("Frame")
-			card.BackgroundColor3 = Color3.fromRGB(24, 28, 34)
-			card.BackgroundTransparency = 0.22
-			card.Parent = invScroll
-			makeCorner(card, 8)
-			local cSt = makeStroke(card, if eq then 2.4 else 1.5, if eq then Color3.new(1, 1, 1) else l.beamColor)
-
-			local vpBox = Instance.new("Frame")
-			vpBox.Size = UDim2.new(1, -16, 0, 56)
-			vpBox.Position = UDim2.fromOffset(8, 4)
-			vpBox.BackgroundTransparency = 1
-			vpBox.Parent = card
-			setViewportThumbnail(vpBox, function()
-				return AnimalVisualBuilder.BuildLassoModel(lRef.beamColor, 1.2)
-			end)
-
-			local lNameLbl = makeOutlinedLabel(card, l.name, UDim2.new(1, -8, 0, 17), UDim2.new(0, 4, 0, 62), Color3.new(1, 1, 1), 1.5)
-			lNameLbl.TextScaled = false
-			lNameLbl.TextSize = 12
-			lNameLbl.Font = Enum.Font.GothamBold
-			lNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-			local lStatLbl = makeOutlinedLabel(card, string.format("⚡ %s | %dm", FormatUtil.Number(l.pullPower), l.maxRange), UDim2.new(1, -8, 0, 15), UDim2.new(0, 4, 0, 80), l.beamColor:Lerp(Color3.new(1, 1, 1), 0.3), 1.4)
-			lStatLbl.TextScaled = false
-			lStatLbl.TextSize = 11
-			lStatLbl.Font = Enum.Font.GothamBold
-
-			local eqBtn = Instance.new("TextButton")
-			eqBtn.Size = UDim2.new(1, -14, 0, 26)
-			eqBtn.Position = UDim2.new(0, 7, 1, -32)
-			eqBtn.BackgroundColor3 = if eq then Color3.fromRGB(22, 163, 74) else Color3.fromRGB(37, 99, 235)
-			eqBtn.Text = if eq then "EQUIPPED" else "EQUIP"
-			eqBtn.TextColor3 = Color3.new(1, 1, 1)
-			eqBtn.Font = Enum.Font.FredokaOne
-			eqBtn.TextSize = 13
-			eqBtn.Parent = card
-			makeCorner(eqBtn, 6)
-			makeStroke(eqBtn, 1.6)
-			makeTextStroke(eqBtn, 1.5)
-			eqBtn.MouseButton1Click:Connect(function()
-				playClickSFX()
-				if profile and profile.equippedLasso ~= lRef.id then
-					Remotes.Get("EquipLasso"):FireServer(lRef.id)
-				end
-			end)
-			table.insert(invGearCards, { id = l.id, btn = eqBtn, stroke = cSt, accent = l.beamColor })
-		end
-	end
+renderInventoryModalRef = function()
+	if leftUI.bpCtrl then
+		leftUI.bpCtrl.renderInventory()
 	end
 end
-
-sellToggleBtn.MouseButton1Click:Connect(function()
-	sellModeActive = not sellModeActive
-	if renderInventoryModalRef then
-		renderInventoryModalRef()
-	end
-end)
-searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	invSearchQuery = searchBox.Text
-	if currentModal == "Inventory" and renderInventoryModalRef then
-		renderInventoryModalRef()
-	end
-end)
 
 -- D. SETTINGS MODAL (Screenshot 10 — Silver Header + Sliders + Switches + Graphics Quality)
 local settingsWindow = Instance.new("Frame")
@@ -6568,11 +5528,12 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		if (attrName == "MountedAnimalUid" or attrName == "IsRidingVehicle") and (not drawerCollapsed) and drawerMode == "Active" then
 			renderRightDrawer()
 		end
+		if leftUI.bpCtrl then
+			leftUI.bpCtrl.updateSlotVisuals()
+		end
 	elseif attrName == "ClearHeldSlotRequest" then
-		local char = localPlayer.Character
-		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-		if hum then
-			hum:UnequipTools()
+		if leftUI.bpCtrl then
+			leftUI.bpCtrl.clearSelection()
 		end
 		refreshMountButton()
 	elseif attrName == "ClientToastSeq" then
@@ -6621,8 +5582,9 @@ end)
 
 localPlayer.CharacterAdded:Connect(function()
 	task.defer(function()
-		refreshHotbarSelectionVisuals()
-		syncHeldItemFromHotbar()
+		if leftUI.bpCtrl then
+			leftUI.bpCtrl.clearSelection()
+		end
 		refreshMountButton()
 	end)
 end)
@@ -7822,11 +6784,39 @@ do
 		leftUI.syncTopCenterOffset()
 	end
 
-	-- ZONE 4: Bottom-Center HUD (Lucky Cages + Ride/Drop)
+	-- ZONE 4: Bottom-Center Floating HUD (Drop + Lucky Cages, sitting cleanly above BottomHotbar)
 	clearLegacyScale(bottomCenterHud)
 	bottomCenterHud.AnchorPoint = Vector2.new(0.5, 1)
 	bottomCenterHud.Size = UDim2.fromOffset(340, 124)
 	bottomCenterHud.Parent = hudRoot
+
+	-- Mount Custom Thumbnail Hotbar + Dense Backpack UI inside hudRoot / invWindow (0 new top-level locals!)
+	do
+		local BackpackHotbarController = require(ReplicatedStorage.Modules.BackpackHotbarController)
+		leftUI.bpCtrl = BackpackHotbarController.Create({
+			gui = gui,
+			hudRoot = hudRoot,
+			playerGui = playerGui,
+			invWindow = invWindow,
+			getProfile = function()
+				return profile
+			end,
+			getCurrentModal = function()
+				return currentModal
+			end,
+			openModal = openModal,
+			playClickSFX = playClickSFX,
+			onSelectionChanged = refreshMountButton,
+			showToast = function(msg: string)
+				toastUI.show(msg, Color3.fromRGB(255, 196, 62))
+			end,
+		})
+		leftUI.clearInvPool = function()
+			if leftUI.bpCtrl then
+				leftUI.bpCtrl.destroy()
+			end
+		end
+	end
 
 	-- ZONE 5: Bottom-Right Event Countdown
 	clearLegacyScale(eventTimerBox)
@@ -7904,9 +6894,11 @@ do
 			eventTimerBox.Position = UDim2.new(1, -14, 1, -12)
 		end
 
-		-- Bottom-Center HUD clears Roblox 3-slot (touch) or 10-slot (desktop) CoreGui hotbar
-		local physHotbarOffset = if isTouch then (if vp.X < 520 then 112 else 78) else 88
-		bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -math.round(physHotbarOffset / hudScale))
+		-- Bottom-Center HUD clears custom BottomHotbar (62px at -8px = 70px) cleanly on all devices
+		bottomCenterHud.Position = UDim2.new(0.5, 0, 1, -84)
+		if leftUI.bpCtrl then
+			leftUI.bpCtrl.updateScale(hudScale, vp)
+		end
 
 		-- High-DisplayOrder Overlays (PopupToastGui & DangerOverlayHUD) share global hudScale
 		ensureUiScale(toastUI.stack).Scale = hudScale
@@ -7959,14 +6951,17 @@ do
 				effW = mw + 114
 				shiftX = -57
 			elseif modal == invWindow then
-				effW = mw + 68
-				effH = mh + 46
-				shiftX = 34
-				shiftY = 23
+				local hotbarClearPx = math.round(80 * hudScale)
+				effW = if isPortraitPhone then mw else (mw + 118)
+				shiftX = if isPortraitPhone then 0 else 56
+				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, (vp.Y - hotbarClearPx - 20) / mh), 0.44, 1.06)
+				ensureUiScale(modal).Scale = perModalScale
+				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, -math.round(hotbarClearPx * 0.45))
+			else
+				local perModalScale = math.clamp(math.min((vp.X - 24) / effW, (vp.Y - 24) / mh), 0.44, 1.12)
+				ensureUiScale(modal).Scale = perModalScale
+				modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round(shiftY * perModalScale))
 			end
-			local perModalScale = math.clamp(math.min((vp.X - 24) / effW, (vp.Y - 24) / effH), 0.44, 1.12)
-			ensureUiScale(modal).Scale = perModalScale
-			modal.Position = UDim2.new(0.5, math.round(shiftX * perModalScale), 0.5, math.round(shiftY * perModalScale))
 		end
 	end
 
