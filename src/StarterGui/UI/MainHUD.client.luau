@@ -5984,7 +5984,7 @@ refreshSpeedAndCashDisplay = function()
 	local baseMultAttr = tonumber(localPlayer:GetAttribute("BaseSpeedMult"))
 	local baseMult = if baseMultAttr and baseMultAttr > 0 then baseMultAttr else trailMult
 	local fallbackMult = baseMult * rideMult
-	local fallbackDisplayed = math.floor(profile.speedStat * trailMult * rideMult + 0.5)
+	local fallbackDisplayed = math.floor(profile.speedStat * fallbackMult + 0.5)
 
 	-- Trust authoritative server-computed EffectiveSpeedStat & TotalSpeedMult
 	local srvEffective = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat"))
@@ -6612,7 +6612,9 @@ do
 						local disp = BIOME_BANNER_DISPLAY[foundBiome.id] or { title = foundBiome.name, emoji = "⚠️" }
 						biomeTitleLbl.Text = string.format("%s %s", disp.title, disp.emoji)
 						biomeTitleLbl.TextColor3 = foundBiome.accentColor:Lerp(Color3.new(1, 1, 1), 0.55)
-						biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"#52E0FF\">%s Speed</font>", FormatUtil.Number(foundBiome.recommendedSpeed))
+						local curEffSpd = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat")) or (if profile then profile.speedStat else 0)
+						local recColorHex = if curEffSpd >= foundBiome.recommendedSpeed then "#58F287" else "#FF7868"
+						biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"%s\">%s Speed</font>", recColorHex, FormatUtil.Number(foundBiome.recommendedSpeed))
 						biomeBanner.Visible = true
 					elseif os.clock() >= biomeBannerExpiresAt then
 						biomeBanner.Visible = false

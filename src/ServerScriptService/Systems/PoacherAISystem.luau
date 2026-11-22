@@ -478,20 +478,21 @@ function PoacherAISystem.Init()
 			local delta = Vector3.new(targetPos.X - currPos.X, 0, targetPos.Z - currPos.Z)
 			local dist = delta.Magnitude
 			local isReturningHome = (not chasingPlayer) and (currPos.Z < ag.zMin - 4 or currPos.Z > ag.zMax + 4)
-			local recRawWalk = math.min(
-				GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED,
-				GameConfig.SPEED.BASE_WALK_SPEED + math.log10(1 + math.max(10, ag.recommendedSpeed)) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
-			)
-			local recEffectiveWalk = math.max(14, recRawWalk * (1 - ag.speedPenalty))
+			-- Directly synced to the exact same WalkSpeed curve as TrainingSystem at this biome's recommendedSpeed!
+			local recEffectiveWalk = GameConfig.ComputeStatWalkSpeed(math.max(10, ag.recommendedSpeed), ag.speedPenalty)
 			local alertChaseSpeed = math.min(
-				ag.baseSpeed * 1.05,
-				recEffectiveWalk * (if ag.isBoss then 0.92 else 0.82)
+				ag.baseSpeed,
+				recEffectiveWalk * (if ag.isBoss then 0.80 else 0.72)
 			)
 			local moveSpeed = if chasingPlayer
 				then (alertChaseSpeed * speedMult)
 				else (ag.baseSpeed * speedMult * (if isReturningHome then 1.55 else 0.65))
 			if chasingPlayer and dist < 10 then
-				moveSpeed = math.min(moveSpeed * 1.04, recEffectiveWalk * 0.96 * speedMult)
+				-- Small lunge only when chased player is below this biome's recommended speed
+				local chasedEffSpd = tonumber(chasingPlayer:GetAttribute("EffectiveSpeedStat")) or 0
+				if chasedEffSpd < ag.recommendedSpeed then
+					moveSpeed = math.min(moveSpeed * 1.05, recEffectiveWalk * 0.88 * speedMult)
+				end
 			end
 
 			local movingNow = false

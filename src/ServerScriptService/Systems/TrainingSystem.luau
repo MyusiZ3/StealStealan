@@ -62,7 +62,7 @@ local function getMountedPetStats(player: Player, profile: any): (boolean, numbe
 	return true, attrMult, attrBonus
 end
 
-local function computeBaseAndTotalMultiplier(player: Player, profile: any): (number, number, number, number, number, number)
+local function computeBaseAndTotalMultiplier(player: Player, profile: any): (number, number, number, number, number, number, number)
 	local trailMult = getTrailSpeedMult(profile.equippedTrail)
 	local passMult = 1.0
 	if PassManager.OwnsPass(player, "DoubleSpeed") then passMult *= 2.0 end
@@ -73,20 +73,23 @@ local function computeBaseAndTotalMultiplier(player: Player, profile: any): (num
 	if profile.zoneIndexBonusesClaimed.PineWoods then indexMult += 0.15 end
 	if profile.zoneIndexBonusesClaimed.AlpinePeaks then indexMult += 0.50 end
 	if profile.zoneIndexBonusesClaimed.VolcanicJungle then indexMult += 1.00 end
+	local adminMult = AdminService.GetSpeedMultiplier()
 	local bubbleMult = if os.clock() < (bubbleBoostUntil[player.UserId] or 0) then 3.0 else 1.0
-	local baseMult = trailMult * passMult * vipMult * indexMult * AdminService.GetSpeedMultiplier() * bubbleMult
+	local permanentBaseMult = trailMult * passMult * vipMult * indexMult * adminMult
+	local baseMult = permanentBaseMult * bubbleMult
 	local vehicleDef = getVehicleDef(profile.equippedVehicle)
 	local ridingVehicle = player:GetAttribute("IsRidingVehicle") == true
 	local ridingPet, activeMountMult = getMountedPetStats(player, profile)
 	local activeVehMult = if ridingVehicle then vehicleDef.speedMultiplier else 1.0
 	local rideMult = if ridingVehicle then activeVehMult elseif ridingPet then activeMountMult else 1.0
 	local totalMult = baseMult * rideMult
-	return baseMult, totalMult, activeVehMult, trailMult, activeMountMult, rideMult
+	local effectiveRunMult = permanentBaseMult * rideMult
+	return baseMult, totalMult, activeVehMult, trailMult, activeMountMult, rideMult, effectiveRunMult
 end
 
 function TrainingSystem.ComputeSpeedMetrics(player: Player, profile: any): (number, number, number, number, number, number)
-	local baseMult, totalMult, vehMult, trailMult, mountMult, rideMult = computeBaseAndTotalMultiplier(player, profile)
-	local displayedSpeed = math.floor(profile.speedStat * trailMult * rideMult + 0.5)
+	local baseMult, totalMult, vehMult, trailMult, mountMult, _, effectiveRunMult = computeBaseAndTotalMultiplier(player, profile)
+	local displayedSpeed = math.floor(profile.speedStat * effectiveRunMult + 0.5)
 	local baseStep = GameConfig.GetTreadmillBaseStep(profile.treadmillLevel)
 	local stepGain = math.max(1, math.floor(baseStep * totalMult))
 	player:SetAttribute("StepGainPerPulse", stepGain)
@@ -119,21 +122,20 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	if not profile then
 		return GameConfig.SPEED.BASE_WALK_SPEED
 	end
-	local trailMult = getTrailSpeedMult(profile.equippedTrail)
+	local _, _, _, trailMult, _, _, effectiveRunMult = computeBaseAndTotalMultiplier(player, profile)
 	local vehicleDef = getVehicleDef(profile.equippedVehicle)
 	local ridingVehicle = player:GetAttribute("IsRidingVehicle") == true
-	local ridingPet, mountMult, mountWalkBonus = getMountedPetStats(player, profile)
-	local rideMult = if ridingVehicle then vehicleDef.speedMultiplier elseif ridingPet then mountMult else 1.0
-	local effectiveSpeedStat = profile.speedStat * trailMult * rideMult
+	local ridingPet, _, mountWalkBonus = getMountedPetStats(player, profile)
+	local effectiveSpeedStat = profile.speedStat * effectiveRunMult
 	local statBonus = if effectiveSpeedStat > 0
 		then math.log10(1 + effectiveSpeedStat) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
 		else 0
 	local trailWalkBonus = if trailMult > 1 then math.log10(trailMult) * 14 else 0
 	local vehicleBonus = if ridingVehicle then vehicleDef.baseSpeedBonus else 0
 	local mountBonus = if ridingPet then mountWalkBonus else 0
-	local total = math.min(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED, GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus)
+	local total = GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus
 
-	-- Terrain penalty unless riding a terrain-ignoring vehicle
+	-- Apply biome terrain penalty BEFORE max speed cap so high-tier players (Trillion/Qa) still feel fast!
 	if zPos > GameConfig.WORLD.SAFE_ZONE_Z_MAX and not (ridingVehicle and vehicleDef.ignoresTerrainPenalty) then
 		for _, biome in ipairs(BiomeConfig) do
 			if zPos >= biome.zStart and zPos <= biome.zEnd then
@@ -143,8 +145,10 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 		end
 	end
 
+	total = math.min(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED, total)
+
 	if player:GetAttribute("AdminSuperSpeed") == true then
-		total = math.max(total, 140)
+		total = math.max(total, 180)
 	end
 	return math.max(6, total)
 end

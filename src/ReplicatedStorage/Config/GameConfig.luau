@@ -66,8 +66,8 @@ local GameConfig = {
 	SPEED = {
 		BASE_WALK_SPEED = 18,
 		SLOW_MODE_MULTIPLIER = 0.40,
-		STAT_TO_WALKSPEED_LOG_SCALE = 8.5,
-		MAX_EFFECTIVE_WALKSPEED = 170,
+		STAT_TO_WALKSPEED_LOG_SCALE = 9.5,
+		MAX_EFFECTIVE_WALKSPEED = 240,
 		ANTI_TELEPORT_TOLERANCE = 1.45,
 	},
 
@@ -458,6 +458,18 @@ function GameConfig.ComputeMergeForecast(
 		return a.chance > b.chance
 	end)
 	return boostedSize, crateScale, list, meta
+end
+
+-- Canonical WalkSpeed curve shared by TrainingSystem (Player) & PoacherAISystem (Biome Guards/Bosses)
+-- Ensures a player at a biome's recommendedSpeed reliably outruns Guards (0.72x) & Boss (0.80x),
+-- and higher EffectiveSpeedStat (Trillion/Qa) scales dramatically faster.
+function GameConfig.ComputeStatWalkSpeed(effectiveSpeedStat: number, speedPenalty: number?): number
+	local statBonus = if effectiveSpeedStat > 0
+		then math.log10(1 + effectiveSpeedStat) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
+		else 0
+	local raw = GameConfig.SPEED.BASE_WALK_SPEED + statBonus
+	local pen = math.clamp(speedPenalty or 0, 0, 0.8)
+	return math.clamp(raw * (1 - pen), 6, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED)
 end
 
 return GameConfig

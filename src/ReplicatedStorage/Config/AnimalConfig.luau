@@ -379,11 +379,15 @@ local MOUNT_RARITY_MULTS: { number } = {
 	8.0,   -- 4: Epic
 	16.0,  -- 5: Legendary
 	35.0,  -- 6: Mythic
-	65.0,  -- 7: Secret
-	110.0, -- 8: Cosmic
-	160.0, -- 9: Divine
-	220.0, -- 10: Infinity
-	300.0, -- 11: Primordial
+	65.0,  -- 7: Cosmic
+	95.0,  -- 8: Secret
+	130.0, -- 9: Eternal
+	175.0, -- 10: Divine
+	230.0, -- 11: Infinity
+	295.0, -- 12: Astral
+	370.0, -- 13: Omega
+	460.0, -- 14: Singularity
+	600.0, -- 15: Primordial
 }
 
 function AnimalConfig.ComputeMountSpeedStats(speciesId: string, sizeRatio: number?, mutation: string?): (number, number)
