@@ -25,6 +25,7 @@ local AnimalVisualBuilder = require(Modules:WaitForChild("AnimalVisualBuilder"))
 local VoxelPets = require(Modules:WaitForChild("VoxelPets"))
 local RarityEffects = require(Modules:WaitForChild("RarityEffects"))
 local FormatUtil = require(Modules:WaitForChild("FormatUtil"))
+local PetRevealArenaBuilder = require(Modules:WaitForChild("PetRevealArenaBuilder"))
 
 local localPlayer = Players.LocalPlayer
 
@@ -75,7 +76,7 @@ export type HatchRevealRequest = {
 
 -- High-altitude open-air isolated stage so cages/players never occlude camera or subject
 local STAGE_ORIGIN = Vector3.new(0, 720, -900)
-local PEDESTAL_TOP_REL_Y = 1.85
+local PEDESTAL_TOP_REL_Y = PetRevealArenaBuilder.PEDESTAL_TOP_REL_Y
 local STAGE_MODEL_NAME = "ClientCinematicStage"
 local GUI_NAME = "HatchCinematicGui"
 
@@ -134,7 +135,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "redLightning",
 		crateDur = 0.90,
 		rouletteDur = 1.45,
-		revealHoldDur = 3.60,
+		revealHoldDur = 5.20,
 		rouletteSteps = 16,
 		primary = Color3.fromRGB(255, 62, 108),
 		secondary = Color3.fromRGB(255, 178, 196),
@@ -144,7 +145,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "cosmicVortex",
 		crateDur = 1.02,
 		rouletteDur = 1.62,
-		revealHoldDur = 4.00,
+		revealHoldDur = 5.60,
 		rouletteSteps = 18,
 		primary = Color3.fromRGB(118, 92, 255),
 		secondary = Color3.fromRGB(64, 224, 255),
@@ -154,7 +155,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "cosmicVortex",
 		crateDur = 1.08,
 		rouletteDur = 1.70,
-		revealHoldDur = 4.20,
+		revealHoldDur = 5.80,
 		rouletteSteps = 19,
 		primary = Color3.fromRGB(32, 234, 198),
 		secondary = Color3.fromRGB(128, 255, 242),
@@ -164,7 +165,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "divineRays",
 		crateDur = 1.14,
 		rouletteDur = 1.78,
-		revealHoldDur = 4.40,
+		revealHoldDur = 6.00,
 		rouletteSteps = 20,
 		primary = Color3.fromRGB(255, 218, 98),
 		secondary = Color3.fromRGB(255, 148, 52),
@@ -174,7 +175,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "divineRays",
 		crateDur = 1.20,
 		rouletteDur = 1.88,
-		revealHoldDur = 4.60,
+		revealHoldDur = 6.20,
 		rouletteSteps = 21,
 		primary = Color3.fromRGB(255, 248, 206),
 		secondary = Color3.fromRGB(255, 204, 86),
@@ -184,7 +185,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "infinityDistortion",
 		crateDur = 1.26,
 		rouletteDur = 1.98,
-		revealHoldDur = 4.80,
+		revealHoldDur = 6.40,
 		rouletteSteps = 22,
 		primary = Color3.fromRGB(68, 202, 255),
 		secondary = Color3.fromRGB(224, 248, 255),
@@ -194,7 +195,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "infinityDistortion",
 		crateDur = 1.30,
 		rouletteDur = 2.05,
-		revealHoldDur = 5.00,
+		revealHoldDur = 6.50,
 		rouletteSteps = 22,
 		primary = Color3.fromRGB(186, 128, 255),
 		secondary = Color3.fromRGB(92, 186, 255),
@@ -204,7 +205,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "singularityHole",
 		crateDur = 1.34,
 		rouletteDur = 2.15,
-		revealHoldDur = 5.20,
+		revealHoldDur = 6.60,
 		rouletteSteps = 23,
 		primary = Color3.fromRGB(255, 58, 92),
 		secondary = Color3.fromRGB(255, 168, 62),
@@ -214,7 +215,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "singularityHole",
 		crateDur = 1.40,
 		rouletteDur = 2.25,
-		revealHoldDur = 5.50,
+		revealHoldDur = 6.80,
 		rouletteSteps = 24,
 		primary = Color3.fromRGB(142, 62, 255),
 		secondary = Color3.fromRGB(24, 218, 255),
@@ -224,7 +225,7 @@ local TIER_PROFILES: { [string]: TierProfile } = {
 		effectStyle = "primordialFire",
 		crateDur = 1.48,
 		rouletteDur = 2.40,
-		revealHoldDur = 6.00,
+		revealHoldDur = 7.20,
 		rouletteSteps = 26,
 		primary = Color3.fromRGB(255, 152, 44),
 		secondary = Color3.fromRGB(255, 56, 198),
@@ -278,191 +279,27 @@ local function makeStagePart(
 	return p
 end
 
-local function buildStageVoxelPaw(parent: Instance, originCF: CFrame, s: number, col: Color3, prefix: string)
-	makeStagePart(prefix .. "_Palm", Vector3.new(1.24 * s, 0.90 * s, 0.16 * s), originCF * CFrame.new(0, -0.24 * s, 0), col, nil, parent)
-	makeStagePart(prefix .. "_PalmTop", Vector3.new(0.88 * s, 0.34 * s, 0.16 * s), originCF * CFrame.new(0, 0.28 * s, 0), col, nil, parent)
-	for idx, off in ipairs({
-		Vector3.new(-0.74, 0.42, 0),
-		Vector3.new(-0.26, 0.78, 0),
-		Vector3.new(0.26, 0.78, 0),
-		Vector3.new(0.74, 0.42, 0),
-	}) do
-		makeStagePart(prefix .. "_Toe" .. idx, Vector3.new(0.36 * s, 0.40 * s, 0.16 * s), originCF * CFrame.new(off * s), col, nil, parent)
-	end
-end
-
-local function buildVoxelTree(parent: Instance, baseCF: CFrame, scale: number, tag: string)
-	local trunkCol = Color3.fromRGB(118, 72, 36)
-	local leafA = Color3.fromRGB(78, 174, 52)
-	local leafB = Color3.fromRGB(112, 206, 62)
-	makeStagePart(tag .. "_Trunk", Vector3.new(1.3, 4.4, 1.3) * scale, baseCF * CFrame.new(0, 2.2 * scale, 0), trunkCol, nil, parent)
-	makeStagePart(tag .. "_CanopyBot", Vector3.new(4.8, 2.1, 4.8) * scale, baseCF * CFrame.new(0, 5.1 * scale, 0), leafA, nil, parent)
-	makeStagePart(tag .. "_CanopyMid", Vector3.new(3.7, 1.9, 3.7) * scale, baseCF * CFrame.new(0.2 * scale, 6.7 * scale, -0.1 * scale), leafB, nil, parent)
-	makeStagePart(tag .. "_CanopyTop", Vector3.new(2.2, 1.3, 2.2) * scale, baseCF * CFrame.new(-0.1 * scale, 8.0 * scale, 0.1 * scale), leafA, nil, parent)
-end
-
 function HatchCinematicController.EnsureStage(): Model
 	local existing = Workspace:FindFirstChild(STAGE_MODEL_NAME)
-	if existing and existing:IsA("Model") then
+	if existing and existing:IsA("Model") and existing:GetAttribute("ArenaVersion") == PetRevealArenaBuilder.ARENA_VERSION then
 		return existing
 	end
 	if existing then
 		existing:Destroy()
 	end
 
-	local stage = Instance.new("Model")
+	local prefabs = ReplicatedStorage:FindFirstChild("Prefabs")
+	local template = if prefabs then prefabs:FindFirstChild(PetRevealArenaBuilder.PREFAB_NAME) else nil
+	local stage: Model
+	if template and template:IsA("Model") and template:GetAttribute("ArenaVersion") == PetRevealArenaBuilder.ARENA_VERSION then
+		stage = template:Clone()
+	else
+		stage = PetRevealArenaBuilder.BuildArenaModel(CFrame.new(0, 0, 0))
+	end
 	stage.Name = STAGE_MODEL_NAME
-	local originCF = CFrame.new(STAGE_ORIGIN)
-
-	local STONE_DARK = Color3.fromRGB(82, 86, 100)
-	local STONE_MID = Color3.fromRGB(122, 128, 144)
-	local STONE_LIGHT = Color3.fromRGB(164, 170, 186)
-	local WOOD_WARM = Color3.fromRGB(162, 98, 44)
-	local WOOD_DARK = Color3.fromRGB(104, 58, 24)
-	local GRASS_MAIN = Color3.fromRGB(98, 184, 72)
-	local MOSS_COL = Color3.fromRGB(114, 208, 60)
-	local GOLD_WARM = Color3.fromRGB(255, 206, 56)
-	local LANTERN_COL = Color3.fromRGB(255, 224, 96)
-	local WHITE = Color3.fromRGB(252, 250, 246)
-
-	-- 1. Open-Air Circular Sanctuary Grass & Stone Plaza Floor
-	local floorRoot = makeStagePart(
-		"SanctuaryLawn",
-		Vector3.new(0.7, 54, 54),
-		originCF * CFrame.new(0, -0.35, -4) * CFrame.Angles(0, 0, math.rad(90)),
-		GRASS_MAIN,
-		Enum.Material.SmoothPlastic,
-		stage,
-		Enum.PartType.Cylinder
-	)
-	stage.PrimaryPart = floorRoot
-
-	makeStagePart(
-		"SanctuaryStonePlaza",
-		Vector3.new(0.76, 15.5, 15.5),
-		originCF * CFrame.new(0, -0.34, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		STONE_MID,
-		Enum.Material.SmoothPlastic,
-		stage,
-		Enum.PartType.Cylinder
-	)
-
-	-- 2. Hero Stepped Pedestal (Top at +1.85, Front Paw Plaque facing +Z camera)
-	makeStagePart("PedestalStep1", Vector3.new(8.2, 0.52, 8.2), originCF * CFrame.new(0, 0.26, 0), STONE_DARK, nil, stage)
-	makeStagePart("PedestalStep2", Vector3.new(6.8, 0.72, 6.8), originCF * CFrame.new(0, 0.88, 0), STONE_MID, nil, stage)
-	makeStagePart("PedestalRim", Vector3.new(5.8, 0.56, 5.8), originCF * CFrame.new(0, 1.52, 0), STONE_LIGHT, nil, stage)
-
-	local glowTop = makeStagePart(
-		"PedestalGlowTop",
-		Vector3.new(4.95, 0.14, 4.95),
-		originCF * CFrame.new(0, PEDESTAL_TOP_REL_Y - 0.04, 0),
-		GOLD_WARM,
-		Enum.Material.Neon,
-		stage
-	)
-	glowTop:SetAttribute("RarityTintTarget", true)
-
-	-- Front Pedestal Carved Paw Plaque
-	makeStagePart("PedestalPlaqueFrame", Vector3.new(2.15, 1.55, 0.28), originCF * CFrame.new(0, 1.12, 2.95), GOLD_WARM, nil, stage)
-	makeStagePart("PedestalPlaqueBg", Vector3.new(1.75, 1.22, 0.30), originCF * CFrame.new(0, 1.12, 2.98), Color3.fromRGB(186, 118, 24), nil, stage)
-	buildStageVoxelPaw(stage, originCF * CFrame.new(0, 1.12, 3.16), 0.38, GOLD_WARM, "PedestalPaw")
-
-	-- Rotating Magical Rune Ring around Pedestal
-	local runeRing = Instance.new("Model")
-	runeRing.Name = "RuneRing"
-	local runePivot = makeStagePart("RuneCenter", Vector3.new(0.4, 0.4, 0.4), originCF * CFrame.new(0, 0.18, 0), GOLD_WARM, nil, runeRing, nil, 1)
-	runeRing.PrimaryPart = runePivot
-	for i = 1, 12 do
-		local a = (i / 12) * math.pi * 2
-		local r = 4.65
-		local seg = makeStagePart(
-			"RuneSeg_" .. i,
-			Vector3.new(1.35, 0.12, 0.38),
-			originCF * CFrame.new(math.cos(a) * r, 0.16, math.sin(a) * r) * CFrame.Angles(0, -a + math.pi * 0.5, 0),
-			GOLD_WARM,
-			Enum.Material.Neon,
-			runeRing
-		)
-		seg:SetAttribute("RarityTintTarget", true)
-	end
-	runeRing.Parent = stage
-
-	-- Pedestal Lights & Sparkle Anchor (OFF when idle)
-	local lightAnchor = makeStagePart("PedestalLightAnchor", Vector3.new(0.6, 0.6, 0.6), originCF * CFrame.new(0, 4.6, 3.2), WHITE, nil, stage, nil, 1)
-	local keyLight = Instance.new("PointLight")
-	keyLight.Name = "PedestalKeyLight"
-	keyLight.Color = Color3.fromRGB(255, 240, 210)
-	keyLight.Range = 36
-	keyLight.Brightness = 1.45
-	keyLight.Enabled = false
-	keyLight.Parent = lightAnchor
-
-	local rimAnchor = makeStagePart("PedestalRimAnchor", Vector3.new(0.6, 0.6, 0.6), originCF * CFrame.new(0, 4.2, -3.5), WHITE, nil, stage, nil, 1)
-	local rimLight = Instance.new("PointLight")
-	rimLight.Name = "PedestalRimLight"
-	rimLight.Color = GOLD_WARM
-	rimLight.Range = 30
-	rimLight.Brightness = 1.85
-	rimLight.Enabled = false
-	rimLight.Parent = rimAnchor
-
-	local sparkleAnchor = makeStagePart("StageSparkleAnchor", Vector3.new(5.5, 0.4, 5.5), originCF * CFrame.new(0, 2.2, 0), WHITE, nil, stage, nil, 1)
-	local ambientSparkles = Instance.new("ParticleEmitter")
-	ambientSparkles.Name = "AmbientPawSparkles"
-	ambientSparkles.Color = ColorSequence.new(WHITE, GOLD_WARM)
-	ambientSparkles.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.16),
-		NumberSequenceKeypoint.new(0.5, 0.28),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	ambientSparkles.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.15),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	ambientSparkles.Lifetime = NumberRange.new(1.1, 1.9)
-	ambientSparkles.Speed = NumberRange.new(1.4, 2.8)
-	ambientSparkles.SpreadAngle = Vector2.new(35, 35)
-	ambientSparkles.Acceleration = Vector3.new(0, 1.4, 0)
-	ambientSparkles.LightEmission = 0.85
-	ambientSparkles.Rate = 14
-	ambientSparkles.Enabled = false
-	ambientSparkles.Parent = sparkleAnchor
-
-	-- 3. Left Background: Stone Sanctuary Archway, Lanterns, Moss & Hanging Rarity Paw Banner
-	local archCF = originCF * CFrame.new(-10.5, 0, -13.0) * CFrame.Angles(0, math.rad(28), 0)
-	makeStagePart("ArchPillarL", Vector3.new(2.2, 9.5, 2.2), archCF * CFrame.new(-3.2, 4.75, 0), STONE_MID, nil, stage)
-	makeStagePart("ArchPillarR", Vector3.new(2.2, 9.5, 2.2), archCF * CFrame.new(3.2, 4.75, 0), STONE_MID, nil, stage)
-	makeStagePart("ArchLintel", Vector3.new(9.2, 1.8, 2.5), archCF * CFrame.new(0, 10.1, 0), STONE_DARK, nil, stage)
-	makeStagePart("ArchCapWood", Vector3.new(8.2, 0.9, 2.1), archCF * CFrame.new(0, 9.2, 0.1), WOOD_WARM, nil, stage)
-	makeStagePart("ArchMoss1", Vector3.new(3.8, 0.9, 2.2), archCF * CFrame.new(-1.8, 11.2, 0.1), MOSS_COL, nil, stage)
-	makeStagePart("ArchMoss2", Vector3.new(2.9, 0.8, 2.0), archCF * CFrame.new(2.4, 11.1, 0), MOSS_COL, nil, stage)
-
-	for idx, sideX in ipairs({ -3.3, 3.3 }) do
-		makeStagePart("ArchLanternFrame_" .. idx, Vector3.new(1.15, 0.25, 1.15), archCF * CFrame.new(sideX, 7.6, 1.35), WOOD_DARK, nil, stage)
-		makeStagePart("ArchLanternGlow_" .. idx, Vector3.new(0.85, 1.15, 0.85), archCF * CFrame.new(sideX, 6.9, 1.35), LANTERN_COL, Enum.Material.Neon, stage)
-	end
-
-	local banner = makeStagePart("BannerCloth", Vector3.new(3.8, 5.4, 0.24), archCF * CFrame.new(0, 5.9, 0.95), Color3.fromRGB(204, 48, 68), nil, stage)
-	banner:SetAttribute("BannerTintTarget", true)
-	buildStageVoxelPaw(stage, archCF * CFrame.new(0, 6.2, 1.15), 1.05, WHITE, "BannerPaw")
-
-	-- 4. Right Background: Sanctuary Wooden Fence, Warm Lanterns & Voxel Trees
-	local fenceParts = {
-		{ x = 5.5, z = -10.5, yaw = -18, len = 6.2 },
-		{ x = 11.5, z = -9.0, yaw = -26, len = 6.2 },
-	}
-	for i, fp in ipairs(fenceParts) do
-		local fCF = originCF * CFrame.new(fp.x, 0, fp.z) * CFrame.Angles(0, math.rad(fp.yaw), 0)
-		makeStagePart("FenceRailHi_" .. i, Vector3.new(fp.len, 0.36, 0.28), fCF * CFrame.new(0, 2.1, 0), WOOD_WARM, nil, stage)
-		makeStagePart("FenceRailLo_" .. i, Vector3.new(fp.len, 0.36, 0.28), fCF * CFrame.new(0, 1.1, 0), WOOD_WARM, nil, stage)
-		makeStagePart("FencePost_" .. i, Vector3.new(0.68, 3.0, 0.68), fCF * CFrame.new(-fp.len * 0.45, 1.5, 0), WOOD_DARK, nil, stage)
-		makeStagePart("FenceLantern_" .. i, Vector3.new(0.62, 0.62, 0.62), fCF * CFrame.new(-fp.len * 0.45, 3.28, 0), LANTERN_COL, Enum.Material.Neon, stage)
-	end
-
-	buildVoxelTree(stage, originCF * CFrame.new(9.5, 0, -15.5), 1.12, "StageTree_1")
-	buildVoxelTree(stage, originCF * CFrame.new(15.2, 0, -12.0), 0.92, "StageTree_2")
-	buildVoxelTree(stage, originCF * CFrame.new(-16.2, 0, -8.5), 0.96, "StageTree_3")
-
+	stage:SetAttribute("ArenaVersion", PetRevealArenaBuilder.ARENA_VERSION)
+	stage:PivotTo(CFrame.new(STAGE_ORIGIN))
+	PetRevealArenaBuilder.ApplyAtmosphere(stage, "Mythic", false, false)
 	stage.Parent = Workspace
 	return stage
 end
@@ -471,28 +308,6 @@ function HatchCinematicController.DestroyStage()
 	local existing = Workspace:FindFirstChild(STAGE_MODEL_NAME)
 	if existing then
 		existing:Destroy()
-	end
-end
-
-local function setStageActive(stage: Model, active: boolean, primaryCol: Color3, secondaryCol: Color3)
-	for _, desc in ipairs(stage:GetDescendants()) do
-		if desc:IsA("BasePart") then
-			if desc:GetAttribute("RarityTintTarget") == true then
-				desc.Color = if desc.Name == "PedestalGlowTop" then primaryCol:Lerp(Color3.new(1, 1, 1), 0.28) else primaryCol
-			elseif desc:GetAttribute("BannerTintTarget") == true then
-				desc.Color = primaryCol:Lerp(Color3.fromRGB(22, 18, 32), 0.25)
-			end
-		elseif desc:IsA("PointLight") then
-			desc.Enabled = active
-			if desc.Name == "PedestalRimLight" then
-				desc.Color = primaryCol
-			end
-		elseif desc:IsA("ParticleEmitter") then
-			desc.Enabled = active
-			if active then
-				desc.Color = ColorSequence.new(Color3.new(1, 1, 1), primaryCol:Lerp(secondaryCol, 0.5))
-			end
-		end
 	end
 end
 
@@ -1119,9 +934,9 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	local secCol = (GameConfig.RARITY_SECONDARY_COLORS :: any)[rarity] or profile.secondary
 
 	local stage = HatchCinematicController.EnsureStage()
-	setStageActive(stage, true, rarCol, secCol)
+	local arenaTheme = PetRevealArenaBuilder.ApplyAtmosphere(stage, rarity, true, params.lowVFX)
+	local isPrimordial = (rarity == "Primordial")
 
-	local runeRing = stage:FindFirstChild("RuneRing")
 	local vfxFolder = stage:FindFirstChild("TempRevealVFX")
 	if vfxFolder then
 		vfxFolder:Destroy()
@@ -1146,7 +961,30 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	local origCamCF = if cam then cam.CFrame else CFrame.new()
 	local origFOV = if cam then cam.FieldOfView else 70
 
-	local dof = Lighting:FindFirstChild("GameDepthOfField") :: DepthOfFieldEffect?
+	local savedLighting = {
+		ClockTime = Lighting.ClockTime,
+		Brightness = Lighting.Brightness,
+		Ambient = Lighting.Ambient,
+		OutdoorAmbient = Lighting.OutdoorAmbient,
+		ColorShift_Top = Lighting.ColorShift_Top,
+	}
+
+	local atmo = (Lighting:FindFirstChild("GameAtmosphere") or Lighting:FindFirstChildWhichIsA("Atmosphere")) :: Atmosphere?
+	local savedAtmo = if atmo and atmo:IsA("Atmosphere")
+		then {
+			Color = atmo.Color,
+			Decay = atmo.Decay,
+			Density = atmo.Density,
+			Haze = atmo.Haze,
+		}
+		else nil
+
+	local sunRays = (Lighting:FindFirstChild("GameSunRays") or Lighting:FindFirstChildWhichIsA("SunRaysEffect")) :: SunRaysEffect?
+	local savedSunRays = if sunRays and sunRays:IsA("SunRaysEffect")
+		then { Intensity = sunRays.Intensity }
+		else nil
+
+	local dof = (Lighting:FindFirstChild("GameDepthOfField") or Lighting:FindFirstChildWhichIsA("DepthOfFieldEffect")) :: DepthOfFieldEffect?
 	local savedDof = if dof and dof:IsA("DepthOfFieldEffect")
 		then {
 			Enabled = dof.Enabled,
@@ -1157,7 +995,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		}
 		else nil
 
-	local bloom = Lighting:FindFirstChild("GameBloom") :: BloomEffect?
+	local bloom = (Lighting:FindFirstChild("GameBloom") or Lighting:FindFirstChildWhichIsA("BloomEffect")) :: BloomEffect?
 	local savedBloom = if bloom and bloom:IsA("BloomEffect")
 		then {
 			Intensity = bloom.Intensity,
@@ -1233,9 +1071,23 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		if tempVfx.Parent then
 			tempVfx:Destroy()
 		end
-		setStageActive(stage, false, rarCol, secCol)
+		PetRevealArenaBuilder.ApplyAtmosphere(stage, rarity, false, false)
 
-		-- Restore Lighting effects
+		-- Restore Lighting effects unconditionally
+		Lighting.ClockTime = savedLighting.ClockTime
+		Lighting.Brightness = savedLighting.Brightness
+		Lighting.Ambient = savedLighting.Ambient
+		Lighting.OutdoorAmbient = savedLighting.OutdoorAmbient
+		Lighting.ColorShift_Top = savedLighting.ColorShift_Top
+		if atmo and savedAtmo then
+			atmo.Color = savedAtmo.Color
+			atmo.Decay = savedAtmo.Decay
+			atmo.Density = savedAtmo.Density
+			atmo.Haze = savedAtmo.Haze
+		end
+		if sunRays and savedSunRays then
+			sunRays.Intensity = savedSunRays.Intensity
+		end
 		if dof and savedDof then
 			dof.Enabled = savedDof.Enabled
 			dof.FocusDistance = savedDof.FocusDistance
@@ -1308,30 +1160,43 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		if cam then
 			cam.CameraType = Enum.CameraType.Scriptable
 		end
+
+		Lighting.ClockTime = arenaTheme.clockTime
+		Lighting.Brightness = arenaTheme.brightness
+		Lighting.Ambient = arenaTheme.ambient
+		Lighting.OutdoorAmbient = arenaTheme.outdoorAmbient
+		Lighting.ColorShift_Top = arenaTheme.colorShiftTop
+		if atmo then
+			atmo.Color = arenaTheme.atmoColor
+			atmo.Decay = arenaTheme.atmoDecay
+			atmo.Density = arenaTheme.atmoDensity
+			atmo.Haze = arenaTheme.atmoHaze
+		end
+		if sunRays then
+			sunRays.Intensity = arenaTheme.sunRaysIntensity
+		end
 		if bloom and savedBloom and not params.lowVFX then
-			bloom.Intensity = math.max(savedBloom.Intensity, 0.24)
-			bloom.Threshold = 1.65
+			bloom.Intensity = math.max(savedBloom.Intensity, arenaTheme.bloomIntensity)
+			bloom.Threshold = arenaTheme.bloomThreshold
 		end
 		if dof then
 			dof.Enabled = true
-			dof.InFocusRadius = 11.0
-			dof.FarIntensity = 0.36
+			dof.InFocusRadius = 15.0
+			dof.FarIntensity = 0.28
 			dof.NearIntensity = 0
 		end
 
 		local globalT0 = os.clock()
 
-		local function stepRuneAndDOF(camPos: Vector3, focusPos: Vector3)
+		local function stepArenaAndDOF(camPos: Vector3, focusPos: Vector3)
 			local el = os.clock() - globalT0
-			if runeRing and runeRing:IsA("Model") and runeRing.PrimaryPart then
-				runeRing:PivotTo(CFrame.new(STAGE_ORIGIN + Vector3.new(0, 0.18, 0)) * CFrame.Angles(0, el * 0.85, 0))
-			end
+			PetRevealArenaBuilder.StepArenaAnimation(stage, STAGE_ORIGIN, el, arenaTheme.dramaticLevel, isPrimordial)
 			if dof then
 				dof.FocusDistance = math.max(2, (camPos - focusPos).Magnitude)
 			end
 		end
 
-		-- PHASE 1: Crate Close-Up & Anticipation Shake
+		-- PHASE 1: Wide Sanctuary Establishing Shot pushing toward Pedestal Crate
 		playSFX(SoundConfig.SFX.LassoPullTick, 0.72, 1.0, activeSounds)
 		local p1Dur = profile.crateDur
 		local p1Start = os.clock()
@@ -1339,10 +1204,11 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			local el = os.clock() - p1Start
 			local a = math.clamp(el / p1Dur, 0, 1)
 			local easeA = 1 - math.pow(1 - a, 2)
-			local yaw = -0.35 + easeA * 0.18
-			local dist = 7.6 + easeA * 2.4
-			local camPos = pedestalBasePos + Vector3.new(math.sin(yaw) * dist, 2.2 + easeA * 1.1, math.cos(yaw) * dist)
-			local lookPos = pedestalBasePos + Vector3.new(0, 1.3 * sc, 0)
+			local yaw = -0.16 + easeA * 0.16
+			local dist = 23.5 - easeA * 8.5
+			local camY = pedestalBasePos.Y + 6.6 - easeA * 2.2
+			local camPos = pedestalBasePos + Vector3.new(math.sin(yaw) * dist, camY - pedestalBasePos.Y, math.cos(yaw) * dist)
+			local lookPos = pedestalBasePos + Vector3.new(0, 1.45 * sc, 0)
 			if tempCrate and tempCrate.Parent then
 				local wobble = math.sin(el * (22 + a * 26)) * (0.06 + a * 0.14)
 				local hop = math.abs(math.sin(el * 11)) * (0.18 + a * 0.55)
@@ -1350,16 +1216,16 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			end
 			if cam then
 				cam.CFrame = CFrame.lookAt(camPos, lookPos)
-				cam.FieldOfView = 50 + easeA * 3
+				cam.FieldOfView = 54 - easeA * 4
 			end
-			stepRuneAndDOF(camPos, lookPos)
+			stepArenaAndDOF(camPos, lookPos)
 			RunService.RenderStepped:Wait()
 		end
 		if aborted then
 			return
 		end
 
-		-- PHASE 2: Rarity Roulette Pan (Visual-Only, Always Stops on Exact Server Rarity)
+		-- PHASE 2: Rarity Roulette Push-In Pan (Visual-Only, Always Stops on Exact Server Rarity)
 		ui.rouletteFrame.Visible = true
 		local order = GameConfig.RARITY_ORDER
 		local stepsTotal = profile.rouletteSteps
@@ -1398,11 +1264,12 @@ local function runSingleCinematic(params: HatchRevealRequest)
 				playSFX(SoundConfig.SFX.LassoPullTick, 0.52 + a * 0.35, 0.9 + a * 0.45, activeSounds)
 			end
 
-			local sweepA = 1 - math.pow(1 - a, 2.4)
-			local yaw = -0.17 + sweepA * 0.48
-			local dist = 10.0 + sweepA * 2.2
-			local camPos = pedestalBasePos + Vector3.new(math.sin(yaw) * dist, 3.3 + sweepA * 1.1, math.cos(yaw) * dist)
-			local lookPos = pedestalBasePos + Vector3.new(0, 1.5 * sc, 0)
+			local sweepA = 1 - math.pow(1 - a, 2.2)
+			local yaw = sweepA * 0.24
+			local dist = 15.0 - sweepA * 3.4
+			local camY = pedestalBasePos.Y + 4.4 - sweepA * 0.3
+			local camPos = pedestalBasePos + Vector3.new(math.sin(yaw) * dist, camY - pedestalBasePos.Y, math.cos(yaw) * dist)
+			local lookPos = pedestalBasePos + Vector3.new(0, 1.65 * sc, 0)
 			if tempCrate and tempCrate.Parent then
 				local sq = if a > 0.85 then math.max(0.32, 1.0 - ((a - 0.85) / 0.15) * 0.68) else (1 + math.sin(el * 28) * 0.08)
 				tempCrate:PivotTo(crateCF * CFrame.new(0, 0.4 + a * 1.1, 0) * CFrame.Angles(0, a * 4.5, 0))
@@ -1412,9 +1279,9 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			end
 			if cam then
 				cam.CFrame = CFrame.lookAt(camPos, lookPos)
-				cam.FieldOfView = 53 + sweepA * (profile.fovPeak - 53)
+				cam.FieldOfView = 50 + sweepA * (profile.fovPeak - 50)
 			end
-			stepRuneAndDOF(camPos, lookPos)
+			stepArenaAndDOF(camPos, lookPos)
 			RunService.RenderStepped:Wait()
 		end
 
@@ -1439,12 +1306,12 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		clonedPet.Parent = stage
 		tempPet = clonedPet
 
-		-- Normalize oversized pets only if needed so framing stays consistent
+		-- Normalize oversized/tiny pets so framing stays consistent
 		local _, rawSz = clonedPet:GetBoundingBox()
 		local rawMax = math.max(rawSz.X, rawSz.Y, rawSz.Z)
-		if rawMax > 7.5 then
+		if rawMax > 7.0 then
 			pcall(function()
-				clonedPet:ScaleTo(7.5 / rawMax)
+				clonedPet:ScaleTo(7.0 / rawMax)
 			end)
 		elseif rawMax < 2.8 then
 			pcall(function()
@@ -1455,10 +1322,12 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		local _, petBoxSz = clonedPet:GetBoundingBox()
 		local footBotRel, topRelY = AnimalVisualBuilder.GetModelVerticalBounds(clonedPet)
 		local petHeight = math.max(2.6, topRelY - footBotRel)
-		local heroDist = math.clamp(math.max(petBoxSz.X, petBoxSz.Y, petBoxSz.Z) * 1.72 + 4.4, 8.6, 15.0)
-		local petRotCF = CFrame.Angles(0, math.rad(162), 0)
-		local petHoverBaseY = pedestalBasePos.Y + 0.36 - footBotRel
-		clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY, STAGE_ORIGIN.Z) * petRotCF)
+		local baseRadius = math.max(petBoxSz.X, petBoxSz.Y, petBoxSz.Z) * 1.55 + 5.2
+		local orbitBaseDist = math.clamp(baseRadius, 10.6, 12.6)
+		local heroCloseDist = math.clamp(orbitBaseDist * 0.72, 7.4, 9.6)
+		local petHoverBaseY = pedestalBasePos.Y + 0.92 - footBotRel
+		local petBaseYaw = math.rad(175)
+		clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY, STAGE_ORIGIN.Z) * CFrame.Angles(0, petBaseYaw, 0))
 		local isVoxel = (clonedPet:GetAttribute("VoxelRig") == true)
 
 		local fxUpdaters: { (el: number) -> () } = {}
@@ -1491,19 +1360,42 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		ui.resultFooter.Visible = true
 		TweenService:Create(ui.resScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 
-		-- PHASE 4: Hero Orbit & Gentle Zoom until Continue or Timeout
+		-- PHASE 4: Full 360-Degree Sanctuary Orbit -> Smooth Hero Close-Up Finish
 		local revStart = os.clock()
 		local holdDur = profile.revealHoldDur
+		local orbitFraction = 0.76
 		while not aborted and not continueClicked and (os.clock() - revStart) < holdDur and clonedPet.Parent do
 			local el = os.clock() - revStart
 			local a = math.clamp(el / holdDur, 0, 1)
-			local orbitYaw = 0.28 - a * 0.52
-			local zoomDist = heroDist * (1.0 - 0.14 * math.min(1, a * 1.4))
-			local camPos = pedestalBasePos + Vector3.new(math.sin(orbitYaw) * zoomDist, petHeight * 0.56 + 1.35, math.cos(orbitYaw) * zoomDist)
-			local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + petHeight * 0.50, STAGE_ORIGIN.Z)
+			local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + petHeight * 0.56 + 0.55, STAGE_ORIGIN.Z)
 
-			local bob = math.sin(el * 2.8) * 0.16
-			clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY + bob, STAGE_ORIGIN.Z) * petRotCF)
+			local orbitYaw: number
+			local camDist: number
+			local camHeight: number
+			local camFov: number
+			if a <= orbitFraction then
+				local t = a / orbitFraction
+				local s = t * t * (3 - 2 * t)
+				orbitYaw = 0.24 + s * (math.pi * 2)
+				camDist = orbitBaseDist
+				camHeight = lookPos.Y + 1.35 + math.sin(s * math.pi) * 2.25
+				camFov = profile.fovPeak - s * 4
+			else
+				local u = (a - orbitFraction) / (1 - orbitFraction)
+				local e = 1 - math.pow(1 - u, 3)
+				orbitYaw = 0.24 * (1 - e) + 0.06 * e
+				camDist = orbitBaseDist + (heroCloseDist - orbitBaseDist) * e
+				camHeight = lookPos.Y + 1.35 * (1 - e) + 0.75 * e
+				camFov = (profile.fovPeak - 4) + (44 - (profile.fovPeak - 4)) * e
+			end
+			local camPos = Vector3.new(
+				STAGE_ORIGIN.X + math.sin(orbitYaw) * camDist,
+				camHeight,
+				STAGE_ORIGIN.Z + math.cos(orbitYaw) * camDist
+			)
+
+			local bob = math.sin(el * 2.6) * 0.22
+			clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY + bob, STAGE_ORIGIN.Z) * CFrame.Angles(0, petBaseYaw + el * 0.42, 0))
 			if isVoxel then
 				VoxelPets.StepRig(clonedPet, "Idle", el, 0)
 			end
@@ -1512,9 +1404,9 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			end
 			if cam then
 				cam.CFrame = CFrame.lookAt(camPos, lookPos)
-				cam.FieldOfView = profile.fovPeak - math.min(1, a * 1.5) * 9
+				cam.FieldOfView = camFov
 			end
-			stepRuneAndDOF(camPos, lookPos)
+			stepArenaAndDOF(camPos, lookPos)
 			RunService.RenderStepped:Wait()
 		end
 
