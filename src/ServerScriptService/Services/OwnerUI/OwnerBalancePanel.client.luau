@@ -101,6 +101,36 @@ local frameScale = Instance.new("UIScale")
 frameScale.Name = "ResponsiveScale"
 frameScale.Parent = frame
 
+local frameDragged = false
+local toggleBtnDragged = false
+local suppressToggleClickUntil = 0
+
+local function clampFrameToViewport()
+	local vp = gui.AbsoluteSize
+	if vp.X < 100 or vp.Y < 100 then return end
+	local halfW = frame.AbsoluteSize.X * 0.5
+	local halfH = frame.AbsoluteSize.Y * 0.5
+	local curX = frame.Position.X.Scale * vp.X + frame.Position.X.Offset
+	local curY = frame.Position.Y.Scale * vp.Y + frame.Position.Y.Offset
+	local minX = math.min(halfW + 6, vp.X * 0.5)
+	local maxX = math.max(vp.X - halfW - 6, vp.X * 0.5)
+	local minY = halfH + 6
+	local maxY = math.max(minY, vp.Y - 46 + halfH)
+	frame.Position = UDim2.fromOffset(math.round(math.clamp(curX, minX, maxX)), math.round(math.clamp(curY, minY, maxY)))
+end
+
+local function clampToggleToViewport()
+	local vp = gui.AbsoluteSize
+	if vp.X < 100 or vp.Y < 100 then return end
+	local w = math.max(32, toggleBtn.AbsoluteSize.X)
+	local h = math.max(20, toggleBtn.AbsoluteSize.Y)
+	local curX = toggleBtn.Position.X.Scale * vp.X + toggleBtn.Position.X.Offset
+	local curY = toggleBtn.Position.Y.Scale * vp.Y + toggleBtn.Position.Y.Offset
+	local nx = math.clamp(curX, w + 6, math.max(w + 6, vp.X - 6))
+	local ny = math.clamp(curY, 6, math.max(6, vp.Y - h - 6))
+	toggleBtn.Position = UDim2.fromOffset(math.round(nx), math.round(ny))
+end
+
 do
 	local vpConn: RBXScriptConnection? = nil
 	local function updateScale()
@@ -114,8 +144,15 @@ do
 		end
 		local tScale = math.clamp(math.min(vp.X / 1100, vp.Y / 560), 0.56, 1.05)
 		toggleScale.Scale = tScale
-		toggleBtn.Position = UDim2.new(1, -math.round(140 * tScale) - 12, 0, 10)
+		if not toggleBtnDragged then
+			toggleBtn.Position = UDim2.new(1, -math.round(140 * tScale) - 12, 0, 10)
+		else
+			task.defer(clampToggleToViewport)
+		end
 		frameScale.Scale = math.clamp(math.min((vp.X - 24) / 740, (vp.Y - 24) / 560), 0.45, 1.12)
+		if frameDragged then
+			task.defer(clampFrameToViewport)
+		end
 	end
 	local function bindCam()
 		if vpConn then vpConn:Disconnect() vpConn = nil end
@@ -131,7 +168,108 @@ do
 	task.defer(updateScale)
 end
 
--- Header
+-- Drag support for floating toggleBtn (drag > 6px moves button; tap <= 6px toggles modal)
+do
+	local dragging = false
+	local dragInput: InputObject? = nil
+	local dragStart = Vector2.zero
+	local startX = 0
+	local startY = 0
+	local moved = false
+
+	toggleBtn.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local vp = gui.AbsoluteSize
+		dragging = true
+		dragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		startX = toggleBtn.Position.X.Scale * vp.X + toggleBtn.Position.X.Offset
+		startY = toggleBtn.Position.Y.Scale * vp.Y + toggleBtn.Position.Y.Offset
+		moved = false
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragging then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement and input ~= dragInput then return end
+		local cur = Vector2.new(input.Position.X, input.Position.Y)
+		local delta = cur - dragStart
+		if not moved and delta.Magnitude > 6 then
+			moved = true
+			toggleBtnDragged = true
+		end
+		if moved then
+			local vp = gui.AbsoluteSize
+			local w = math.max(32, toggleBtn.AbsoluteSize.X)
+			local h = math.max(20, toggleBtn.AbsoluteSize.Y)
+			local nx = math.clamp(startX + delta.X, w + 6, math.max(w + 6, vp.X - 6))
+			local ny = math.clamp(startY + delta.Y, 6, math.max(6, vp.Y - h - 6))
+			toggleBtn.Position = UDim2.fromOffset(math.round(nx), math.round(ny))
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if not dragging then return end
+		if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if moved then
+				suppressToggleClickUntil = os.clock() + 0.18
+			end
+			dragging = false
+			dragInput = nil
+		end
+	end)
+end
+
+-- Header + Drag Handle
+local headerDragHandle = Instance.new("TextButton")
+headerDragHandle.Name = "HeaderDragHandle"
+headerDragHandle.Size = UDim2.new(1, -50, 0, 52)
+headerDragHandle.Position = UDim2.fromOffset(0, 0)
+headerDragHandle.BackgroundTransparency = 1
+headerDragHandle.Text = ""
+headerDragHandle.AutoButtonColor = false
+headerDragHandle.ZIndex = 3
+headerDragHandle.Parent = frame
+
+do
+	local dragging = false
+	local dragInput: InputObject? = nil
+	local dragStart = Vector2.zero
+	local startX = 0
+	local startY = 0
+
+	headerDragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local vp = gui.AbsoluteSize
+		dragging = true
+		dragInput = input
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		startX = frame.Position.X.Scale * vp.X + frame.Position.X.Offset
+		startY = frame.Position.Y.Scale * vp.Y + frame.Position.Y.Offset
+		frameDragged = true
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragging then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement and input ~= dragInput then return end
+		local cur = Vector2.new(input.Position.X, input.Position.Y)
+		local delta = cur - dragStart
+		frame.Position = UDim2.fromOffset(math.round(startX + delta.X), math.round(startY + delta.Y))
+		clampFrameToViewport()
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if not dragging then return end
+		if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+			dragInput = nil
+		end
+	end)
+end
+
 local titleLbl = Instance.new("TextLabel")
 titleLbl.Size = UDim2.new(1, -60, 0, 28)
 titleLbl.Position = UDim2.fromOffset(14, 8)
@@ -141,6 +279,7 @@ titleLbl.Text = "⚖️ OWNER SPEED & BIOME BALANCE TUNER"
 titleLbl.TextColor3 = C.Gold
 titleLbl.Font = Enum.Font.FredokaOne
 titleLbl.TextSize = 18
+titleLbl.ZIndex = 2
 titleLbl.Parent = frame
 
 local subLbl = Instance.new("TextLabel")
@@ -152,6 +291,7 @@ subLbl.Text = "Server-Verified Owner Only • Perubahan langsung berlaku live & 
 subLbl.TextColor3 = C.TextMuted
 subLbl.Font = Enum.Font.Gotham
 subLbl.TextSize = 11
+subLbl.ZIndex = 2
 subLbl.Parent = frame
 
 local closeBtn = Instance.new("TextButton")
@@ -162,6 +302,7 @@ closeBtn.Text = "X"
 closeBtn.TextColor3 = Color3.new(1, 1, 1)
 closeBtn.Font = Enum.Font.FredokaOne
 closeBtn.TextSize = 15
+closeBtn.ZIndex = 5
 closeBtn.Parent = frame
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 7)
 closeBtn.MouseButton1Click:Connect(function()
@@ -492,6 +633,7 @@ resetBtn.MouseButton1Click:Connect(function()
 end)
 
 toggleBtn.MouseButton1Click:Connect(function()
+	if os.clock() < suppressToggleClickUntil then return end
 	frame.Visible = not frame.Visible
 	if frame.Visible then
 		Remotes.Get("OwnerBalanceCommand"):FireServer("RequestSync", {})

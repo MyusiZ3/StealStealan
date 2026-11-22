@@ -338,35 +338,112 @@ do
 end
 
 local settingsTopBtn: TextButton
+local settingsGearHole: Frame? = nil
 do
+	local UNIBAR_BG = Color3.fromRGB(18, 18, 22)
+	local UNIBAR_HOVER_BG = Color3.fromRGB(36, 36, 44)
+	local UNIBAR_PRESS_BG = Color3.fromRGB(12, 12, 16)
+
 	local function makeTopBarCircleButton(name: string, orderIdx: number): TextButton
 		local btn = Instance.new("TextButton")
 		btn.Name = name
 		btn.LayoutOrder = orderIdx
 		btn.AnchorPoint = Vector2.new(0, 0)
-		btn.Size = UDim2.fromOffset(38, 38)
-		btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-		btn.BackgroundTransparency = 0.30
+		btn.Size = UDim2.fromOffset(44, 44)
+		btn.BackgroundColor3 = UNIBAR_BG
+		btn.BackgroundTransparency = 0.08
 		btn.Text = ""
 		btn.AutoButtonColor = false
 		btn.Parent = topBarPillRow
 		makeCorner(btn, 999)
-		local ring = makeStroke(btn, 1.4, Color3.new(1, 1, 1))
-		ring.Transparency = 0.85
+		local ring = makeStroke(btn, 1, Color3.new(1, 1, 1))
+		ring.Transparency = 0.92
+
+		local function setVisual(bg: Color3, transp: number)
+			btn.BackgroundColor3 = bg
+			btn.BackgroundTransparency = transp
+			if settingsGearHole then
+				settingsGearHole.BackgroundColor3 = bg
+			end
+		end
 
 		btn.MouseEnter:Connect(function()
-			btn.BackgroundTransparency = 0.16
+			setVisual(UNIBAR_HOVER_BG, 0.04)
 		end)
 		btn.MouseLeave:Connect(function()
-			btn.BackgroundTransparency = 0.30
+			setVisual(UNIBAR_BG, 0.08)
+		end)
+		btn.MouseButton1Down:Connect(function()
+			setVisual(UNIBAR_PRESS_BG, 0.02)
+		end)
+		btn.MouseButton1Up:Connect(function()
+			setVisual(UNIBAR_BG, 0.08)
 		end)
 		return btn
 	end
 
 	local btn = makeTopBarCircleButton("TopBarSettingsButton", 1)
-	btn.Text = "⚙️"
-	btn.TextColor3 = Color3.fromRGB(238, 244, 255)
-	btn.TextSize = 20
+
+	-- Crisp pure-white vector gear icon (matches Roblox native Unibar icon style on all platforms)
+	local iconHolder = Instance.new("Frame")
+	iconHolder.Name = "GearVectorIcon"
+	iconHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	iconHolder.Position = UDim2.fromScale(0.5, 0.5)
+	iconHolder.Size = UDim2.fromScale(0.52, 0.52)
+	iconHolder.BackgroundTransparency = 1
+	iconHolder.Active = false
+	iconHolder.Interactable = false
+	iconHolder.Parent = btn
+
+	for _, rot in ipairs({ 0, 45, 90, 135 }) do
+		local tooth = Instance.new("Frame")
+		tooth.Name = "Tooth_" .. tostring(rot)
+		tooth.AnchorPoint = Vector2.new(0.5, 0.5)
+		tooth.Position = UDim2.fromScale(0.5, 0.5)
+		tooth.Size = UDim2.fromScale(0.22, 0.96)
+		tooth.Rotation = rot
+		tooth.BackgroundColor3 = Color3.new(1, 1, 1)
+		tooth.BorderSizePixel = 0
+		tooth.ZIndex = 2
+		tooth.Active = false
+		tooth.Interactable = false
+		tooth.Parent = iconHolder
+		local tc = Instance.new("UICorner")
+		tc.CornerRadius = UDim.new(0.35, 0)
+		tc.Parent = tooth
+	end
+
+	local gearBody = Instance.new("Frame")
+	gearBody.Name = "GearBody"
+	gearBody.AnchorPoint = Vector2.new(0.5, 0.5)
+	gearBody.Position = UDim2.fromScale(0.5, 0.5)
+	gearBody.Size = UDim2.fromScale(0.70, 0.70)
+	gearBody.BackgroundColor3 = Color3.new(1, 1, 1)
+	gearBody.BorderSizePixel = 0
+	gearBody.ZIndex = 3
+	gearBody.Active = false
+	gearBody.Interactable = false
+	gearBody.Parent = iconHolder
+	local gbc = Instance.new("UICorner")
+	gbc.CornerRadius = UDim.new(1, 0)
+	gbc.Parent = gearBody
+
+	local gearHole = Instance.new("Frame")
+	gearHole.Name = "GearHole"
+	gearHole.AnchorPoint = Vector2.new(0.5, 0.5)
+	gearHole.Position = UDim2.fromScale(0.5, 0.5)
+	gearHole.Size = UDim2.fromScale(0.36, 0.36)
+	gearHole.BackgroundColor3 = UNIBAR_BG
+	gearHole.BorderSizePixel = 0
+	gearHole.ZIndex = 4
+	gearHole.Active = false
+	gearHole.Interactable = false
+	gearHole.Parent = iconHolder
+	local ghc = Instance.new("UICorner")
+	ghc.CornerRadius = UDim.new(1, 0)
+	ghc.Parent = gearHole
+	settingsGearHole = gearHole
+
 	settingsTopBtn = btn
 end
 
@@ -376,13 +453,13 @@ do
 		local guiH = topBarGui.AbsoluteSize.Y
 		local barH = if ti and ti.Height >= 32 and ti.Height <= 72 then ti.Height
 			elseif guiH >= 32 and guiH <= 72 then guiH
-			else 46
-		local sz = math.clamp(math.floor(barH - 8), 32, 42)
-		local topY = math.clamp(math.round((barH - sz) * 0.5), 4, 10)
+			else 58
+		-- Match Roblox native Unibar pill height (44px on 58px topbar, scaled cleanly on compact mobile)
+		local sz = math.clamp(math.floor(barH - 12), 34, 44)
+		local topY = math.max(4, barH - sz - 2)
 		topBarPillRow.Size = UDim2.fromOffset(sz, sz)
-		topBarPillRow.Position = UDim2.fromOffset(6, topY)
+		topBarPillRow.Position = UDim2.fromOffset(8, topY)
 		settingsTopBtn.Size = UDim2.fromOffset(sz, sz)
-		settingsTopBtn.TextSize = math.round(sz * 0.52)
 	end
 	syncTopBarButtonSize()
 	topBarGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncTopBarButtonSize)
@@ -2506,7 +2583,7 @@ eventTimerBox.Size = UDim2.fromOffset(164, 40)
 eventTimerBox.Position = UDim2.new(1, -12, 1, -10)
 eventTimerBox.BackgroundTransparency = 1
 eventTimerBox.Parent = gui
-makeOutlinedLabel(eventTimerBox, "❄️", UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 2), Color3.fromRGB(142, 234, 255), 2)
+local eventTimerIcon = makeOutlinedLabel(eventTimerBox, "❄️", UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 2), Color3.fromRGB(142, 234, 255), 2)
 local timerLbl = makeOutlinedLabel(eventTimerBox, "In: 10:00", UDim2.fromOffset(122, 34), UDim2.fromOffset(40, 3), Color3.new(1, 1, 1), 2.5)
 timerLbl.TextXAlignment = Enum.TextXAlignment.Left
 
@@ -7062,7 +7139,7 @@ do
 		-- Tight, balanced edge padding (no giant 60px side gaps on modern notch phones!)
 		local leftEdgePad = if isWideNotchPhone then 38 elseif isTouch then 16 else 14
 		local rightEdgePad = 14
-		local railCenterY = if isTouch then 0.45 else 0.48
+		local railCenterY = if isTouch then 0.40 else 0.48
 
 		topCenterConstraint.MaxSize = Vector2.new(if isPortraitPhone then 370 else 700, 9999)
 
@@ -7081,10 +7158,26 @@ do
 			rightDrawerWrap.Size = UDim2.fromOffset(388, 436)
 		end
 
-		-- Bottom-Right Event Timer clears mobile Jump Button cleanly while staying flush with right edge
+		-- Bottom-Right Event Timer: compact & lower on touch so countdown + event buffs never collide with Pets
+		local timerStroke = timerLbl:FindFirstChildOfClass("UIStroke")
+		local iconStroke = eventTimerIcon:FindFirstChildOfClass("UIStroke")
 		if isTouch then
-			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -math.round(108 / hudScale))
+			eventTimerBox.Size = UDim2.fromOffset(116, 26)
+			eventTimerIcon.Size = UDim2.fromOffset(22, 22)
+			eventTimerIcon.Position = UDim2.fromOffset(0, 2)
+			timerLbl.Size = UDim2.fromOffset(90, 22)
+			timerLbl.Position = UDim2.fromOffset(24, 2)
+			if timerStroke then timerStroke.Thickness = 1.8 end
+			if iconStroke then iconStroke.Thickness = 1.5 end
+			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -math.round(86 / hudScale))
 		else
+			eventTimerBox.Size = UDim2.fromOffset(164, 40)
+			eventTimerIcon.Size = UDim2.fromOffset(36, 36)
+			eventTimerIcon.Position = UDim2.fromOffset(0, 2)
+			timerLbl.Size = UDim2.fromOffset(122, 34)
+			timerLbl.Position = UDim2.fromOffset(40, 3)
+			if timerStroke then timerStroke.Thickness = 2.5 end
+			if iconStroke then iconStroke.Thickness = 2 end
 			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -12)
 		end
 

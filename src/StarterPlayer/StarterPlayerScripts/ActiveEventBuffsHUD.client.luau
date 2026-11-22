@@ -126,6 +126,11 @@ trayFrame.ZIndex = 25
 trayFrame.Visible = false
 trayFrame.Parent = parentContainer
 
+local trayScale = Instance.new("UIScale")
+trayScale.Name = "MobileCompactScale"
+trayScale.Scale = if UserInputService.TouchEnabled then 0.78 else 1
+trayScale.Parent = trayFrame
+
 local anchoredTimerBox: GuiObject? = nil
 local watchConns: { RBXScriptConnection } = {}
 local updateTrayPosition: () -> () = function() end
@@ -172,7 +177,7 @@ rowLayout.FillDirection = Enum.FillDirection.Horizontal
 rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
-rowLayout.Padding = UDim.new(0, 8)
+rowLayout.Padding = UDim.new(0, if UserInputService.TouchEnabled then 5 else 8)
 rowLayout.Parent = iconRow
 
 -- Floating Tooltip Pill (only appears on hover or touch/click hold)
@@ -247,6 +252,10 @@ ttDetail.ZIndex = 61
 ttDetail.Parent = tooltip
 
 updateTrayPosition = function()
+	local isTouch = UserInputService.TouchEnabled
+	trayScale.Scale = if isTouch then 0.78 else 1
+	rowLayout.Padding = UDim.new(0, if isTouch then 5 else 8)
+
 	if anchoredTimerBox and anchoredTimerBox.Parent then
 		if trayFrame.Parent ~= anchoredTimerBox.Parent then
 			local dup = anchoredTimerBox.Parent:FindFirstChild("ActiveEventBuffsBar")
@@ -260,8 +269,9 @@ updateTrayPosition = function()
 			end
 		end
 		local p = anchoredTimerBox.Position
-		local h = math.max(34, anchoredTimerBox.Size.Y.Offset)
-		trayFrame.Position = UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset - h - 12)
+		local h = math.max(22, anchoredTimerBox.Size.Y.Offset)
+		local gap = if isTouch then 7 else 10
+		trayFrame.Position = UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset - h - gap)
 		return
 	end
 	trayFrame.Position = UDim2.new(1, -14, 1, -64)
