@@ -75,7 +75,7 @@ local BiomeConfig: { Types.BiomeDefinition } = {
 		id = "AlpinePeaks",
 		order = 4,
 		name = "Frostbite Alpine Peaks",
-		subtitle = "20 Index | Max: Infinity | Icy Glaciers (-20%)",
+		subtitle = "21 Index | Max: Primordial | Icy Glaciers (-20%)",
 		zStart = 1200,
 		zEnd = 1650,
 		groundColor = Color3.fromRGB(224, 240, 250),
@@ -89,8 +89,8 @@ local BiomeConfig: { Types.BiomeDefinition } = {
 		poacherSpeed = 62,
 		crateBaseResistance = 2400000000000, -- 2.4T
 		recommendedSpeed = 2500000000, -- 2.5B
-		indexCount = 20,
-		maxRarity = "Infinity",
+		indexCount = 21,
+		maxRarity = "Primordial",
 		bannerAssetId = "rbxassetid://96137957766917",
 	},
 	{

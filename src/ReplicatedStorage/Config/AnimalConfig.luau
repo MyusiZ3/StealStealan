@@ -136,13 +136,14 @@ local LIST: { Types.AnimalSpeciesDefinition } = {
 	makeSpec(67, "CelestiaStarCat", "Celestia Starlight Cat", "SavannaCamp", "Cosmic", 5200000000, 38.0, Color3.fromRGB(42, 178, 248), Color3.fromRGB(255, 156, 208), Color3.fromRGB(28, 168, 255), "Feline"),
 	makeSpec(68, "SylphPlumeDrake", "Sylph Plume Drake", "SavannaCamp", "Secret", 28000000000, 165.0, Color3.fromRGB(88, 44, 148), Color3.fromRGB(36, 196, 184), Color3.fromRGB(244, 168, 208), "Reptile"),
 
-	-- AlpinePeaks (+1 Mythic..Infinity -> 20 total, Max: Infinity)
+	-- AlpinePeaks (+1 Mythic..Infinity +1 Primordial -> 21 total, Max: Primordial)
 	makeSpec(69, "BlizzardGriffin", "Glacier Crest Whale", "AlpinePeaks", "Mythic", 720000000000, 320.0, Color3.fromRGB(36, 138, 214), Color3.fromRGB(232, 224, 242), Color3.fromRGB(224, 48, 76), "Reptile"),
 	makeSpec(70, "AuroraPegasus", "Celestial Antler Stag", "AlpinePeaks", "Cosmic", 3600000000000, 280.0, Color3.fromRGB(248, 250, 255), Color3.fromRGB(132, 234, 248), Color3.fromRGB(238, 98, 48), "Hooved"),
 	makeSpec(71, "SubzeroKraken", "Runic Hydro Plesiosaur", "AlpinePeaks", "Secret", 18000000000000, 95.0, Color3.fromRGB(22, 74, 168), Color3.fromRGB(82, 168, 236), Color3.fromRGB(68, 240, 255), "Reptile"),
 	makeSpec(72, "ObsidianNightmare", "Obsidian Moonhorn Steed", "AlpinePeaks", "Eternal", 135000000000000, 295.0, Color3.fromRGB(26, 24, 38), Color3.fromRGB(168, 192, 255), Color3.fromRGB(255, 118, 36), "Hooved"),
 	makeSpec(73, "JadeKirinSteed", "Jade Kirin Steed", "AlpinePeaks", "Divine", 680000000000000, 320.0, Color3.fromRGB(34, 178, 112), Color3.fromRGB(226, 236, 248), Color3.fromRGB(255, 214, 62), "Hooved"),
 	makeSpec(74, "ZephyrSpiritDragon", "Zephyr River Dragon", "AlpinePeaks", "Infinity", 5400000000000000, 210.0, Color3.fromRGB(248, 250, 252), Color3.fromRGB(46, 178, 112), Color3.fromRGB(224, 182, 162), "Reptile"),
+	makeSpec(85, "AncientFrostDragon", "Ancient Frost Dragon", "AlpinePeaks", "Primordial", 1200000000000000000, 420.0, Color3.fromRGB(36, 110, 232), Color3.fromRGB(238, 248, 255), Color3.fromRGB(124, 244, 255), "Reptile"),
 
 	-- VolcanicJungle (+10 Cosmic..Primordial -> 25 total, Max: Primordial)
 	makeSpec(75, "CosmicPyroRaptor", "Volt Crystal Drake", "VolcanicJungle", "Cosmic", 18000000000000000, 180.0, Color3.fromRGB(82, 96, 118), Color3.fromRGB(255, 196, 36), Color3.fromRGB(255, 236, 118), "Reptile"),
