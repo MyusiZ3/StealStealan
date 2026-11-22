@@ -246,14 +246,22 @@ local function getJointMap(model: Model): { [string]: MotorCacheEntry }
 	return map
 end
 
+local function scaleCFramePos(cf: CFrame, factor: number): CFrame
+	if math.abs(factor - 1) < 0.001 then
+		return cf
+	end
+	return CFrame.new(cf.Position * factor) * cf.Rotation
+end
+
 function VoxelPets.ResetRig(model: Model)
 	if not model or not model.Parent then
 		return
 	end
+	local modelScale = model:GetScale()
 	local joints = getJointMap(model)
 	for _, entry in pairs(joints) do
 		if entry.motor.Parent then
-			entry.motor.C0 = entry.baseC0
+			entry.motor.C0 = scaleCFramePos(entry.baseC0, modelScale)
 		end
 	end
 end
@@ -263,6 +271,8 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 		return
 	end
 	local s = tonumber(model:GetAttribute("SizeRatio")) or 1.0
+	local modelScale = model:GetScale()
+	local effScale = s * modelScale
 	local archAttr = model:GetAttribute("Archetype")
 	local archetype: ArchetypeId
 	if
@@ -300,12 +310,13 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 	end
 	local u = now * freq + ph
 
-	local deltas = AnimArchetypes.SamplePoseDeltas(mode, u, s, archetype)
+	local deltas = AnimArchetypes.SamplePoseDeltas(mode, u, effScale, archetype)
 	local joints = getJointMap(model)
 	for jName, entry in pairs(joints) do
 		if entry.motor.Parent then
+			local baseScaled = scaleCFramePos(entry.baseC0, modelScale)
 			local d = deltas[jName]
-			entry.motor.C0 = if d then (entry.baseC0 * d) else entry.baseC0
+			entry.motor.C0 = if d then (baseScaled * d) else baseScaled
 		end
 	end
 end

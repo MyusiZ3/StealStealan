@@ -587,9 +587,9 @@ do
 		rawMsg: string,
 		wrap: Frame,
 		pill: Frame,
-		pillStroke: UIStroke,
 		lbl: TextLabel,
 		lblStroke: UIStroke,
+		shadowLbl: TextLabel,
 		scale: UIScale,
 		serial: number,
 	}
@@ -625,17 +625,16 @@ do
 				return
 			end
 			TweenService:Create(entry.pill, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				Position = UDim2.new(0.5, 0, 0.5, -12),
-				BackgroundTransparency = 1,
-			}):Play()
-			TweenService:Create(entry.pillStroke, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				Transparency = 1,
+				Position = UDim2.new(0.5, 0, 0.5, -16),
 			}):Play()
 			TweenService:Create(entry.lbl, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 				TextTransparency = 1,
 			}):Play()
 			TweenService:Create(entry.lblStroke, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 				Transparency = 1,
+			}):Play()
+			TweenService:Create(entry.shadowLbl, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				TextTransparency = 1,
 			}):Play()
 			task.wait(0.30)
 			if entry.serial == curSerial and entry.wrap.Parent then
@@ -675,15 +674,14 @@ do
 		if newest and newest.rawMsg == msgStr and newest.wrap.Parent then
 			newest.serial += 1
 			local curSerial = newest.serial
-			newest.pill.BackgroundTransparency = 0.08
-			newest.pillStroke.Transparency = 0
-			newest.pillStroke.Color = col
 			newest.lbl.Text = displayMsg
 			newest.lbl.TextTransparency = 0
-			newest.lbl.TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.18)
+			newest.lbl.TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.20)
 			newest.lblStroke.Transparency = 0
+			newest.shadowLbl.Text = displayMsg
+			newest.shadowLbl.TextTransparency = 0.42
 			newest.pill.Position = UDim2.fromScale(0.5, 0.5)
-			newest.scale.Scale = 0.88
+			newest.scale.Scale = 0.86
 			TweenService:Create(newest.scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 				Scale = 1.0,
 			}):Play()
@@ -705,7 +703,7 @@ do
 		local wrap = Instance.new("Frame")
 		wrap.Name = "PopupEntry_" .. tostring(orderSeq)
 		wrap.LayoutOrder = orderSeq
-		wrap.Size = UDim2.new(1, 0, 0, 38)
+		wrap.Size = UDim2.new(1, 0, 0, 34)
 		wrap.BackgroundTransparency = 1
 		wrap.Active = false
 		wrap.Interactable = false
@@ -715,57 +713,73 @@ do
 		pill.Name = "PopupPill"
 		pill.AnchorPoint = Vector2.new(0.5, 0.5)
 		pill.Position = UDim2.fromScale(0.5, 0.5)
-		pill.Size = UDim2.fromOffset(0, 36)
+		pill.Size = UDim2.fromOffset(0, 34)
 		pill.AutomaticSize = Enum.AutomaticSize.X
-		pill.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
-		pill.BackgroundTransparency = 0.08
+		pill.BackgroundTransparency = 1
 		pill.Active = false
 		pill.Interactable = false
 		pill.Parent = wrap
-		makeCorner(pill, 10)
-		local pillStroke = makeStroke(pill, 2.4, col)
-
-		local pPad = Instance.new("UIPadding")
-		pPad.PaddingLeft = UDim.new(0, 16)
-		pPad.PaddingRight = UDim.new(0, 16)
-		pPad.PaddingTop = UDim.new(0, 4)
-		pPad.PaddingBottom = UDim.new(0, 4)
-		pPad.Parent = pill
 
 		local pMax = Instance.new("UISizeConstraint")
-		pMax.MaxSize = Vector2.new(590, 44)
+		pMax.MaxSize = Vector2.new(610, 38)
 		pMax.Parent = pill
 
 		local pScale = Instance.new("UIScale")
-		pScale.Scale = 0.74
+		pScale.Scale = 0.76
 		pScale.Parent = pill
+
+		local shadowLbl = Instance.new("TextLabel")
+		shadowLbl.Name = "PopupShadow"
+		shadowLbl.AutomaticSize = Enum.AutomaticSize.X
+		shadowLbl.Size = UDim2.fromOffset(0, 30)
+		shadowLbl.Position = UDim2.fromOffset(0, 2)
+		shadowLbl.BackgroundTransparency = 1
+		shadowLbl.Font = Enum.Font.FredokaOne
+		shadowLbl.TextSize = 23
+		shadowLbl.TextColor3 = Color3.fromRGB(0, 0, 0)
+		shadowLbl.TextTransparency = 0.42
+		shadowLbl.Text = displayMsg
+		shadowLbl.TextWrapped = false
+		shadowLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		shadowLbl.ZIndex = 1
+		shadowLbl.Active = false
+		shadowLbl.Interactable = false
+		shadowLbl.Parent = pill
+		local sMax = Instance.new("UISizeConstraint")
+		sMax.MaxSize = Vector2.new(590, 34)
+		sMax.Parent = shadowLbl
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = "PopupText"
 		lbl.AutomaticSize = Enum.AutomaticSize.X
-		lbl.Size = UDim2.fromOffset(0, 26)
+		lbl.Size = UDim2.fromOffset(0, 30)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.FredokaOne
-		lbl.TextSize = 20
-		lbl.TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.18)
+		lbl.TextSize = 23
+		lbl.TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.20)
 		lbl.Text = displayMsg
 		lbl.TextWrapped = false
 		lbl.TextTruncate = Enum.TextTruncate.AtEnd
+		lbl.ZIndex = 2
 		lbl.Active = false
 		lbl.Interactable = false
 		lbl.Parent = pill
-		local lblStroke = makeTextStroke(lbl, 2.6, Color3.fromRGB(10, 12, 16))
+		local lblStroke = makeTextStroke(lbl, 3.2, Color3.fromRGB(10, 12, 18))
+		local lblGrad = Instance.new("UIGradient")
+		lblGrad.Rotation = 90
+		lblGrad.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(224, 232, 244))
+		lblGrad.Parent = lbl
 		local lMax = Instance.new("UISizeConstraint")
-		lMax.MaxSize = Vector2.new(556, 30)
+		lMax.MaxSize = Vector2.new(590, 34)
 		lMax.Parent = lbl
 
 		local entry: PopupEntry = {
 			rawMsg = msgStr,
 			wrap = wrap,
 			pill = pill,
-			pillStroke = pillStroke,
 			lbl = lbl,
 			lblStroke = lblStroke,
+			shadowLbl = shadowLbl,
 			scale = pScale,
 			serial = 1,
 		}

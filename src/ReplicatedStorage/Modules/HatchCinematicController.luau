@@ -20,6 +20,7 @@ local Modules = ReplicatedStorage:WaitForChild("Modules")
 
 local GameConfig = require(Config:WaitForChild("GameConfig"))
 local AnimalConfig = require(Config:WaitForChild("AnimalConfig"))
+local RewardConfig = require(Config:WaitForChild("RewardConfig"))
 local SoundConfig = require(Config:WaitForChild("SoundConfig"))
 local AnimalVisualBuilder = require(Modules:WaitForChild("AnimalVisualBuilder"))
 local VoxelPets = require(Modules:WaitForChild("VoxelPets"))
@@ -604,50 +605,59 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	impactFlash.ZIndex = 28
 	impactFlash.Parent = root
 
-	-- Animated Letterbox Bars
+	-- Thicker Animated Cinema Letterbox Bars
 	local topBar = Instance.new("Frame")
 	topBar.Name = "TopBar"
-	topBar.Size = UDim2.fromScale(1, 0.095)
-	topBar.Position = UDim2.fromScale(0, -0.10)
-	topBar.BackgroundColor3 = Color3.fromRGB(6, 7, 11)
+	topBar.Size = UDim2.fromScale(1, 0.135)
+	topBar.Position = UDim2.fromScale(0, -0.14)
+	topBar.BackgroundColor3 = Color3.fromRGB(4, 5, 8)
 	topBar.BorderSizePixel = 0
 	topBar.ZIndex = 20
 	topBar.Parent = root
 
 	local botBar = Instance.new("Frame")
 	botBar.Name = "BotBar"
-	botBar.Size = UDim2.fromScale(1, 0.095)
+	botBar.Size = UDim2.fromScale(1, 0.135)
 	botBar.Position = UDim2.fromScale(0, 1.00)
-	botBar.BackgroundColor3 = Color3.fromRGB(6, 7, 11)
+	botBar.BackgroundColor3 = Color3.fromRGB(4, 5, 8)
 	botBar.BorderSizePixel = 0
 	botBar.ZIndex = 20
 	botBar.Parent = root
 
-	-- Compact Skip Pill inside Top-Right Black Bar (safe on all screens)
+	-- Glossy Dark-Navy Skip Capsule below Top Bar Right
 	local skipBtn = Instance.new("TextButton")
 	skipBtn.Name = "SkipButton"
-	skipBtn.AnchorPoint = Vector2.new(1, 0.5)
-	skipBtn.Position = UDim2.new(1, -18, 0.5, 0)
-	skipBtn.Size = UDim2.fromOffset(108, 34)
-	skipBtn.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
-	skipBtn.Text = "Skip ⏭"
-	skipBtn.TextColor3 = Color3.fromRGB(242, 246, 255)
+	skipBtn.AnchorPoint = Vector2.new(1, 0)
+	skipBtn.Position = UDim2.new(1, -22, 0.152, 0)
+	skipBtn.Size = UDim2.fromOffset(112, 38)
+	skipBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+	skipBtn.Text = "Skip ▶"
+	skipBtn.TextColor3 = Color3.fromRGB(248, 250, 255)
 	skipBtn.Font = Enum.Font.FredokaOne
-	skipBtn.TextSize = 16
+	skipBtn.TextSize = 18
 	skipBtn.ZIndex = 25
-	skipBtn.Parent = topBar
-	Instance.new("UICorner", skipBtn).CornerRadius = UDim.new(0, 10)
+	skipBtn.Parent = root
+	Instance.new("UICorner", skipBtn).CornerRadius = UDim.new(0.5, 0)
+	local skipGrad = Instance.new("UIGradient")
+	skipGrad.Rotation = 90
+	skipGrad.Color = ColorSequence.new(Color3.fromRGB(48, 60, 108), Color3.fromRGB(22, 27, 50))
+	skipGrad.Parent = skipBtn
 	local skipStroke = Instance.new("UIStroke")
-	skipStroke.Thickness = 1.8
-	skipStroke.Color = Color3.fromRGB(165, 178, 204)
+	skipStroke.Thickness = 2.2
+	skipStroke.Color = Color3.fromRGB(184, 212, 255)
 	skipStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	skipStroke.Parent = skipBtn
+	local skipTextStroke = Instance.new("UIStroke")
+	skipTextStroke.Thickness = 2.0
+	skipTextStroke.Color = Color3.fromRGB(10, 14, 24)
+	skipTextStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	skipTextStroke.Parent = skipBtn
 
 	-- Rarity Roulette Strip Overlay (visual-only excitement during Stage 2)
 	local rouletteFrame = Instance.new("Frame")
 	rouletteFrame.Name = "RouletteOverlay"
 	rouletteFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-	rouletteFrame.Position = UDim2.fromScale(0.5, 0.24)
+	rouletteFrame.Position = UDim2.fromScale(0.5, 0.27)
 	rouletteFrame.Size = UDim2.fromScale(0.54, 0.19)
 	rouletteFrame.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
 	rouletteFrame.BackgroundTransparency = 0.16
@@ -752,12 +762,12 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	rSub.ZIndex = 14
 	rSub.Parent = rouletteFrame
 
-	-- Top Result Header ("You hatched..." + Pet Name + Rarity Badge Pill)
+	-- Top Result Header ("You hatched..." + Huge Pet Name + Glossy Paw Rarity Pill)
 	local resultHeader = Instance.new("Frame")
 	resultHeader.Name = "ResultHeader"
 	resultHeader.AnchorPoint = Vector2.new(0.5, 0)
-	resultHeader.Position = UDim2.fromScale(0.5, 0.115)
-	resultHeader.Size = UDim2.fromScale(0.68, 0.21)
+	resultHeader.Position = UDim2.fromScale(0.5, 0.146)
+	resultHeader.Size = UDim2.fromScale(0.58, 0.205)
 	resultHeader.BackgroundTransparency = 1
 	resultHeader.Visible = false
 	resultHeader.ZIndex = 15
@@ -768,7 +778,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	resScale.Parent = resultHeader
 
 	local hatTitle = Instance.new("TextLabel")
-	hatTitle.Size = UDim2.fromScale(1, 0.22)
+	hatTitle.Size = UDim2.fromScale(1, 0.21)
 	hatTitle.Position = UDim2.fromScale(0, 0)
 	hatTitle.BackgroundTransparency = 1
 	hatTitle.Text = "You hatched..."
@@ -778,116 +788,322 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	hatTitle.ZIndex = 16
 	hatTitle.Parent = resultHeader
 	local htSt = Instance.new("UIStroke")
-	htSt.Thickness = 2.8
-	htSt.Color = Color3.fromRGB(16, 12, 10)
+	htSt.Thickness = 3.0
+	htSt.Color = Color3.fromRGB(12, 16, 28)
 	htSt.Parent = hatTitle
 
 	local petNameLbl = Instance.new("TextLabel")
 	petNameLbl.Name = "PetNameLabel"
 	petNameLbl.Size = UDim2.fromScale(1, 0.44)
-	petNameLbl.Position = UDim2.fromScale(0, 0.22)
+	petNameLbl.Position = UDim2.fromScale(0, 0.21)
 	petNameLbl.BackgroundTransparency = 1
-	petNameLbl.Text = "Golden Husky"
-	petNameLbl.TextColor3 = Color3.fromRGB(255, 214, 62)
+	petNameLbl.Text = "Husky"
+	petNameLbl.TextColor3 = primaryCol:Lerp(Color3.new(1, 1, 1), 0.35)
 	petNameLbl.Font = Enum.Font.FredokaOne
 	petNameLbl.TextScaled = true
 	petNameLbl.ZIndex = 16
 	petNameLbl.Parent = resultHeader
 	local pnSt = Instance.new("UIStroke")
-	pnSt.Thickness = 4.0
-	pnSt.Color = Color3.fromRGB(28, 16, 8)
+	pnSt.Thickness = 4.4
+	pnSt.Color = Color3.fromRGB(14, 18, 34)
 	pnSt.Parent = petNameLbl
 
 	local rarityPill = Instance.new("Frame")
 	rarityPill.Name = "RarityBadge"
 	rarityPill.AnchorPoint = Vector2.new(0.5, 0)
 	rarityPill.Position = UDim2.fromScale(0.5, 0.69)
-	rarityPill.Size = UDim2.fromScale(0.42, 0.26)
-	rarityPill.BackgroundColor3 = primaryCol
+	rarityPill.Size = UDim2.fromScale(0.40, 0.27)
+	rarityPill.BackgroundColor3 = Color3.new(1, 1, 1)
 	rarityPill.BorderSizePixel = 0
 	rarityPill.ZIndex = 16
 	rarityPill.Parent = resultHeader
 	Instance.new("UICorner", rarityPill).CornerRadius = UDim.new(0.5, 0)
 	local rpClamp = Instance.new("UISizeConstraint")
-	rpClamp.MinSize = Vector2.new(175, 28)
-	rpClamp.MaxSize = Vector2.new(360, 46)
+	rpClamp.MinSize = Vector2.new(168, 32)
+	rpClamp.MaxSize = Vector2.new(330, 48)
 	rpClamp.Parent = rarityPill
 	local rpStroke = Instance.new("UIStroke")
-	rpStroke.Thickness = 2.6
-	rpStroke.Color = Color3.fromRGB(20, 14, 10)
+	rpStroke.Thickness = 3.0
+	rpStroke.Color = Color3.fromRGB(12, 16, 28)
 	rpStroke.Parent = rarityPill
 	local rpGrad = Instance.new("UIGradient")
 	rpGrad.Rotation = 90
-	rpGrad.Color = ColorSequence.new(primaryCol:Lerp(Color3.new(1, 1, 1), 0.28), primaryCol:Lerp(Color3.new(0, 0, 0), 0.16))
+	rpGrad.Color = ColorSequence.new(primaryCol:Lerp(Color3.new(1, 1, 1), 0.22), primaryCol:Lerp(Color3.new(0, 0, 0), 0.24))
 	rpGrad.Parent = rarityPill
+
+	local rpGloss = Instance.new("Frame")
+	rpGloss.Size = UDim2.new(0.88, 0, 0.36, 0)
+	rpGloss.Position = UDim2.fromScale(0.06, 0.08)
+	rpGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	rpGloss.BackgroundTransparency = 0.72
+	rpGloss.BorderSizePixel = 0
+	rpGloss.ZIndex = 17
+	rpGloss.Parent = rarityPill
+	Instance.new("UICorner", rpGloss).CornerRadius = UDim.new(0.5, 0)
+
+	local rpPawCircle = Instance.new("Frame")
+	rpPawCircle.Name = "PawCircle"
+	rpPawCircle.AnchorPoint = Vector2.new(0, 0.5)
+	rpPawCircle.Position = UDim2.new(0, 8, 0.5, 0)
+	rpPawCircle.Size = UDim2.fromScale(0.76, 0.76)
+	rpPawCircle.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	rpPawCircle.BackgroundColor3 = primaryCol:Lerp(Color3.fromRGB(20, 28, 52), 0.40)
+	rpPawCircle.BorderSizePixel = 0
+	rpPawCircle.ZIndex = 18
+	rpPawCircle.Parent = rarityPill
+	Instance.new("UICorner", rpPawCircle).CornerRadius = UDim.new(0.5, 0)
+	local rpPawSt = Instance.new("UIStroke")
+	rpPawSt.Thickness = 1.6
+	rpPawSt.Color = Color3.fromRGB(220, 240, 255)
+	rpPawSt.Parent = rpPawCircle
+	local rpPawImg = Instance.new("ImageLabel")
+	rpPawImg.Size = UDim2.fromScale(0.78, 0.78)
+	rpPawImg.Position = UDim2.fromScale(0.11, 0.11)
+	rpPawImg.BackgroundTransparency = 1
+	rpPawImg.Image = RewardConfig.ICONS.Pets
+	rpPawImg.ScaleType = Enum.ScaleType.Fit
+	rpPawImg.ZIndex = 19
+	rpPawImg.Parent = rpPawCircle
 
 	local rarityLbl = Instance.new("TextLabel")
 	rarityLbl.Name = "RarityLabel"
-	rarityLbl.Size = UDim2.fromScale(0.92, 0.84)
-	rarityLbl.Position = UDim2.fromScale(0.04, 0.08)
+	rarityLbl.Size = UDim2.new(1, -54, 0.84, 0)
+	rarityLbl.Position = UDim2.new(0, 44, 0.08, 0)
 	rarityLbl.BackgroundTransparency = 1
-	rarityLbl.Text = "★ " .. string.upper(rarity) .. " ★"
+	rarityLbl.Text = rarity
 	rarityLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	rarityLbl.Font = Enum.Font.FredokaOne
 	rarityLbl.TextScaled = true
-	rarityLbl.ZIndex = 17
+	rarityLbl.ZIndex = 18
 	rarityLbl.Parent = rarityPill
 	local rlSt = Instance.new("UIStroke")
-	rlSt.Thickness = 2.4
-	rlSt.Color = Color3.fromRGB(16, 12, 10)
+	rlSt.Thickness = 2.6
+	rlSt.Color = Color3.fromRGB(12, 16, 26)
 	rlSt.Parent = rarityLbl
 
-	-- Bottom Result Footer (Stats + Continue Button above Bottom Bar)
+	-- Mid-Left Translucent "Pet Info:" Glass Card
+	local petInfoCard = Instance.new("Frame")
+	petInfoCard.Name = "PetInfoCard"
+	petInfoCard.AnchorPoint = Vector2.new(0, 0.5)
+	petInfoCard.Position = UDim2.fromScale(0.04, 0.50)
+	petInfoCard.Size = UDim2.fromScale(0.24, 0.30)
+	petInfoCard.BackgroundColor3 = Color3.fromRGB(22, 28, 56)
+	petInfoCard.BackgroundTransparency = 0.18
+	petInfoCard.BorderSizePixel = 0
+	petInfoCard.Visible = false
+	petInfoCard.ZIndex = 15
+	petInfoCard.Parent = root
+	Instance.new("UICorner", petInfoCard).CornerRadius = UDim.new(0, 14)
+
+	local petInfoClamp = Instance.new("UISizeConstraint")
+	petInfoClamp.MinSize = Vector2.new(172, 134)
+	petInfoClamp.MaxSize = Vector2.new(238, 178)
+	petInfoClamp.Parent = petInfoCard
+
+	local petInfoScale = Instance.new("UIScale")
+	petInfoScale.Scale = 0.78
+	petInfoScale.Parent = petInfoCard
+
+	local piStroke = Instance.new("UIStroke")
+	piStroke.Thickness = 2.4
+	piStroke.Color = Color3.fromRGB(116, 178, 255)
+	piStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	piStroke.Parent = petInfoCard
+
+	local piHeader = Instance.new("Frame")
+	piHeader.Name = "Header"
+	piHeader.Size = UDim2.new(1, 0, 0, 32)
+	piHeader.BackgroundColor3 = Color3.fromRGB(14, 19, 40)
+	piHeader.BackgroundTransparency = 0.12
+	piHeader.BorderSizePixel = 0
+	piHeader.ZIndex = 16
+	piHeader.Parent = petInfoCard
+	Instance.new("UICorner", piHeader).CornerRadius = UDim.new(0, 12)
+
+	local piTitle = Instance.new("TextLabel")
+	piTitle.Size = UDim2.new(1, -12, 1, 0)
+	piTitle.Position = UDim2.fromOffset(6, 0)
+	piTitle.BackgroundTransparency = 1
+	piTitle.Text = "Pet Info:"
+	piTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	piTitle.Font = Enum.Font.FredokaOne
+	piTitle.TextSize = 17
+	piTitle.ZIndex = 17
+	piTitle.Parent = piHeader
+	local piTSt = Instance.new("UIStroke")
+	piTSt.Thickness = 2.0
+	piTSt.Color = Color3.fromRGB(8, 10, 18)
+	piTSt.Parent = piTitle
+
+	local piBody = Instance.new("Frame")
+	piBody.Name = "Rows"
+	piBody.Position = UDim2.fromOffset(0, 34)
+	piBody.Size = UDim2.new(1, 0, 1, -36)
+	piBody.BackgroundTransparency = 1
+	piBody.ZIndex = 16
+	piBody.Parent = petInfoCard
+	do
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 10)
+		pad.PaddingRight = UDim.new(0, 10)
+		pad.PaddingTop = UDim.new(0, 4)
+		pad.PaddingBottom = UDim.new(0, 6)
+		pad.Parent = piBody
+		local lay = Instance.new("UIListLayout")
+		lay.FillDirection = Enum.FillDirection.Vertical
+		lay.VerticalAlignment = Enum.VerticalAlignment.Center
+		lay.Padding = UDim.new(0, 5)
+		lay.SortOrder = Enum.SortOrder.LayoutOrder
+		lay.Parent = piBody
+	end
+
+	local function makeInfoRow(orderIdx: number, iconBgCol: Color3, iconAsset: string?, iconEmoji: string?, textCol: Color3): TextLabel
+		local row = Instance.new("Frame")
+		row.LayoutOrder = orderIdx
+		row.Size = UDim2.new(1, 0, 0, 26)
+		row.BackgroundTransparency = 1
+		row.ZIndex = 16
+		row.Parent = piBody
+
+		if iconAsset then
+			local icWrap = Instance.new("Frame")
+			icWrap.Size = UDim2.fromOffset(22, 22)
+			icWrap.Position = UDim2.fromOffset(0, 2)
+			icWrap.BackgroundColor3 = iconBgCol
+			icWrap.BorderSizePixel = 0
+			icWrap.ZIndex = 17
+			icWrap.Parent = row
+			Instance.new("UICorner", icWrap).CornerRadius = UDim.new(0.5, 0)
+			local icImg = Instance.new("ImageLabel")
+			icImg.Size = UDim2.fromScale(0.80, 0.80)
+			icImg.Position = UDim2.fromScale(0.10, 0.10)
+			icImg.BackgroundTransparency = 1
+			icImg.Image = iconAsset
+			icImg.ScaleType = Enum.ScaleType.Fit
+			icImg.ZIndex = 18
+			icImg.Parent = icWrap
+		else
+			local icTxt = Instance.new("TextLabel")
+			icTxt.Size = UDim2.fromOffset(22, 22)
+			icTxt.Position = UDim2.fromOffset(0, 2)
+			icTxt.BackgroundTransparency = 1
+			icTxt.Text = iconEmoji or "★"
+			icTxt.TextScaled = true
+			icTxt.Font = Enum.Font.FredokaOne
+			icTxt.TextColor3 = iconBgCol
+			icTxt.ZIndex = 17
+			icTxt.Parent = row
+		end
+
+		local valLbl = Instance.new("TextLabel")
+		valLbl.Size = UDim2.new(1, -30, 1, 0)
+		valLbl.Position = UDim2.fromOffset(29, 0)
+		valLbl.BackgroundTransparency = 1
+		valLbl.Text = ""
+		valLbl.TextColor3 = textCol
+		valLbl.Font = Enum.Font.FredokaOne
+		valLbl.TextSize = 15
+		valLbl.TextXAlignment = Enum.TextXAlignment.Left
+		valLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		valLbl.ZIndex = 17
+		valLbl.Parent = row
+		local vSt = Instance.new("UIStroke")
+		vSt.Thickness = 2.0
+		vSt.Color = Color3.fromRGB(10, 12, 20)
+		vSt.Parent = valLbl
+		return valLbl
+	end
+
+	local infoNameLbl = makeInfoRow(1, Color3.fromRGB(56, 138, 255), RewardConfig.ICONS.Pets, nil, Color3.new(1, 1, 1))
+	local infoRarityLbl = makeInfoRow(2, primaryCol, nil, "💎", primaryCol:Lerp(Color3.new(1, 1, 1), 0.25))
+	local infoIncomeLbl = makeInfoRow(3, Color3.fromRGB(48, 152, 72), RewardConfig.ICONS.Cash, nil, Color3.fromRGB(255, 224, 92))
+
+	local infoMetaLbl = Instance.new("TextLabel")
+	infoMetaLbl.Name = "MetaLine"
+	infoMetaLbl.LayoutOrder = 4
+	infoMetaLbl.Size = UDim2.new(1, 0, 0, 18)
+	infoMetaLbl.BackgroundTransparency = 1
+	infoMetaLbl.Text = "1.00x Size • 5.0 KG"
+	infoMetaLbl.TextColor3 = Color3.fromRGB(184, 212, 250)
+	infoMetaLbl.Font = Enum.Font.GothamBold
+	infoMetaLbl.TextSize = 11
+	infoMetaLbl.TextXAlignment = Enum.TextXAlignment.Left
+	infoMetaLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	infoMetaLbl.ZIndex = 17
+	infoMetaLbl.Parent = piBody
+
+	-- Bottom-Center Glossy Golden-Orange "Continue" Button above Bottom Bar
 	local resultFooter = Instance.new("Frame")
 	resultFooter.Name = "ResultFooter"
 	resultFooter.AnchorPoint = Vector2.new(0.5, 1)
-	resultFooter.Position = UDim2.fromScale(0.5, 0.885)
-	resultFooter.Size = UDim2.fromScale(0.62, 0.15)
+	resultFooter.Position = UDim2.fromScale(0.5, 0.848)
+	resultFooter.Size = UDim2.fromOffset(260, 62)
 	resultFooter.BackgroundTransparency = 1
 	resultFooter.Visible = false
 	resultFooter.ZIndex = 15
 	resultFooter.Parent = root
 
-	local statsPill = Instance.new("TextLabel")
-	statsPill.Name = "StatsLabel"
-	statsPill.AnchorPoint = Vector2.new(0.5, 0)
-	statsPill.Position = UDim2.fromScale(0.5, 0.02)
-	statsPill.Size = UDim2.fromScale(0.95, 0.34)
-	statsPill.BackgroundTransparency = 1
-	statsPill.Text = "+$1,200/s • 1.25x Size • 24.0 KG"
-	statsPill.TextColor3 = Color3.fromRGB(132, 255, 162)
-	statsPill.Font = Enum.Font.FredokaOne
-	statsPill.TextScaled = true
-	statsPill.ZIndex = 16
-	statsPill.Parent = resultFooter
-	local stStroke = Instance.new("UIStroke")
-	stStroke.Thickness = 2.6
-	stStroke.Color = Color3.fromRGB(12, 14, 18)
-	stStroke.Parent = statsPill
-
 	local continueBtn = Instance.new("TextButton")
 	continueBtn.Name = "ContinueButton"
 	continueBtn.AnchorPoint = Vector2.new(0.5, 1)
-	continueBtn.Position = UDim2.fromScale(0.5, 0.96)
-	continueBtn.Size = UDim2.fromOffset(196, 44)
-	continueBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 96)
+	continueBtn.Position = UDim2.fromScale(0.5, 1)
+	continueBtn.Size = UDim2.fromOffset(224, 50)
+	continueBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 	continueBtn.Text = "Continue"
 	continueBtn.TextColor3 = Color3.new(1, 1, 1)
 	continueBtn.Font = Enum.Font.FredokaOne
-	continueBtn.TextSize = 21
+	continueBtn.TextSize = 24
 	continueBtn.ZIndex = 22
 	continueBtn.Parent = resultFooter
 	Instance.new("UICorner", continueBtn).CornerRadius = UDim.new(0.5, 0)
+	local cbGrad = Instance.new("UIGradient")
+	cbGrad.Rotation = 90
+	cbGrad.Color = ColorSequence.new(Color3.fromRGB(255, 224, 78), Color3.fromRGB(242, 146, 22))
+	cbGrad.Parent = continueBtn
 	local cbStroke = Instance.new("UIStroke")
-	cbStroke.Thickness = 2.8
-	cbStroke.Color = Color3.fromRGB(14, 22, 16)
+	cbStroke.Thickness = 3.4
+	cbStroke.Color = Color3.fromRGB(24, 16, 8)
 	cbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	cbStroke.Parent = continueBtn
 	local cbtStroke = Instance.new("UIStroke")
-	cbtStroke.Thickness = 2.2
-	cbtStroke.Color = Color3.fromRGB(14, 22, 16)
+	cbtStroke.Thickness = 2.6
+	cbtStroke.Color = Color3.fromRGB(24, 16, 8)
 	cbtStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	cbtStroke.Parent = continueBtn
+
+	local cbGloss = Instance.new("Frame")
+	cbGloss.Size = UDim2.new(0.86, 0, 0.34, 0)
+	cbGloss.Position = UDim2.fromScale(0.07, 0.08)
+	cbGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	cbGloss.BackgroundTransparency = 0.62
+	cbGloss.BorderSizePixel = 0
+	cbGloss.Interactable = false
+	cbGloss.ZIndex = 23
+	cbGloss.Parent = continueBtn
+	Instance.new("UICorner", cbGloss).CornerRadius = UDim.new(0.5, 0)
+
+	for _, sp in ipairs({
+		{ name = "ContinueSparkL1", pos = UDim2.fromOffset(6, 4), rot = -28, sz = UDim2.fromOffset(10, 16) },
+		{ name = "ContinueSparkL2", pos = UDim2.fromOffset(-4, 16), rot = -55, sz = UDim2.fromOffset(8, 12) },
+		{ name = "ContinueSparkR1", pos = UDim2.new(1, -16, 0, 4), rot = 28, sz = UDim2.fromOffset(10, 16) },
+		{ name = "ContinueSparkR2", pos = UDim2.new(1, -4, 0, 16), rot = 55, sz = UDim2.fromOffset(8, 12) },
+	}) do
+		local ray = Instance.new("Frame")
+		ray.Name = sp.name
+		ray.Size = sp.sz
+		ray.Position = sp.pos
+		ray.Rotation = sp.rot
+		ray.BackgroundColor3 = Color3.fromRGB(255, 224, 68)
+		ray.BorderSizePixel = 0
+		ray.Interactable = false
+		ray.ZIndex = 16
+		ray.Parent = resultFooter
+		Instance.new("UICorner", ray).CornerRadius = UDim.new(0.4, 0)
+		local rSt = Instance.new("UIStroke")
+		rSt.Thickness = 1.6
+		rSt.Color = Color3.fromRGB(24, 16, 8)
+		rSt.Parent = ray
+	end
 
 	return {
 		gui = gui,
@@ -908,8 +1124,13 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 		petNameLbl = petNameLbl,
 		rarityPill = rarityPill,
 		rarityLbl = rarityLbl,
+		petInfoCard = petInfoCard,
+		petInfoScale = petInfoScale,
+		infoNameLbl = infoNameLbl,
+		infoRarityLbl = infoRarityLbl,
+		infoIncomeLbl = infoIncomeLbl,
+		infoMetaLbl = infoMetaLbl,
 		resultFooter = resultFooter,
-		statsPill = statsPill,
 		continueBtn = continueBtn,
 	}
 end
@@ -1151,11 +1372,11 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			tempCrate.Parent = stage
 		end
 
-		-- Brief fade veil + slide-in black bars
+		-- Brief fade veil + slide-in black bars (thicker cinema framing)
 		ui.fadeVeil.BackgroundTransparency = 0.25
 		TweenService:Create(ui.fadeVeil, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 		TweenService:Create(ui.topBar, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 0) }):Play()
-		TweenService:Create(ui.botBar, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 0.905) }):Play()
+		TweenService:Create(ui.botBar, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 0.865) }):Play()
 
 		if cam then
 			cam.CameraType = Enum.CameraType.Scriptable
@@ -1300,23 +1521,31 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		playSFX(SoundConfig.SFX.CratePop, 1.0, 1.0, activeSounds)
 		playSFX(SoundConfig.SFX.MergeSuccess, 0.95, 1.05, activeSounds)
 
+		-- Build pet at native target scale instead of calling :ScaleTo(), preventing Motor6D limb separation
 		local buildScale = math.clamp(tonumber(params.sizeRatio) or 1.0, 0.85, 1.65)
-		local clonedPet = AnimalVisualBuilder.BuildAnimalModel(params.speciesId, buildScale, (params.mutation or "None") :: any, false)
+		local mutArg = (params.mutation or "None") :: any
+		local probePet = AnimalVisualBuilder.BuildAnimalModel(params.speciesId, buildScale, mutArg, false)
+		local _, rawSz = probePet:GetBoundingBox()
+		local rawMax = math.max(rawSz.X, rawSz.Y, rawSz.Z)
+		local clonedPet = probePet
+		if rawMax > 7.0 or rawMax < 2.8 then
+			local targetMax = math.clamp(rawMax, 2.8, 7.0)
+			local adjustedScale = math.clamp(buildScale * (targetMax / math.max(0.5, rawMax)), 0.42, 2.2)
+			probePet:Destroy()
+			clonedPet = AnimalVisualBuilder.BuildAnimalModel(params.speciesId, adjustedScale, mutArg, false)
+		end
 		clonedPet.Name = "CinematicRevealPetClone"
 		clonedPet.Parent = stage
 		tempPet = clonedPet
 
-		-- Normalize oversized/tiny pets so framing stays consistent
-		local _, rawSz = clonedPet:GetBoundingBox()
-		local rawMax = math.max(rawSz.X, rawSz.Y, rawSz.Z)
-		if rawMax > 7.0 then
-			pcall(function()
-				clonedPet:ScaleTo(7.0 / rawMax)
-			end)
-		elseif rawMax < 2.8 then
-			pcall(function()
-				clonedPet:ScaleTo(2.8 / math.max(0.5, rawMax))
-			end)
+		local isVoxel = (clonedPet:GetAttribute("VoxelRig") == true)
+		local archetype = tostring(clonedPet:GetAttribute("Archetype") or "")
+		local revealAnimMode: "Idle" | "Fly" = if (archetype == "WingedDrake" or archetype == "EasternSerpent" or archetype == "AquaticPlesiosaur")
+			then "Fly"
+			else "Idle"
+		-- Pose rig frame 0 before measuring bounds so wings/limbs never flash in T-pose
+		if isVoxel then
+			VoxelPets.StepRig(clonedPet, revealAnimMode, 0, 0)
 		end
 
 		local _, petBoxSz = clonedPet:GetBoundingBox()
@@ -1328,12 +1557,11 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		local petHoverBaseY = pedestalBasePos.Y + 0.92 - footBotRel
 		local petBaseYaw = math.rad(175)
 		clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY, STAGE_ORIGIN.Z) * CFrame.Angles(0, petBaseYaw, 0))
-		local isVoxel = (clonedPet:GetAttribute("VoxelRig") == true)
 
 		local fxUpdaters: { (el: number) -> () } = {}
 		spawnTierRevealEffects(profile.effectStyle, pedestalBasePos, rarCol, secCol, params.lowVFX, tempVfx, fxUpdaters)
 
-		-- Populate & Show Result UI
+		-- Populate & Show Result UI (Top Header + Mid-Left Pet Info Card + Continue Button)
 		local mut = tostring(params.mutation or "None")
 		local spName = if spec then spec.name else params.speciesId
 		local inc = AnimalConfig.ComputeIncomePerSec({
@@ -1345,20 +1573,23 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			locked = false,
 			acquiredAt = 0,
 		})
-		ui.petNameLbl.Text = (if mut ~= "None" then ("[" .. string.upper(mut) .. "] ") else "") .. spName
-		ui.rarityLbl.Text = "★ " .. string.upper(rarity) .. " ★"
+		local oddsDen = params.oddsDenom or GameConfig.ComputePullOddsDenominator(rarity, mut)
+		ui.petNameLbl.Text = spName
+		ui.petNameLbl.TextColor3 = rarCol:Lerp(Color3.new(1, 1, 1), 0.35)
+		ui.rarityLbl.Text = rarity
 		RarityEffects.ApplyTextEffect(ui.rarityLbl, rarity)
-		ui.statsPill.Text = string.format(
-			"+$%s/s   •   %.2fx Size   •   %.1f KG   •   1 IN %s",
-			FormatUtil.Number(inc),
-			tonumber(params.sizeRatio) or 1,
-			tonumber(params.weightKg) or 5,
-			FormatUtil.Number(params.oddsDenom or GameConfig.ComputePullOddsDenominator(rarity, mut))
-		)
+
+		ui.infoNameLbl.Text = spName
+		ui.infoRarityLbl.Text = if mut ~= "None" then (mut .. " " .. rarity) else rarity
+		ui.infoRarityLbl.TextColor3 = rarCol:Lerp(Color3.new(1, 1, 1), 0.25)
+		ui.infoIncomeLbl.Text = string.format("+$%s/s", FormatUtil.Number(inc))
+		ui.infoMetaLbl.Text = string.format("%.2fx Size • %.1f KG • 1 in %s", tonumber(params.sizeRatio) or 1, tonumber(params.weightKg) or 5, FormatUtil.Number(oddsDen))
 
 		ui.resultHeader.Visible = true
+		ui.petInfoCard.Visible = true
 		ui.resultFooter.Visible = true
 		TweenService:Create(ui.resScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		TweenService:Create(ui.petInfoScale, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 
 		-- PHASE 4: Full 360-Degree Sanctuary Orbit -> Smooth Hero Close-Up Finish
 		local revStart = os.clock()
@@ -1394,11 +1625,12 @@ local function runSingleCinematic(params: HatchRevealRequest)
 				STAGE_ORIGIN.Z + math.cos(orbitYaw) * camDist
 			)
 
-			local bob = math.sin(el * 2.6) * 0.22
-			clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY + bob, STAGE_ORIGIN.Z) * CFrame.Angles(0, petBaseYaw + el * 0.42, 0))
 			if isVoxel then
-				VoxelPets.StepRig(clonedPet, "Idle", el, 0)
+				VoxelPets.StepRig(clonedPet, revealAnimMode, el, 0)
 			end
+			local bob = math.sin(el * 2.6) * 0.22
+			local swayTilt = if isVoxel then 0 else math.sin(el * 2.8) * 0.05
+			clonedPet:PivotTo(CFrame.new(STAGE_ORIGIN.X, petHoverBaseY + bob, STAGE_ORIGIN.Z) * CFrame.Angles(0, petBaseYaw + el * 0.42, swayTilt))
 			for _, fn in ipairs(fxUpdaters) do
 				fn(el)
 			end
