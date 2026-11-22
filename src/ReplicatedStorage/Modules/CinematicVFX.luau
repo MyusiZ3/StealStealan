@@ -396,6 +396,7 @@ local function spawnSkyPillar(center: Vector3, height: number, width: number, co
 end
 
 local function buildGroundSeal(center: Vector3, radius: number, colA: Color3, colB: Color3, doubleRing: boolean, parent: Instance): { inner: Model, outer: Model? }
+	local safeR = math.min(radius, 4.8)
 	local inner = Instance.new("Model")
 	inner.Name = "AstralGroundSeal"
 	inner.Parent = parent
@@ -403,29 +404,19 @@ local function buildGroundSeal(center: Vector3, radius: number, colA: Color3, co
 	local centerAnchor = makeVfxPart("SealAnchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(center), colA, Enum.Material.SmoothPlastic, 1, inner)
 	inner.PrimaryPart = centerAnchor
 
-	local disc = makeVfxPart(
-		"SealDisc",
-		Vector3.new(0.08, radius * 2, radius * 2),
-		CFrame.new(center) * CFrame.Angles(0, 0, math.rad(90)),
-		colA,
-		Enum.Material.Glass,
-		0.48,
-		inner
-	)
-	disc.Shape = Enum.PartType.Cylinder
-
-	-- Octagram crossed rune bars
-	for k = 0, 3 do
-		local bar = makeVfxPart(
-			"SealBar_" .. k,
-			Vector3.new(radius * 1.95, 0.10, 0.22),
-			CFrame.new(center + Vector3.new(0, 0.03, 0)) * CFrame.Angles(0, k * math.pi * 0.25, 0),
+	-- Lightweight glowing perimeter ring segments (no flat translucent pancake disc)
+	local segCount = 8
+	for k = 1, segCount do
+		local ang = (k / segCount) * math.pi * 2
+		makeVfxPart(
+			"SealSeg_" .. k,
+			Vector3.new(1.15, 0.12, 0.22),
+			CFrame.new(center + Vector3.new(math.cos(ang) * safeR, 0.04, math.sin(ang) * safeR)) * CFrame.Angles(0, -ang + math.pi * 0.5, 0),
 			if k % 2 == 0 then colA else colB,
-			Enum.Material.SmoothPlastic,
-			0.18,
+			Enum.Material.Neon,
+			0.22,
 			inner
 		)
-		bar.Parent = inner
 	end
 
 	local outer: Model? = nil
@@ -435,15 +426,15 @@ local function buildGroundSeal(center: Vector3, radius: number, colA: Color3, co
 		outMod.Parent = parent
 		local outAnchor = makeVfxPart("OuterAnchor", Vector3.new(0.2, 0.2, 0.2), CFrame.new(center), colB, Enum.Material.SmoothPlastic, 1, outMod)
 		outMod.PrimaryPart = outAnchor
-		local outR = radius * 1.48
+		local outR = safeR * 1.28
 		for k = 0, 5 do
 			local segAng = (k / 6) * math.pi * 2
 			makeVfxPart(
 				"OuterNode_" .. k,
-				Vector3.new(0.55, 0.18, 0.95),
+				Vector3.new(0.55, 0.18, 0.85),
 				CFrame.new(center + Vector3.new(math.cos(segAng) * outR, 0.04, math.sin(segAng) * outR)) * CFrame.Angles(0, -segAng, 0),
 				colB,
-				Enum.Material.Glass,
+				Enum.Material.Neon,
 				0.26,
 				outMod
 			)
@@ -1260,7 +1251,6 @@ function CinematicVFX.BindWildCrateAuras(isLowVFXFn: () -> boolean)
 		auraFolder.Name = "WildCosmicAura"
 		auraFolder.Parent = inst
 
-		local sealRefs = buildGroundSeal(basePos + Vector3.new(0, 0.12, 0), 3.1 * sc, rarCol, theme.primary, isApex, auraFolder)
 		local shardCount = if isApex then 4 else 2
 		local shards: { Part } = {}
 		for i = 1, shardCount do
@@ -1346,15 +1336,7 @@ function CinematicVFX.BindWildCrateAuras(isLowVFXFn: () -> boolean)
 				end
 				local sc = tonumber(entry.crate:GetAttribute("SizeScale")) or 1.6
 				local basePos = Vector3.new(entry.anchor.Position.X, math.max(0.2, entry.anchor.Position.Y - 1.45 * sc), entry.anchor.Position.Z)
-				local innerSeal = entry.seal:FindFirstChild("AstralGroundSeal")
-				if innerSeal and innerSeal:IsA("Model") and innerSeal.PrimaryPart then
-					innerSeal:PivotTo(CFrame.new(basePos + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, now * 0.9, 0))
-				end
-				local outerSeal = entry.seal:FindFirstChild("AstralOuterSeal")
-				if outerSeal and outerSeal:IsA("Model") and outerSeal.PrimaryPart then
-					outerSeal:PivotTo(CFrame.new(basePos + Vector3.new(0, 0.14, 0)) * CFrame.Angles(0, -now * 0.7, 0))
-				end
-				local r = 2.6 * sc
+				local r = math.clamp(2.2 * sc, 2.6, 5.2)
 				for j, sh in ipairs(entry.shards) do
 					local ang = (j / #entry.shards) * math.pi * 2 + now * (if entry.isApex then 1.8 else 1.2)
 					local bob = math.sin(now * 2.4 + j) * 0.45

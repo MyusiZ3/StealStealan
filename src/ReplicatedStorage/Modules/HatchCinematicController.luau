@@ -624,17 +624,15 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	botBar.ZIndex = 20
 	botBar.Parent = root
 
-	-- Glossy Dark-Navy Skip Capsule below Top Bar Right
+	-- Glossy Dark-Navy Skip Capsule (separate TextLabel so UIGradient never darkens text)
 	local skipBtn = Instance.new("TextButton")
 	skipBtn.Name = "SkipButton"
 	skipBtn.AnchorPoint = Vector2.new(1, 0)
 	skipBtn.Position = UDim2.new(1, -22, 0.152, 0)
 	skipBtn.Size = UDim2.fromOffset(112, 38)
 	skipBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	skipBtn.Text = "Skip ▶"
-	skipBtn.TextColor3 = Color3.fromRGB(248, 250, 255)
-	skipBtn.Font = Enum.Font.FredokaOne
-	skipBtn.TextSize = 18
+	skipBtn.Text = ""
+	skipBtn.AutoButtonColor = true
 	skipBtn.ZIndex = 25
 	skipBtn.Parent = root
 	Instance.new("UICorner", skipBtn).CornerRadius = UDim.new(0.5, 0)
@@ -647,126 +645,204 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	skipStroke.Color = Color3.fromRGB(184, 212, 255)
 	skipStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	skipStroke.Parent = skipBtn
+	local skipLbl = Instance.new("TextLabel")
+	skipLbl.Name = "SkipLabel"
+	skipLbl.Size = UDim2.fromScale(1, 1)
+	skipLbl.BackgroundTransparency = 1
+	skipLbl.Text = "Skip ▶"
+	skipLbl.TextColor3 = Color3.new(1, 1, 1)
+	skipLbl.Font = Enum.Font.FredokaOne
+	skipLbl.TextSize = 18
+	skipLbl.Interactable = false
+	skipLbl.ZIndex = 26
+	skipLbl.Parent = skipBtn
 	local skipTextStroke = Instance.new("UIStroke")
-	skipTextStroke.Thickness = 2.0
+	skipTextStroke.Thickness = 2.2
 	skipTextStroke.Color = Color3.fromRGB(10, 14, 24)
-	skipTextStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-	skipTextStroke.Parent = skipBtn
+	skipTextStroke.Parent = skipLbl
 
-	-- Rarity Roulette Strip Overlay (visual-only excitement during Stage 2)
-	local rouletteFrame = Instance.new("Frame")
-	rouletteFrame.Name = "RouletteOverlay"
-	rouletteFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-	rouletteFrame.Position = UDim2.fromScale(0.5, 0.27)
-	rouletteFrame.Size = UDim2.fromScale(0.54, 0.19)
-	rouletteFrame.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
-	rouletteFrame.BackgroundTransparency = 0.16
-	rouletteFrame.BorderSizePixel = 0
-	rouletteFrame.Visible = false
-	rouletteFrame.ZIndex = 12
-	rouletteFrame.Parent = root
-	Instance.new("UICorner", rouletteFrame).CornerRadius = UDim.new(0, 14)
+	-- Compact Metallic Blue Horizontal MUTATION Rolling Reel (Image 3 Style)
+	local rouletteWrap = Instance.new("Frame")
+	rouletteWrap.Name = "MutationReelOverlay"
+	rouletteWrap.AnchorPoint = Vector2.new(0.5, 0.5)
+	rouletteWrap.Position = UDim2.fromScale(0.5, 0.48)
+	rouletteWrap.Size = UDim2.fromScale(0.62, 0.28)
+	rouletteWrap.BackgroundTransparency = 1
+	rouletteWrap.Visible = false
+	rouletteWrap.ZIndex = 14
+	rouletteWrap.Parent = root
 
 	local rouletteSizeClamp = Instance.new("UISizeConstraint")
-	rouletteSizeClamp.MinSize = Vector2.new(300, 112)
-	rouletteSizeClamp.MaxSize = Vector2.new(600, 168)
-	rouletteSizeClamp.Parent = rouletteFrame
+	rouletteSizeClamp.MinSize = Vector2.new(360, 134)
+	rouletteSizeClamp.MaxSize = Vector2.new(580, 168)
+	rouletteSizeClamp.Parent = rouletteWrap
 
-	local rStroke = Instance.new("UIStroke")
-	rStroke.Thickness = 2.6
-	rStroke.Color = primaryCol
-	rStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	rStroke.Parent = rouletteFrame
+	local reelTitlePill = Instance.new("Frame")
+	reelTitlePill.Name = "TitleCrest"
+	reelTitlePill.AnchorPoint = Vector2.new(0.5, 0)
+	reelTitlePill.Position = UDim2.fromScale(0.5, 0)
+	reelTitlePill.Size = UDim2.fromOffset(244, 30)
+	reelTitlePill.BackgroundColor3 = Color3.fromRGB(24, 34, 68)
+	reelTitlePill.BorderSizePixel = 0
+	reelTitlePill.ZIndex = 18
+	reelTitlePill.Parent = rouletteWrap
+	Instance.new("UICorner", reelTitlePill).CornerRadius = UDim.new(0.5, 0)
+	local rtStroke = Instance.new("UIStroke")
+	rtStroke.Thickness = 2.2
+	rtStroke.Color = Color3.fromRGB(98, 212, 255)
+	rtStroke.Parent = reelTitlePill
+
+	local rtPaw = Instance.new("ImageLabel")
+	rtPaw.Size = UDim2.fromOffset(20, 20)
+	rtPaw.Position = UDim2.fromOffset(10, 5)
+	rtPaw.BackgroundTransparency = 1
+	rtPaw.Image = RewardConfig.ICONS.Pets
+	rtPaw.ScaleType = Enum.ScaleType.Fit
+	rtPaw.ZIndex = 19
+	rtPaw.Parent = reelTitlePill
 
 	local rHeader = Instance.new("TextLabel")
-	rHeader.Size = UDim2.fromScale(0.9, 0.20)
-	rHeader.Position = UDim2.fromScale(0.05, 0.04)
+	rHeader.Size = UDim2.new(1, -36, 1, 0)
+	rHeader.Position = UDim2.fromOffset(32, 0)
 	rHeader.BackgroundTransparency = 1
-	rHeader.Text = "ROLLING RARITY..."
-	rHeader.TextColor3 = Color3.fromRGB(190, 202, 224)
-	rHeader.Font = Enum.Font.GothamBold
-	rHeader.TextScaled = true
-	rHeader.ZIndex = 13
-	rHeader.Parent = rouletteFrame
+	rHeader.Text = "Rolling Mutation..."
+	rHeader.TextColor3 = Color3.new(1, 1, 1)
+	rHeader.Font = Enum.Font.FredokaOne
+	rHeader.TextSize = 18
+	rHeader.ZIndex = 19
+	rHeader.Parent = reelTitlePill
+	local rhSt = Instance.new("UIStroke")
+	rhSt.Thickness = 2.2
+	rhSt.Color = Color3.fromRGB(10, 14, 28)
+	rhSt.Parent = rHeader
 
-	local rHighlight = Instance.new("Frame")
-	rHighlight.Name = "HighlightSlot"
-	rHighlight.AnchorPoint = Vector2.new(0.5, 0.5)
-	rHighlight.Position = UDim2.fromScale(0.5, 0.48)
-	rHighlight.Size = UDim2.fromScale(0.38, 0.44)
-	rHighlight.BackgroundColor3 = Color3.fromRGB(28, 34, 52)
-	rHighlight.BackgroundTransparency = 0.20
-	rHighlight.BorderSizePixel = 0
-	rHighlight.ZIndex = 13
-	rHighlight.Parent = rouletteFrame
-	Instance.new("UICorner", rHighlight).CornerRadius = UDim.new(0, 10)
-	local rhStroke = Instance.new("UIStroke")
-	rhStroke.Thickness = 2.0
-	rhStroke.Color = primaryCol
-	rhStroke.Parent = rHighlight
+	local reelBody = Instance.new("Frame")
+	reelBody.Name = "ReelBody"
+	reelBody.AnchorPoint = Vector2.new(0.5, 0)
+	reelBody.Position = UDim2.new(0.5, 0, 0, 26)
+	reelBody.Size = UDim2.new(1, -18, 0, 96)
+	reelBody.BackgroundColor3 = Color3.new(1, 1, 1)
+	reelBody.BorderSizePixel = 0
+	reelBody.ZIndex = 15
+	reelBody.Parent = rouletteWrap
+	Instance.new("UICorner", reelBody).CornerRadius = UDim.new(0, 16)
+	local rbGrad = Instance.new("UIGradient")
+	rbGrad.Rotation = 90
+	rbGrad.Color = ColorSequence.new(Color3.fromRGB(64, 82, 134), Color3.fromRGB(28, 36, 64))
+	rbGrad.Parent = reelBody
+	local rbStroke = Instance.new("UIStroke")
+	rbStroke.Thickness = 2.8
+	rbStroke.Color = Color3.fromRGB(98, 212, 255)
+	rbStroke.Parent = reelBody
 
-	local rPrev = Instance.new("TextLabel")
-	rPrev.Name = "PrevRarityLabel"
-	rPrev.AnchorPoint = Vector2.new(0.5, 0.5)
-	rPrev.Position = UDim2.fromScale(0.16, 0.48)
-	rPrev.Size = UDim2.fromScale(0.28, 0.30)
-	rPrev.BackgroundTransparency = 1
-	rPrev.Text = "EPIC"
-	rPrev.TextTransparency = 0.45
-	rPrev.TextColor3 = Color3.fromRGB(178, 86, 255)
-	rPrev.Font = Enum.Font.FredokaOne
-	rPrev.TextScaled = true
-	rPrev.ZIndex = 14
-	rPrev.Parent = rouletteFrame
+	for _, capX in ipairs({ UDim2.new(0, -10, 0.5, 0), UDim2.new(1, 10, 0.5, 0) }) do
+		local cap = Instance.new("Frame")
+		cap.AnchorPoint = Vector2.new(0.5, 0.5)
+		cap.Position = capX
+		cap.Size = UDim2.fromOffset(36, 36)
+		cap.BackgroundColor3 = Color3.fromRGB(36, 118, 224)
+		cap.BorderSizePixel = 0
+		cap.ZIndex = 19
+		cap.Parent = reelBody
+		Instance.new("UICorner", cap).CornerRadius = UDim.new(0.5, 0)
+		local capSt = Instance.new("UIStroke")
+		capSt.Thickness = 2.2
+		capSt.Color = Color3.fromRGB(148, 232, 255)
+		capSt.Parent = cap
+		local capImg = Instance.new("ImageLabel")
+		capImg.Size = UDim2.fromScale(0.76, 0.76)
+		capImg.Position = UDim2.fromScale(0.12, 0.12)
+		capImg.BackgroundTransparency = 1
+		capImg.Image = RewardConfig.ICONS.Pets
+		capImg.ScaleType = Enum.ScaleType.Fit
+		capImg.ZIndex = 20
+		capImg.Parent = cap
+	end
 
-	local rCurrent = Instance.new("TextLabel")
-	rCurrent.Name = "CurrentRarityLabel"
-	rCurrent.AnchorPoint = Vector2.new(0.5, 0.5)
-	rCurrent.Position = UDim2.fromScale(0.50, 0.48)
-	rCurrent.Size = UDim2.fromScale(0.36, 0.38)
-	rCurrent.BackgroundTransparency = 1
-	rCurrent.Text = "MYTHIC"
-	rCurrent.TextColor3 = primaryCol
-	rCurrent.Font = Enum.Font.FredokaOne
-	rCurrent.TextScaled = true
-	rCurrent.ZIndex = 15
-	rCurrent.Parent = rouletteFrame
-	local rcSt = Instance.new("UIStroke")
-	rcSt.Thickness = 3.0
-	rcSt.Color = Color3.fromRGB(10, 12, 18)
-	rcSt.Parent = rCurrent
+	local reelClip = Instance.new("Frame")
+	reelClip.Name = "ReelClip"
+	reelClip.AnchorPoint = Vector2.new(0.5, 0.5)
+	reelClip.Position = UDim2.fromScale(0.5, 0.5)
+	reelClip.Size = UDim2.new(1, -46, 0, 84)
+	reelClip.BackgroundColor3 = Color3.fromRGB(14, 18, 34)
+	reelClip.BackgroundTransparency = 0.18
+	reelClip.BorderSizePixel = 0
+	reelClip.ClipsDescendants = true
+	reelClip.ZIndex = 16
+	reelClip.Parent = reelBody
+	Instance.new("UICorner", reelClip).CornerRadius = UDim.new(0, 10)
+	local rcStroke = Instance.new("UIStroke")
+	rcStroke.Thickness = 1.8
+	rcStroke.Color = Color3.fromRGB(22, 28, 52)
+	rcStroke.Parent = reelClip
 
-	local rNext = Instance.new("TextLabel")
-	rNext.Name = "NextRarityLabel"
-	rNext.AnchorPoint = Vector2.new(0.5, 0.5)
-	rNext.Position = UDim2.fromScale(0.84, 0.48)
-	rNext.Size = UDim2.fromScale(0.28, 0.30)
-	rNext.BackgroundTransparency = 1
-	rNext.Text = "COSMIC"
-	rNext.TextTransparency = 0.45
-	rNext.TextColor3 = Color3.fromRGB(118, 92, 255)
-	rNext.Font = Enum.Font.FredokaOne
-	rNext.TextScaled = true
-	rNext.ZIndex = 14
-	rNext.Parent = rouletteFrame
+	local reelTrack = Instance.new("Frame")
+	reelTrack.Name = "ReelTrack"
+	reelTrack.AnchorPoint = Vector2.new(0, 0.5)
+	reelTrack.Position = UDim2.new(0.5, -43, 0.5, 0)
+	reelTrack.Size = UDim2.new(0, 2632, 1, 0)
+	reelTrack.BackgroundTransparency = 1
+	reelTrack.ZIndex = 17
+	reelTrack.Parent = reelClip
 
-	local rSub = Instance.new("TextLabel")
-	rSub.Name = "MultiplierLabel"
-	rSub.Size = UDim2.fromScale(0.92, 0.24)
-	rSub.Position = UDim2.fromScale(0.04, 0.73)
-	rSub.BackgroundTransparency = 1
-	rSub.Text = "x5.2  •  1 IN 83"
-	rSub.TextColor3 = Color3.fromRGB(255, 224, 112)
-	rSub.Font = Enum.Font.FredokaOne
-	rSub.TextScaled = true
-	rSub.ZIndex = 14
-	rSub.Parent = rouletteFrame
+	local centerHighlight = Instance.new("Frame")
+	centerHighlight.Name = "CenterSelector"
+	centerHighlight.AnchorPoint = Vector2.new(0.5, 0.5)
+	centerHighlight.Position = UDim2.fromScale(0.5, 0.5)
+	centerHighlight.Size = UDim2.fromOffset(92, 84)
+	centerHighlight.BackgroundTransparency = 1
+	centerHighlight.ZIndex = 21
+	centerHighlight.Parent = reelBody
+	Instance.new("UICorner", centerHighlight).CornerRadius = UDim.new(0, 12)
+	local hlStroke = Instance.new("UIStroke")
+	hlStroke.Thickness = 3.4
+	hlStroke.Color = Color3.fromRGB(108, 224, 255)
+	hlStroke.Parent = centerHighlight
+
+	for _, ptr in ipairs({
+		{ name = "PtrTop", pos = UDim2.new(0.5, 0, 0, -5), txt = "▼" },
+		{ name = "PtrBot", pos = UDim2.new(0.5, 0, 1, 5), txt = "▲" },
+	}) do
+		local pLbl = Instance.new("TextLabel")
+		pLbl.Name = ptr.name
+		pLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		pLbl.Position = ptr.pos
+		pLbl.Size = UDim2.fromOffset(18, 14)
+		pLbl.BackgroundTransparency = 1
+		pLbl.Text = ptr.txt
+		pLbl.TextColor3 = Color3.new(1, 1, 1)
+		pLbl.Font = Enum.Font.FredokaOne
+		pLbl.TextScaled = true
+		pLbl.ZIndex = 22
+		pLbl.Parent = centerHighlight
+		local pSt = Instance.new("UIStroke")
+		pSt.Thickness = 1.8
+		pSt.Color = Color3.fromRGB(16, 28, 56)
+		pSt.Parent = pLbl
+	end
+
+	local reelResultLbl = Instance.new("TextLabel")
+	reelResultLbl.Name = "ReelResultLabel"
+	reelResultLbl.AnchorPoint = Vector2.new(0.5, 0)
+	reelResultLbl.Position = UDim2.new(0.5, 0, 0, 126)
+	reelResultLbl.Size = UDim2.new(1, 0, 0, 22)
+	reelResultLbl.BackgroundTransparency = 1
+	reelResultLbl.Text = "NORMAL  •  x1"
+	reelResultLbl.TextColor3 = Color3.fromRGB(232, 240, 255)
+	reelResultLbl.Font = Enum.Font.FredokaOne
+	reelResultLbl.TextSize = 17
+	reelResultLbl.ZIndex = 18
+	reelResultLbl.Parent = rouletteWrap
+	local rrSt = Instance.new("UIStroke")
+	rrSt.Thickness = 2.2
+	rrSt.Color = Color3.fromRGB(10, 14, 26)
+	rrSt.Parent = reelResultLbl
 
 	-- Top Result Header ("You hatched..." + Huge Pet Name + Glossy Paw Rarity Pill)
 	local resultHeader = Instance.new("Frame")
 	resultHeader.Name = "ResultHeader"
 	resultHeader.AnchorPoint = Vector2.new(0.5, 0)
-	resultHeader.Position = UDim2.fromScale(0.5, 0.146)
+	resultHeader.Position = UDim2.fromScale(0.5, 0.045)
 	resultHeader.Size = UDim2.fromScale(0.58, 0.205)
 	resultHeader.BackgroundTransparency = 1
 	resultHeader.Visible = false
@@ -1032,11 +1108,11 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	infoMetaLbl.ZIndex = 17
 	infoMetaLbl.Parent = piBody
 
-	-- Bottom-Center Glossy Golden-Orange "Continue" Button above Bottom Bar
+	-- Bottom-Center Glossy Golden-Orange "Continue" Button
 	local resultFooter = Instance.new("Frame")
 	resultFooter.Name = "ResultFooter"
 	resultFooter.AnchorPoint = Vector2.new(0.5, 1)
-	resultFooter.Position = UDim2.fromScale(0.5, 0.848)
+	resultFooter.Position = UDim2.fromScale(0.5, 0.935)
 	resultFooter.Size = UDim2.fromOffset(260, 62)
 	resultFooter.BackgroundTransparency = 1
 	resultFooter.Visible = false
@@ -1049,10 +1125,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	continueBtn.Position = UDim2.fromScale(0.5, 1)
 	continueBtn.Size = UDim2.fromOffset(224, 50)
 	continueBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	continueBtn.Text = "Continue"
-	continueBtn.TextColor3 = Color3.new(1, 1, 1)
-	continueBtn.Font = Enum.Font.FredokaOne
-	continueBtn.TextSize = 24
+	continueBtn.Text = ""
+	continueBtn.AutoButtonColor = true
 	continueBtn.ZIndex = 22
 	continueBtn.Parent = resultFooter
 	Instance.new("UICorner", continueBtn).CornerRadius = UDim.new(0.5, 0)
@@ -1065,11 +1139,6 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	cbStroke.Color = Color3.fromRGB(24, 16, 8)
 	cbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	cbStroke.Parent = continueBtn
-	local cbtStroke = Instance.new("UIStroke")
-	cbtStroke.Thickness = 2.6
-	cbtStroke.Color = Color3.fromRGB(24, 16, 8)
-	cbtStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-	cbtStroke.Parent = continueBtn
 
 	local cbGloss = Instance.new("Frame")
 	cbGloss.Size = UDim2.new(0.86, 0, 0.34, 0)
@@ -1081,6 +1150,47 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	cbGloss.ZIndex = 23
 	cbGloss.Parent = continueBtn
 	Instance.new("UICorner", cbGloss).CornerRadius = UDim.new(0.5, 0)
+
+	local cbRow = Instance.new("Frame")
+	cbRow.Size = UDim2.fromScale(1, 1)
+	cbRow.BackgroundTransparency = 1
+	cbRow.Interactable = false
+	cbRow.ZIndex = 24
+	cbRow.Parent = continueBtn
+	do
+		local lay = Instance.new("UIListLayout")
+		lay.FillDirection = Enum.FillDirection.Horizontal
+		lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		lay.VerticalAlignment = Enum.VerticalAlignment.Center
+		lay.Padding = UDim.new(0, 8)
+		lay.SortOrder = Enum.SortOrder.LayoutOrder
+		lay.Parent = cbRow
+	end
+	local cbPaw = Instance.new("ImageLabel")
+	cbPaw.LayoutOrder = 1
+	cbPaw.Size = UDim2.fromOffset(26, 26)
+	cbPaw.BackgroundTransparency = 1
+	cbPaw.Image = RewardConfig.ICONS.Pets
+	cbPaw.ScaleType = Enum.ScaleType.Fit
+	cbPaw.Interactable = false
+	cbPaw.ZIndex = 25
+	cbPaw.Parent = cbRow
+	local cbTxt = Instance.new("TextLabel")
+	cbTxt.LayoutOrder = 2
+	cbTxt.Size = UDim2.fromOffset(0, 32)
+	cbTxt.AutomaticSize = Enum.AutomaticSize.X
+	cbTxt.BackgroundTransparency = 1
+	cbTxt.Text = "Continue"
+	cbTxt.TextColor3 = Color3.new(1, 1, 1)
+	cbTxt.Font = Enum.Font.FredokaOne
+	cbTxt.TextSize = 24
+	cbTxt.Interactable = false
+	cbTxt.ZIndex = 25
+	cbTxt.Parent = cbRow
+	local cbtStroke = Instance.new("UIStroke")
+	cbtStroke.Thickness = 2.6
+	cbtStroke.Color = Color3.fromRGB(24, 16, 8)
+	cbtStroke.Parent = cbTxt
 
 	for _, sp in ipairs({
 		{ name = "ContinueSparkL1", pos = UDim2.fromOffset(6, 4), rot = -28, sz = UDim2.fromOffset(10, 16) },
@@ -1112,13 +1222,10 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 		topBar = topBar,
 		botBar = botBar,
 		skipBtn = skipBtn,
-		rouletteFrame = rouletteFrame,
-		rStroke = rStroke,
-		rhStroke = rhStroke,
-		rPrev = rPrev,
-		rCurrent = rCurrent,
-		rNext = rNext,
-		rSub = rSub,
+		rouletteWrap = rouletteWrap,
+		reelTrack = reelTrack,
+		hlStroke = hlStroke,
+		reelResultLbl = reelResultLbl,
 		resultHeader = resultHeader,
 		resScale = resScale,
 		petNameLbl = petNameLbl,
@@ -1356,7 +1463,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	local ok, err = pcall(function()
 		local spec = AnimalConfig.GetById(params.speciesId)
 		local variantIdx = params.variant or (if spec then ((spec.indexNumber % 3) + 1) else 1)
-		local sc = math.clamp(tonumber(params.sizeScale) or GameConfig.ComputeCrateScale(rarity), 0.95, 2.25)
+		local sc = math.clamp(tonumber(params.sizeScale) or GameConfig.ComputeCrateScale(rarity), 0.90, 1.38)
 		local pedestalBasePos = STAGE_ORIGIN + Vector3.new(0, PEDESTAL_TOP_REL_Y, 0)
 		local crateCF = CFrame.new(pedestalBasePos) * CFrame.Angles(0, math.rad(165), 0)
 
@@ -1446,43 +1553,124 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			return
 		end
 
-		-- PHASE 2: Rarity Roulette Push-In Pan (Visual-Only, Always Stops on Exact Server Rarity)
-		ui.rouletteFrame.Visible = true
-		local order = GameConfig.RARITY_ORDER
-		local stepsTotal = profile.rouletteSteps
-		local rouDur = profile.rouletteDur
+		-- PHASE 2: Horizontal MUTATION Rolling Reel (Visual-Only, Always Locks onto Server Mutation)
+		local totalCards = 28
+		local winIdx = 23
+		local stride = 94
+		local actualMut = tostring(params.mutation or "None")
+		if not (GameConfig.MUTATIONS :: any)[actualMut] then
+			actualMut = "None"
+		end
+
+		local mutPool: { string } = {}
+		for _, mId in ipairs(GameConfig.MUTATION_ORDER) do
+			if mId ~= "None" then
+				table.insert(mutPool, mId)
+			end
+		end
+		table.insert(mutPool, "None")
+
+		local reelSequence: { string } = {}
+		ui.reelTrack:ClearAllChildren()
+		for i = 1, totalCards do
+			local mId = if i == winIdx then actualMut else mutPool[((i * 5 + tier) % #mutPool) + 1]
+			table.insert(reelSequence, mId)
+			local mDef = (GameConfig.MUTATIONS :: any)[mId] or GameConfig.MUTATIONS.None
+			local mCol: Color3 = mDef.color or Color3.fromRGB(210, 220, 232)
+
+			local card = Instance.new("Frame")
+			card.Name = "MutCard_" .. i
+			card.Position = UDim2.fromOffset((i - 1) * stride, 3)
+			card.Size = UDim2.fromOffset(86, 78)
+			card.BackgroundColor3 = Color3.new(1, 1, 1)
+			card.BorderSizePixel = 0
+			card.ZIndex = 17
+			card.Parent = ui.reelTrack
+			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+			local cGrad = Instance.new("UIGradient")
+			cGrad.Rotation = 90
+			cGrad.Color = ColorSequence.new(mCol:Lerp(Color3.new(1, 1, 1), 0.14), mCol:Lerp(Color3.fromRGB(16, 18, 28), 0.34))
+			cGrad.Parent = card
+			local cSt = Instance.new("UIStroke")
+			cSt.Thickness = 2.0
+			cSt.Color = mCol:Lerp(Color3.new(1, 1, 1), 0.35)
+			cSt.Parent = card
+
+			local gloss = Instance.new("Frame")
+			gloss.Size = UDim2.new(0.88, 0, 0.30, 0)
+			gloss.Position = UDim2.fromScale(0.06, 0.06)
+			gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+			gloss.BackgroundTransparency = 0.74
+			gloss.BorderSizePixel = 0
+			gloss.ZIndex = 18
+			gloss.Parent = card
+			Instance.new("UICorner", gloss).CornerRadius = UDim.new(0, 6)
+
+			local cPaw = Instance.new("ImageLabel")
+			cPaw.Size = UDim2.fromOffset(32, 32)
+			cPaw.Position = UDim2.new(0.5, -16, 0, 8)
+			cPaw.BackgroundTransparency = 1
+			cPaw.Image = RewardConfig.ICONS.Pets
+			cPaw.ScaleType = Enum.ScaleType.Fit
+			cPaw.ZIndex = 18
+			cPaw.Parent = card
+
+			local cLbl = Instance.new("TextLabel")
+			cLbl.Size = UDim2.new(1, -6, 0, 18)
+			cLbl.Position = UDim2.new(0, 3, 1, -34)
+			cLbl.BackgroundTransparency = 1
+			cLbl.Text = tostring(mDef.label or mId)
+			cLbl.TextColor3 = Color3.new(1, 1, 1)
+			cLbl.Font = Enum.Font.FredokaOne
+			cLbl.TextSize = 13
+			cLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			cLbl.ZIndex = 19
+			cLbl.Parent = card
+			local clSt = Instance.new("UIStroke")
+			clSt.Thickness = 1.8
+			clSt.Color = Color3.fromRGB(10, 12, 18)
+			clSt.Parent = cLbl
+
+			local mLbl = Instance.new("TextLabel")
+			mLbl.Size = UDim2.new(1, -6, 0, 14)
+			mLbl.Position = UDim2.new(0, 3, 1, -16)
+			mLbl.BackgroundTransparency = 1
+			mLbl.Text = "x" .. FormatUtil.Multiplier(mDef.multiplier or 1)
+			mLbl.TextColor3 = Color3.fromRGB(255, 236, 142)
+			mLbl.Font = Enum.Font.FredokaOne
+			mLbl.TextSize = 11
+			mLbl.ZIndex = 19
+			mLbl.Parent = card
+			local mlSt = Instance.new("UIStroke")
+			mlSt.Thickness = 1.5
+			mlSt.Color = Color3.fromRGB(10, 12, 18)
+			mlSt.Parent = mLbl
+		end
+
+		ui.rouletteWrap.Visible = true
+		local rouDur = math.max(1.85, profile.rouletteDur)
 		local rouStart = os.clock()
-		local nextTickAt = 0
-		local stepIdx = 0
+		local startIdxFloat = 4.0
+		local lastCenterIdx = -1
 
 		while not aborted and (os.clock() - rouStart) < rouDur do
 			local el = os.clock() - rouStart
 			local a = math.clamp(el / rouDur, 0, 1)
-			if el >= nextTickAt then
-				stepIdx += 1
-				local interval = 0.045 + math.pow(a, 2.2) * 0.19
-				nextTickAt = el + interval
-				local baseIdx = ((stepIdx * 3 + tier - 1) % #order) + 1
-				local isLocked = (stepIdx >= stepsTotal or a > 0.90)
-				local curIdx = if isLocked then tier else baseIdx
-				local prevRarity = order[if curIdx > 1 then curIdx - 1 else #order]
-				local shownRarity = order[curIdx] or rarity
-				local nextRarity = order[if curIdx < #order then curIdx + 1 else 1]
-				local shownCol = (GameConfig.RARITY_COLORS :: any)[shownRarity] or rarCol
-				local prevCol = (GameConfig.RARITY_COLORS :: any)[prevRarity] or shownCol
-				local nextCol = (GameConfig.RARITY_COLORS :: any)[nextRarity] or shownCol
-				local multVal = (GameConfig.RARITY_RESISTANCE_MULT :: any)[shownRarity] or 1.0
-				local oddsDen = GameConfig.ComputePullOddsDenominator(shownRarity, if shownRarity == rarity then params.mutation else nil)
-				ui.rPrev.Text = string.upper(prevRarity)
-				ui.rPrev.TextColor3 = prevCol
-				ui.rCurrent.Text = string.upper(shownRarity)
-				ui.rCurrent.TextColor3 = shownCol
-				ui.rNext.Text = string.upper(nextRarity)
-				ui.rNext.TextColor3 = nextCol
-				ui.rStroke.Color = shownCol
-				ui.rhStroke.Color = shownCol
-				ui.rSub.Text = string.format("x%s  •  1 IN %s", tostring(multVal), FormatUtil.Number(oddsDen))
-				playSFX(SoundConfig.SFX.LassoPullTick, 0.52 + a * 0.35, 0.9 + a * 0.45, activeSounds)
+			local easeSpin = 1 - math.pow(1 - a, 3.4)
+			local curIdxFloat = startIdxFloat + (winIdx - startIdxFloat) * easeSpin
+			local centerX = math.round((curIdxFloat - 1) * stride + 43)
+			ui.reelTrack.Position = UDim2.new(0.5, -centerX, 0.5, 0)
+
+			local curIdx = math.clamp(math.round(curIdxFloat), 1, totalCards)
+			if curIdx ~= lastCenterIdx then
+				lastCenterIdx = curIdx
+				local mId = reelSequence[curIdx]
+				local mDef = (GameConfig.MUTATIONS :: any)[mId] or GameConfig.MUTATIONS.None
+				local mCol: Color3 = mDef.color or Color3.fromRGB(108, 224, 255)
+				ui.hlStroke.Color = mCol:Lerp(Color3.new(1, 1, 1), 0.25)
+				ui.reelResultLbl.Text = string.upper(tostring(mDef.label or mId)) .. "  •  x" .. FormatUtil.Multiplier(mDef.multiplier or 1)
+				ui.reelResultLbl.TextColor3 = mCol:Lerp(Color3.new(1, 1, 1), 0.28)
+				playSFX(SoundConfig.SFX.LassoPullTick, 0.52 + a * 0.30, 0.88 + a * 0.48, activeSounds)
 			end
 
 			local sweepA = 1 - math.pow(1 - a, 2.2)
@@ -1506,16 +1694,28 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			RunService.RenderStepped:Wait()
 		end
 
+		if not aborted then
+			ui.reelTrack.Position = UDim2.new(0.5, -((winIdx - 1) * stride + 43), 0.5, 0)
+			local lockT0 = os.clock()
+			while not aborted and (os.clock() - lockT0) < 0.24 do
+				stepArenaAndDOF(pedestalBasePos + Vector3.new(math.sin(0.24) * 11.6, 4.1, math.cos(0.24) * 11.6), pedestalBasePos + Vector3.new(0, 1.65 * sc, 0))
+				RunService.RenderStepped:Wait()
+			end
+		end
+
 		if tempCrate and tempCrate.Parent then
 			tempCrate:Destroy()
 			tempCrate = nil
 		end
-		ui.rouletteFrame.Visible = false
+		ui.rouletteWrap.Visible = false
 		if aborted then
 			return
 		end
 
-		-- PHASE 3: Pet Clone Reveal + Rarity VFX + Result Header
+		-- PHASE 3: Pet Clone Reveal + Retract Black Bars Cleanly + Rarity VFX + Result UI
+		TweenService:Create(ui.topBar, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, -0.14) }):Play()
+		TweenService:Create(ui.botBar, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 1.00) }):Play()
+		TweenService:Create(ui.skipBtn, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(1, -22, 0.032, 0) }):Play()
 		ui.impactFlash.BackgroundTransparency = 0.12
 		TweenService:Create(ui.impactFlash, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 		playSFX(SoundConfig.SFX.CratePop, 1.0, 1.0, activeSounds)

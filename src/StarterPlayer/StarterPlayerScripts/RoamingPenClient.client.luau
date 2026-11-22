@@ -24,10 +24,13 @@ RarityEffects.BindWorldCrateEffects()
 
 local localPlayer = Players.LocalPlayer
 
+type PetAIState = "Idle" | "Walk" | "Run" | "Fly" | "Play"
+
 type RoamingEntity = {
 	uid: string,
 	plotIndex: number,
 	model: Model,
+	archetype: string,
 	isRainbow: boolean,
 	isScrambled: boolean,
 	orbitParts: { { part: BasePart, radius: number, phase: number, y: number } },
@@ -37,6 +40,10 @@ type RoamingEntity = {
 	speed: number,
 	waitUntil: number,
 	phase: number,
+	aiState: PetAIState,
+	stateEndsAt: number,
+	flyAlt: number,
+	targetFlyAlt: number,
 	paddockCF: CFrame,
 	topY: number,
 	halfZ: number,
@@ -133,6 +140,46 @@ local function computeEntityGroundCFrame(plotIndex: number, paddockCF: CFrame, l
 	local surfaceY = getCachedPaddockSurfaceY(plotIndex, paddockCF, localX, topY, localZ)
 	local rotOnly = paddockCF - paddockCF.Position
 	return CFrame.new(basePos.X, surfaceY + hopY - footBotRel, basePos.Z) * rotOnly * CFrame.Angles(0, yaw, 0)
+end
+
+local FLY_PREFERRED_ARCHETYPES: { [string]: boolean } = {
+	WingedDrake = true,
+	EasternSerpent = true,
+	AquaticPlesiosaur = true,
+}
+
+local function pickRandomPetState(ent: RoamingEntity, now: number)
+	local flyWeight = if FLY_PREFERRED_ARCHETYPES[ent.archetype] then 32 else 14
+	local roll = math.random(1, 100)
+	if roll <= flyWeight then
+		ent.aiState = "Fly"
+		ent.stateEndsAt = now + (math.random(34, 72) * 0.1)
+		ent.speed = math.random(55, 88) * 0.1
+		ent.targetFlyAlt = math.random(22, 50) * 0.1
+		ent.targetPos = randomLocalPaddockPos(ent.topY, ent.halfZ)
+	elseif roll <= flyWeight + 24 then
+		ent.aiState = "Idle"
+		ent.stateEndsAt = now + (math.random(20, 52) * 0.1)
+		ent.speed = 0
+		ent.targetFlyAlt = 0
+	elseif roll <= flyWeight + 56 then
+		ent.aiState = "Walk"
+		ent.stateEndsAt = now + (math.random(28, 64) * 0.1)
+		ent.speed = math.random(36, 62) * 0.1
+		ent.targetFlyAlt = 0
+		ent.targetPos = randomLocalPaddockPos(ent.topY, ent.halfZ)
+	elseif roll <= flyWeight + 78 then
+		ent.aiState = "Run"
+		ent.stateEndsAt = now + (math.random(18, 38) * 0.1)
+		ent.speed = math.random(76, 108) * 0.1
+		ent.targetFlyAlt = 0
+		ent.targetPos = randomLocalPaddockPos(ent.topY, ent.halfZ)
+	else
+		ent.aiState = "Play"
+		ent.stateEndsAt = now + (math.random(18, 34) * 0.1)
+		ent.speed = 0
+		ent.targetFlyAlt = 0
+	end
 end
 
 -- Deterministic 6x5 grid across dynamic OpenPaddockFloor supporting up to 30 hatching crates neatly
@@ -258,10 +305,12 @@ local function rebuildEntities(forceReset: boolean?)
 									end
 								end
 
+								local initNow = os.clock()
 								local newEnt: RoamingEntity = {
 									uid = animal.uid,
 									plotIndex = plotData.plotIndex,
 									model = model,
+									archetype = tostring(model:GetAttribute("Archetype") or ""),
 									isRainbow = (animal.mutation == "Rainbow"),
 									isScrambled = (animal.mutation == "Scrambled"),
 									orbitParts = entOrbits,
@@ -269,13 +318,20 @@ local function rebuildEntities(forceReset: boolean?)
 									targetPos = randomLocalPaddockPos(paddockTopY, paddockHalfZ),
 									yaw = initYaw,
 									speed = math.random(4, 7),
-									waitUntil = os.clock() + (idx * 0.2),
-									phase = idx * 0.9,
+									waitUntil = initNow + (idx * 0.2),
+									phase = idx * 0.9 + math.random() * 2.5,
+									aiState = "Idle",
+									stateEndsAt = initNow,
+									flyAlt = 0,
+									targetFlyAlt = 0,
 									paddockCF = paddockCF,
 									topY = paddockTopY,
 									halfZ = paddockHalfZ,
 									footBotRel = footBotRel,
 								}
+								pickRandomPetState(newEnt, initNow)
+								-- Stagger initial switch times across pets in the same cage
+								newEnt.stateEndsAt = initNow + 0.8 + math.random() * 4.2
 								activeEntitiesByUid[animal.uid] = newEnt
 								table.insert(activeEntities, newEnt)
 							end
@@ -1199,25 +1255,42 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	for _, ent in ipairs(activeEntities) do
 		if ent.model and ent.model.Parent then
+			if now >= ent.stateEndsAt then
+				pickRandomPetState(ent, now)
+			end
+
+			ent.flyAlt += (ent.targetFlyAlt - ent.flyAlt) * math.min(1, dt * 3.2)
+
 			local delta = ent.targetPos - ent.pos
 			local horiz = Vector3.new(delta.X, 0, delta.Z)
 			local dist = horiz.Magnitude
 
 			local isVoxelRig = (ent.model:GetAttribute("VoxelRig") == true)
+			local wantsMove = (ent.aiState == "Walk" or ent.aiState == "Run" or ent.aiState == "Fly")
 			local isMoving = false
-			local hopY = 0
-			if now >= ent.waitUntil and dist > 0.6 then
+			if wantsMove and dist > 0.6 then
 				isMoving = true
 				local step = math.min(dist, ent.speed * dt)
 				local dir = horiz.Unit
 				ent.pos += dir * step
 				ent.yaw = math.atan2(-dir.X, -dir.Z)
-				hopY = if isVoxelRig then 0 else math.abs(math.sin(now * 9 + ent.phase)) * 0.55
-			elseif dist <= 0.6 then
-				ent.waitUntil = now + math.random(10, 28) / 10
+			elseif wantsMove and dist <= 0.6 then
 				ent.targetPos = randomLocalPaddockPos(ent.topY, ent.halfZ)
-			else
-				hopY = if isVoxelRig then 0 else math.abs(math.sin(now * 3 + ent.phase)) * 0.05
+			end
+
+			local hopY = ent.flyAlt
+			if ent.flyAlt > 0.35 then
+				hopY += math.sin(now * 2.8 + ent.phase) * 0.25
+			elseif ent.aiState == "Play" then
+				hopY += math.abs(math.sin(now * 7.2 + ent.phase)) * (if isVoxelRig then 0.24 else 0.72)
+			elseif not isVoxelRig then
+				if ent.aiState == "Run" and isMoving then
+					hopY += math.abs(math.sin(now * 12.0 + ent.phase)) * 0.72
+				elseif ent.aiState == "Walk" and isMoving then
+					hopY += math.abs(math.sin(now * 8.5 + ent.phase)) * 0.48
+				else
+					hopY += math.abs(math.sin(now * 2.8 + ent.phase)) * 0.06
+				end
 			end
 
 			local entDist = (ent.paddockCF.Position - camPos).Magnitude
@@ -1229,10 +1302,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 
 			if isVoxelRig then
-				VoxelPets.StepRig(ent.model, if isMoving then "Walk" else "Idle", now, ent.phase)
+				local rigMode: VoxelPets.AnimMode = if ent.aiState == "Fly" or ent.flyAlt > 0.35
+					then "Fly"
+					elseif ent.aiState == "Run" and isMoving then "Ride"
+					elseif ent.aiState == "Walk" and isMoving then "Walk"
+					elseif ent.aiState == "Play" then "StressTest"
+					else "Idle"
+				VoxelPets.StepRig(ent.model, rigMode, now, ent.phase)
 			end
 
-			local worldCF = computeEntityGroundCFrame(ent.plotIndex, ent.paddockCF, ent.pos.X, ent.topY, ent.pos.Z, hopY, ent.yaw, ent.footBotRel)
+			local extraYaw = if ent.aiState == "Play" then math.sin(now * 3.6 + ent.phase) * 0.28 else 0
+			local worldCF = computeEntityGroundCFrame(ent.plotIndex, ent.paddockCF, ent.pos.X, ent.topY, ent.pos.Z, hopY, ent.yaw + extraYaw, ent.footBotRel)
 			if ent.isScrambled and not currentSettings.lowVFX then
 				worldCF = worldCF * CFrame.new(math.sin(now * 38 + ent.phase) * 0.08, 0, math.cos(now * 43) * 0.08)
 			end
