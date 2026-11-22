@@ -1,19 +1,21 @@
 --!strict
 -- LeaderboardService.luau
 -- Global OrderedDataStore Leaderboard for Top 100 Money/s ($/s), Top 100 Speed, and Top 100 Playtime.
--- Refreshes every 5 minutes (300 seconds) + initial server startup load.
+-- Refreshes every 10 minutes (600 seconds) + initial server startup load & player join/leave sync.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
+local AnimalConfig = require(ReplicatedStorage.Config.AnimalConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
 
 local LeaderboardService = {}
 
-local REFRESH_INTERVAL = 300 -- 5 minutes
+local REFRESH_INTERVAL = 600 -- 10 minutes
 local MAX_ENTRIES = 100
 
 local moneyStore: OrderedDataStore? = nil
@@ -68,12 +70,16 @@ local function cacheUsername(userId: number, name: string)
 	usernameCache[userId] = name
 end
 
+local function getServerNow(): number
+	return math.floor(Workspace:GetServerTimeNow())
+end
+
 local cachedPayload: LeaderboardPayload = {
 	moneyPerSec = {},
 	speed = {},
 	playtime = {},
-	nextRefreshAt = os.time() + REFRESH_INTERVAL,
-	updatedAt = os.time(),
+	nextRefreshAt = getServerNow() + REFRESH_INTERVAL,
+	updatedAt = getServerNow(),
 }
 
 -- Monotonically-preserving log10 encoding so numbers up to 1e308 fit cleanly in OrderedDataStore signed int64
@@ -114,8 +120,57 @@ end
 
 local function getPlayerSessionPlaytime(player: Player, profile: any): number
 	local baseTime = (profile.analyticsMeta and profile.analyticsMeta.totalPlaytimeSeconds) or 0
-	local joined = sessionJoinAt[player.UserId] or os.time()
-	return math.max(0, baseTime + math.max(0, os.time() - joined))
+	local joined = sessionJoinAt[player.UserId] or getServerNow()
+	return math.max(0, baseTime + math.max(0, getServerNow() - joined))
+end
+
+local function computeAuthoritativeIncomePerSec(player: Player, profile: any): number
+	local attrInc = tonumber(player:GetAttribute("IncomePerSec"))
+	if attrInc and attrInc > 0 then
+		return math.floor(attrInc)
+	end
+	local baseSum = 0
+	if type(profile.roamingAnimalUids) == "table" and type(profile.inventoryAnimals) == "table" then
+		for _, uid in ipairs(profile.roamingAnimalUids) do
+			local animal = profile.inventoryAnimals[uid]
+			if animal then
+				baseSum += AnimalConfig.ComputeIncomePerSec(animal)
+			end
+		end
+	end
+	local cashMultAttr = tonumber(player:GetAttribute("CashMult"))
+	local cashMult = if cashMultAttr and cashMultAttr > 0 then cashMultAttr else 1.0
+	return math.max(0, math.floor(baseSum * cashMult))
+end
+
+local function computeAuthoritativeSpeed(player: Player, profile: any): number
+	local rawSpd = math.max(0, tonumber(profile.speedStat) or 0)
+	local effSpd = math.max(0, tonumber(player:GetAttribute("EffectiveSpeedStat")) or 0)
+	return math.floor(math.max(rawSpd, effSpd))
+end
+
+local function writePlayerStatsToStores(player: Player, profile: any): (number, number, number)
+	local incomePerSec = computeAuthoritativeIncomePerSec(player, profile)
+	local spd = computeAuthoritativeSpeed(player, profile)
+	local pTime = getPlayerSessionPlaytime(player, profile)
+
+	local key = tostring(player.UserId)
+	if moneyStore then
+		pcall(function()
+			moneyStore:SetAsync(key, encodeLogValue(incomePerSec))
+		end)
+	end
+	if speedStore then
+		pcall(function()
+			speedStore:SetAsync(key, encodeLogValue(spd))
+		end)
+	end
+	if playtimeStore then
+		pcall(function()
+			playtimeStore:SetAsync(key, math.floor(pTime))
+		end)
+	end
+	return incomePerSec, spd, pTime
 end
 
 local function fetchTop100FromStore(
@@ -150,16 +205,13 @@ local function fetchTop100FromStore(
 		end
 	end
 
-	-- Merge live online players so current players always reflect up-to-date values
+	-- Merge live online players authoritatively so Top Money & Top Speed always match live server stats
 	for uid, info in pairs(liveMap) do
-		local existing = byUser[uid]
-		if not existing or info.value >= existing.value then
-			byUser[uid] = {
-				userId = uid,
-				username = info.username,
-				value = info.value,
-			}
-		end
+		byUser[uid] = {
+			userId = uid,
+			username = info.username,
+			value = info.value,
+		}
 	end
 
 	local list: { LeaderboardEntry } = {}
@@ -180,56 +232,50 @@ local function fetchTop100FromStore(
 	return list
 end
 
+local refreshInProgress = false
+
 function LeaderboardService.RefreshGlobalLeaderboards()
-	local liveMoney: { [number]: { username: string, value: number } } = {}
-	local liveSpeed: { [number]: { username: string, value: number } } = {}
-	local livePlaytime: { [number]: { username: string, value: number } } = {}
+	if refreshInProgress then
+		return
+	end
+	refreshInProgress = true
 
-	for _, player in ipairs(Players:GetPlayers()) do
-		local profile = DataService.GetProfile(player)
-		if profile then
-			cacheUsername(player.UserId, player.Name)
-			local incomePerSec = math.max(0, math.floor(tonumber(player:GetAttribute("IncomePerSec")) or 0))
-			local spd = profile.speedStat or 0
-			local pTime = getPlayerSessionPlaytime(player, profile)
+	local ok, err = pcall(function()
+		local liveMoney: { [number]: { username: string, value: number } } = {}
+		local liveSpeed: { [number]: { username: string, value: number } } = {}
+		local livePlaytime: { [number]: { username: string, value: number } } = {}
 
-			liveMoney[player.UserId] = { username = player.Name, value = incomePerSec }
-			liveSpeed[player.UserId] = { username = player.Name, value = spd }
-			livePlaytime[player.UserId] = { username = player.Name, value = pTime }
-
-			local key = tostring(player.UserId)
-			if moneyStore then
-				pcall(function()
-					moneyStore:SetAsync(key, encodeLogValue(incomePerSec))
-				end)
-			end
-			if speedStore then
-				pcall(function()
-					speedStore:SetAsync(key, encodeLogValue(spd))
-				end)
-			end
-			if playtimeStore then
-				pcall(function()
-					playtimeStore:SetAsync(key, math.floor(pTime))
-				end)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local profile = DataService.GetProfile(player)
+			if profile then
+				cacheUsername(player.UserId, player.Name)
+				local incomePerSec, spd, pTime = writePlayerStatsToStores(player, profile)
+				liveMoney[player.UserId] = { username = player.Name, value = incomePerSec }
+				liveSpeed[player.UserId] = { username = player.Name, value = spd }
+				livePlaytime[player.UserId] = { username = player.Name, value = pTime }
 			end
 		end
+
+		local moneyList = fetchTop100FromStore(moneyStore, true, liveMoney)
+		local speedList = fetchTop100FromStore(speedStore, true, liveSpeed)
+		local playList = fetchTop100FromStore(playtimeStore, false, livePlaytime)
+
+		local now = getServerNow()
+		cachedPayload = {
+			moneyPerSec = moneyList,
+			speed = speedList,
+			playtime = playList,
+			nextRefreshAt = now + REFRESH_INTERVAL,
+			updatedAt = now,
+		}
+
+		Remotes.Get("LeaderboardSync"):FireAllClients(cachedPayload)
+	end)
+
+	refreshInProgress = false
+	if not ok then
+		warn("[LeaderboardService] Refresh failed:", err)
 	end
-
-	local moneyList = fetchTop100FromStore(moneyStore, true, liveMoney)
-	local speedList = fetchTop100FromStore(speedStore, true, liveSpeed)
-	local playList = fetchTop100FromStore(playtimeStore, false, livePlaytime)
-
-	local now = os.time()
-	cachedPayload = {
-		moneyPerSec = moneyList,
-		speed = speedList,
-		playtime = playList,
-		nextRefreshAt = now + REFRESH_INTERVAL,
-		updatedAt = now,
-	}
-
-	Remotes.Get("LeaderboardSync"):FireAllClients(cachedPayload)
 end
 
 function LeaderboardService.SendToPlayer(player: Player)
@@ -237,21 +283,31 @@ function LeaderboardService.SendToPlayer(player: Player)
 end
 
 function LeaderboardService.OnPlayerReady(player: Player)
-	sessionJoinAt[player.UserId] = os.time()
+	sessionJoinAt[player.UserId] = getServerNow()
 	cacheUsername(player.UserId, player.Name)
-	task.defer(function()
-		task.wait(0.8)
+	-- Send current cache immediately if non-empty, then ensure live stats are synced once Plot & Speed attributes settle
+	if #cachedPayload.moneyPerSec > 0 or #cachedPayload.speed > 0 then
+		LeaderboardService.SendToPlayer(player)
+	end
+	task.delay(2.0, function()
 		if not player.Parent then
 			return
 		end
-		local hasPlayer = false
+		local hasMoney = false
 		for _, e in ipairs(cachedPayload.moneyPerSec) do
 			if e.userId == player.UserId then
-				hasPlayer = true
+				hasMoney = true
 				break
 			end
 		end
-		if #cachedPayload.moneyPerSec == 0 or not hasPlayer then
+		local hasSpeed = false
+		for _, e in ipairs(cachedPayload.speed) do
+			if e.userId == player.UserId then
+				hasSpeed = true
+				break
+			end
+		end
+		if #cachedPayload.moneyPerSec == 0 or #cachedPayload.speed == 0 or not hasMoney or not hasSpeed then
 			LeaderboardService.RefreshGlobalLeaderboards()
 		else
 			LeaderboardService.SendToPlayer(player)
@@ -261,16 +317,26 @@ end
 
 function LeaderboardService.Init()
 	Players.PlayerAdded:Connect(function(player)
-		sessionJoinAt[player.UserId] = os.time()
+		sessionJoinAt[player.UserId] = getServerNow()
 		cacheUsername(player.UserId, player.Name)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
-		sessionJoinAt[player.UserId] = nil
+		local profile = DataService.GetProfile(player)
+		if profile then
+			task.spawn(function()
+				writePlayerStatsToStores(player, profile)
+				sessionJoinAt[player.UserId] = nil
+			end)
+		else
+			sessionJoinAt[player.UserId] = nil
+		end
 	end)
 
-	-- Refresh global leaderboards every 5 minutes (300s)
+	-- Initial global fetch on startup + sync every 10 minutes (600s)
 	task.spawn(function()
+		task.wait(3)
+		LeaderboardService.RefreshGlobalLeaderboards()
 		while true do
 			task.wait(REFRESH_INTERVAL)
 			LeaderboardService.RefreshGlobalLeaderboards()

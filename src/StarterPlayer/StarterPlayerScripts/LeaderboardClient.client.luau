@@ -1,7 +1,7 @@
 --!strict
 -- LeaderboardClient.client.luau
--- Renders up to 100 entries on each of the 3 3D Hub Leaderboards (Top Rebirths, Top Speed, Top Playtime)
--- with avatar thumbnails, rank badges, formatted values, and 5-minute refresh countdown.
+-- Renders up to 100 entries on each of the 3 3D Hub Leaderboards (Top Money/s, Top Speed, Top Playtime)
+-- with avatar thumbnails, rank badges, formatted values, StreamingEnabled re-render recovery, and 10-minute refresh countdown.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,7 +11,10 @@ local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local currentPayload: any = nil
-local nextRefreshAt = os.time() + 300
+local nextRefreshAt = math.floor(Workspace:GetServerTimeNow()) + 600
+local renderedScrollByBoard: { [string]: ScrollingFrame } = {}
+local renderedPayloadSeq = 0
+local payloadSeq = 0
 
 local function formatPlaytime(seconds: number): string
 	local s = math.max(0, math.floor(seconds))
@@ -43,8 +46,10 @@ local function populateBoard(boardName: string, entries: { any }, iconStr: strin
 	local gui = if screenPart then screenPart:FindFirstChild("BoardGui") else nil
 	local scroll = if gui then gui:FindFirstChild("ScrollList", true) else nil
 	if not scroll or not scroll:IsA("ScrollingFrame") then
+		renderedScrollByBoard[boardName] = nil
 		return
 	end
+	renderedScrollByBoard[boardName] = scroll
 
 	for _, ch in ipairs(scroll:GetChildren()) do
 		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then
@@ -183,6 +188,7 @@ local function renderAllBoards()
 	if type(currentPayload) ~= "table" then
 		return
 	end
+	renderedPayloadSeq = payloadSeq
 	populateBoard("TopMoneyBoard", currentPayload.moneyPerSec or {}, "💵", Color3.fromRGB(28, 162, 62), function(v)
 		return "$" .. FormatUtil.Number(v) .. "/s"
 	end)
@@ -199,13 +205,14 @@ Remotes.Get("LeaderboardSync").OnClientEvent:Connect(function(payload)
 		return
 	end
 	currentPayload = payload
+	payloadSeq += 1
 	if type(payload.nextRefreshAt) == "number" then
 		nextRefreshAt = payload.nextRefreshAt
 	end
 	renderAllBoards()
 end)
 
--- Update "Updates in: MM:SS" footer every second
+-- Update "Updates in: MM:SS" footer every second + recover boards after StreamingEnabled stream-in
 local accum = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	accum += dt
@@ -217,7 +224,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local wall = if hub then hub:FindFirstChild("LeaderboardWall") else nil
 	if not wall then return end
 
-	local rem = math.max(0, nextRefreshAt - os.time())
+	local needsRender = false
+	local rem = math.max(0, nextRefreshAt - math.floor(Workspace:GetServerTimeNow()))
 	local txt = string.format("Top 100 • Updates in %d:%02d", math.floor(rem / 60), rem % 60)
 	for _, bName in ipairs({ "TopMoneyBoard", "TopSpeedBoard", "TopPlaytimeBoard" }) do
 		local bm = wall:FindFirstChild(bName)
@@ -227,5 +235,16 @@ RunService.Heartbeat:Connect(function(dt: number)
 		if foot and foot:IsA("TextLabel") then
 			foot.Text = txt
 		end
+		if type(currentPayload) == "table" and bg then
+			local scroll = bg:FindFirstChild("ScrollList", true)
+			if scroll and scroll:IsA("ScrollingFrame") then
+				if renderedScrollByBoard[bName] ~= scroll or renderedPayloadSeq ~= payloadSeq then
+					needsRender = true
+				end
+			end
+		end
+	end
+	if needsRender then
+		renderAllBoards()
 	end
 end)

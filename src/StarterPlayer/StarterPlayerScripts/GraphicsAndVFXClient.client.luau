@@ -397,8 +397,17 @@ local function setEntryHidden(entry: StreamPropEntry, hidden: boolean)
 	end
 end
 
+local function isAlwaysVisibleLandmark(inst: Instance): boolean
+	local n = inst.Name
+	return n == "ColossalHorizonVolcano"
+		or n == "VolcanoCraterLandmark"
+		or string.find(n, "HorizonVolcano", 1, true) ~= nil
+end
+
 local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst: Instance, stripBigParts: boolean)
-	if bucket[inst] then return end
+	if bucket[inst] or isAlwaysVisibleLandmark(inst) then
+		return
+	end
 	local parts: { BasePart } = {}
 	local anchorPart: BasePart? = nil
 	local staticPos = Vector3.zero
@@ -444,25 +453,7 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 		hidden = false,
 		conn = nil,
 	}
-	if inst:IsA("Model") then
-		entry.conn = inst.DescendantAdded:Connect(function(d)
-			if d:IsA("BasePart") then
-				if stripBigParts or d.Size.Magnitude < 28 then
-					stripDecorPartCost(d)
-				end
-				if not entry.anchorPart then
-					entry.anchorPart = d
-					entry.staticPos = d.Position
-				end
-				table.insert(entry.parts, d)
-				if entry.hidden then
-					d.LocalTransparencyModifier = 1
-				end
-			end
-		end)
-	end
 	bucket[inst] = entry
-	forceRefreshCull = true
 end
 
 local function unregisterStreamProp(bucket: { [Instance]: StreamPropEntry }, inst: Instance)
@@ -543,7 +534,7 @@ task.spawn(function()
 		watchStreamPropFolder(skyFolder, streamedSkyProps, true)
 		if not streamingEnabled then
 			for _, ch in ipairs(skyFolder:GetChildren()) do
-				if ch:IsA("Model") and ch.PrimaryPart then
+				if ch:IsA("Model") and ch.PrimaryPart and not isAlwaysVisibleLandmark(ch) then
 					table.insert(skyIslandCache, {
 						inst = ch,
 						z = ch.PrimaryPart.Position.Z,
@@ -582,6 +573,7 @@ task.spawn(function()
 	forceRefreshCull = true
 end)
 
+local hiddenPropCount = 0
 local accum = 0
 local cullAccum = 0
 local visualCullAccum = 0
@@ -664,13 +656,15 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	-- Streaming-Safe Render Distance Visual Culling via LocalTransparencyModifier (preserves Roblox stream-out!)
-	if refPos and (forceRefreshCull or visualCullAccum >= 0.35) then
+	if refPos and (forceRefreshCull or (visualCullAccum >= 0.35 and (currentQuality ~= "High" or hiddenPropCount > 0))) then
 		visualCullAccum = 0
 		local applyAllNow = forceRefreshCull
-		local budget = if applyAllNow then math.huge else 12
+		local budget = if applyAllNow then 48 else 12
+		local processedAll = true
 
 		for inst, entry in pairs(streamedSkyProps) do
 			if not inst.Parent then
+				if entry.hidden then hiddenPropCount = math.max(0, hiddenPropCount - 1) end
 				unregisterStreamProp(streamedSkyProps, inst)
 			else
 				local wantHidden: boolean
@@ -686,8 +680,12 @@ RunService.Heartbeat:Connect(function(dt: number)
 				end
 				if wantHidden ~= entry.hidden then
 					setEntryHidden(entry, wantHidden)
+					hiddenPropCount = math.max(0, hiddenPropCount + (if wantHidden then 1 else -1))
 					budget -= 1
-					if budget <= 0 then break end
+					if budget <= 0 then
+						processedAll = false
+						break
+					end
 				end
 			end
 		end
@@ -696,6 +694,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			local baseDist = if currentQuality == "Low" then LOW_DECOR_RENDER_DIST elseif currentQuality == "Medium" then MEDIUM_DECOR_RENDER_DIST else nil
 			for inst, entry in pairs(streamedDecorProps) do
 				if not inst.Parent then
+					if entry.hidden then hiddenPropCount = math.max(0, hiddenPropCount - 1) end
 					unregisterStreamProp(streamedDecorProps, inst)
 				else
 					local wantHidden: boolean
@@ -709,11 +708,19 @@ RunService.Heartbeat:Connect(function(dt: number)
 					end
 					if wantHidden ~= entry.hidden then
 						setEntryHidden(entry, wantHidden)
+						hiddenPropCount = math.max(0, hiddenPropCount + (if wantHidden then 1 else -1))
 						budget -= 1
-						if budget <= 0 then break end
+						if budget <= 0 then
+							processedAll = false
+							break
+						end
 					end
 				end
 			end
+		end
+		if applyAllNow and not processedAll then
+			-- Continue smoothly on next tick without blocking one frame!
+			visualCullAccum = 0.35
 		end
 	end
 
