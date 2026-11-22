@@ -1073,8 +1073,15 @@ do
 	makeStroke(topPromoCard, 2.4)
 	makeGradient(topPromoCard, Color3.fromRGB(54, 184, 255), Color3.fromRGB(24, 100, 220))
 
-	local topCardIcon = makeOutlinedLabel(topPromoCard, "👟", UDim2.fromOffset(38, 38), UDim2.fromOffset(6, 5), Color3.fromRGB(255, 224, 92), 1.8)
+	local topCardIcon = Instance.new("ImageLabel")
+	topCardIcon.Name = "TopCardSpeedIcon"
+	topCardIcon.Size = UDim2.fromOffset(38, 38)
+	topCardIcon.Position = UDim2.fromOffset(6, 5)
+	topCardIcon.BackgroundTransparency = 1
+	topCardIcon.Image = RewardConfig.ICONS.Speed
+	topCardIcon.ScaleType = Enum.ScaleType.Fit
 	topCardIcon.Interactable = false
+	topCardIcon.Parent = topPromoCard
 	local topCardTitle = makeOutlinedLabel(topPromoCard, "VIP 1.5x Speed", UDim2.new(1, -56, 0, 20), UDim2.fromOffset(48, 4), Color3.fromRGB(162, 246, 255), 1.8)
 	topCardTitle.TextXAlignment = Enum.TextXAlignment.Left
 	topCardTitle.TextScaled = false
@@ -1326,7 +1333,7 @@ do
 	local speedRow = Instance.new("Frame")
 	speedRow.Name = "SpeedRow"
 	speedRow.LayoutOrder = 2
-	speedRow.Size = UDim2.fromOffset(0, 26)
+	speedRow.Size = UDim2.fromOffset(0, 30)
 	speedRow.AutomaticSize = Enum.AutomaticSize.X
 	speedRow.BackgroundTransparency = 1
 	speedRow.Active = false
@@ -1340,14 +1347,22 @@ do
 
 	speedIconBtn = Instance.new("TextButton")
 	speedIconBtn.LayoutOrder = 1
-	speedIconBtn.Size = UDim2.fromOffset(24, 24)
+	speedIconBtn.Size = UDim2.fromOffset(30, 30)
 	speedIconBtn.BackgroundTransparency = 1
-	speedIconBtn.Text = "👟"
-	speedIconBtn.TextScaled = true
+	speedIconBtn.Text = ""
 	speedIconBtn.Parent = speedRow
+	local speedIconImg = Instance.new("ImageLabel")
+	speedIconImg.Name = "IconImg"
+	speedIconImg.Size = UDim2.fromOffset(28, 28)
+	speedIconImg.Position = UDim2.fromOffset(1, 1)
+	speedIconImg.BackgroundTransparency = 1
+	speedIconImg.Image = RewardConfig.ICONS.Speed
+	speedIconImg.ScaleType = Enum.ScaleType.Fit
+	speedIconImg.Interactable = false
+	speedIconImg.Parent = speedIconBtn
 	local speedPlus = Instance.new("TextLabel")
 	speedPlus.Size = UDim2.fromOffset(11, 11)
-	speedPlus.Position = UDim2.fromOffset(13, 12)
+	speedPlus.Position = UDim2.fromOffset(17, 17)
 	speedPlus.BackgroundColor3 = Color3.fromRGB(255, 214, 48)
 	speedPlus.Text = "+"
 	speedPlus.TextColor3 = Color3.fromRGB(16, 18, 22)
@@ -1381,7 +1396,7 @@ do
 	cashRow = Instance.new("Frame")
 	cashRow.Name = "CashRow"
 	cashRow.LayoutOrder = 3
-	cashRow.Size = UDim2.fromOffset(0, 26)
+	cashRow.Size = UDim2.fromOffset(0, 30)
 	cashRow.AutomaticSize = Enum.AutomaticSize.X
 	cashRow.BackgroundTransparency = 1
 	cashRow.Active = false
@@ -1393,11 +1408,16 @@ do
 	cashRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	cashRowLayout.Parent = cashRow
 
-	local cashIconLbl = makeOutlinedLabel(cashRow, "💵", UDim2.fromOffset(24, 24), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.4)
-	cashIconLbl.LayoutOrder = 1
-	cashIconLbl.BackgroundTransparency = 1
-	cashIconLbl.Active = false
-	cashIconLbl.Interactable = false
+	local cashIconImg = Instance.new("ImageLabel")
+	cashIconImg.Name = "CashIconImg"
+	cashIconImg.LayoutOrder = 1
+	cashIconImg.Size = UDim2.fromOffset(28, 28)
+	cashIconImg.BackgroundTransparency = 1
+	cashIconImg.Image = RewardConfig.ICONS.Cash
+	cashIconImg.ScaleType = Enum.ScaleType.Fit
+	cashIconImg.Active = false
+	cashIconImg.Interactable = false
+	cashIconImg.Parent = cashRow
 
 	cashValLbl = makeOutlinedLabel(cashRow, "$150", UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 0), Color3.fromRGB(76, 248, 86), 2.8)
 	cashValLbl.LayoutOrder = 2
@@ -1818,7 +1838,17 @@ do
 					require(ReplicatedStorage.Modules.RarityEffects).ApplyTextEffect(nLbl, spec.rarity)
 				end
 
-				local incLbl = makeOutlinedLabel(card, "💵 " .. FormatUtil.Number(inc) .. "/s", UDim2.new(1, -172, 0, 18), UDim2.fromOffset(70, 31), Color3.fromRGB(122, 248, 128), 1.8)
+				local incIcon = Instance.new("ImageLabel")
+				incIcon.Name = "CashIcon"
+				incIcon.Size = UDim2.fromOffset(16, 16)
+				incIcon.Position = UDim2.fromOffset(70, 32)
+				incIcon.BackgroundTransparency = 1
+				incIcon.Image = RewardConfig.ICONS.Cash
+				incIcon.ScaleType = Enum.ScaleType.Fit
+				incIcon.Interactable = false
+				incIcon.Parent = card
+
+				local incLbl = makeOutlinedLabel(card, FormatUtil.Number(inc) .. "/s", UDim2.new(1, -191, 0, 18), UDim2.fromOffset(89, 31), Color3.fromRGB(122, 248, 128), 1.8)
 				incLbl.TextXAlignment = Enum.TextXAlignment.Left
 				incLbl.TextScaled = false
 				incLbl.TextSize = 13
@@ -1865,7 +1895,47 @@ do
 					brLayout.Parent = badgeRow
 				end
 
-				local function addStatBadge(order: number, bgCol: Color3, txt: string)
+				local function addStatBadge(order: number, bgCol: Color3, txt: string, iconAsset: string?)
+					if iconAsset then
+						local pill = Instance.new("Frame")
+						pill.LayoutOrder = order
+						pill.Size = UDim2.fromOffset(0, 22)
+						pill.AutomaticSize = Enum.AutomaticSize.X
+						pill.BackgroundColor3 = bgCol
+						pill.Parent = badgeRow
+						makeCorner(pill, 6)
+						makeStroke(pill, 1.8)
+						local pPad = Instance.new("UIPadding")
+						pPad.PaddingLeft = UDim.new(0, 7)
+						pPad.PaddingRight = UDim.new(0, 7)
+						pPad.Parent = pill
+						local pLay = Instance.new("UIListLayout")
+						pLay.FillDirection = Enum.FillDirection.Horizontal
+						pLay.VerticalAlignment = Enum.VerticalAlignment.Center
+						pLay.Padding = UDim.new(0, 4)
+						pLay.SortOrder = Enum.SortOrder.LayoutOrder
+						pLay.Parent = pill
+						local pImg = Instance.new("ImageLabel")
+						pImg.LayoutOrder = 1
+						pImg.Size = UDim2.fromOffset(15, 15)
+						pImg.BackgroundTransparency = 1
+						pImg.Image = iconAsset
+						pImg.ScaleType = Enum.ScaleType.Fit
+						pImg.Interactable = false
+						pImg.Parent = pill
+						local pTxt = Instance.new("TextLabel")
+						pTxt.LayoutOrder = 2
+						pTxt.Size = UDim2.fromOffset(0, 22)
+						pTxt.AutomaticSize = Enum.AutomaticSize.X
+						pTxt.BackgroundTransparency = 1
+						pTxt.Text = txt
+						pTxt.TextColor3 = Color3.new(1, 1, 1)
+						pTxt.Font = Enum.Font.FredokaOne
+						pTxt.TextSize = 12
+						pTxt.Parent = pill
+						makeTextStroke(pTxt, 1.4)
+						return
+					end
 					local pill = Instance.new("TextLabel")
 					pill.LayoutOrder = order
 					pill.Size = UDim2.fromOffset(0, 22)
@@ -1885,7 +1955,7 @@ do
 					pPad.Parent = pill
 				end
 
-				addStatBadge(1, Color3.fromRGB(46, 152, 255), "👟 " .. FormatUtil.Multiplier(mountMult) .. "x Speed")
+				addStatBadge(1, Color3.fromRGB(46, 152, 255), FormatUtil.Multiplier(mountMult) .. "x Speed", RewardConfig.ICONS.Speed)
 				local traitText = if animal.mutation ~= "None" then ("✨ " .. animal.mutation) else ("⭐ " .. (if spec then spec.rarity else "Common"))
 				addStatBadge(2, Color3.fromRGB(168, 86, 242), traitText)
 			end
