@@ -62,6 +62,7 @@ export type ItemDescriptor = {
 	isMerged: boolean,
 	isEquipped: boolean,
 	tooltip: TooltipInfo,
+	iconAsset: string?,
 	builder: () -> Model?,
 }
 
@@ -147,6 +148,27 @@ local function populateViewportThumb(holder: Instance, builder: () -> Model?)
 	cam.CFrame = CFrame.lookAt(Vector3.new(dist * 0.56, dist * 0.34, -dist * 0.90), Vector3.zero)
 	cam.Parent = vp
 	vp.CurrentCamera = cam
+end
+
+local function populateItemThumb(holder: Instance, desc: ItemDescriptor)
+	if desc.iconAsset and desc.iconAsset ~= "" then
+		for _, ch in ipairs(holder:GetChildren()) do
+			ch:Destroy()
+		end
+		local img = Instance.new("ImageLabel")
+		img.Name = "SpriteThumbIcon"
+		img.AnchorPoint = Vector2.new(0.5, 0.5)
+		img.Position = UDim2.fromScale(0.5, 0.5)
+		img.Size = UDim2.fromScale(0.90, 0.90)
+		img.BackgroundTransparency = 1
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Image = desc.iconAsset
+		img.Interactable = false
+		img.ZIndex = if holder:IsA("GuiObject") then holder.ZIndex else 1
+		img.Parent = holder
+		return
+	end
+	populateViewportThumb(holder, desc.builder)
 end
 
 local function buildOrangeBackpackIcon(parent: Instance)
@@ -587,6 +609,8 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			if profile.ownedLassos and profile.ownedLassos[l.id] then
 				local lRef = l
 				local eq = (profile.equippedLasso == l.id)
+				local rarName = l.rarity or "Common"
+				local rarCol = ((GameConfig.RARITY_COLORS :: any)[rarName] :: Color3?) or l.beamColor
 				local desc: ItemDescriptor = {
 					key = "Lasso:" .. l.id,
 					kind = "Lasso",
@@ -594,24 +618,25 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 					sortTier = 0,
 					sortIncome = l.pullPower,
 					sortTime = 0,
-					rarity = if eq then "Equipped" else "Lasso",
-					rarityCol = l.beamColor,
-					searchKey = string.lower(l.name .. " lasso"),
+					rarity = if eq then "Equipped" else rarName,
+					rarityCol = rarCol,
+					searchKey = string.lower(l.name .. " " .. rarName .. " lasso"),
 					locked = false,
 					inPen = false,
 					isMerged = false,
 					isEquipped = eq,
+					iconAsset = l.iconAsset,
 					tooltip = {
 						title = l.name,
-						rarity = if eq then "Equipped Lasso" else "Owned Lasso",
-						rarityCol = l.beamColor,
+						rarity = string.format("%s Lasso%s", rarName, if eq then " • Equipped" else ""),
+						rarityCol = rarCol,
 						stat1 = string.format("⚡ %s Pull Power", FormatUtil.Number(l.pullPower)),
 						stat1Col = Color3.fromRGB(112, 224, 255),
 						stat2 = string.format("Max Range: %dm", l.maxRange),
 						stat3 = if eq then "Press [1] to Hold Lasso" else "Click to Equip Lasso",
 					},
 					builder = function()
-						return AnimalVisualBuilder.BuildLassoModel(lRef.beamColor, 1.2)
+						return AnimalVisualBuilder.BuildLassoModel(lRef, 1.2, true)
 					end,
 				}
 				table.insert(list, desc)
@@ -1507,7 +1532,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				local keyStr = desc.key .. "|" .. lockStr
 				if ui.renderKey ~= keyStr then
 					ui.renderKey = keyStr
-					populateViewportThumb(ui.vpHolder, desc.builder)
+					populateItemThumb(ui.vpHolder, desc)
 				end
 				ui.dot.Visible = true
 				ui.dot.BackgroundColor3 = if desc.inPen then Color3.fromRGB(72, 248, 128) else desc.rarityCol
@@ -1674,7 +1699,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				}
 				tilePool[d.key] = newRec
 				rec = newRec
-				populateViewportThumb(vpHolder, d.builder)
+				populateItemThumb(vpHolder, d)
 				bindInteractiveTile(btn, function()
 					return newRec.desc
 				end, nil, function()

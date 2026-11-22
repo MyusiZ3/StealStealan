@@ -182,12 +182,15 @@ export type BiomeDefinition = {
 export type LassoDefinition = {
 	id: string,
 	tier: number,
+	rarity: AnimalRarity?,
 	name: string,
 	cost: number,
 	pullPower: number,
 	maxRange: number,
 	sweetSpotWidth: number,
 	beamColor: Color3,
+	secondaryColor: Color3?,
+	iconAsset: string?,
 	description: string,
 }
 

@@ -3491,18 +3491,34 @@ local function renderLassosModal()
 		local owned = profile.ownedLassos[l.id] == true
 		local eq = profile.equippedLasso == l.id
 		local lassoRef = l
+		local rarName = l.rarity or "Common"
+		local rarAccent = ((GameConfig.RARITY_COLORS :: any)[rarName] :: Color3?) or l.beamColor
 		local btn = addShopGridCard(
 			lassosScroll,
 			string.format("T%d: %s", l.tier, l.name),
-			"🤠 Power: " .. FormatUtil.Number(l.pullPower),
+			string.format("%s • Power: %s", rarName, FormatUtil.Number(l.pullPower)),
 			"Range: " .. tostring(l.maxRange) .. " studs",
-			l.beamColor,
+			rarAccent,
 			if eq then "EQUIPPED" elseif owned then "EQUIP" elseif l.cost == 0 then "FREE" else "$" .. FormatUtil.Number(l.cost),
 			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) else Color3.fromRGB(64, 206, 98),
 			function(previewFrame)
-				setViewportThumbnail(previewFrame, function()
-					return AnimalVisualBuilder.BuildLassoModel(lassoRef.beamColor, 1.35)
-				end)
+				if lassoRef.iconAsset and lassoRef.iconAsset ~= "" then
+					local img = Instance.new("ImageLabel")
+					img.Name = "LassoSpriteIcon"
+					img.AnchorPoint = Vector2.new(0.5, 0.5)
+					img.Position = UDim2.fromScale(0.5, 0.5)
+					img.Size = UDim2.fromScale(0.92, 0.92)
+					img.BackgroundTransparency = 1
+					img.ScaleType = Enum.ScaleType.Fit
+					img.Image = lassoRef.iconAsset
+					img.Interactable = false
+					img.ZIndex = previewFrame.ZIndex + 1
+					img.Parent = previewFrame
+				else
+					setViewportThumbnail(previewFrame, function()
+						return AnimalVisualBuilder.BuildLassoModel(lassoRef, 1.35, true)
+					end)
+				end
 			end,
 			function()
 				local isOwned = profile and profile.ownedLassos[lassoRef.id] == true

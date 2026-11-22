@@ -31,13 +31,13 @@ local activePullGui: ScreenGui? = nil
 local pullFillBar: Frame? = nil
 local pullLabel: TextLabel? = nil
 
-local function getLassoColor(): Color3
+local function getLassoColors(): (Color3, Color3)
 	for _, l in ipairs(LassoConfig) do
 		if l.id == equippedLassoId then
-			return l.beamColor
+			return l.beamColor, l.secondaryColor or Color3.new(1, 1, 1)
 		end
 	end
-	return Color3.fromRGB(255, 206, 72)
+	return Color3.fromRGB(255, 206, 72), Color3.new(1, 1, 1)
 end
 
 local function updatePullLayout()
@@ -202,7 +202,7 @@ local function updateBeam(cratePos: Vector3?)
 		then (hand.CFrame * CFrame.new(0, -0.15, -0.35)).Position
 		else (root.CFrame * CFrame.new(1.1, 0.3, -0.6)).Position
 	local targetLoopPos = cratePos + Vector3.new(0, 0.45, 0)
-	local lassoCol = getLassoColor()
+	local lassoCol, lassoSec = getLassoColors()
 
 	if not beamPart then
 		local p = Instance.new("Part")
@@ -283,7 +283,7 @@ local function updateBeam(cratePos: Vector3?)
 	if ropeAttach0Part and ropeAttach1Part and ropeBeam then
 		ropeAttach0Part.Position = startPos
 		ropeAttach1Part.Position = targetLoopPos
-		ropeBeam.Color = ColorSequence.new(lassoCol, Color3.new(1, 1, 1))
+		ropeBeam.Color = ColorSequence.new(lassoCol, lassoSec)
 		local t = os.clock() * 14
 		ropeBeam.CurveSize0 = math.sin(t) * 1.4
 		ropeBeam.CurveSize1 = math.cos(t) * 1.2

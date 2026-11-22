@@ -10,6 +10,7 @@ local AnimalConfig = require(script.Parent.Parent.Config.AnimalConfig)
 local VoxelPets = require(script.Parent.VoxelPets)
 local PrimordialCrateBuilder = require(script.Parent.PrimordialCrateBuilder)
 local VoxelCrateBuilder = require(script.Parent.VoxelCrateBuilder)
+local VoxelLassoBuilder = require(script.Parent.VoxelLassoBuilder)
 
 local AnimalVisualBuilder = {}
 
@@ -795,25 +796,8 @@ function AnimalVisualBuilder.AttachMountAnchor(model: Model, isFlying: boolean?)
 	return mountAnchor, anchorHeightAboveFeet, restMinY
 end
 
-function AnimalVisualBuilder.BuildLassoModel(beamColor: Color3, scaleFactor: number?): Model
-	local sc = scaleFactor or 1.0
-	local m = Instance.new("Model")
-	m.Name = "LassoVisual"
-	local handle = makeBox("Handle", Vector3.new(0.26 * sc, 0.26 * sc, 1.25 * sc), CFrame.new(0, 0, 0), Color3.fromRGB(132, 84, 44), Enum.Material.Wood, m)
-	m.PrimaryPart = handle
-	for i = 0, 5 do
-		local a = (i / 6) * math.pi * 2
-		local seg = makeBox(
-			"Coil_" .. i,
-			Vector3.new(0.24 * sc, 0.24 * sc, 0.68 * sc),
-			CFrame.new(math.cos(a) * 0.58 * sc, 0.1 * sc, -0.75 * sc + math.sin(a) * 0.58 * sc) * CFrame.Angles(0, -a, 0),
-			beamColor,
-			Enum.Material.Neon,
-			m
-		)
-		seg.Shape = Enum.PartType.Cylinder
-	end
-	return m
+function AnimalVisualBuilder.BuildLassoModel(lassoOrColor: any, scaleFactor: number?, lowVFX: boolean?): Model
+	return VoxelLassoBuilder.Build(lassoOrColor, scaleFactor, lowVFX)
 end
 
 -- Stylized Running Silhouette + Sweeping Cape Ribbon for Trails Shop ViewportFrame (Image 6 style)

@@ -565,7 +565,7 @@ local function clearHeldVisual()
 	end
 end
 
-local function attachModelToRightHand(model: Model, localHandOffset: CFrame)
+local function attachModelToRightHand(model: Model, localHandOffset: CFrame, usePivotGrip: boolean?)
 	local char = localPlayer.Character
 	if not char then
 		model:Destroy()
@@ -599,10 +599,14 @@ local function attachModelToRightHand(model: Model, localHandOffset: CFrame)
 		end
 	end
 
-	-- Center model bounding-box cleanly in front of hand (fixes off-pivot assets like vehicles)
-	local bbCF = model:GetBoundingBox()
-	local pivToCenter = model:GetPivot():ToObjectSpace(bbCF)
-	model:PivotTo(hand.CFrame * localHandOffset * pivToCenter:Inverse())
+	-- Either grip directly by PrimaryPart (Handle) or center bounding-box cleanly in front of hand
+	if usePivotGrip then
+		model:PivotTo(hand.CFrame * localHandOffset)
+	else
+		local bbCF = model:GetBoundingBox()
+		local pivToCenter = model:GetPivot():ToObjectSpace(bbCF)
+		model:PivotTo(hand.CFrame * localHandOffset * pivToCenter:Inverse())
+	end
 
 	local gripWeld = Instance.new("WeldConstraint")
 	gripWeld.Name = "HeldItemGripWeld"
@@ -682,8 +686,8 @@ local function rebuildHeldVisual()
 	elseif hType == "Lasso" then
 		local lassoId = tostring(localPlayer:GetAttribute("HeldItemId") or equippedLassoId)
 		local lDef = findLassoDef(lassoId)
-		local m = AnimalVisualBuilder.BuildLassoModel(lDef.beamColor, 0.90)
-		attachModelToRightHand(m, CFrame.new(0, -0.05, -0.45))
+		local m = AnimalVisualBuilder.BuildLassoModel(lDef, 0.85, lowVFXEnabled)
+		attachModelToRightHand(m, CFrame.new(0, -0.08, -0.18) * CFrame.Angles(math.rad(-78), math.rad(10), math.rad(8)), true)
 	end
 end
 
@@ -886,6 +890,7 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		if nextLow ~= lowVFXEnabled then
 			lowVFXEnabled = nextLow
 			applyAllTrackedPlayerTrails()
+			scheduleHeldRebuild()
 		end
 	end
 	if profile.equippedLasso and profile.equippedLasso ~= equippedLassoId then
