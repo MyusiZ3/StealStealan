@@ -203,9 +203,8 @@ local function setViewportThumbnail(holder: Instance, modelBuilder: () -> Model?
 	vp.ZIndex = if holder:IsA("GuiObject") then holder.ZIndex + 1 else 2
 	vp.Parent = holder
 
-	local wm = Instance.new("WorldModel")
-	wm.Parent = vp
-	m.Parent = wm
+	-- Parent directly into ViewportFrame (no WorldModel physics world overhead for static UI thumbnails)
+	m.Parent = vp
 
 	AnimalVisualBuilder.FrameViewportCamera(vp, m, {
 		fov = 38,
@@ -285,16 +284,7 @@ local function makeAnimalIconFrame(parent: Instance, speciesId: string, mutation
 	vpHolder.Parent = box
 
 	setViewportThumbnail(vpHolder, function()
-		local m = AnimalVisualBuilder.BuildViewportAnimalClone(spec.id, mut)
-		if locked then
-			for _, d in ipairs(m:GetDescendants()) do
-				if d:IsA("BasePart") then
-					d.Color = Color3.fromRGB(14, 16, 22)
-					d.Material = Enum.Material.SmoothPlastic
-				end
-			end
-		end
-		return m
+		return AnimalVisualBuilder.BuildViewportAnimalClone(spec.id, mut, locked == true)
 	end)
 
 	return box
@@ -5093,8 +5083,36 @@ do
 		lbl.TextScaled = true
 	end
 
-	local indexGridSig = ""
+	type IndexTileRefs = {
+		cardFrame: Frame,
+		stroke: UIStroke,
+		vpHolder: Frame,
+		nameLbl: TextLabel,
+		exDot: TextLabel,
+		thumbSig: string,
+		textEffectApplied: boolean,
+	}
+	type IndexZoneRefs = {
+		biomeId: string,
+		poolCount: number,
+		pFill: Frame,
+		pLbl: TextLabel,
+		zRewBox: Frame,
+	}
+	type IndexRightTabRef = {
+		id: string,
+		stroke: UIStroke,
+		dot: TextLabel?,
+	}
+
+	local indexBuilt = false
 	local indexCardStrokes: { [string]: UIStroke } = {}
+	local indexTileRefs: { [string]: IndexTileRefs } = {}
+	local indexZoneRefs: { IndexZoneRefs } = {}
+	local indexRightTabRefs: { IndexRightTabRef } = {}
+	local indexTotalFill: Frame? = nil
+	local indexTotalLbl: TextLabel? = nil
+	local lastInspectSig = ""
 
 	local function updateIndexSelectionStrokes()
 		for spId, st in pairs(indexCardStrokes) do
@@ -5105,9 +5123,6 @@ do
 	end
 
 	local function renderInspectPanel()
-		for _, ch in ipairs(inspectPanel:GetChildren()) do
-			if not ch:IsA("UICorner") and not ch:IsA("UIStroke") and not ch:IsA("UIGradient") then ch:Destroy() end
-		end
 		if not profile then return end
 
 		local selSpec = AnimalConfig.GetById(selectedIndexSpeciesId) or AnimalConfig.ALL[1]
@@ -5120,7 +5135,18 @@ do
 			end
 		end
 
+		local nextInspectSig = string.format("%s|%d|%d|%s", selSpec.id, if selIsDisc then 1 else 0, if selEntry and selEntry.rewardClaimed then 1 else 0, tostring(selMut))
+		if nextInspectSig == lastInspectSig and inspectPanel:FindFirstChild("InspectShowcaseCard") then
+			return
+		end
+		lastInspectSig = nextInspectSig
+
+		for _, ch in ipairs(inspectPanel:GetChildren()) do
+			if not ch:IsA("UICorner") and not ch:IsA("UIStroke") and not ch:IsA("UIGradient") then ch:Destroy() end
+		end
+
 		local showcaseCard = Instance.new("Frame")
+		showcaseCard.Name = "InspectShowcaseCard"
 		showcaseCard.Size = UDim2.new(1, -14, 0, 102)
 		showcaseCard.Position = UDim2.fromOffset(7, 8)
 		showcaseCard.ZIndex = 1
@@ -5136,16 +5162,7 @@ do
 		vpInspect.ZIndex = 3
 		vpInspect.Parent = showcaseCard
 		setViewportThumbnail(vpInspect, function()
-			local m = AnimalVisualBuilder.BuildViewportAnimalClone(selSpec.id, selMut)
-			if not selIsDisc then
-				for _, d in ipairs(m:GetDescendants()) do
-					if d:IsA("BasePart") then
-						d.Color = Color3.fromRGB(14, 16, 22)
-						d.Material = Enum.Material.SmoothPlastic
-					end
-				end
-			end
-			return m
+			return AnimalVisualBuilder.BuildViewportAnimalClone(selSpec.id, selMut, not selIsDisc)
 		end)
 
 		local insName = makeOutlinedLabel(inspectPanel, if selIsDisc then selSpec.name else "???", UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 114), Color3.new(1, 1, 1), 2.2)
@@ -5230,39 +5247,15 @@ do
 		end)
 	end
 
-	renderIndexModal = function()
-		if not profile then return end
-
-		local totalUnlocked = 0
-		local unclaimedRewards = 0
-		local discSigParts = {}
-		for spId, entry in pairs(profile.discoveredIndex) do
-			totalUnlocked += 1
-			if not entry.rewardClaimed then
-				unclaimedRewards += 1
-			end
-			local mCnt = 0
-			for mKey, found in pairs(entry.mutationsFound) do
-				if found and mKey ~= "None" then mCnt += 1 end
-			end
-			table.insert(discSigParts, string.format("%s:%d:%d", spId, if entry.rewardClaimed then 1 else 0, mCnt))
-		end
-		table.sort(discSigParts)
-		local zoneDone = 0
-		for _, b in ipairs(BiomeConfig) do
-			if profile.zoneIndexBonusesClaimed[b.id] then
-				zoneDone += 1
-			end
-		end
-		local nextGridSig = indexRightTab .. "|" .. tostring(zoneDone) .. "|" .. table.concat(discSigParts, ",")
-
-		if nextGridSig == indexGridSig and next(indexCardStrokes) ~= nil then
-			updateIndexSelectionStrokes()
-			renderInspectPanel()
+	local function ensureIndexSkeletonBuilt()
+		if indexBuilt then
 			return
 		end
-		indexGridSig = nextGridSig
+		indexBuilt = true
 		table.clear(indexCardStrokes)
+		table.clear(indexTileRefs)
+		table.clear(indexZoneRefs)
+		table.clear(indexRightTabRefs)
 
 		for _, ch in ipairs(indexRightTabs:GetChildren()) do ch:Destroy() end
 		for _, ch in ipairs(indexScroll:GetChildren()) do
@@ -5288,30 +5281,28 @@ do
 			b.TextScaled = true
 			b.Parent = indexRightTabs
 			makeCorner(b, 8)
-			makeStroke(b, if indexRightTab == rt.id then 3 else 2, if indexRightTab == rt.id then Color3.fromRGB(255, 240, 120) else Color3.fromRGB(14, 15, 18))
+			local tabStroke = makeStroke(b, if indexRightTab == rt.id then 3 else 2, if indexRightTab == rt.id then Color3.fromRGB(255, 240, 120) else Color3.fromRGB(14, 15, 18))
 			makeTextStroke(b, 2)
 			makeGradient(b, rt.col1, rt.col2)
+			local dot: TextLabel? = nil
+			if i == 1 then
+				local d = makeOutlinedLabel(b, "!", UDim2.fromOffset(20, 20), UDim2.new(1, -14, 0, -6), Color3.new(1, 1, 1), 2)
+				d.BackgroundColor3 = Color3.fromRGB(235, 36, 44)
+				d.BackgroundTransparency = 0
+				d.ZIndex = 5
+				d.Visible = false
+				makeCorner(d, 10)
+				makeStroke(d, 2)
+				dot = d
+			end
+			table.insert(indexRightTabRefs, { id = rt.id, stroke = tabStroke, dot = dot })
 			b.MouseButton1Click:Connect(function()
 				indexRightTab = rt.id
 				renderIndexModal()
 			end)
 		end
 
-		headerClaimAllBtn.Text = string.format("CLAIM ALL (%d)", unclaimedRewards)
-		headerClaimAllBtn.BackgroundColor3 = if unclaimedRewards > 0 then Color3.fromRGB(84, 226, 56) else Color3.fromRGB(88, 96, 114)
-
-		-- Badge "!" on Normal right tab when claimable index rewards exist
-		local normalTab = indexRightTabs:FindFirstChildOfClass("TextButton")
-		if normalTab and unclaimedRewards > 0 then
-			local dot = makeOutlinedLabel(normalTab, "!", UDim2.fromOffset(20, 20), UDim2.new(1, -14, 0, -6), Color3.new(1, 1, 1), 2)
-			dot.BackgroundColor3 = Color3.fromRGB(235, 36, 44)
-			dot.BackgroundTransparency = 0
-			dot.ZIndex = 5
-			makeCorner(dot, 10)
-			makeStroke(dot, 2)
-		end
-
-		-- Render Each Biome Row Card (Left Zone Illustration Banner + 4-Col Sunburst Grid + Zone Progress Bar)
+		-- Build Biome Row Cards + Pooled 85 Species Tiles ONCE (Zero Destroy/Rebuild on Claim or Tab Switch!)
 		for _, biome in ipairs(BiomeConfig) do
 			local pool = AnimalConfig.GetByBiome(biome.id)
 			local rows = math.max(1, math.ceil(#pool / 4))
@@ -5325,7 +5316,6 @@ do
 			makeCorner(zCard, 9)
 			makeStroke(zCard, 2, Color3.fromRGB(14, 16, 22))
 
-			-- Left Vertical Biome Illustration Banner
 			local banner = Instance.new("ImageLabel")
 			banner.Name = "ZoneBanner"
 			banner.Size = UDim2.new(0, 96, 1, -12)
@@ -5362,7 +5352,6 @@ do
 			maxLbl.ZIndex = 4
 			RarityEffects.ApplyTextEffect(maxLbl, biome.maxRarity)
 
-			-- Right Area Top: 4-Column Pet Thumbnail Grid
 			local gridBox = Instance.new("Frame")
 			gridBox.Size = UDim2.new(1, -114, 0, gridH)
 			gridBox.Position = UDim2.fromOffset(108, 6)
@@ -5373,23 +5362,11 @@ do
 			gl.CellPadding = UDim2.fromOffset(5, 5)
 			gl.Parent = gridBox
 
-			local zUnlocked = 0
 			for _, spec in ipairs(pool) do
-				local entry = profile.discoveredIndex[spec.id]
-				local isDisc = entry ~= nil
-				if isDisc then zUnlocked += 1 end
-
 				local btn = Instance.new("TextButton")
 				btn.BackgroundTransparency = 1
 				btn.Text = ""
 				btn.Parent = gridBox
-
-				local mutShow: Types.AnimalMutation = "None"
-				if isDisc and indexRightTab == "Mutations" then
-					for mKey, found in pairs(entry.mutationsFound) do
-						if found and mKey ~= "None" then mutShow = mKey :: Types.AnimalMutation break end
-					end
-				end
 
 				local cardFrame = Instance.new("Frame")
 				cardFrame.Size = UDim2.fromScale(1, 1)
@@ -5399,7 +5376,6 @@ do
 				local isSel = (spec.id == selectedIndexSpeciesId)
 				local cSt = makeStroke(cardFrame, if isSel then 3 else 2, if isSel then Color3.new(1, 1, 1) else Color3.fromRGB(14, 16, 20))
 				indexCardStrokes[spec.id] = cSt
-				RarityEffects.ApplyThumbnailBackdrop(cardFrame, spec.rarity, isDisc, mutShow)
 
 				local vpHolder = Instance.new("Frame")
 				vpHolder.Size = UDim2.new(1, -4, 1, -18)
@@ -5407,33 +5383,27 @@ do
 				vpHolder.BackgroundTransparency = 1
 				vpHolder.ZIndex = 3
 				vpHolder.Parent = cardFrame
-				setViewportThumbnail(vpHolder, function()
-					local m = AnimalVisualBuilder.BuildViewportAnimalClone(spec.id, mutShow)
-					if not isDisc then
-						for _, d in ipairs(m:GetDescendants()) do
-							if d:IsA("BasePart") then
-								d.Color = Color3.fromRGB(14, 16, 22)
-								d.Material = Enum.Material.SmoothPlastic
-							end
-						end
-					end
-					return m
-				end)
 
-				local nameLbl = makeOutlinedLabel(cardFrame, if isDisc then spec.name else "???", UDim2.new(1, -4, 0, 18), UDim2.fromOffset(2, 2), Color3.new(1, 1, 1), 1.8)
+				local nameLbl = makeOutlinedLabel(cardFrame, "???", UDim2.new(1, -4, 0, 18), UDim2.fromOffset(2, 2), Color3.new(1, 1, 1), 1.8)
 				nameLbl.ZIndex = 4
-				if isDisc and GameConfig.IsCosmicOrAbove(spec.rarity) then
-					RarityEffects.ApplyTextEffect(nameLbl, spec.rarity)
-				end
 
-				if isDisc and not entry.rewardClaimed then
-					local exDot = makeOutlinedLabel(cardFrame, "!", UDim2.fromOffset(18, 18), UDim2.new(1, -20, 1, -20), Color3.new(1, 1, 1), 1.8)
-					exDot.BackgroundColor3 = Color3.fromRGB(235, 36, 44)
-					exDot.BackgroundTransparency = 0
-					exDot.ZIndex = 5
-					makeCorner(exDot, 9)
-					makeStroke(exDot, 1.8, Color3.fromRGB(14, 16, 22))
-				end
+				local exDot = makeOutlinedLabel(cardFrame, "!", UDim2.fromOffset(18, 18), UDim2.new(1, -20, 1, -20), Color3.new(1, 1, 1), 1.8)
+				exDot.BackgroundColor3 = Color3.fromRGB(235, 36, 44)
+				exDot.BackgroundTransparency = 0
+				exDot.ZIndex = 5
+				exDot.Visible = false
+				makeCorner(exDot, 9)
+				makeStroke(exDot, 1.8, Color3.fromRGB(14, 16, 22))
+
+				indexTileRefs[spec.id] = {
+					cardFrame = cardFrame,
+					stroke = cSt,
+					vpHolder = vpHolder,
+					nameLbl = nameLbl,
+					exDot = exDot,
+					thumbSig = "",
+					textEffectApplied = false,
+				}
 
 				btn.MouseButton1Click:Connect(function()
 					playClickSFX()
@@ -5443,7 +5413,6 @@ do
 				end)
 			end
 
-			-- Right Area Bottom: Green Zone Progress Bar + Blue Completion Pill
 			local pTrack = Instance.new("Frame")
 			pTrack.Size = UDim2.new(1, -206, 0, 26)
 			pTrack.Position = UDim2.new(0, 108, 1, -32)
@@ -5453,27 +5422,33 @@ do
 			makeStroke(pTrack, 2, Color3.fromRGB(14, 16, 22))
 
 			local pFill = Instance.new("Frame")
-			pFill.Size = UDim2.fromScale(math.clamp(zUnlocked / math.max(1, #pool), 0, 1), 1)
+			pFill.Size = UDim2.fromScale(0, 1)
 			pFill.BackgroundColor3 = Color3.fromRGB(92, 242, 62)
 			pFill.BorderSizePixel = 0
 			pFill.Parent = pTrack
 			makeCorner(pFill, 6)
 			makeGradient(pFill, Color3.fromRGB(132, 255, 84), Color3.fromRGB(58, 198, 34), 90)
 
-			makeOutlinedLabel(pTrack, string.format("%d/%d", zUnlocked, #pool), UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 2.1)
+			local pLbl = makeOutlinedLabel(pTrack, string.format("0/%d", #pool), UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 2.1)
 
-			local zClaimed = profile.zoneIndexBonusesClaimed[biome.id] == true
 			local zRewBox = Instance.new("Frame")
 			zRewBox.Size = UDim2.fromOffset(88, 26)
 			zRewBox.Position = UDim2.new(1, -94, 1, -32)
-			zRewBox.BackgroundColor3 = if zClaimed then Color3.fromRGB(78, 222, 52) else Color3.fromRGB(52, 162, 242)
+			zRewBox.BackgroundColor3 = Color3.fromRGB(52, 162, 242)
 			zRewBox.Parent = zCard
 			makeCorner(zRewBox, 6)
 			makeStroke(zRewBox, 2, Color3.fromRGB(14, 16, 22))
 			makeOutlinedLabel(zRewBox, string.format("ALL %d: %s", #pool, ZONE_REWARD_TAGS[biome.id] or "🎁"), UDim2.fromScale(0.94, 0.9), UDim2.fromScale(0.03, 0.05), Color3.new(1, 1, 1), 1.5)
+
+			table.insert(indexZoneRefs, {
+				biomeId = biome.id,
+				poolCount = #pool,
+				pFill = pFill,
+				pLbl = pLbl,
+				zRewBox = zRewBox,
+			})
 		end
 
-		-- Bottom Overall Index Discovery Progress Bar (X / Total)
 		local totIcon = Instance.new("ImageLabel")
 		totIcon.Size = UDim2.fromOffset(28, 28)
 		totIcon.Position = UDim2.fromOffset(6, 5)
@@ -5491,12 +5466,13 @@ do
 		makeStroke(totTrack, 1.8, Color3.fromRGB(12, 14, 18))
 
 		local totFill = Instance.new("Frame")
-		totFill.Size = UDim2.fromScale(math.clamp(totalUnlocked / math.max(1, #AnimalConfig.ALL), 0, 1), 1)
+		totFill.Size = UDim2.fromScale(0, 1)
 		totFill.BackgroundColor3 = Color3.fromRGB(88, 238, 58)
 		totFill.BorderSizePixel = 0
 		totFill.Parent = totTrack
 		makeCorner(totFill, 6)
 		makeGradient(totFill, Color3.fromRGB(124, 255, 82), Color3.fromRGB(48, 188, 34), 90)
+		indexTotalFill = totFill
 
 		local tick75 = Instance.new("Frame")
 		tick75.Size = UDim2.new(0, 2, 1, 0)
@@ -5506,9 +5482,86 @@ do
 		tick75.ZIndex = 3
 		tick75.Parent = totTrack
 
-		local totLbl = makeOutlinedLabel(totTrack, string.format("Total Index Discovered: %d / %d", totalUnlocked, #AnimalConfig.ALL), UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 2.0)
+		local totLbl = makeOutlinedLabel(totTrack, string.format("Total Index Discovered: 0 / %d", #AnimalConfig.ALL), UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 2.0)
 		totLbl.ZIndex = 4
+		indexTotalLbl = totLbl
+	end
 
+	renderIndexModal = function()
+		if not profile then return end
+		ensureIndexSkeletonBuilt()
+
+		local totalUnlocked = 0
+		local unclaimedRewards = 0
+		for _, entry in pairs(profile.discoveredIndex) do
+			totalUnlocked += 1
+			if not entry.rewardClaimed then
+				unclaimedRewards += 1
+			end
+		end
+
+		for _, tabRef in ipairs(indexRightTabRefs) do
+			local active = (indexRightTab == tabRef.id)
+			tabRef.stroke.Thickness = if active then 3 else 2
+			tabRef.stroke.Color = if active then Color3.fromRGB(255, 240, 120) else Color3.fromRGB(14, 15, 18)
+			if tabRef.dot then
+				tabRef.dot.Visible = unclaimedRewards > 0
+			end
+		end
+
+		headerClaimAllBtn.Text = string.format("CLAIM ALL (%d)", unclaimedRewards)
+		headerClaimAllBtn.BackgroundColor3 = if unclaimedRewards > 0 then Color3.fromRGB(84, 226, 56) else Color3.fromRGB(88, 96, 114)
+
+		-- In-place update of all pooled biome rows & 85 species tiles (only rebuild a ViewportFrame if its thumbSig changed!)
+		for _, zRef in ipairs(indexZoneRefs) do
+			local pool = AnimalConfig.GetByBiome(zRef.biomeId)
+			local zUnlocked = 0
+			for _, spec in ipairs(pool) do
+				local entry = profile.discoveredIndex[spec.id]
+				local isDisc = entry ~= nil
+				if isDisc then zUnlocked += 1 end
+
+				local mutShow: Types.AnimalMutation = "None"
+				if isDisc and indexRightTab == "Mutations" then
+					for mKey, found in pairs(entry.mutationsFound) do
+						if found and mKey ~= "None" then mutShow = mKey :: Types.AnimalMutation break end
+					end
+				end
+
+				local tile = indexTileRefs[spec.id]
+				if tile then
+					tile.nameLbl.Text = if isDisc then spec.name else "???"
+					tile.exDot.Visible = isDisc and (not entry.rewardClaimed)
+					if isDisc and not tile.textEffectApplied and GameConfig.IsCosmicOrAbove(spec.rarity) then
+						tile.textEffectApplied = true
+						RarityEffects.ApplyTextEffect(tile.nameLbl, spec.rarity)
+					end
+
+					local nextThumbSig = (if isDisc then "1" else "0") .. "|" .. tostring(mutShow)
+					if tile.thumbSig ~= nextThumbSig then
+						tile.thumbSig = nextThumbSig
+						RarityEffects.ApplyThumbnailBackdrop(tile.cardFrame, spec.rarity, isDisc, mutShow)
+						setViewportThumbnail(tile.vpHolder, function()
+							return AnimalVisualBuilder.BuildViewportAnimalClone(spec.id, mutShow, not isDisc)
+						end)
+					end
+				end
+			end
+
+			zRef.pFill.Size = UDim2.fromScale(math.clamp(zUnlocked / math.max(1, zRef.poolCount), 0, 1), 1)
+			zRef.pLbl.Text = string.format("%d/%d", zUnlocked, zRef.poolCount)
+			local zClaimed = profile.zoneIndexBonusesClaimed[zRef.biomeId] == true
+			zRef.zRewBox.BackgroundColor3 = if zClaimed then Color3.fromRGB(78, 222, 52) else Color3.fromRGB(52, 162, 242)
+		end
+
+		if indexTotalFill then
+			indexTotalFill.Size = UDim2.fromScale(math.clamp(totalUnlocked / math.max(1, #AnimalConfig.ALL), 0, 1), 1)
+		end
+		if indexTotalLbl then
+			indexTotalLbl.Text = string.format("Total Index Discovered: %d / %d", totalUnlocked, #AnimalConfig.ALL)
+		end
+
+		updateIndexSelectionStrokes()
 		renderInspectPanel()
 	end
 end

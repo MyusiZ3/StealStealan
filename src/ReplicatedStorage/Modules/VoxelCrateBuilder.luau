@@ -25,6 +25,7 @@ export type BuildOpts = {
 	showBeacon: boolean?,
 	variant: number?,
 	lowDetail: boolean?,
+	iconMode: boolean?,
 }
 
 export type CrateProfile = {
@@ -646,7 +647,8 @@ function VoxelCrateBuilder.Build(
 	local canCollide = if opts and opts.canCollide ~= nil then opts.canCollide else false
 	local showBeacon = if opts and opts.showBeacon ~= nil then opts.showBeacon else isBuried
 	local styleIdx = math.max(1, math.floor((opts and opts.variant) or 1))
-	local lowDetail = (opts and opts.lowDetail == true) or (s < 0.52)
+	local iconMode = (opts and opts.iconMode == true)
+	local lowDetail = iconMode or (opts and opts.lowDetail == true) or (s < 0.52)
 
 	local bId = biomeId or "PineWoods"
 	local crateModel = Instance.new("Model")
@@ -722,47 +724,59 @@ function VoxelCrateBuilder.Build(
 		for _, cz in ipairs({ -1, 1 }) do
 			vox("CornerFoot", 0.98, 0.44, 0.94, cx * 1.82, 0.00, cz * 1.74, prof.frameDark, MAT_PLASTIC)
 			vox("CornerFootRim", 0.88, 0.20, 0.84, cx * 1.82, 0.44, cz * 1.74, prof.frameRim, MAT_PLASTIC)
-			-- Flared corner claws / toe brackets
-			vox("FootClawZ", 0.34, 0.24, 0.22, cx * 1.74, 0.00, cz * 2.18, prof.trimMetal, MAT_PLASTIC)
-			vox("FootClawX", 0.22, 0.24, 0.34, cx * 2.26, 0.00, cz * 1.66, prof.trimMetal, MAT_PLASTIC)
-			vox("FootClawToe", 0.24, 0.16, 0.24, cx * 2.22, 0.24, cz * 2.12, prof.trimAccent, MAT_PLASTIC)
+			if not iconMode then
+				-- Flared corner claws / toe brackets
+				vox("FootClawZ", 0.34, 0.24, 0.22, cx * 1.74, 0.00, cz * 2.18, prof.trimMetal, MAT_PLASTIC)
+				vox("FootClawX", 0.22, 0.24, 0.34, cx * 2.26, 0.00, cz * 1.66, prof.trimMetal, MAT_PLASTIC)
+				vox("FootClawToe", 0.24, 0.16, 0.24, cx * 2.22, 0.24, cz * 2.12, prof.trimAccent, MAT_PLASTIC)
+			end
 		end
 	end
 
 	-- Front sill & lower horizontal accent slit
 	vox("FrontSillBar", 2.48, 0.22, 0.18, 0, 0.24, -2.04, prof.trimAccent, MAT_PLASTIC)
-	vox("FrontSillNotch", 0.36, 0.14, 0.12, 0, 0.34, -2.09, prof.neonPrimary, MAT_NEON)
-	for _, sx in ipairs({ -1, 1 }) do
-		vox("FrontFangBase", 0.26, 0.42, 0.20, sx * 0.32, 0.24, -2.07, prof.trimMetal, MAT_PLASTIC)
-		vox("FrontFangTip", 0.16, 0.26, 0.16, sx * 0.32, 0.66, -2.07, prof.trimMetal, MAT_PLASTIC)
-		vox("FrontSillStud", 0.22, 0.18, 0.16, sx * 0.92, 0.30, -2.06, prof.frameRim, MAT_PLASTIC)
-	end
+	if not iconMode then
+		vox("FrontSillNotch", 0.36, 0.14, 0.12, 0, 0.34, -2.09, prof.neonPrimary, MAT_NEON)
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("FrontFangBase", 0.26, 0.42, 0.20, sx * 0.32, 0.24, -2.07, prof.trimMetal, MAT_PLASTIC)
+			vox("FrontFangTip", 0.16, 0.26, 0.16, sx * 0.32, 0.66, -2.07, prof.trimMetal, MAT_PLASTIC)
+			vox("FrontSillStud", 0.22, 0.18, 0.16, sx * 0.92, 0.30, -2.06, prof.frameRim, MAT_PLASTIC)
+		end
 
-	-- Back & Side lower sill horizontal energy slits
-	vox("BackSillSlit", 2.16, 0.10, 0.10, 0, 0.42, 2.04, prof.neonPrimary, MAT_NEON)
-	vox("BackSillStep", 2.38, 0.16, 0.16, 0, 0.24, 2.02, prof.frameDark, MAT_PLASTIC)
-	for _, sx in ipairs({ -1, 1 }) do
-		vox("SideSillSlit", 0.10, 0.10, 2.00, sx * 2.12, 0.42, 0, prof.neonPrimary, MAT_NEON)
-		vox("SideSillStep", 0.16, 0.16, 2.24, sx * 2.10, 0.24, 0, prof.frameDark, MAT_PLASTIC)
+		-- Back & Side lower sill horizontal energy slits
+		vox("BackSillSlit", 2.16, 0.10, 0.10, 0, 0.42, 2.04, prof.neonPrimary, MAT_NEON)
+		vox("BackSillStep", 2.38, 0.16, 0.16, 0, 0.24, 2.02, prof.frameDark, MAT_PLASTIC)
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("SideSillSlit", 0.10, 0.10, 2.00, sx * 2.12, 0.42, 0, prof.neonPrimary, MAT_NEON)
+			vox("SideSillStep", 0.16, 0.16, 2.24, sx * 2.10, 0.24, 0, prof.frameDark, MAT_PLASTIC)
+		end
 	end
 
 	-- 2. Inner Chamber & 4-Face Glowing Panes
 	vox("InnerChamberCore", 3.68, 2.94, 3.52, 0, 0.60, 0, prof.chamberCol, MAT_PLASTIC)
 
-	for _, sz in ipairs({ -1, 1 }) do
-		local zPane = sz * 1.80
-		local zCore = sz * 1.835
-		for _, sx in ipairs({ -1, 1 }) do
-			vox("GlowPaneFB", 1.08, 2.68, 0.09, sx * 0.66, 0.72, zPane, prof.neonPrimary, MAT_NEON)
-			vox("CoreFB", 0.34, 2.48, 0.06, sx * 0.66, 0.82, zCore, prof.neonSecondary, MAT_NEON)
-		end
-	end
-	for _, sx in ipairs({ -1, 1 }) do
-		local xPane = sx * 1.88
-		local xCore = sx * 1.915
+	if iconMode then
+		-- Single continuous neon pane per visible face (4 parts vs 16)
+		vox("GlowPaneFront", 2.40, 2.68, 0.09, 0, 0.72, -1.80, prof.neonPrimary, MAT_NEON)
+		vox("GlowPaneRight", 0.09, 2.68, 2.20, 1.88, 0.72, 0, prof.neonPrimary, MAT_NEON)
+		vox("GlowPaneLeft", 0.09, 2.68, 2.20, -1.88, 0.72, 0, prof.neonPrimary, MAT_NEON)
+		vox("GlowPaneBack", 2.40, 2.68, 0.09, 0, 0.72, 1.80, prof.neonPrimary, MAT_NEON)
+	else
 		for _, sz in ipairs({ -1, 1 }) do
-			vox("GlowPaneSide", 0.09, 2.68, 0.98, xPane, 0.72, sz * 0.60, prof.neonPrimary, MAT_NEON)
-			vox("CoreSide", 0.06, 2.48, 0.32, xCore, 0.82, sz * 0.60, prof.neonSecondary, MAT_NEON)
+			local zPane = sz * 1.80
+			local zCore = sz * 1.835
+			for _, sx in ipairs({ -1, 1 }) do
+				vox("GlowPaneFB", 1.08, 2.68, 0.09, sx * 0.66, 0.72, zPane, prof.neonPrimary, MAT_NEON)
+				vox("CoreFB", 0.34, 2.48, 0.06, sx * 0.66, 0.82, zCore, prof.neonSecondary, MAT_NEON)
+			end
+		end
+		for _, sx in ipairs({ -1, 1 }) do
+			local xPane = sx * 1.88
+			local xCore = sx * 1.915
+			for _, sz in ipairs({ -1, 1 }) do
+				vox("GlowPaneSide", 0.09, 2.68, 0.98, xPane, 0.72, sz * 0.60, prof.neonPrimary, MAT_NEON)
+				vox("CoreSide", 0.06, 2.48, 0.32, xCore, 0.82, sz * 0.60, prof.neonSecondary, MAT_NEON)
+			end
 		end
 	end
 
@@ -771,36 +785,40 @@ function VoxelCrateBuilder.Build(
 		for _, cz in ipairs({ -1, 1 }) do
 			local px, pz = cx * 1.72, cz * 1.64
 			vox("CornerPillar", 0.72, 3.24, 0.70, px, 0.56, pz, prof.frameDark, MAT_PLASTIC)
-
-			local fzCheek = cz * 2.02
-			local fzRune = cz * 2.01
-			vox("PillarCheekZ_Out", 0.24, 2.74, 0.10, px + cx * 0.24, 0.66, fzCheek, prof.frameMid, MAT_PLASTIC)
-			vox("PillarCheekZ_In", 0.24, 2.74, 0.10, px - cx * 0.24, 0.66, fzCheek, prof.frameMid, MAT_PLASTIC)
-			vox("PillarRuneZV", 0.15, 2.78, 0.06, px, 0.64, fzRune, prof.neonPrimary, MAT_NEON)
-			vox("PillarRuneZTopPlus", 0.52, 0.15, 0.10, px, 3.16, cz * 2.04, prof.neonPrimary, MAT_NEON)
-			vox("PillarRuneZBotPlus", 0.52, 0.15, 0.10, px, 0.72, cz * 2.04, prof.neonPrimary, MAT_NEON)
-
-			local fxCheek = cx * 2.11
-			local fxRune = cx * 2.10
-			vox("PillarCheekX_Out", 0.10, 2.74, 0.24, fxCheek, 0.66, pz + cz * 0.24, prof.frameMid, MAT_PLASTIC)
-			vox("PillarCheekX_In", 0.10, 2.74, 0.24, fxCheek, 0.66, pz - cz * 0.24, prof.frameMid, MAT_PLASTIC)
-			vox("PillarRuneXV", 0.06, 2.78, 0.15, fxRune, 0.64, pz, prof.neonPrimary, MAT_NEON)
-			vox("PillarRuneXTopPlus", 0.10, 0.15, 0.50, cx * 2.13, 3.16, pz, prof.neonPrimary, MAT_NEON)
-			vox("PillarRuneXBotPlus", 0.10, 0.15, 0.50, cx * 2.13, 0.72, pz, prof.neonPrimary, MAT_NEON)
-
+			vox("PillarRuneZV", 0.15, 2.78, 0.06, px, 0.64, cz * 2.01, prof.neonPrimary, MAT_NEON)
+			vox("PillarRuneXV", 0.06, 2.78, 0.15, cx * 2.10, 0.64, pz, prof.neonPrimary, MAT_NEON)
 			vox("PillarGoldCollar", 0.88, 0.26, 0.86, cx * 1.76, 3.44, cz * 1.68, prof.trimMetal, MAT_PLASTIC)
-			vox("PillarBronzeStep", 0.76, 0.14, 0.74, cx * 1.80, 3.30, cz * 1.72, prof.trimAccent, MAT_PLASTIC)
+
+			if not iconMode then
+				local fzCheek = cz * 2.02
+				vox("PillarCheekZ_Out", 0.24, 2.74, 0.10, px + cx * 0.24, 0.66, fzCheek, prof.frameMid, MAT_PLASTIC)
+				vox("PillarCheekZ_In", 0.24, 2.74, 0.10, px - cx * 0.24, 0.66, fzCheek, prof.frameMid, MAT_PLASTIC)
+				vox("PillarRuneZTopPlus", 0.52, 0.15, 0.10, px, 3.16, cz * 2.04, prof.neonPrimary, MAT_NEON)
+				vox("PillarRuneZBotPlus", 0.52, 0.15, 0.10, px, 0.72, cz * 2.04, prof.neonPrimary, MAT_NEON)
+
+				local fxCheek = cx * 2.11
+				vox("PillarCheekX_Out", 0.10, 2.74, 0.24, fxCheek, 0.66, pz + cz * 0.24, prof.frameMid, MAT_PLASTIC)
+				vox("PillarCheekX_In", 0.10, 2.74, 0.24, fxCheek, 0.66, pz - cz * 0.24, prof.frameMid, MAT_PLASTIC)
+				vox("PillarRuneXTopPlus", 0.10, 0.15, 0.50, cx * 2.13, 3.16, pz, prof.neonPrimary, MAT_NEON)
+				vox("PillarRuneXBotPlus", 0.10, 0.15, 0.50, cx * 2.13, 0.72, pz, prof.neonPrimary, MAT_NEON)
+
+				vox("PillarBronzeStep", 0.76, 0.14, 0.74, cx * 1.80, 3.30, cz * 1.72, prof.trimAccent, MAT_PLASTIC)
+			end
 		end
 	end
 
 	-- 4. Diagonal Wrapped Exterior Chains (The hallmark feature of the 10 designs)
-	buildWrappedChains(vox, prof, lowDetail)
+	if not iconMode then
+		buildWrappedChains(vox, prof, lowDetail)
+	end
 
 	-- 5. Front View (-Z): Bars, Stepped Diamond Medallion Lock & Lid Clasp
 	vox("FrontHBar", 2.60, 0.26, 0.16, 0, 1.74, -1.91, prof.frameDark, MAT_PLASTIC)
 	vox("FrontVCenterBar", 0.26, 2.86, 0.16, 0, 0.66, -1.91, prof.frameDark, MAT_PLASTIC)
-	for _, sx in ipairs({ -1, 1 }) do
-		vox("FrontInnerMul", 0.18, 2.74, 0.12, sx * 0.88, 0.68, -1.90, prof.frameMid, MAT_PLASTIC)
+	if not iconMode then
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("FrontInnerMul", 0.18, 2.74, 0.12, sx * 0.88, 0.68, -1.90, prof.frameMid, MAT_PLASTIC)
+		end
 	end
 	vox("FrontTopLintel", 2.60, 0.36, 0.22, 0, 3.50, -1.94, prof.frameDark, MAT_PLASTIC)
 	vox("FrontBotLintel", 2.60, 0.24, 0.20, 0, 0.48, -1.94, prof.frameDark, MAT_PLASTIC)
@@ -813,8 +831,8 @@ function VoxelCrateBuilder.Build(
 		-1.94,
 		-1,
 		prof,
-		if lowDetail then 0.20 else 0.155,
-		if lowDetail then 3 else 4,
+		if iconMode then 0.26 elseif lowDetail then 0.20 else 0.155,
+		if iconMode then 2 elseif lowDetail then 3 else 4,
 		if lowDetail then 0.35 else 0.40,
 		lowDetail
 	)
@@ -822,15 +840,17 @@ function VoxelCrateBuilder.Build(
 	-- Front Upper Lid Clasp above Lock
 	vox("ClaspCenterObs", 0.46, 0.78, 0.20, 0, 3.12, -2.04, prof.frameDark, MAT_PLASTIC)
 	vox("ClaspCenterGem", 0.16, 0.38, 0.10, 0, 3.30, -2.11, prof.neonPrimary, MAT_NEON)
-	vox("ClaspCenterFang", 0.24, 0.44, 0.18, 0, 2.76, -2.07, prof.trimMetal, MAT_PLASTIC)
-	vox("ClaspFangTip", 0.12, 0.16, 0.16, 0, 2.62, -2.08, prof.trimMetal, MAT_PLASTIC)
 	vox("ClaspCrownPeak", 0.22, 0.46, 0.16, 0, 3.90, -2.04, prof.trimMetal, MAT_PLASTIC)
-	vox("ClaspCrownTip", 0.12, 0.22, 0.14, 0, 4.36, -2.04, prof.trimMetal, MAT_PLASTIC)
-	for _, sx in ipairs({ -1, 1 }) do
-		vox("ClaspWingOuter", 0.56, 0.24, 0.18, sx * 0.88, 3.66, -2.04, prof.trimMetal, MAT_PLASTIC)
-		vox("ClaspWingMid", 0.48, 0.24, 0.18, sx * 0.50, 3.44, -2.05, prof.trimMetal, MAT_PLASTIC)
-		vox("ClaspWingLow", 0.34, 0.24, 0.18, sx * 0.24, 3.20, -2.06, prof.trimAccent, MAT_PLASTIC)
-		vox("ClaspWingTooth", 0.16, 0.20, 0.14, sx * 0.72, 3.46, -2.06, prof.frameRim, MAT_PLASTIC)
+	if not iconMode then
+		vox("ClaspCenterFang", 0.24, 0.44, 0.18, 0, 2.76, -2.07, prof.trimMetal, MAT_PLASTIC)
+		vox("ClaspFangTip", 0.12, 0.16, 0.16, 0, 2.62, -2.08, prof.trimMetal, MAT_PLASTIC)
+		vox("ClaspCrownTip", 0.12, 0.22, 0.14, 0, 4.36, -2.04, prof.trimMetal, MAT_PLASTIC)
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("ClaspWingOuter", 0.56, 0.24, 0.18, sx * 0.88, 3.66, -2.04, prof.trimMetal, MAT_PLASTIC)
+			vox("ClaspWingMid", 0.48, 0.24, 0.18, sx * 0.50, 3.44, -2.05, prof.trimMetal, MAT_PLASTIC)
+			vox("ClaspWingLow", 0.34, 0.24, 0.18, sx * 0.24, 3.20, -2.06, prof.trimAccent, MAT_PLASTIC)
+			vox("ClaspWingTooth", 0.16, 0.20, 0.14, sx * 0.72, 3.46, -2.06, prof.frameRim, MAT_PLASTIC)
+		end
 	end
 
 	-- 6. Back & Sides: Bars, Stepped X-Braces & Diamond Locks
@@ -838,43 +858,59 @@ function VoxelCrateBuilder.Build(
 	local sideDiamondStep = if lowDetail then 0.18 else 0.14
 	local sideDiamondRings = 3
 
-	-- Back (+Z)
-	vox("BackHBar", 2.60, 0.24, 0.14, 0, 1.92, 1.91, prof.frameDark, MAT_PLASTIC)
-	vox("BackVBar", 0.24, 2.74, 0.14, 0, 0.68, 1.91, prof.frameDark, MAT_PLASTIC)
-	vox("BackTopFriezeSlit", 2.28, 0.11, 0.10, 0, 3.36, 1.96, prof.neonPrimary, MAT_NEON)
-	vox("BackTopLintel", 2.60, 0.36, 0.22, 0, 3.50, 1.94, prof.frameDark, MAT_PLASTIC)
-	buildSteppedXBrace(vox, "Back", 1.92, 1, 1.10, 2.04, 1.10, xSteps, prof)
-	buildFaceDiamond(vox, "Back", 0, 2.04, 1.95, 1, prof, sideDiamondStep, sideDiamondRings, 0.28, lowDetail)
+	if iconMode then
+		-- Lightweight bars & lintels on sides (skip heavy stepped X-braces & back-face diamonds)
+		for _, sx in ipairs({ -1, 1 }) do
+			local fName = if sx > 0 then "Right" else "Left"
+			vox(fName .. "HBar", 0.14, 0.24, 2.48, sx * 1.99, 1.92, 0, prof.frameDark, MAT_PLASTIC)
+			vox(fName .. "VBar", 0.14, 2.74, 0.24, sx * 1.99, 0.68, 0, prof.frameDark, MAT_PLASTIC)
+			vox(fName .. "TopLintel", 0.22, 0.36, 2.48, sx * 2.02, 3.50, 0, prof.frameDark, MAT_PLASTIC)
+		end
+	else
+		-- Back (+Z)
+		vox("BackHBar", 2.60, 0.24, 0.14, 0, 1.92, 1.91, prof.frameDark, MAT_PLASTIC)
+		vox("BackVBar", 0.24, 2.74, 0.14, 0, 0.68, 1.91, prof.frameDark, MAT_PLASTIC)
+		vox("BackTopFriezeSlit", 2.28, 0.11, 0.10, 0, 3.36, 1.96, prof.neonPrimary, MAT_NEON)
+		vox("BackTopLintel", 2.60, 0.36, 0.22, 0, 3.50, 1.94, prof.frameDark, MAT_PLASTIC)
+		buildSteppedXBrace(vox, "Back", 1.92, 1, 1.10, 2.04, 1.10, xSteps, prof)
+		buildFaceDiamond(vox, "Back", 0, 2.04, 1.95, 1, prof, sideDiamondStep, sideDiamondRings, 0.28, lowDetail)
 
-	-- Sides (-X / +X)
-	for _, sx in ipairs({ -1, 1 }) do
-		local fName = if sx > 0 then "Right" else "Left"
-		vox(fName .. "HBar", 0.14, 0.24, 2.48, sx * 1.99, 1.92, 0, prof.frameDark, MAT_PLASTIC)
-		vox(fName .. "VBar", 0.14, 2.74, 0.24, sx * 1.99, 0.68, 0, prof.frameDark, MAT_PLASTIC)
-		vox(fName .. "TopFriezeSlit", 0.10, 0.11, 2.12, sx * 2.04, 3.36, 0, prof.neonPrimary, MAT_NEON)
-		vox(fName .. "TopLintel", 0.22, 0.36, 2.48, sx * 2.02, 3.50, 0, prof.frameDark, MAT_PLASTIC)
-		buildSteppedXBrace(vox, fName, 2.00, sx, 1.04, 2.04, 1.10, xSteps, prof)
-		buildFaceDiamond(vox, fName, 0, 2.04, 2.03, sx, prof, sideDiamondStep, sideDiamondRings, 0.28, lowDetail)
+		-- Sides (-X / +X)
+		for _, sx in ipairs({ -1, 1 }) do
+			local fName = if sx > 0 then "Right" else "Left"
+			vox(fName .. "HBar", 0.14, 0.24, 2.48, sx * 1.99, 1.92, 0, prof.frameDark, MAT_PLASTIC)
+			vox(fName .. "VBar", 0.14, 2.74, 0.24, sx * 1.99, 0.68, 0, prof.frameDark, MAT_PLASTIC)
+			vox(fName .. "TopFriezeSlit", 0.10, 0.11, 2.12, sx * 2.04, 3.36, 0, prof.neonPrimary, MAT_NEON)
+			vox(fName .. "TopLintel", 0.22, 0.36, 2.48, sx * 2.02, 3.50, 0, prof.frameDark, MAT_PLASTIC)
+			buildSteppedXBrace(vox, fName, 2.00, sx, 1.04, 2.04, 1.10, xSteps, prof)
+			buildFaceDiamond(vox, fName, 0, 2.04, 2.03, sx, prof, sideDiamondStep, sideDiamondRings, 0.28, lowDetail)
+		end
 	end
 
 	-- 7. Roof Chamber, Lattice Crossbeams, Cornice & Corner Turrets
 	vox("RoofChamberBase", 3.60, 0.22, 3.44, 0, 3.74, 0, prof.chamberCol, MAT_PLASTIC)
 	vox("RoofNeonGlow", 3.24, 0.12, 3.08, 0, 3.90, 0, prof.neonPrimary, MAT_NEON)
-	for _, gx in ipairs({ -1.04, 0, 1.04 }) do
-		vox("RoofLatticeZ", 0.22, 0.18, 3.04, gx, 3.92, 0, prof.frameDark, MAT_PLASTIC)
-	end
-	for _, gz in ipairs({ -0.98, 0, 0.98 }) do
-		vox("RoofLatticeX", 3.22, 0.16, 0.22, 0, 3.91, gz, prof.frameDark, MAT_PLASTIC)
+	if not iconMode then
+		for _, gx in ipairs({ -1.04, 0, 1.04 }) do
+			vox("RoofLatticeZ", 0.22, 0.18, 3.04, gx, 3.92, 0, prof.frameDark, MAT_PLASTIC)
+		end
+		for _, gz in ipairs({ -0.98, 0, 0.98 }) do
+			vox("RoofLatticeX", 3.22, 0.16, 0.22, 0, 3.91, gz, prof.frameDark, MAT_PLASTIC)
+		end
 	end
 
 	for _, sz in ipairs({ -1, 1 }) do
 		vox("CrownRimZ", 2.82, 0.30, 0.42, 0, 3.80, sz * 1.76, prof.frameDark, MAT_PLASTIC)
-		vox("CrownCrenelMidZ", 0.62, 0.22, 0.38, 0, 4.10, sz * 1.78, prof.frameMid, MAT_PLASTIC)
+		if not iconMode then
+			vox("CrownCrenelMidZ", 0.62, 0.22, 0.38, 0, 4.10, sz * 1.78, prof.frameMid, MAT_PLASTIC)
+		end
 	end
 	for _, sx in ipairs({ -1, 1 }) do
 		vox("CrownRimX", 0.42, 0.30, 2.66, sx * 1.84, 3.80, 0, prof.frameDark, MAT_PLASTIC)
-		vox("CrownCrenelMidX", 0.38, 0.22, 0.62, sx * 1.86, 4.10, 0, prof.frameMid, MAT_PLASTIC)
-		vox("CrownSideGold", 0.24, 0.20, 0.34, sx * 1.90, 4.16, 0, prof.trimMetal, MAT_PLASTIC)
+		if not iconMode then
+			vox("CrownCrenelMidX", 0.38, 0.22, 0.62, sx * 1.86, 4.10, 0, prof.frameMid, MAT_PLASTIC)
+			vox("CrownSideGold", 0.24, 0.20, 0.34, sx * 1.90, 4.16, 0, prof.trimMetal, MAT_PLASTIC)
+		end
 	end
 
 	-- Four Pointed Corner Turrets
@@ -882,7 +918,9 @@ function VoxelCrateBuilder.Build(
 		for _, cz in ipairs({ -1, 1 }) do
 			local tx, tz = cx * 1.76, cz * 1.68
 			vox("CornerTurretBase", 0.68, 0.34, 0.68, tx, 3.80, tz, prof.frameDark, MAT_PLASTIC)
-			vox("CornerTurretStep", 0.46, 0.28, 0.46, cx * 1.78, 4.14, cz * 1.70, prof.frameMid, MAT_PLASTIC)
+			if not iconMode then
+				vox("CornerTurretStep", 0.46, 0.28, 0.46, cx * 1.78, 4.14, cz * 1.70, prof.frameMid, MAT_PLASTIC)
+			end
 			vox("CornerTurretFinial", 0.28, 0.28, 0.28, cx * 1.80, 4.42, cz * 1.72, prof.trimMetal, MAT_PLASTIC)
 		end
 	end

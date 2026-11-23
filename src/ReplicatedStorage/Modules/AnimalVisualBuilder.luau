@@ -456,6 +456,8 @@ function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: numb
 end
 
 local viewportAnimalTemplates: { [string]: Model } = {}
+local viewportCrateTemplates: { [string]: Model } = {}
+local worldCrateTemplates: { [string]: Model } = {}
 
 function AnimalVisualBuilder.ComputeVisibleBounds(model: Model, ignoreFloating: boolean?): (Vector3, Vector3)
 	local minX, minY, minZ = math.huge, math.huge, math.huge
@@ -492,13 +494,63 @@ function AnimalVisualBuilder.ComputeVisibleBounds(model: Model, ignoreFloating: 
 	return center, size
 end
 
+local function prepareViewportTemplate(built: Model, locked: boolean?): Model
+	local toDestroy: { Instance } = {}
+	for _, desc in ipairs(built:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			if desc.Transparency >= 0.99 and desc ~= built.PrimaryPart then
+				table.insert(toDestroy, desc)
+			else
+				desc.Anchored = true
+				desc.CanCollide = false
+				desc.CanTouch = false
+				desc.CanQuery = false
+				desc.CastShadow = false
+				if locked then
+					desc.Color = Color3.fromRGB(14, 16, 22)
+					desc.Material = Enum.Material.SmoothPlastic
+				end
+			end
+		elseif
+			desc:IsA("JointInstance")
+			or desc:IsA("WeldConstraint")
+			or desc:IsA("ParticleEmitter")
+			or desc:IsA("Beam")
+			or desc:IsA("Trail")
+			or desc:IsA("Highlight")
+			or desc:IsA("PointLight")
+			or desc:IsA("BillboardGui")
+			or desc:IsA("AnimationController")
+		then
+			table.insert(toDestroy, desc)
+		end
+	end
+	for _, inst in ipairs(toDestroy) do
+		if inst.Parent then
+			inst:Destroy()
+		end
+	end
+	local center, size = AnimalVisualBuilder.ComputeVisibleBounds(built, true)
+	built:PivotTo(built:GetPivot() - center)
+	built:SetAttribute("_ViewportCentered", true)
+	built:SetAttribute("_ViewportBoundsSize", size)
+	return built
+end
+
 function AnimalVisualBuilder.FrameViewportCamera(
 	vp: ViewportFrame,
 	model: Model,
 	opts: { fov: number?, yawDeg: number?, pitchDeg: number?, fill: number? }?
 ): Camera
-	local center, size = AnimalVisualBuilder.ComputeVisibleBounds(model, true)
-	model:PivotTo(model:GetPivot() - center)
+	local size: Vector3
+	local cachedSize = model:GetAttribute("_ViewportBoundsSize")
+	if typeof(cachedSize) == "Vector3" and model:GetAttribute("_ViewportCentered") == true then
+		size = cachedSize
+	else
+		local center: Vector3
+		center, size = AnimalVisualBuilder.ComputeVisibleBounds(model, true)
+		model:PivotTo(model:GetPivot() - center)
+	end
 
 	local fov = if opts and opts.fov then opts.fov else 38
 	local yaw = math.rad(if opts and opts.yawDeg then opts.yawDeg else 32)
@@ -531,46 +583,36 @@ function AnimalVisualBuilder.FrameViewportCamera(
 	return cam
 end
 
-function AnimalVisualBuilder.BuildViewportAnimalClone(speciesId: string, mutation: Types.AnimalMutation?): Model
+function AnimalVisualBuilder.BuildViewportAnimalClone(speciesId: string, mutation: Types.AnimalMutation?, locked: boolean?): Model
 	local spec = AnimalConfig.GetById(speciesId) or AnimalConfig.ALL[1]
-	local mut: Types.AnimalMutation = (mutation or "None") :: Types.AnimalMutation
-	local key = spec.id .. "|" .. tostring(mut)
+	local isLocked = (locked == true)
+	local mut: Types.AnimalMutation = if isLocked then "None" else ((mutation or "None") :: Types.AnimalMutation)
+	local key = if isLocked then (spec.id .. "|LOCKED") else (spec.id .. "|" .. tostring(mut))
 	local tpl = viewportAnimalTemplates[key]
 	if not tpl then
 		local built = AnimalVisualBuilder.BuildAnimalModel(spec.id, 1.0, mut, true)
-		local toDestroy: { Instance } = {}
-		for _, desc in ipairs(built:GetDescendants()) do
-			if desc:IsA("BasePart") then
-				if desc.Transparency >= 0.99 and desc ~= built.PrimaryPart then
-					table.insert(toDestroy, desc)
-				else
-					desc.Anchored = true
-					desc.CanCollide = false
-					desc.CanTouch = false
-					desc.CanQuery = false
-					desc.CastShadow = false
-				end
-			elseif
-				desc:IsA("JointInstance")
-				or desc:IsA("WeldConstraint")
-				or desc:IsA("ParticleEmitter")
-				or desc:IsA("Beam")
-				or desc:IsA("Trail")
-				or desc:IsA("Highlight")
-				or desc:IsA("PointLight")
-				or desc:IsA("BillboardGui")
-				or desc:IsA("AnimationController")
-			then
-				table.insert(toDestroy, desc)
-			end
-		end
-		for _, inst in ipairs(toDestroy) do
-			if inst.Parent then
-				inst:Destroy()
-			end
-		end
-		viewportAnimalTemplates[key] = built
-		tpl = built
+		tpl = prepareViewportTemplate(built, isLocked)
+		viewportAnimalTemplates[key] = tpl
+	end
+	return tpl:Clone()
+end
+
+function AnimalVisualBuilder.BuildViewportCrateClone(rarity: Types.AnimalRarity, biomeId: string, variantIndex: number?): Model
+	local bId = biomeId or "PineWoods"
+	local vIdx = variantIndex or 1
+	local key = tostring(rarity) .. "|" .. bId .. "|" .. tostring(vIdx)
+	local tpl = viewportCrateTemplates[key]
+	if not tpl then
+		local built = VoxelCrateBuilder.Build(rarity, bId, 1.0, {
+			isBuried = false,
+			canCollide = false,
+			showBeacon = false,
+			variant = vIdx,
+			lowDetail = true,
+			iconMode = true,
+		})
+		tpl = prepareViewportTemplate(built, false)
+		viewportCrateTemplates[key] = tpl
 	end
 	return tpl:Clone()
 end
@@ -601,7 +643,42 @@ function AnimalVisualBuilder.BuildCrateModel(
 	sizeScale: number?,
 	opts: { isBuried: boolean?, canCollide: boolean?, showBeacon: boolean?, variant: number?, lowDetail: boolean? }?
 ): Model
-	return VoxelCrateBuilder.Build(rarity, biomeId, sizeScale, opts)
+	local sc = math.clamp(sizeScale or 1.0, 0.3, 4.0)
+	local bId = biomeId or "PineWoods"
+	local isBuried = if opts and opts.isBuried ~= nil then opts.isBuried else false
+	local canCollide = if opts and opts.canCollide ~= nil then opts.canCollide else false
+	local showBeacon = if opts and opts.showBeacon ~= nil then opts.showBeacon else isBuried
+	local variant = if opts and opts.variant ~= nil then opts.variant else 1
+	local lowDetail = if opts and opts.lowDetail ~= nil then opts.lowDetail else false
+
+	local scKey = math.round(sc * 100)
+	local key = string.format(
+		"%s|%s|%d|%d|%d|%d|%d",
+		tostring(rarity),
+		bId,
+		variant,
+		if isBuried then 1 else 0,
+		if showBeacon then 1 else 0,
+		if lowDetail then 1 else 0,
+		scKey
+	)
+	local tpl = worldCrateTemplates[key]
+	if not tpl then
+		tpl = VoxelCrateBuilder.Build(rarity, bId, scKey / 100, {
+			isBuried = isBuried,
+			canCollide = false,
+			showBeacon = showBeacon,
+			variant = variant,
+			lowDetail = lowDetail,
+		})
+		worldCrateTemplates[key] = tpl
+	end
+
+	local cloned = tpl:Clone()
+	if canCollide and cloned.PrimaryPart then
+		cloned.PrimaryPart.CanCollide = true
+	end
+	return cloned
 end
 
 function AnimalVisualBuilder.BuildBuriedCrate(rarity: Types.AnimalRarity, biomeId: string, sizeScale: number?, variantIndex: number?): Model

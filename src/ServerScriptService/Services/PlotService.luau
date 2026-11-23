@@ -808,7 +808,7 @@ function PlotService.UpgradeTreadmill(player: Player)
 	prof.coins -= cost
 	prof.treadmillLevel = curLv + 1
 	PlotService.RefreshPlotBoardVisuals(player)
-	DataService.SyncProfile(player)
+	DataService.SyncProfile(player, true)
 	local newStep = GameConfig.GetTreadmillBaseStep(prof.treadmillLevel)
 	Remotes.Get("NotifyClient"):FireClient(player, string.format("Treadmill upgraded to Lv.%d (+%s/Step)!", prof.treadmillLevel, FormatUtil.Number(newStep)), Color3.fromRGB(58, 188, 255))
 end
@@ -896,7 +896,7 @@ function PlotService.ClaimPenCoins(player: Player)
 	profile.coins += amount
 	AnalyticsTracker.LogEconomy(player, true, "Coins", amount, profile.coins, "Gameplay", "PenIncome")
 	PlotService.RefreshPlotBoardVisuals(player)
-	DataService.SyncProfile(player)
+	DataService.SyncProfile(player, true)
 	if plotIdx then
 		Remotes.Get("PlayWorldVFX"):FireClient(player, "CashPileSuction", {
 			plotIndex = plotIdx,
@@ -936,7 +936,7 @@ function PlotService.UpgradePen(player: Player)
 		AnalyticsTracker.LogOnboardingStep(player, 4, "FirstPenUpgrade")
 	end
 	PlotService.RefreshPlotBoardVisuals(player)
-	DataService.SyncProfile(player)
+	DataService.SyncProfile(player, true)
 	Remotes.Get("NotifyClient"):FireClient(player, string.format("Pen Upgraded to %d/%d Animals (+10%% Income)!", profile.penCapacity, maxCap), Color3.fromRGB(168, 108, 255))
 end
 
@@ -1089,7 +1089,7 @@ function PlotService.Init()
 			player:SetAttribute("MountedAnimalSize", 1)
 			player:SetAttribute("MountedAnimalSpeedBonus", 0)
 			player:SetAttribute("MountedAnimalSpeedMult", 1)
-			DataService.SyncProfile(player)
+			DataService.SyncProfile(player, true)
 			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "Dismounted animal.", Color3.fromRGB(200, 210, 225))
 			return
@@ -1106,7 +1106,7 @@ function PlotService.Init()
 		player:SetAttribute("MountedAnimalSize", animal.sizeRatio)
 		player:SetAttribute("MountedAnimalSpeedBonus", speedBonus)
 		player:SetAttribute("MountedAnimalSpeedMult", mountMult)
-		DataService.SyncProfile(player)
+		DataService.SyncProfile(player, true)
 		PlotService.RefreshPlotBoardVisuals(player)
 		Remotes.Get("NotifyClient"):FireClient(player, string.format("Riding %s (x%s Speed, +%d WalkSpeed)!", spec.name, FormatUtil.Multiplier(mountMult), speedBonus), Color3.fromRGB(84, 245, 148))
 	end)

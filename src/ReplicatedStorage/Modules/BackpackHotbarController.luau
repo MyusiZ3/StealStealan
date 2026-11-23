@@ -134,9 +134,8 @@ local function populateViewportThumb(holder: Instance, builder: () -> Model?)
 	vp.LightDirection = Vector3.new(-1, -1, -1)
 	vp.Parent = holder
 
-	local wm = Instance.new("WorldModel")
-	wm.Parent = vp
-	m.Parent = wm
+	-- Static anchored preview parts render directly inside ViewportFrame with zero WorldModel physics broadphase cost
+	m.Parent = vp
 
 	AnimalVisualBuilder.FrameViewportCamera(vp, m, {
 		fov = 36,
@@ -479,19 +478,35 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	}
 	local hotbarSlots: { [number]: HotbarSlotUi } = {}
 
+	local cachedDescProfile: any = nil
+	local cachedDescMountUid = ""
+	local cachedDescRiding = false
+	local cachedDescList: { ItemDescriptor } = {}
+	local cachedDescByKey: { [string]: ItemDescriptor } = {}
+
+	local function invalidateDescriptorCache()
+		cachedDescProfile = nil
+	end
+
 	local function buildDescriptors(): ({ ItemDescriptor }, { [string]: ItemDescriptor })
-		local list: { ItemDescriptor } = {}
-		local byKey: { [string]: ItemDescriptor } = {}
 		local profile = deps.getProfile()
 		if not profile then
-			return list, byKey
+			cachedDescProfile = nil
+			return {}, {}
 		end
+		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+		local isRiding = (localPlayer:GetAttribute("IsRidingVehicle") == true)
+		if cachedDescProfile == profile and cachedDescMountUid == activeMountUid and cachedDescRiding == isRiding then
+			return cachedDescList, cachedDescByKey
+		end
+
+		local list: { ItemDescriptor } = {}
+		local byKey: { [string]: ItemDescriptor } = {}
 
 		local roamingSet: { [string]: boolean } = {}
 		for _, uid in ipairs(profile.roamingAnimalUids or {}) do
 			roamingSet[uid] = true
 		end
-		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
 
 		-- Crates
 		if type(profile.crateInventory) == "table" then
@@ -527,12 +542,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 						stat3 = if isMerged then "Merged Boosted Crate • Drag to Hotbar" else "Click to hold • Drag to Hotbar",
 					},
 					builder = function()
-						return AnimalVisualBuilder.BuildCrateModel(crRef.rarity, crRef.biomeId, 1.0, {
-							isBuried = false,
-							canCollide = false,
-							showBeacon = false,
-							variant = varIdx,
-						})
+						return AnimalVisualBuilder.BuildViewportCrateClone(crRef.rarity, crRef.biomeId, varIdx)
 					end,
 				}
 				table.insert(list, desc)
@@ -678,6 +688,11 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			end
 		end
 
+		cachedDescProfile = profile
+		cachedDescMountUid = activeMountUid
+		cachedDescRiding = isRiding
+		cachedDescList = list
+		cachedDescByKey = byKey
 		return list, byKey
 	end
 
@@ -1459,6 +1474,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				if prof and prof.inventoryAnimals[d.uid] then
 					prof.inventoryAnimals[d.uid].locked = not prof.inventoryAnimals[d.uid].locked
 				end
+				invalidateDescriptorCache()
 				Remotes.Get("ToggleLockAnimal"):FireServer(d.uid)
 				renderHotbarFn()
 				renderInventoryFn()

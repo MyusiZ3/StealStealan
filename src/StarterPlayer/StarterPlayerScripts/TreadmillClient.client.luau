@@ -769,6 +769,8 @@ end
 local rigScanAccum = 0
 local farRigAccum = 0
 local animElapsed = 0
+local bulkParts: { BasePart } = {}
+local bulkCFs: { CFrame } = {}
 
 RunService.Heartbeat:Connect(function(dt: number)
 	animElapsed += dt
@@ -805,6 +807,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local camPos = if cam then cam.CFrame.Position else Vector3.zero
 	local boosted = isBoostActive()
 	local nowUnix = math.floor(Workspace:GetServerTimeNow())
+	table.clear(bulkParts)
+	table.clear(bulkCFs)
+	local bulkCount = 0
+
 	for tm, rig in pairs(beltRigs) do
 		if tm.Parent and (not rig.model.PrimaryPart or rig.model.PrimaryPart.Transparency < 1) then
 			local rigDist = (rig.originCF.Position - camPos).Magnitude
@@ -841,7 +847,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 					local zLocal = rig.beltStartZ - frac * spanZ
 					local pWorld = originCF * CFrame.new(0, rig.beltY, zLocal)
 					for _, po in ipairs(seg.parts) do
-						po.part.CFrame = pWorld * po.relToPrimary
+						if po.part.Parent then
+							bulkCount += 1
+							bulkParts[bulkCount] = po.part
+							bulkCFs[bulkCount] = pWorld * po.relToPrimary
+						end
 					end
 				end
 			end
@@ -850,38 +860,59 @@ RunService.Heartbeat:Connect(function(dt: number)
 					local centerCF = originCF * CFrame.new(0, ring.centerY, ring.centerZ) * CFrame.Angles(ring.tiltRad, 0, ring.tiltRad * 0.6)
 					local spin = animElapsed * ring.spinSpeed
 					for _, rp in ipairs(ring.parts) do
-						local ang = rp.baseAngle + spin
-						local lp = Vector3.new(math.cos(ang) * ring.radius, 0, math.sin(ang) * ring.radius)
-						rp.part.CFrame = centerCF * CFrame.lookAt(lp, Vector3.zero)
+						if rp.part.Parent then
+							local ang = rp.baseAngle + spin
+							local lp = Vector3.new(math.cos(ang) * ring.radius, 0, math.sin(ang) * ring.radius)
+							bulkCount += 1
+							bulkParts[bulkCount] = rp.part
+							bulkCFs[bulkCount] = centerCF * CFrame.lookAt(lp, Vector3.zero)
+						end
 					end
 				end
 				for _, bob in ipairs(rig.bobs) do
-					local yWave = math.sin(animElapsed * 2.4 + bob.phase) * 0.30
-					local rotY = animElapsed * (if bob.isFragment then 1.8 else 1.2) + bob.phase
-					bob.part.CFrame = originCF * CFrame.new(bob.baseLocalPos + Vector3.new(0, yWave, 0)) * CFrame.Angles(rotY * 0.4, rotY, 0)
+					if bob.part.Parent then
+						local yWave = math.sin(animElapsed * 2.4 + bob.phase) * 0.30
+						local rotY = animElapsed * (if bob.isFragment then 1.8 else 1.2) + bob.phase
+						bulkCount += 1
+						bulkParts[bulkCount] = bob.part
+						bulkCFs[bulkCount] = originCF * CFrame.new(bob.baseLocalPos + Vector3.new(0, yWave, 0)) * CFrame.Angles(rotY * 0.4, rotY, 0)
+					end
 				end
 				if rig.portal then
 					local prt = rig.portal
 					local centerCF = originCF * CFrame.new(0, prt.centerY, prt.centerZ)
 					for _, rp in ipairs(prt.rimParts) do
-						local ang = rp.baseAngle + animElapsed * 2.2
-						rp.part.CFrame = centerCF * CFrame.new(math.cos(ang) * rp.radius, math.sin(ang) * rp.radius, 0) * CFrame.Angles(0, 0, ang)
+						if rp.part.Parent then
+							local ang = rp.baseAngle + animElapsed * 2.2
+							bulkCount += 1
+							bulkParts[bulkCount] = rp.part
+							bulkCFs[bulkCount] = centerCF * CFrame.new(math.cos(ang) * rp.radius, math.sin(ang) * rp.radius, 0) * CFrame.Angles(0, 0, ang)
+						end
 					end
-					if prt.core then
-						prt.core.CFrame = centerCF * CFrame.Angles(0, 0, -animElapsed * 1.5)
+					if prt.core and prt.core.Parent then
+						bulkCount += 1
+						bulkParts[bulkCount] = prt.core
+						bulkCFs[bulkCount] = centerCF * CFrame.Angles(0, 0, -animElapsed * 1.5)
 					end
 				end
-				if rig.primordialCore then
+				if rig.primordialCore and rig.primordialCore.part.Parent then
 					local pulse = 1.0 + math.sin(animElapsed * 4.5) * 0.16
 					rig.primordialCore.part.Size = rig.primordialCore.baseSize * pulse
 				end
 				for _, link in ipairs(rig.chains) do
-					local sway = math.sin(animElapsed * 2.2 + link.linkIdx * 0.45) * 0.10 * link.side
-					local rot = math.rad(if link.linkIdx % 2 == 0 then 25 else -25) + sway * 0.5
-					link.part.CFrame = originCF * CFrame.new(link.baseLocalPos + Vector3.new(sway, 0, 0)) * CFrame.Angles(0, 0, rot)
+					if link.part.Parent then
+						local sway = math.sin(animElapsed * 2.2 + link.linkIdx * 0.45) * 0.10 * link.side
+						local rot = math.rad(if link.linkIdx % 2 == 0 then 25 else -25) + sway * 0.5
+						bulkCount += 1
+						bulkParts[bulkCount] = link.part
+						bulkCFs[bulkCount] = originCF * CFrame.new(link.baseLocalPos + Vector3.new(sway, 0, 0)) * CFrame.Angles(0, 0, rot)
+					end
 				end
 			end
 		end
+	end
+	if bulkCount > 0 then
+		Workspace:BulkMoveTo(bulkParts, bulkCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 
 	if not onTreadmill or not snapCFrame then

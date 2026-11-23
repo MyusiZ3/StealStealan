@@ -171,7 +171,7 @@ function TrainingSystem.Init()
 				player:SetAttribute("MountedAnimalSpeedBonus", 0)
 				player:SetAttribute("MountedAnimalSpeedMult", 1)
 			end
-			DataService.SyncProfile(player)
+			DataService.SyncProfile(player, true)
 			PlotService.RefreshPlotBoardVisuals(player)
 			local char = player.Character
 			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
@@ -199,7 +199,7 @@ function TrainingSystem.Init()
 			if profile then
 				TrainingSystem.ComputeSpeedMetrics(player, profile)
 			end
-			DataService.SyncProfile(player)
+			DataService.SyncProfile(player, true)
 			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "⚡ x3 TREADMILL SPEED BOOST ACTIVE (15s)!", Color3.fromRGB(58, 228, 255))
 			return
@@ -212,7 +212,7 @@ function TrainingSystem.Init()
 		if not profile then return end
 		local gain = computeSpeedGainPerPulse(player) * 2.5
 		profile.speedStat += math.floor(gain)
-		DataService.SyncProfile(player)
+		DataService.SyncProfile(player, true)
 	end)
 
 	local function syncLightweightSpeedState(player: Player, profile: any)
