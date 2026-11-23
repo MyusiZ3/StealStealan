@@ -16,7 +16,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.28,
 		beamColor = Color3.fromRGB(196, 128, 62),
 		secondaryColor = Color3.fromRGB(134, 78, 34),
-		iconAsset = "rbxassetid://112467178906588",
+		iconAsset = "rbxassetid://89564419385954",
 		description = "Simple brown rope lasso built for Pine Woods rescues (150 Power).",
 	},
 	{
@@ -30,7 +30,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.30,
 		beamColor = Color3.fromRGB(72, 224, 68),
 		secondaryColor = Color3.fromRGB(156, 114, 48),
-		iconAsset = "rbxassetid://123037506493665",
+		iconAsset = "rbxassetid://78312913584845",
 		description = "Reinforced green-wrapped rope for heavy Pine & Swamp crates (3.5K Power).",
 	},
 	{
@@ -44,7 +44,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.32,
 		beamColor = Color3.fromRGB(48, 198, 255),
 		secondaryColor = Color3.fromRGB(182, 108, 48),
-		iconAsset = "rbxassetid://81663700006998",
+		iconAsset = "rbxassetid://102640103204544",
 		description = "Azure-bound rope that snaps mud-trapped cages loose (120K Power).",
 	},
 	{
@@ -58,7 +58,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.34,
 		beamColor = Color3.fromRGB(188, 78, 255),
 		secondaryColor = Color3.fromRGB(94, 42, 152),
-		iconAsset = "rbxassetid://70802892851601",
+		iconAsset = "rbxassetid://89648050293213",
 		description = "Amethyst crystal-locked lasso for Savanna barricades (5.5M Power).",
 	},
 	{
@@ -72,7 +72,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.36,
 		beamColor = Color3.fromRGB(255, 206, 48),
 		secondaryColor = Color3.fromRGB(224, 148, 24),
-		iconAsset = "rbxassetid://94833044305629",
+		iconAsset = "rbxassetid://134750065979002",
 		description = "Gold-forged Paw emblem lasso locks hard onto iron cages (320M Power).",
 	},
 	{
@@ -86,7 +86,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.38,
 		beamColor = Color3.fromRGB(255, 62, 38),
 		secondaryColor = Color3.fromRGB(255, 168, 34),
-		iconAsset = "rbxassetid://136229819817610",
+		iconAsset = "rbxassetid://84158115736797",
 		description = "Flame-barbed crimson lasso slices through Alpine permafrost (18B Power).",
 	},
 	{
@@ -100,7 +100,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.40,
 		beamColor = Color3.fromRGB(108, 72, 255),
 		secondaryColor = Color3.fromRGB(48, 186, 255),
-		iconAsset = "rbxassetid://114956082712736",
+		iconAsset = "rbxassetid://123423427016999",
 		description = "Starlight nebula coil engineered for Cosmic vaults (1.2T Power).",
 	},
 	{
@@ -114,7 +114,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.42,
 		beamColor = Color3.fromRGB(255, 222, 86),
 		secondaryColor = Color3.fromRGB(255, 252, 240),
-		iconAsset = "rbxassetid://99377954498537",
+		iconAsset = "rbxassetid://88739589738271",
 		description = "Radiant angel-winged golden lasso built for Volcanic vaults (95T Power).",
 	},
 	{
@@ -128,7 +128,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.45,
 		beamColor = Color3.fromRGB(38, 234, 255),
 		secondaryColor = Color3.fromRGB(28, 132, 248),
-		iconAsset = "rbxassetid://107925191257470",
+		iconAsset = "rbxassetid://123243802389431",
 		description = "Crystallized cyan energy tether lifting high-tier cages fast (8.5Qa Power).",
 	},
 	{
@@ -142,7 +142,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.48,
 		beamColor = Color3.fromRGB(156, 48, 255),
 		secondaryColor = Color3.fromRGB(36, 16, 62),
-		iconAsset = "rbxassetid://73966157670719",
+		iconAsset = "rbxassetid://136966506617544",
 		description = "Dark purple void vortex lasso pulling deep-biome relics (750Qi Power).",
 	},
 	{
@@ -156,7 +156,7 @@ local LassoConfig: { Types.LassoDefinition } = {
 		sweetSpotWidth = 0.52,
 		beamColor = Color3.fromRGB(255, 96, 24),
 		secondaryColor = Color3.fromRGB(255, 204, 48),
-		iconAsset = "rbxassetid://136282291464932",
+		iconAsset = "rbxassetid://110891669131118",
 		description = "Ancient molten lava & emblem lasso! Ultimate extraction power (75Sx Power).",
 	},
 }
