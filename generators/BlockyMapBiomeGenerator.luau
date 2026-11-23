@@ -204,14 +204,18 @@ local function buildTerracesAndMosaic(biome: any, terrainGroup: Folder, propsFol
 	local lenZ = biome.zEnd - biome.zStart
 	local centerZ = (biome.zStart + biome.zEnd) * 0.5
 
+	local lenScale = math.clamp(lenZ / 450, 1.0, 2.0)
+	local trailStep = math.round(12 * lenScale)
+	local floorStep = math.round(18 * lenScale)
+
 	-- Central Road Mosaic Tiles (subtle color checkerboard along ExpeditionTrail, non-colliding thin veneer at Y = 0.43)
-	for z = biome.zStart + 6, biome.zEnd - 6, 12 do
+	for z = biome.zStart + trailStep * 0.5, biome.zEnd - trailStep * 0.5, trailStep do
 		for rowXIdx, tx in ipairs({ -12.5, -4.2, 4.2, 12.5 }) do
 			if rng:NextNumber() < 0.72 then
 				local col = pal.trailShades[rng:NextInteger(1, #pal.trailShades)]
 				makeBlock({
 					name = "TrailMosaicTile",
-					size = Vector3.new(7.8, 0.06, 11.4),
+					size = Vector3.new(7.8, 0.06, trailStep - 0.6),
 					cframe = CFrame.new(tx, 0.43, z),
 					color = col,
 					studded = true,
@@ -225,12 +229,12 @@ local function buildTerracesAndMosaic(biome: any, terrainGroup: Folder, propsFol
 	end
 
 	-- Flanking Floor Mosaic Tiles & Subtle Glow/Water Accents
-	for z = biome.zStart + 9, biome.zEnd - 9, 18 do
+	for z = biome.zStart + floorStep * 0.5, biome.zEnd - floorStep * 0.5, floorStep do
 		for _, cx in ipairs({ -44, -27, 27, 44 }) do
 			local col = pal.floorShades[rng:NextInteger(1, #pal.floorShades)]
 			makeBlock({
 				name = "FloorMosaicTile",
-				size = Vector3.new(15.5, 0.14, 16.5),
+				size = Vector3.new(15.5, 0.14, floorStep - 1.5),
 				cframe = CFrame.new(cx, 0.06, z),
 				color = col,
 				studded = true,
@@ -378,7 +382,7 @@ local function buildTerracesAndMosaic(biome: any, terrainGroup: Folder, propsFol
 
 	-- 3-Tier Stepped Voxel Terraces flanking both sides (Replaces flat 24-stud CliffWall!)
 	local segMap: { [number]: { TerraceSeg } } = { [-1] = {}, [1] = {} }
-	local segLen = 26
+	local segLen = math.round(26 * math.clamp(lenZ / 420, 1.0, 1.9))
 	local segCount = math.max(8, math.floor(lenZ / segLen))
 	local actualSegLen = lenZ / segCount
 
@@ -1100,6 +1104,7 @@ local function populateMangroveSwampDecor(
 	end
 
 	-- 4. Non-Uniform Roadside Warm Yellow Lanterns & Swamp Pockets (X = +/-21.4)
+	local swampRoadScale = math.clamp((biome.zEnd - biome.zStart) / 420, 1.0, 1.6)
 	for _, sideSign in ipairs({ -1, 1 }) do
 		local z = biome.zStart + rng:NextNumber(22, 30)
 		while z <= biome.zEnd - 20 do
@@ -1125,7 +1130,7 @@ local function populateMangroveSwampDecor(
 					end
 				end
 			end
-			z += rng:NextNumber(34, 52)
+			z += rng:NextNumber(34, 52) * swampRoadScale
 		end
 	end
 
@@ -1382,6 +1387,7 @@ local function populateSavannaCampDecor(
 	end
 
 	-- 3. Non-Uniform Roadside Warm Lanterns, Banners, Signposts & Flora Pockets (X = +/-21.4)
+	local savannaRoadScale = math.clamp((biome.zEnd - biome.zStart) / 450, 1.0, 1.65)
 	for _, sideSign in ipairs({ -1, 1 }) do
 		local z = biome.zStart + rng:NextNumber(22, 30)
 		while z <= biome.zEnd - 18 do
@@ -1411,7 +1417,7 @@ local function populateSavannaCampDecor(
 					end
 				end
 			end
-			z += rng:NextNumber(38, 56)
+			z += rng:NextNumber(38, 56) * savannaRoadScale
 		end
 	end
 
@@ -1715,6 +1721,7 @@ local function populateAlpinePeaksDecor(
 	end
 
 	-- 3. Non-Uniform Roadside Warm Lanterns, Fences, Signposts, Benches & Snow Flora Pockets
+	local alpineRoadScale = math.clamp((biome.zEnd - biome.zStart) / 480, 1.0, 1.75)
 	for _, sideSign in ipairs({ -1, 1 }) do
 		local z = biome.zStart + rng:NextNumber(22, 30)
 		while z <= biome.zEnd - 18 do
@@ -1744,7 +1751,7 @@ local function populateAlpinePeaksDecor(
 					end
 				end
 			end
-			z += rng:NextNumber(40, 58)
+			z += rng:NextNumber(40, 58) * alpineRoadScale
 		end
 	end
 
@@ -1915,8 +1922,11 @@ local function populateVolcanicJungleDecor(
 
 	-- 3. Modular Pathway Edge Tiles & Borders (70% Dark Basalt / 20% Flora+Crystal / 10% Lava Cracks)
 	-- Placed cleanly on outer road edge (|X| = 16.0..19.2), keeping central |X| < 15.5 unobstructed!
+	local volcRoadScale = math.clamp(lenZ / 520, 1.0, 1.8)
+	local curbStep = math.round(18 * volcRoadScale)
+	local vigStep = math.round(26 * volcRoadScale)
 	local pathCurbIdx = 0
-	for z = biome.zStart + 28, biome.zEnd - 24, 18 do
+	for z = biome.zStart + 28, biome.zEnd - 24, curbStep do
 		if math.abs(z - archZ1) >= 8 and math.abs(z - archZ2) >= 8 then
 			pathCurbIdx += 1
 			for _, side in ipairs({ -1, 1 }) do
@@ -1946,7 +1956,7 @@ local function populateVolcanicJungleDecor(
 	local roadsideProps = { "WoodenCrate", "WoodenBarrel", "VolcanicWarningSign", "SmallVolcanicProps" }
 
 	local vigIdx = 0
-	for z = biome.zStart + 38, biome.zEnd - 26, 26 do
+	for z = biome.zStart + 38, biome.zEnd - 26, vigStep do
 		if math.abs(z - archZ1) >= 10 and math.abs(z - archZ2) >= 10 then
 			vigIdx += 1
 			for _, side in ipairs({ -1, 1 }) do
@@ -2090,7 +2100,7 @@ function BlockyMapBiomeGenerator.Build(worldFolder: Folder, builderOverride: any
 		skyFolder.Parent = worldFolder
 	end
 	for _, ch in ipairs(skyFolder:GetChildren()) do
-		if string.sub(ch.Name, 1, 15) == "BiomeSkyIsland_" then
+		if string.sub(ch.Name, 1, 15) == "BiomeSkyIsland_" or ch.Name == "ColossalHorizonVolcano" then
 			ch:Destroy()
 		end
 	end

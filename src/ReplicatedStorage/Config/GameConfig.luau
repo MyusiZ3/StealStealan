@@ -59,7 +59,7 @@ local GameConfig = {
 	-- World layout coordinates
 	WORLD = {
 		SAFE_ZONE_Z_MAX = 150,
-		MAX_Z = 2150,
+		MAX_Z = 3750,
 	},
 
 	-- Movement & Anti-Cheat
