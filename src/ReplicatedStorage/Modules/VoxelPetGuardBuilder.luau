@@ -298,7 +298,8 @@ local function makeBox(
 	p.CanQuery = false
 	p.CanTouch = false
 	p.Transparency = transparency or 0
-	p.CastShadow = (transparency or 0) < 0.8
+	-- Disable dynamic per-voxel shadows on rigged moving guards (prevents ~360 moving shadow casters thrashing GPU during chases)
+	p.CastShadow = (activeRigState == nil) and ((transparency or 0) < 0.8)
 	p.Parent = model
 	if activeRigState and activeRigState.activeBone and name ~= "HumanoidRootPart" then
 		activeRigState.partToBone[p] = activeRigState.activeBone

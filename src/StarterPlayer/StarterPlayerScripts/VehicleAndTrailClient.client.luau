@@ -67,6 +67,7 @@ local activeHoldTrack: AnimationTrack? = nil
 local cachedHoldAnimator: Animator? = nil
 local heldRebuildQueued = false
 local towedCrateVisuals: { Model } = {}
+local towedCrateMotors: { { model: Model, motor: Motor6D, index: number } } = {}
 local lastTowSig = ""
 
 local R15_SIT_ANIM = "rbxassetid://2506281703"
@@ -852,6 +853,12 @@ local function rebuildTowedCrateVisuals()
 	end
 	lastTowSig = sig
 
+	for _, entry in ipairs(towedCrateMotors) do
+		if entry.motor and entry.motor.Parent then
+			entry.motor:Destroy()
+		end
+	end
+	table.clear(towedCrateMotors)
 	for _, m in ipairs(towedCrateVisuals) do
 		if m then m:Destroy() end
 	end
@@ -865,6 +872,10 @@ local function rebuildTowedCrateVisuals()
 		parsed = decoded
 	end
 
+	local char = localPlayer.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local attachRoot: BasePart? = if root and root:IsA("BasePart") then root else nil
+
 	local targetCount = if count <= 0 then 0 else math.max(#parsed, count)
 	for i = 1, targetCount do
 		local entry = parsed[i]
@@ -872,20 +883,57 @@ local function rebuildTowedCrateVisuals()
 		local rarity = (if entry and entry.r then tostring(entry.r) else "Common") :: any
 		local scale = if entry and type(entry.s) == "number" then entry.s else 1.0
 
+		-- Use lowDetail + no shadows + no moving PointLight + Motor6D weld to avoid 60 FPS PivotTo BVH thrashing!
 		local m = AnimalVisualBuilder.BuildCrateModel(rarity, biomeId, math.clamp(scale * 0.52, 0.38, 0.88), {
 			isBuried = false,
 			canCollide = false,
 			showBeacon = false,
+			lowDetail = true,
 		})
+		local primary = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+		if primary and not m.PrimaryPart then
+			m.PrimaryPart = primary
+		end
 		for _, d in ipairs(m:GetDescendants()) do
 			if d:IsA("BasePart") then
+				d.CanCollide = false
 				d.CanQuery = false
 				d.CanTouch = false
 				d.Massless = true
+				d.CastShadow = false
+			elseif d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
+				d:Destroy()
 			end
 		end
 		m.Name = "ClientCarriedCrate_" .. i
-		m.Parent = Workspace
+
+		if attachRoot and char and primary then
+			local baseOffset = CFrame.new(0, 3.65 + (i - 1) * 2.15, -0.25)
+			m:PivotTo(attachRoot.CFrame * baseOffset)
+			local relC1 = primary.CFrame:ToObjectSpace(m:GetPivot())
+			for _, d in ipairs(m:GetDescendants()) do
+				if d:IsA("BasePart") and d ~= primary then
+					local wc = Instance.new("WeldConstraint")
+					wc.Part0 = primary
+					wc.Part1 = d
+					wc.Parent = primary
+					d.Anchored = false
+				end
+			end
+			primary.Anchored = false
+			m.Parent = char
+
+			local motor = Instance.new("Motor6D")
+			motor.Name = "CarriedCrateMotor_" .. i
+			motor.Part0 = attachRoot
+			motor.Part1 = primary
+			motor.C0 = baseOffset
+			motor.C1 = relC1
+			motor.Parent = attachRoot
+			table.insert(towedCrateMotors, { model = m, motor = motor, index = i })
+		else
+			m.Parent = Workspace
+		end
 		table.insert(towedCrateVisuals, m)
 	end
 
@@ -969,6 +1017,10 @@ end)
 localPlayer.CharacterAdded:Connect(function(char)
 	task.wait(0.2)
 	captureDefaultHipHeight(char)
+	if (tonumber(localPlayer:GetAttribute("TowedCrateCount")) or 0) > 0 then
+		lastTowSig = ""
+		rebuildTowedCrateVisuals()
+	end
 	if isRidingVehicle then
 		setRidingVehicle(true)
 	elseif tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
@@ -1099,17 +1151,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 		activeVehicleModel:PivotTo(CFrame.lookAt(wheelGroundPos, wheelGroundPos + flatLook))
 	end
 
-	-- Position grabbed crates OVERHEAD above player's raised hands
+	-- Position grabbed crates OVERHEAD via zero-cost Motor6D.Transform (no 60 FPS Model:PivotTo BVH thrashing!)
 	local isTread = localPlayer:GetAttribute("OnTreadmill") == true
-	if not isTread then
-		for i, crateM in ipairs(towedCrateVisuals) do
-			local sway = math.sin(os.clock() * 6.5) * 0.04
-			crateM:PivotTo(root.CFrame * CFrame.new(0, 3.65 + (i - 1) * 2.15, -0.25) * CFrame.Angles(0, 0, sway))
+	if #towedCrateMotors > 0 then
+		local swayCF = if not isTread then CFrame.Angles(0, 0, math.sin(os.clock() * 6.5) * 0.04) else CFrame.identity
+		for _, entry in ipairs(towedCrateMotors) do
+			if entry.motor.Parent then
+				entry.motor.Transform = swayCF
+			end
 		end
-	else
-		for i, crateM in ipairs(towedCrateVisuals) do
-			crateM:PivotTo(root.CFrame * CFrame.new(0, 3.85 + (i - 1) * 2.15, -0.35))
-		end
+	elseif #towedCrateVisuals > 0 then
+		-- Fallback only if character spawned right after crate pickup; rebind to Motor6D immediately
+		lastTowSig = ""
+		rebuildTowedCrateVisuals()
 	end
 
 	-- Throttled (~15 Hz) running-only Trail VFX toggle, speed scaling, and Rainbow hue shift

@@ -787,6 +787,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	gui.Name = GUI_NAME
 	gui.DisplayOrder = 960
 	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.ClipToDeviceSafeArea = false
 	gui.ResetOnSpawn = false
 	gui.Parent = playerGui
 
@@ -794,42 +796,53 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	root.Name = "Root"
 	root.Size = UDim2.fromScale(1, 1)
 	root.BackgroundTransparency = 1
+	root.Active = false
 	root.Parent = gui
 
 	local fadeVeil = Instance.new("Frame")
 	fadeVeil.Name = "FadeVeil"
-	fadeVeil.Size = UDim2.fromScale(1, 1)
+	fadeVeil.Size = UDim2.new(1.06, 0, 1.06, 0)
+	fadeVeil.Position = UDim2.fromScale(-0.03, -0.03)
 	fadeVeil.BackgroundColor3 = Color3.fromRGB(4, 6, 12)
 	fadeVeil.BackgroundTransparency = 1
 	fadeVeil.BorderSizePixel = 0
+	fadeVeil.Active = false
+	fadeVeil.Interactable = false
 	fadeVeil.ZIndex = 30
 	fadeVeil.Parent = root
 
 	local impactFlash = Instance.new("Frame")
 	impactFlash.Name = "ImpactFlash"
-	impactFlash.Size = UDim2.fromScale(1, 1)
+	impactFlash.Size = UDim2.new(1.06, 0, 1.06, 0)
+	impactFlash.Position = UDim2.fromScale(-0.03, -0.03)
 	impactFlash.BackgroundColor3 = secondaryCol:Lerp(Color3.new(1, 1, 1), 0.55)
 	impactFlash.BackgroundTransparency = 1
 	impactFlash.BorderSizePixel = 0
+	impactFlash.Active = false
+	impactFlash.Interactable = false
 	impactFlash.ZIndex = 28
 	impactFlash.Parent = root
 
-	-- Thicker Animated Cinema Letterbox Bars
+	-- Thicker Animated Cinema Letterbox Bars (oversized bleed for 100% full-width coverage on notched phones)
 	local topBar = Instance.new("Frame")
 	topBar.Name = "TopBar"
-	topBar.Size = UDim2.fromScale(1, 0.135)
-	topBar.Position = UDim2.fromScale(0, -0.14)
+	topBar.Size = UDim2.fromScale(1.08, 0.145)
+	topBar.Position = UDim2.fromScale(-0.04, -0.155)
 	topBar.BackgroundColor3 = Color3.fromRGB(4, 5, 8)
 	topBar.BorderSizePixel = 0
+	topBar.Active = false
+	topBar.Interactable = false
 	topBar.ZIndex = 20
 	topBar.Parent = root
 
 	local botBar = Instance.new("Frame")
 	botBar.Name = "BotBar"
-	botBar.Size = UDim2.fromScale(1, 0.135)
-	botBar.Position = UDim2.fromScale(0, 1.00)
+	botBar.Size = UDim2.fromScale(1.08, 0.145)
+	botBar.Position = UDim2.fromScale(-0.04, 1.01)
 	botBar.BackgroundColor3 = Color3.fromRGB(4, 5, 8)
 	botBar.BorderSizePixel = 0
+	botBar.Active = false
+	botBar.Interactable = false
 	botBar.ZIndex = 20
 	botBar.Parent = root
 
@@ -1483,21 +1496,31 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	tempVfx.Name = "TempRevealVFX"
 	tempVfx.Parent = stage
 
-	-- Hide normal ScreenGuis safely and snapshot original Enabled flags
+	-- Hide normal game ScreenGuis safely (NEVER disable Roblox core TouchGui/BubbleChat/Freecam so mobile touch-pan never locks!)
 	local hiddenGuis: { [ScreenGui]: boolean } = {}
 	for _, ch in ipairs(playerGui:GetChildren()) do
-		if ch:IsA("ScreenGui") and ch.Name ~= GUI_NAME and ch.Enabled then
+		if
+			ch:IsA("ScreenGui")
+			and ch.Name ~= GUI_NAME
+			and ch.Name ~= "TouchGui"
+			and ch.Name ~= "Freecam"
+			and ch.Name ~= "BubbleChat"
+			and ch.Enabled
+		then
 			hiddenGuis[ch] = true
 			ch.Enabled = false
 		end
 	end
 
-	-- Snapshot Camera & Lighting Effects
+	-- Snapshot Camera & Lighting Effects (never snapshot Scriptable/Fixed as restore target!)
 	local cam = Workspace.CurrentCamera
-	local origCamType = if cam then cam.CameraType else Enum.CameraType.Custom
+	local rawCamType = if cam then cam.CameraType else Enum.CameraType.Custom
+	local origCamType = if rawCamType == Enum.CameraType.Scriptable or rawCamType == Enum.CameraType.Fixed
+		then Enum.CameraType.Custom
+		else rawCamType
 	local origCamSubject = if cam then cam.CameraSubject else nil
-	local origCamCF = if cam then cam.CFrame else CFrame.new()
-	local origFOV = if cam then cam.FieldOfView else 70
+	local rawFov = if cam then cam.FieldOfView else 70
+	local origFOV = if rawFov >= 60 and rawFov <= 90 then rawFov else 70
 
 	local savedLighting = {
 		ClockTime = Lighting.ClockTime,
@@ -1652,23 +1675,29 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			bloom.Threshold = savedBloom.Threshold
 		end
 
-		-- Restore Camera safely
-		local curCam = Workspace.CurrentCamera
-		if curCam then
-			curCam.CameraType = origCamType
+		-- Restore Camera unconditionally to interactive gameplay control (fixes stuck camera after hatch cinematic!)
+		local function restoreGameplayCamera()
+			local curCam = Workspace.CurrentCamera
+			if not curCam then
+				return
+			end
+			local char = localPlayer.Character
+			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+			curCam.CameraType = Enum.CameraType.Custom
 			curCam.FieldOfView = origFOV
-			if origCamSubject and origCamSubject.Parent then
+			if hum and hum.Parent then
+				curCam.CameraSubject = hum
+			elseif origCamSubject and origCamSubject.Parent then
 				curCam.CameraSubject = origCamSubject
-			elseif localPlayer.Character then
-				local h = localPlayer.Character:FindFirstChildOfClass("Humanoid")
-				if h then
-					curCam.CameraSubject = h
+			end
+			pcall(function()
+				if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCurrentPosition then
+					UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 				end
-			end
-			if origCamType == Enum.CameraType.Custom and origCamSubject and origCamSubject.Parent then
-				curCam.CFrame = origCamCF
-			end
+			end)
 		end
+
+		restoreGameplayCamera()
 
 		-- Restore HUD
 		for sg, wasEnabled in pairs(hiddenGuis) do
@@ -1681,6 +1710,21 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		if ui.gui.Parent then
 			ui.gui:Destroy()
 		end
+
+		-- Deferred safety assertion in case Roblox CameraModule raced on the frame the GUI was destroyed
+		task.defer(function()
+			if not isPlaying then
+				restoreGameplayCamera()
+			end
+		end)
+		task.delay(0.12, function()
+			if not isPlaying then
+				local curCam = Workspace.CurrentCamera
+				if curCam and curCam.CameraType ~= Enum.CameraType.Custom then
+					restoreGameplayCamera()
+				end
+			end
+		end)
 	end
 
 	local ok, err = pcall(function()
@@ -1702,11 +1746,11 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			tempCrate.Parent = stage
 		end
 
-		-- Brief fade veil + slide-in black bars (thicker cinema framing)
+		-- Brief fade veil + slide-in black bars (full-width bleed for mobile notches)
 		ui.fadeVeil.BackgroundTransparency = 0.25
 		TweenService:Create(ui.fadeVeil, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(ui.topBar, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 0) }):Play()
-		TweenService:Create(ui.botBar, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 0.865) }):Play()
+		TweenService:Create(ui.topBar, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(-0.04, -0.005) }):Play()
+		TweenService:Create(ui.botBar, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(-0.04, 0.86) }):Play()
 
 		if cam then
 			cam.CameraType = Enum.CameraType.Scriptable
@@ -2162,8 +2206,8 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		end
 
 		-- PHASE 3: Apply Mutation onto Live Hero Pet + Retract Black Bars + Rarity VFX + Result UI
-		TweenService:Create(ui.topBar, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, -0.14) }):Play()
-		TweenService:Create(ui.botBar, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0, 1.00) }):Play()
+		TweenService:Create(ui.topBar, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(-0.04, -0.155) }):Play()
+		TweenService:Create(ui.botBar, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromScale(-0.04, 1.01) }):Play()
 		TweenService:Create(ui.skipBtn, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(1, -22, 0.032, 0) }):Play()
 
 		local mutDefFinal = (GameConfig.MUTATIONS :: any)[actualMut] or GameConfig.MUTATIONS.None
@@ -2296,10 +2340,31 @@ function HatchCinematicController.Enqueue(params: HatchRevealRequest)
 		while #queue > 0 do
 			local nextReq = table.remove(queue, 1)
 			if nextReq then
-				runSingleCinematic(nextReq)
+				local okRun, runErr = pcall(runSingleCinematic, nextReq)
+				if not okRun then
+					warn("[HatchCinematicController] Queue runner error: " .. tostring(runErr))
+					local curCam = Workspace.CurrentCamera
+					if curCam then
+						curCam.CameraType = Enum.CameraType.Custom
+						local char = localPlayer.Character
+						local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+						if hum then
+							curCam.CameraSubject = hum
+						end
+					end
+				end
 			end
 		end
 		isPlaying = false
+		local curCam = Workspace.CurrentCamera
+		if curCam and curCam.CameraType ~= Enum.CameraType.Custom then
+			curCam.CameraType = Enum.CameraType.Custom
+			local char = localPlayer.Character
+			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+			if hum then
+				curCam.CameraSubject = hum
+			end
+		end
 	end)
 end
 

@@ -42,6 +42,7 @@ type PoacherAgent = {
 	lastQuantSpeed: number,
 	attackSeq: number,
 	groundRayAccum: number,
+	moveAccum: number,
 }
 
 local agents: { PoacherAgent } = {}
@@ -402,6 +403,7 @@ function PoacherAISystem.Init()
 			lastQuantSpeed = 0,
 			attackSeq = 0,
 			groundRayAccum = math.random() * 0.12,
+			moveAccum = math.random() * 0.05,
 		}
 		table.insert(agents, ag)
 		bindHitboxTouch(ag)
@@ -506,19 +508,28 @@ function PoacherAISystem.Init()
 				end
 			end
 
+			-- Throttle server CFrame replication (30 Hz chasing, 15 Hz patrol) using exact stepDt so speed is identical
+			ag.moveAccum += dt
+			local stepInterval = if chasingPlayer then (1 / 30) else (1 / 15)
+			if ag.moveAccum < stepInterval then
+				continue
+			end
+			local stepDt = math.min(ag.moveAccum, 0.12)
+			ag.moveAccum = 0
+
 			local movingNow = false
 			if dist > 1.5 and moveSpeed > 0.05 then
 				movingNow = true
-				local step = math.min(dist, moveSpeed * dt)
+				local step = math.min(dist, moveSpeed * stepDt)
 				local dir = delta.Unit
 				local nx = currPos.X + dir.X * step
 				local nz = currPos.Z + dir.Z * step
 
-				ag.groundRayAccum += dt
-				if ag.groundRayAccum >= 0.12 then
+				ag.groundRayAccum += stepDt
+				if ag.groundRayAccum >= 0.16 then
 					ag.groundRayAccum = 0
 					local targetGroundY = sampleFloorHeight(groundRayParams, nx, nz, ag.groundY)
-					ag.groundY = ag.groundY + (targetGroundY - ag.groundY) * math.min(1, dt * 16)
+					ag.groundY = ag.groundY + (targetGroundY - ag.groundY) * math.min(1, stepDt * 16)
 				end
 
 				local groundCF = CFrame.lookAt(Vector3.new(nx, ag.groundY, nz), Vector3.new(nx + dir.X, ag.groundY, nz + dir.Z))

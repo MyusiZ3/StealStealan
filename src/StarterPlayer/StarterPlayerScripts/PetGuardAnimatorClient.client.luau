@@ -99,10 +99,10 @@ RunService.Stepped:Connect(function(_, dt: number)
 	local camPos = if cam then cam.CFrame.Position else Vector3.new()
 
 	local isLowMode = (currentQuality == "Low") or lowVFXEnabled
-	local maxDist = if isLowMode then 170 elseif currentQuality == "Medium" then 240 else 340
-	local nearDist = if isLowMode then 95 elseif currentQuality == "Medium" then 120 else 160
-	local nearInterval = if isLowMode then (1 / 30) else 0
-	local farInterval = if isLowMode then (1 / 15) else (1 / 30)
+	local maxDist = if isLowMode then 160 elseif currentQuality == "Medium" then 220 else 300
+	local nearDist = if isLowMode then 85 elseif currentQuality == "Medium" then 115 else 150
+	local nearInterval = 1 / 30
+	local farInterval = if isLowMode then (1 / 10) else (1 / 15)
 
 	for model, entry in pairs(trackedGuards) do
 		if not model.Parent then

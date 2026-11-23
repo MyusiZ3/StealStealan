@@ -879,6 +879,7 @@ dangerOverlayGui.Name = "DangerOverlayHUD"
 dangerOverlayGui.ResetOnSpawn = false
 dangerOverlayGui.IgnoreGuiInset = true
 dangerOverlayGui.ScreenInsets = Enum.ScreenInsets.None
+dangerOverlayGui.ClipToDeviceSafeArea = false
 dangerOverlayGui.DisplayOrder = 15
 dangerOverlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 dangerOverlayGui.Parent = playerGui
@@ -7676,6 +7677,9 @@ do
 		end
 	end
 
+	local lastInDanger = false
+	local dangerPulseAccum = 0
+
 	RunService.Heartbeat:Connect(function(dt: number)
 		checkAccum += dt
 		secAccum += dt
@@ -7686,18 +7690,31 @@ do
 			isPoacherChasing = false
 		end
 		local inDanger = carryingCrates
-		dangerOverlayGui.Enabled = inDanger
-		runVignette.Visible = inDanger
-		runAlertBanner.Visible = inDanger
-		if inDanger then
-			local pulse = 0.5 + 0.5 * math.sin(os.clock() * 7.5)
-			local edgeAlpha = 0.08 + pulse * 0.24
-			runTint.BackgroundTransparency = 0.82 + pulse * 0.10
-			for _, strip in ipairs(runEdgeStrips) do
-				strip.bar.BackgroundTransparency = edgeAlpha
+		if inDanger ~= lastInDanger then
+			lastInDanger = inDanger
+			dangerOverlayGui.Enabled = inDanger
+			runVignette.Visible = inDanger
+			runAlertBanner.Visible = inDanger
+			-- Hide full-screen fill layer on Low/LowVFX to prevent mobile GPU fill-rate drop
+			local isLow = (profile and profile.settings and (profile.settings.lowVFX or profile.settings.graphicsQuality == "Low")) == true
+			runTint.Visible = inDanger and not isLow
+			runTint.BackgroundTransparency = 0.91
+			if inDanger then
+				biomeBanner.Visible = false
 			end
-			runAlertBanner.BackgroundColor3 = Color3.fromRGB(72 + math.round(pulse * 58), 28, 38)
-			biomeBanner.Visible = false
+			dangerPulseAccum = 0.1
+		end
+		if inDanger then
+			dangerPulseAccum += dt
+			if dangerPulseAccum >= 0.08 then
+				dangerPulseAccum = 0
+				local pulse = 0.5 + 0.5 * math.sin(os.clock() * 7.5)
+				local edgeAlpha = 0.10 + pulse * 0.24
+				for _, strip in ipairs(runEdgeStrips) do
+					strip.bar.BackgroundTransparency = edgeAlpha
+				end
+				runAlertBanner.BackgroundColor3 = Color3.fromRGB(72 + math.round(pulse * 58), 28, 38)
+			end
 		end
 
 		-- Continuous Biome Entry & Exit Detection (runs every frame so leaving zone hides banner instantly)

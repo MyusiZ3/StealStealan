@@ -554,8 +554,16 @@ Remotes.Get("PlayerKnockback").OnClientEvent:Connect(function(knockVel: Vector3,
 	executeKnockback(knockVel, stunDuration, true)
 end)
 
--- Zero-latency local contact detection ONLY when carrying a crate & chased by that enemy's biome
-RunService.Heartbeat:Connect(function()
+-- Low-overhead local contact detection (20 Hz throttled + cached folder) ONLY when carrying a crate & chased
+local cachedActivePoachers: Instance? = nil
+local poacherCheckAccum = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	poacherCheckAccum += dt
+	if poacherCheckAccum < 0.05 then
+		return
+	end
+	poacherCheckAccum = 0
+
 	local now = os.clock()
 	if (now - lastKnockbackTick) <= 1.15 then
 		return
@@ -581,8 +589,11 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 
-	local gw = Workspace:FindFirstChild("GameWorld")
-	local activePoachers = if gw then gw:FindFirstChild("ActivePoachers") else nil
+	if not cachedActivePoachers or not cachedActivePoachers.Parent then
+		local gw = Workspace:FindFirstChild("GameWorld")
+		cachedActivePoachers = if gw then gw:FindFirstChild("ActivePoachers") else nil
+	end
+	local activePoachers = cachedActivePoachers
 	if not activePoachers then
 		return
 	end

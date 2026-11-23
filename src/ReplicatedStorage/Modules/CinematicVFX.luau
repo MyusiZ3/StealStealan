@@ -547,6 +547,8 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 	gui.Name = "RareHatchCinematicGui"
 	gui.DisplayOrder = 950
 	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.ClipToDeviceSafeArea = false
 	gui.ResetOnSpawn = false
 	gui.Parent = playerGui
 
