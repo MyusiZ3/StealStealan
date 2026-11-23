@@ -440,6 +440,9 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 	if type(raw.revokedPasses) ~= "table" then
 		raw.revokedPasses = {}
 	end
+	if raw.ownerCosmetics ~= nil and type(raw.ownerCosmetics) ~= "table" then
+		raw.ownerCosmetics = nil
+	end
 	if type(raw.redeemedCodes) ~= "table" then
 		raw.redeemedCodes = {}
 	end

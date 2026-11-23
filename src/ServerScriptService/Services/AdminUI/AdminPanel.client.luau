@@ -93,6 +93,10 @@ local uiState = {
 	promoPassKey = "VIP",
 	-- Admin Feature #4: Inventory Inspector
 	inspectMode = "Pets", -- "Pets" | "Crates"
+	-- Tab 8: Owner Cosmetics & Custom VFX Color Studio
+	cosPrimaryHex = "#FFD54F",
+	cosSecondaryHex = "#FF6B35",
+	cosHexSyncedUid = 0,
 }
 
 local inspectSnapshot: any = nil
@@ -2346,6 +2350,387 @@ local function buildGamePassTab()
 end
 
 -- ============================================================================
+-- TAB 8: OWNER COSMETICS & VFX WARDROBE (Auras, Eye VFX, Custom Color Studio — Rank 3 Only)
+-- ============================================================================
+local function parseHexToColor3(hexStr: string, fallback: Color3): Color3
+	local clean = string.gsub(string.upper(string.gsub(hexStr or "", "%s+", "")), "^#", "")
+	if #clean == 6 and string.match(clean, "^[0-9A-F]+$") then
+		local r = tonumber(string.sub(clean, 1, 2), 16) or 255
+		local g = tonumber(string.sub(clean, 3, 4), 16) or 213
+		local b = tonumber(string.sub(clean, 5, 6), 16) or 79
+		return Color3.fromRGB(r, g, b)
+	end
+	return fallback
+end
+
+local function rgbToHex(r: number, g: number, b: number): string
+	return string.format(
+		"#%02X%02X%02X",
+		math.clamp(math.floor(r), 0, 255),
+		math.clamp(math.floor(g), 0, 255),
+		math.clamp(math.floor(b), 0, 255)
+	)
+end
+
+local function buildCosmeticsTab()
+	local isOwner = ((adminState.rank or 0) >= 3) or (adminState.title == "Owner")
+	if not isOwner then
+		local warnCard = mkCard(nil, content)
+		local lockLbl = Instance.new("TextLabel")
+		lockLbl.Size = UDim2.new(1, 0, 0, 32)
+		lockLbl.BackgroundTransparency = 1
+		lockLbl.Text = "🔒 Owner (Superadmin) access required to customize Character VFX & Auras."
+		lockLbl.TextColor3 = C.AccentRed
+		lockLbl.Font = Enum.Font.GothamBold
+		lockLbl.TextSize = 12
+		lockLbl.Parent = warnCard
+		return
+	end
+
+	addTargetPlayerBar(content)
+
+	local targetRec: any = nil
+	for _, p in ipairs(adminState.players or {}) do
+		if p.userId == uiState.selectedTargetUserId then
+			targetRec = p
+			break
+		end
+	end
+	local curCos = (targetRec and targetRec.cosmetics) or {
+		auraId = "None",
+		eyeId = "None",
+		colorMode = "Default",
+		primaryHex = "#FFD54F",
+		secondaryHex = "#FF6B35",
+		intensity = 1.0,
+	}
+	if uiState.cosHexSyncedUid ~= uiState.selectedTargetUserId then
+		uiState.cosHexSyncedUid = uiState.selectedTargetUserId
+		uiState.cosPrimaryHex = tostring(curCos.primaryHex or "#FFD54F")
+		uiState.cosSecondaryHex = tostring(curCos.secondaryHex or "#FF6B35")
+	end
+
+	local cat = adminState.cosmeticsCatalog or {}
+	local auraList = cat.auras or {
+		{ id = "None", name = "Off (No Aura)", icon = "🚫", defaultHex = "#94A3B8", desc = "Disable aura" },
+		{ id = "RNG-Aura-02", name = "Celestial Starlight", icon = "✨", defaultHex = "#FFDD54", desc = "Golden starlight" },
+		{ id = "RNG-Aura-01", name = "Void Chains", icon = "⛓️", defaultHex = "#D174FF", desc = "Floor rune & chains" },
+		{ id = "RNG-Aura-03", name = "Storm Cyclone", icon = "🌪️", defaultHex = "#6EFF54", desc = "Energy vortex" },
+		{ id = "Fire-Aura-01", name = "Inferno Body", icon = "🔥", defaultHex = "#FF5015", desc = "Full-body flames" },
+		{ id = "Water-Aura-01", name = "Hydro Body", icon = "💧", defaultHex = "#157EFF", desc = "Full-body hydro" },
+	}
+	local eyeList = cat.eyes or {
+		{ id = "None", name = "Off (No Eyes)", icon = "🚫", defaultHex = "#94A3B8" },
+		{ id = "Flamming-Eyes-01", name = "Flaming Eyes", icon = "🔥", defaultHex = "#FF2200" },
+		{ id = "Glowing-Eyes-01", name = "Glowing Eyes", icon = "👁️", defaultHex = "#FF2A2A" },
+	}
+	local colorPresets = cat.colorPresets or {
+		{ name = "Imperial Gold", primary = "#FFD54F", secondary = "#FF6B35" },
+		{ name = "Crimson Flame", primary = "#FF3B30", secondary = "#FF9500" },
+		{ name = "Void Amethyst", primary = "#C084FC", secondary = "#6D28D9" },
+		{ name = "Cyber Cyan", primary = "#00F5D4", secondary = "#0EA5E9" },
+		{ name = "Emerald Storm", primary = "#4ADE80", secondary = "#059669" },
+		{ name = "Sakura Rose", primary = "#FF5EA8", secondary = "#F43F5E" },
+		{ name = "Pure Angelic", primary = "#FFFFFF", secondary = "#BAE6FD" },
+		{ name = "Abyssal Dark", primary = "#312E81", secondary = "#0F172A" },
+	}
+
+	local function sendCosmetics(patch: { [string]: any })
+		patch.targetUserId = uiState.selectedTargetUserId
+		fireAdmin("SetOwnerCosmetics", patch)
+	end
+
+	-- Quick Status Banner & Master Off Switch
+	local headCard = mkCard(nil, content)
+	local hRow = Instance.new("Frame")
+	hRow.Size = UDim2.new(1, 0, 0, 28)
+	hRow.BackgroundTransparency = 1
+	hRow.Parent = headCard
+	local hLbl = Instance.new("TextLabel")
+	hLbl.Size = UDim2.new(1, -158, 1, 0)
+	hLbl.BackgroundTransparency = 1
+	hLbl.TextXAlignment = Enum.TextXAlignment.Left
+	hLbl.Text = string.format(
+		"✨ Active: Aura=%s  •  Eyes=%s  •  Color=%s",
+		tostring(curCos.auraId),
+		tostring(curCos.eyeId),
+		tostring(curCos.colorMode)
+	)
+	hLbl.TextColor3 = Color3.fromRGB(255, 224, 92)
+	hLbl.Font = Enum.Font.GothamBold
+	hLbl.TextSize = 11
+	hLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	hLbl.Parent = hRow
+	mkBtn(hRow, "🚫 Disable All VFX", C.AccentRed, UDim2.fromOffset(152, 26), function()
+		sendCosmetics({ disableAll = true })
+	end).Position = UDim2.new(1, -152, 0.5, -13)
+
+	-- Section 1: Character Aura VFX
+	mkSection("✨ Character Aura VFX (PetLab VFX1 — Saved Automatically)", content)
+	local auraCard = mkCard(nil, content)
+	local ag = Instance.new("UIGridLayout")
+	ag.CellSize = UDim2.new(0.492, 0, 0, 44)
+	ag.CellPadding = UDim2.new(0.016, 0, 0, 6)
+	ag.Parent = auraCard
+
+	for _, aDef in ipairs(auraList) do
+		local active = (curCos.auraId == aDef.id)
+		local btn = Instance.new("TextButton")
+		btn.BackgroundColor3 = if active then Color3.fromRGB(64, 48, 14) else C.InputBg
+		btn.Text = ""
+		btn.Parent = auraCard
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+		addStroke(btn, if active then 2.0 else 1.2, if active then C.AccentAmber else C.CardStroke)
+
+		local dot = Instance.new("Frame")
+		dot.Size = UDim2.fromOffset(14, 14)
+		dot.Position = UDim2.fromOffset(10, 15)
+		dot.BackgroundColor3 = parseHexToColor3(aDef.defaultHex, C.AccentAmber)
+		dot.Parent = btn
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+		addStroke(dot, 1.2, Color3.new(1, 1, 1))
+
+		local tLbl = Instance.new("TextLabel")
+		tLbl.Size = UDim2.new(1, -36, 0, 20)
+		tLbl.Position = UDim2.fromOffset(30, 4)
+		tLbl.BackgroundTransparency = 1
+		tLbl.TextXAlignment = Enum.TextXAlignment.Left
+		tLbl.Text = (if active then "✅ " else "") .. tostring(aDef.icon) .. " " .. tostring(aDef.name)
+		tLbl.TextColor3 = if active then Color3.fromRGB(255, 224, 92) else C.TextMain
+		tLbl.Font = Enum.Font.GothamBold
+		tLbl.TextSize = 12
+		tLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		tLbl.Parent = btn
+
+		local dLbl = Instance.new("TextLabel")
+		dLbl.Size = UDim2.new(1, -36, 0, 15)
+		dLbl.Position = UDim2.fromOffset(30, 24)
+		dLbl.BackgroundTransparency = 1
+		dLbl.TextXAlignment = Enum.TextXAlignment.Left
+		dLbl.Text = tostring(aDef.desc or aDef.id)
+		dLbl.TextColor3 = C.TextMuted
+		dLbl.Font = Enum.Font.Gotham
+		dLbl.TextSize = 10
+		dLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		dLbl.Parent = btn
+
+		btn.MouseButton1Click:Connect(function()
+			sendCosmetics({ auraId = aDef.id })
+		end)
+	end
+
+	-- Section 2: Head / Eye VFX Accessories
+	mkSection("👁️ Head & Eye VFX Accessories", content)
+	local eyeCard = mkCard(nil, content)
+	local eg = Instance.new("UIGridLayout")
+	eg.CellSize = UDim2.new(0.324, 0, 0, 32)
+	eg.CellPadding = UDim2.new(0.014, 0, 0, 6)
+	eg.Parent = eyeCard
+	for _, eDef in ipairs(eyeList) do
+		local active = (curCos.eyeId == eDef.id)
+		mkBtn(
+			eyeCard,
+			(if active then "✅ " else "") .. tostring(eDef.icon) .. " " .. tostring(eDef.name),
+			if active then C.AccentAmber else C.TabIdle,
+			UDim2.fromOffset(0, 0),
+			function()
+				sendCosmetics({ eyeId = eDef.id })
+			end
+		)
+	end
+
+	-- Section 3: Custom VFX Color Studio & Intensity
+	mkSection("🎨 Custom VFX Color Studio (Override Aura & Eyes)", content)
+	local colCard = mkCard(nil, content)
+	local cv = Instance.new("UIListLayout")
+	cv.Padding = UDim.new(0, 7)
+	cv.Parent = colCard
+
+	-- Color Mode Switcher
+	local modeRow = Instance.new("Frame")
+	modeRow.Size = UDim2.new(1, 0, 0, 28)
+	modeRow.BackgroundTransparency = 1
+	modeRow.Parent = colCard
+	local mg = Instance.new("UIGridLayout")
+	mg.CellSize = UDim2.new(0.324, 0, 1, 0)
+	mg.CellPadding = UDim2.new(0.014, 0, 0, 0)
+	mg.Parent = modeRow
+	for _, mDef in ipairs({
+		{ id = "Default", label = "🎨 Original Color", col = C.AccentBlue },
+		{ id = "Custom", label = "🖌️ Custom Color", col = C.AccentAmber },
+		{ id = "Rainbow", label = "🌈 Rainbow Cycle", col = C.AccentPurple },
+	}) do
+		local isSel = (curCos.colorMode == mDef.id)
+		mkBtn(modeRow, (if isSel then "✅ " else "") .. mDef.label, if isSel then mDef.col else C.TabIdle, UDim2.fromOffset(0, 0), function()
+			sendCosmetics({
+				colorMode = mDef.id,
+				primaryHex = uiState.cosPrimaryHex,
+				secondaryHex = uiState.cosSecondaryHex,
+			})
+		end)
+	end
+
+	-- 8 Quick Color Presets
+	local presetFrame = Instance.new("Frame")
+	presetFrame.Size = UDim2.new(1, 0, 0, 0)
+	presetFrame.AutomaticSize = Enum.AutomaticSize.Y
+	presetFrame.BackgroundTransparency = 1
+	presetFrame.Parent = colCard
+	local pg = Instance.new("UIGridLayout")
+	pg.CellSize = UDim2.new(0.242, 0, 0, 28)
+	pg.CellPadding = UDim2.new(0.01, 0, 0, 5)
+	pg.Parent = presetFrame
+	for _, cp in ipairs(colorPresets) do
+		local c1 = parseHexToColor3(cp.primary, C.AccentAmber)
+		local pBtn = Instance.new("TextButton")
+		pBtn.BackgroundColor3 = C.InputBg
+		pBtn.Text = ""
+		pBtn.Parent = presetFrame
+		Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 6)
+		local isCur = (curCos.colorMode == "Custom" and string.upper(tostring(curCos.primaryHex)) == string.upper(cp.primary))
+		addStroke(pBtn, if isCur then 2.0 else 1.1, if isCur then Color3.new(1, 1, 1) else c1)
+
+		local sw = Instance.new("Frame")
+		sw.Size = UDim2.fromOffset(14, 14)
+		sw.Position = UDim2.fromOffset(6, 7)
+		sw.BackgroundColor3 = c1
+		sw.Parent = pBtn
+		Instance.new("UICorner", sw).CornerRadius = UDim.new(1, 0)
+
+		local nLbl = Instance.new("TextLabel")
+		nLbl.Size = UDim2.new(1, -26, 1, 0)
+		nLbl.Position = UDim2.fromOffset(24, 0)
+		nLbl.BackgroundTransparency = 1
+		nLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nLbl.Text = cp.name
+		nLbl.TextColor3 = C.TextMain
+		nLbl.Font = Enum.Font.GothamBold
+		nLbl.TextSize = 10
+		nLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nLbl.Parent = pBtn
+
+		pBtn.MouseButton1Click:Connect(function()
+			uiState.cosPrimaryHex = cp.primary
+			uiState.cosSecondaryHex = cp.secondary
+			sendCosmetics({
+				colorMode = "Custom",
+				primaryHex = cp.primary,
+				secondaryHex = cp.secondary,
+			})
+		end)
+	end
+
+	-- Custom Hex + RGB Dual-Color Inputs (Primary -> Secondary Gradient)
+	local function addCustomColorRow(labelText: string, stateKey: string)
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, 0, 0, 28)
+		row.BackgroundTransparency = 1
+		row.Parent = colCard
+
+		local curHex = tostring((uiState :: any)[stateKey] or "#FFD54F")
+		local curC = parseHexToColor3(curHex, C.AccentAmber)
+
+		local swatch = Instance.new("Frame")
+		swatch.Size = UDim2.fromOffset(22, 22)
+		swatch.Position = UDim2.fromOffset(0, 3)
+		swatch.BackgroundColor3 = curC
+		swatch.Parent = row
+		Instance.new("UICorner", swatch).CornerRadius = UDim.new(0, 5)
+		addStroke(swatch, 1.3, Color3.new(1, 1, 1))
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromOffset(82, 28)
+		lbl.Position = UDim2.fromOffset(28, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = labelText
+		lbl.TextColor3 = C.TextMain
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 11
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Parent = row
+
+		local hexBox = mkInput(row, curHex, "#FFD54F", UDim2.fromOffset(92, 26))
+		hexBox.Position = UDim2.fromOffset(112, 1)
+
+		local rBox = mkInput(row, tostring(math.round(curC.R * 255)), "R", UDim2.fromOffset(48, 26))
+		rBox.Position = UDim2.fromOffset(210, 1)
+		local gBox = mkInput(row, tostring(math.round(curC.G * 255)), "G", UDim2.fromOffset(48, 26))
+		gBox.Position = UDim2.fromOffset(262, 1)
+		local bBox = mkInput(row, tostring(math.round(curC.B * 255)), "B", UDim2.fromOffset(48, 26))
+		bBox.Position = UDim2.fromOffset(314, 1)
+
+		local syncing = false
+		local function syncFromRgb()
+			if syncing then return end
+			syncing = true
+			local rv = tonumber(rBox.Text) or 0
+			local gv = tonumber(gBox.Text) or 0
+			local bv = tonumber(bBox.Text) or 0
+			local h = rgbToHex(rv, gv, bv)
+			;(uiState :: any)[stateKey] = h
+			hexBox.Text = h
+			swatch.BackgroundColor3 = parseHexToColor3(h, C.AccentAmber)
+			syncing = false
+		end
+		rBox.FocusLost:Connect(syncFromRgb)
+		gBox.FocusLost:Connect(syncFromRgb)
+		bBox.FocusLost:Connect(syncFromRgb)
+
+		hexBox.FocusLost:Connect(function()
+			if syncing then return end
+			syncing = true
+			local parsed = parseHexToColor3(hexBox.Text, parseHexToColor3((uiState :: any)[stateKey], C.AccentAmber))
+			local norm = rgbToHex(parsed.R * 255, parsed.G * 255, parsed.B * 255)
+			;(uiState :: any)[stateKey] = norm
+			hexBox.Text = norm
+			rBox.Text = tostring(math.round(parsed.R * 255))
+			gBox.Text = tostring(math.round(parsed.G * 255))
+			bBox.Text = tostring(math.round(parsed.B * 255))
+			swatch.BackgroundColor3 = parsed
+			syncing = false
+		end)
+
+		mkBtn(row, "Apply", C.AccentGreen, UDim2.new(1, -370, 0, 26), function()
+			sendCosmetics({
+				colorMode = "Custom",
+				primaryHex = uiState.cosPrimaryHex,
+				secondaryHex = uiState.cosSecondaryHex,
+			})
+		end).Position = UDim2.fromOffset(368, 1)
+	end
+
+	addCustomColorRow("Primary:", "cosPrimaryHex")
+	addCustomColorRow("Secondary:", "cosSecondaryHex")
+
+	-- Intensity Selector
+	local intRow = Instance.new("Frame")
+	intRow.Size = UDim2.new(1, 0, 0, 26)
+	intRow.BackgroundTransparency = 1
+	intRow.Parent = colCard
+	local intLbl = Instance.new("TextLabel")
+	intLbl.Size = UDim2.fromOffset(105, 26)
+	intLbl.BackgroundTransparency = 1
+	intLbl.Text = "Particle Density:"
+	intLbl.TextColor3 = C.TextMuted
+	intLbl.Font = Enum.Font.GothamBold
+	intLbl.TextSize = 11
+	intLbl.TextXAlignment = Enum.TextXAlignment.Left
+	intLbl.Parent = intRow
+	local curInt = tonumber(curCos.intensity) or 1.0
+	local intChoices = {
+		{ val = 0.5, label = "0.5x Subtle" },
+		{ val = 1.0, label = "1.0x Normal" },
+		{ val = 1.5, label = "1.5x Intense" },
+	}
+	for idx, ic in ipairs(intChoices) do
+		local isSel = math.abs(curInt - ic.val) < 0.12
+		mkBtn(intRow, ic.label, if isSel then C.AccentTeal else C.TabIdle, UDim2.fromOffset(104, 24), function()
+			sendCosmetics({ intensity = ic.val })
+		end).Position = UDim2.fromOffset(110 + (idx - 1) * 110, 1)
+	end
+end
+
+-- ============================================================================
 -- MASTER RENDERER & EVENTS
 -- ============================================================================
 renderAdminPanel = function(preserveScroll: boolean?)
@@ -2400,6 +2785,8 @@ renderAdminPanel = function(preserveScroll: boolean?)
 		buildToolsTab()
 	elseif uiState.activeTab == "GamePass" then
 		buildGamePassTab()
+	elseif uiState.activeTab == "Cosmetics" then
+		buildCosmeticsTab()
 	end
 
 	if preserveScroll then
@@ -2431,7 +2818,8 @@ local tabs: { { id: string, label: string, ownerOnly: boolean? } } = {
 	{ id = "Events", label = "🎉 Events", ownerOnly = true },
 	{ id = "Mod", label = "👤 Players" },
 	{ id = "Tools", label = "🛠️ Tools" },
-	{ id = "GamePass", label = "🎫 GamePass", ownerOnly = true },
+	{ id = "GamePass", label = "🎫 Pass", ownerOnly = true },
+	{ id = "Cosmetics", label = "✨ VFX", ownerOnly = true },
 }
 for i, t in ipairs(tabs) do
 	local b = Instance.new("TextButton")

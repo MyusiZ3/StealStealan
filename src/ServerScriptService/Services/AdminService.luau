@@ -29,6 +29,7 @@ local DataService = require(script.Parent.DataService)
 local PassManager = require(script.Parent.PassManager)
 local PlotService = require(script.Parent.PlotService)
 local PromoCodeService = require(script.Parent.PromoCodeService)
+local OwnerVfxCatalog = require(script.Parent.OwnerVfxCatalog)
 
 local AdminService = {}
 
@@ -40,6 +41,7 @@ type VerifiedRoleRecord = {
 }
 
 local verifiedRoles: { [number]: VerifiedRoleRecord } = {}
+local activePlayerCosmetics: { [number]: OwnerVfxCatalog.OwnerCosmeticsConfig } = {}
 local activeEvents: { [string]: number } = {}
 local activeEventDurations: { [string]: number } = {}
 local liveTuners = {
@@ -235,6 +237,26 @@ local function applyInvisibilityToCharacter(player: Player, isInvisible: boolean
 			d.Enabled = not isInvisible
 		end
 	end
+	OwnerVfxCatalog.SetVisibility(char, not isInvisible)
+end
+
+local function resolvePlayerCosmetics(player: Player, isOwner: boolean): OwnerVfxCatalog.OwnerCosmeticsConfig?
+	local cached = activePlayerCosmetics[player.UserId]
+	if cached then
+		return cached
+	end
+	local prof = DataService.GetProfile(player)
+	if prof and type(prof.ownerCosmetics) == "table" then
+		local clean = OwnerVfxCatalog.SanitizeConfig(prof.ownerCosmetics)
+		activePlayerCosmetics[player.UserId] = clean
+		return clean
+	end
+	if isOwner then
+		local def = OwnerVfxCatalog.DefaultConfig()
+		activePlayerCosmetics[player.UserId] = def
+		return def
+	end
+	return nil
 end
 
 local function createVipShimmerGradient(parent: GuiObject): UIGradient
@@ -545,7 +567,14 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	end
 
 	local tools = selfTools[player.UserId]
-	if tools and tools.invisible then
+	local isInv = (tools ~= nil and tools.invisible == true)
+	local cosCfg = resolvePlayerCosmetics(player, isOwner)
+	if cosCfg then
+		OwnerVfxCatalog.ApplyToCharacter(char, cosCfg, isInv)
+	else
+		OwnerVfxCatalog.ClearFromCharacter(char)
+	end
+	if isInv then
 		applyInvisibilityToCharacter(player, true)
 	end
 end
@@ -790,10 +819,23 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			ownedLassos = if prof and type(prof.ownedLassos) == "table" then prof.ownedLassos else {},
 			ownedTrails = if prof and type(prof.ownedTrails) == "table" then prof.ownedTrails else {},
 			ownedVehicles = if prof and type(prof.ownedVehicles) == "table" then prof.ownedVehicles else {},
+			cosmetics = resolvePlayerCosmetics(p, rec.rank >= 3 or rec.title == "Owner") or {
+				auraId = "None",
+				eyeId = "None",
+				colorMode = "Default",
+				primaryHex = "#FFD54F",
+				secondaryHex = "#FF6B35",
+				intensity = 1.0,
+			},
 		})
 	end
 	local eventsCatalog = buildEventsCatalog()
 	local ownerPromoCodes = PromoCodeService.GetAllCodesForOwner()
+	local ownerCosmeticsCatalog = {
+		auras = OwnerVfxCatalog.AURA_PRESETS,
+		eyes = OwnerVfxCatalog.EYE_PRESETS,
+		colorPresets = OwnerVfxCatalog.COLOR_PRESETS,
+	}
 
 	local function sendTo(p: Player)
 		local rec = verifiedRoles[p.UserId] or refreshRoleCacheForPlayer(p)
@@ -820,6 +862,7 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			selfTools = selfTools[p.UserId] or { godMode = false, instantPull = false, instantUnbox = false, superSpeed = false, invisible = false },
 			players = if rec.rank >= 3 then playerListOwner else playerList,
 			promoCodes = if rec.rank >= 3 then ownerPromoCodes else nil,
+			cosmeticsCatalog = if rec.rank >= 3 then ownerCosmeticsCatalog else nil,
 		})
 	end
 
@@ -1606,6 +1649,52 @@ function AdminService.Init()
 				if action == "Freeze" then Color3.fromRGB(56, 189, 248) else Color3.fromRGB(84, 245, 148)
 			)
 
+		-- SUPERADMIN ONLY: OWNER VFX COSMETICS / AURAS & CUSTOM COLORS (Rank 3 Exclusively)
+		elseif action == "SetOwnerCosmetics" then
+			if rank < 3 then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			local target = findTargetPlayer(payload) or adminPlayer
+			local tRec = verifiedRoles[target.UserId] or refreshRoleCacheForPlayer(target)
+			local cur = resolvePlayerCosmetics(target, tRec.rank >= 3 or tRec.title == "Owner") or {
+				auraId = "None",
+				eyeId = "None",
+				colorMode = "Default",
+				primaryHex = "#FFD54F",
+				secondaryHex = "#FF6B35",
+				intensity = 1.0,
+			}
+			local merged: any = {
+				auraId = if payload.disableAll == true then "None" elseif payload.auraId ~= nil then payload.auraId else cur.auraId,
+				eyeId = if payload.disableAll == true then "None" elseif payload.eyeId ~= nil then payload.eyeId else cur.eyeId,
+				colorMode = if payload.colorMode ~= nil then payload.colorMode else cur.colorMode,
+				primaryHex = if payload.primaryHex ~= nil then payload.primaryHex else cur.primaryHex,
+				secondaryHex = if payload.secondaryHex ~= nil then payload.secondaryHex else cur.secondaryHex,
+				intensity = if payload.intensity ~= nil then payload.intensity else cur.intensity,
+			}
+			local clean = OwnerVfxCatalog.SanitizeConfig(merged)
+			activePlayerCosmetics[target.UserId] = clean
+			local prof = DataService.GetProfile(target)
+			if prof then
+				prof.ownerCosmetics = clean
+				task.spawn(DataService.SaveProfile, target, false)
+			end
+			if target.Character and target.Character.Parent then
+				local tTools = selfTools[target.UserId]
+				local isInv = (tTools ~= nil and tTools.invisible == true)
+				OwnerVfxCatalog.ApplyToCharacter(target.Character, clean, isInv)
+			end
+			if payload.disableAll == true then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Disabled all VFX Cosmetics for " .. target.Name, Color3.fromRGB(180, 190, 210))
+			else
+				Remotes.Get("NotifyClient"):FireClient(
+					adminPlayer,
+					string.format("Updated VFX [%s | Eyes: %s | Color: %s] -> %s", clean.auraId, clean.eyeId, clean.colorMode, target.Name),
+					Color3.fromRGB(255, 214, 72)
+				)
+			end
+
 		-- SUPERADMIN ONLY: LIVE PROMO CODE CREATOR (Admin Feature #1 — Rank 3 Exclusively)
 		elseif action == "CreatePromoCode" or action == "DeletePromoCode" then
 			if rank < 3 then
@@ -2290,6 +2379,7 @@ function AdminService.Init()
 	Players.PlayerRemoving:Connect(function(player)
 		selfTools[player.UserId] = nil
 		verifiedRoles[player.UserId] = nil
+		activePlayerCosmetics[player.UserId] = nil
 		local prefix = tostring(player.UserId) .. ":"
 		for k in pairs(commandCooldowns) do
 			if string.sub(k, 1, #prefix) == prefix then

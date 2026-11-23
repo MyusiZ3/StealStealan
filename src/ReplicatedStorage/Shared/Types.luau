@@ -157,6 +157,14 @@ export type PlayerProfileSchema = {
 	lastPendingProductKey: string?,
 	giftedPasses: { [string]: boolean }?,
 	revokedPasses: { [string]: boolean }?,
+	ownerCosmetics: {
+		auraId: string,
+		eyeId: string,
+		colorMode: string,
+		primaryHex: string,
+		secondaryHex: string,
+		intensity: number?,
+	}?,
 	redeemedCodes: { [string]: number }?,
 	missions: {
 		dayKey: number,

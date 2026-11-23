@@ -194,6 +194,21 @@ do
 				end
 			end
 		end
+
+		local rainbowVfxTagged = CollectionService:GetTagged("OwnerVfxRainbow")
+		if #rainbowVfxTagged > 0 then
+			local h1 = (now * 0.22) % 1
+			local h2 = (h1 + 0.16) % 1
+			local seq = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromHSV(h1, 0.90, 1)),
+				ColorSequenceKeypoint.new(1, Color3.fromHSV(h2, 0.90, 1)),
+			})
+			for _, inst in ipairs(rainbowVfxTagged) do
+				if inst:IsA("ParticleEmitter") or inst:IsA("Beam") then
+					inst.Color = seq
+				end
+			end
+		end
 	end)
 end
 
