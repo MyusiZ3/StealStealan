@@ -2358,6 +2358,7 @@ end
 -- ============================================================================
 -- 5. BOTTOM-CENTER FLOATING HUD (DROP CRATE + LUCKY CAGES PROGRESS)
 -- ============================================================================
+local openShopToTab: ((string) -> ())? = nil
 local bottomCenterHud = Instance.new("Frame")
 bottomCenterHud.Name = "BottomCenterHUD"
 bottomCenterHud.AnchorPoint = Vector2.new(0.5, 1)
@@ -2474,7 +2475,11 @@ do
 	makeStroke(luckyPlusBtn, 1.5)
 	luckyPlusBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
-		Remotes.Get("PromptProduct"):FireServer("ServerLuckBoost")
+		if openShopToTab then
+			openShopToTab("Cages")
+		else
+			Remotes.Get("PromptProduct"):FireServer("LuckyCage1x")
+		end
 	end)
 
 	-- Ultra Lucky Cage Bar (Purple)
@@ -2518,7 +2523,11 @@ do
 	makeStroke(ultraPlusBtn, 1.5)
 	ultraPlusBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
-		Remotes.Get("PromptProduct"):FireServer("ServerLuckBoost")
+		if openShopToTab then
+			openShopToTab("Cages")
+		else
+			Remotes.Get("PromptProduct"):FireServer("UltraLuckyCage1x")
+		end
 	end)
 end
 
@@ -2806,9 +2815,9 @@ local function addShopGridCard(
 	return btn
 end
 
--- A1. FEATURED & ROBUX SHOP MODAL (Strictly Passes & Packs — not merged with Trails/Lassos/Vehicles!)
+-- A1. FEATURED & ROBUX SHOP MODAL (5 Categorized Tabs: Featured/VIP, Exclusive Cages, Game Passes, Boosts/Events, Dynamic Cash Packs)
 local shopWindow, shopScroll = makeDedicatedModal("ShopModal", "Ranger Shop", Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18), false)
-shopWindow.Size = UDim2.fromOffset(620, 404)
+shopWindow.Size = UDim2.fromOffset(640, 426)
 local renderShopModal: () -> ()
 do
 	local shopHeader = shopWindow:FindFirstChild("Header")
@@ -2830,41 +2839,318 @@ do
 		cornerIcon.Parent = shopHeader.Parent
 	end
 
-	local shopBuilt = false
-	renderShopModal = function()
+	-- Compact 5-Tab Navigation Bar below Header
+	local SHOP_TABS = {
+		{ id = "Featured", label = "⭐ Featured", activeCol = Color3.fromRGB(255, 196, 42) },
+		{ id = "Cages", label = "📦 Cages", activeCol = Color3.fromRGB(186, 86, 255) },
+		{ id = "Passes", label = "🎫 Passes", activeCol = Color3.fromRGB(64, 214, 96) },
+		{ id = "Boosts", label = "⚡ Boosts", activeCol = Color3.fromRGB(52, 196, 255) },
+		{ id = "Cash", label = "💵 Cash", activeCol = Color3.fromRGB(108, 232, 72) },
+	}
+	local activeShopTab = "Featured"
+	local shopTabBtns: { [string]: { btn: TextButton, stroke: UIStroke, activeCol: Color3 } } = {}
+	local shopTabContainers: { [string]: Frame } = {}
+
+	local tabBar = Instance.new("Frame")
+	tabBar.Name = "ShopTabBar"
+	tabBar.Size = UDim2.new(1, -24, 0, 34)
+	tabBar.Position = UDim2.fromOffset(12, 54)
+	tabBar.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+	tabBar.Parent = shopWindow
+	makeCorner(tabBar, 9)
+	makeStroke(tabBar, 1.6, Color3.fromRGB(48, 58, 78))
+
+	local tabLay = Instance.new("UIListLayout")
+	tabLay.FillDirection = Enum.FillDirection.Horizontal
+	tabLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	tabLay.VerticalAlignment = Enum.VerticalAlignment.Center
+	tabLay.Padding = UDim.new(0, 6)
+	tabLay.Parent = tabBar
+
+	shopScroll.Position = UDim2.fromOffset(10, 94)
+	shopScroll.Size = UDim2.new(1, -20, 1, -104)
+
+	-- Dynamic refs updated in-place whenever profile / pass attributes / boost timers update
+	local passBuyButtons: { { key: string, btn: TextButton, price: number } } = {}
+	local starterBtnRef: TextButton? = nil
+	local cashPackAmountLabels: { { baseCoins: number, lbl: TextLabel } } = {}
+	local cashPotionCostBtns: { { prodKey: string, baseCost: number, btn: TextButton } } = {}
+	local boostStatusLabels: { { attr: string, lbl: TextLabel } } = {}
+
+	local function makeCrateThumbBox(parent: Instance, rarity: Types.AnimalRarity, biomeId: string, sizePx: number): Frame
+		local holder = Instance.new("Frame")
+		holder.Size = UDim2.fromOffset(sizePx, sizePx)
+		holder.BackgroundColor3 = Color3.fromRGB(18, 22, 34)
+		holder.Parent = parent
+		makeCorner(holder, 9)
+		local rCol = (GameConfig.RARITY_COLORS :: any)[rarity] or Color3.fromRGB(255, 214, 72)
+		makeStroke(holder, 2.0, rCol)
+
+		local vp = Instance.new("ViewportFrame")
+		vp.Size = UDim2.fromScale(1, 1)
+		vp.BackgroundTransparency = 1
+		vp.LightColor = Color3.fromRGB(255, 250, 240)
+		vp.Ambient = Color3.fromRGB(185, 195, 215)
+		vp.Parent = holder
+
+		local crateModel = AnimalVisualBuilder.BuildViewportCrateClone(rarity, biomeId, 1)
+		crateModel.Parent = vp
+		AnimalVisualBuilder.FrameViewportCamera(vp, crateModel, { fov = 36, yawDeg = 36, pitchDeg = 22, fill = 0.84 })
+		return holder
+	end
+
+	local function refreshShopDynamicState()
 		if not profile then return end
+		-- 1. Game Pass OWNED state
+		for _, rec in ipairs(passBuyButtons) do
+			local owned = localPlayer:GetAttribute("OwnsPass_" .. rec.key) == true
+			if owned then
+				rec.btn.Text = "OWNED ✓"
+				rec.btn.BackgroundColor3 = Color3.fromRGB(52, 74, 62)
+			else
+				rec.btn.Text = "R$ " .. tostring(rec.price)
+				rec.btn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+			end
+		end
+		-- 2. Starter Pack one-time owned check
+		if starterBtnRef then
+			local ownsStarter = profile.ownedLassos.TaserTether and profile.ownedVehicles.MudBuggy and profile.ownedTrails.SparkTrail
+			if ownsStarter then
+				starterBtnRef.Text = "OWNED ✓"
+				starterBtnRef.BackgroundColor3 = Color3.fromRGB(52, 74, 62)
+			else
+				starterBtnRef.Text = "Buy Pack • R$ " .. tostring(MonetizationConfig.DEVELOPER_PRODUCTS.StarterPack.priceRobux)
+				starterBtnRef.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+			end
+		end
+		-- 3. Dynamic Cash Packs (auto-scaled with Rebirth + Pen Upgrade!)
+		for _, entry in ipairs(cashPackAmountLabels) do
+			local amt = MonetizationConfig.ComputeCashPackAmount(entry.baseCoins, profile.rebirths, profile.penUpgradeLevel)
+			entry.lbl.Text = "+$" .. FormatUtil.Number(amt)
+		end
+		-- 4. Cash-purchasable 15m Potion Costs
+		for _, entry in ipairs(cashPotionCostBtns) do
+			local cost = MonetizationConfig.ComputeCashPotionCost(entry.baseCost, profile.rebirths)
+			local afford = (profile.coins or 0) >= cost
+			entry.btn.Text = "💵 $" .. FormatUtil.Number(cost)
+			entry.btn.BackgroundColor3 = if afford then Color3.fromRGB(48, 178, 96) else Color3.fromRGB(72, 78, 92)
+		end
+		-- 5. Active personal boost badges
+		local srvNow = Workspace:GetServerTimeNow()
+		for _, entry in ipairs(boostStatusLabels) do
+			local endsAt = tonumber(localPlayer:GetAttribute(entry.attr)) or 0
+			local rem = math.floor(endsAt - srvNow)
+			if rem > 0 then
+				entry.lbl.Visible = true
+				entry.lbl.Text = "ACTIVE • " .. FormatUtil.Time(rem)
+			else
+				entry.lbl.Visible = false
+			end
+		end
+	end
+
+	local function selectShopTab(tabId: string)
+		activeShopTab = tabId
+		for id, tb in pairs(shopTabBtns) do
+			local isSel = (id == tabId)
+			tb.btn.BackgroundColor3 = if isSel then tb.activeCol else Color3.fromRGB(38, 44, 60)
+			tb.btn.TextColor3 = if isSel then Color3.new(1, 1, 1) else Color3.fromRGB(205, 215, 232)
+			tb.stroke.Color = if isSel then Color3.new(1, 1, 1) else Color3.fromRGB(20, 24, 34)
+		end
+		for id, cont in pairs(shopTabContainers) do
+			cont.Visible = (id == tabId)
+		end
+		shopScroll.CanvasPosition = Vector2.zero
+		refreshShopDynamicState()
+	end
+
+	for idx, tabDef in ipairs(SHOP_TABS) do
+		local tBtn = Instance.new("TextButton")
+		tBtn.Name = "Tab_" .. tabDef.id
+		tBtn.Size = UDim2.new(0.19, 0, 0, 26)
+		tBtn.BackgroundColor3 = Color3.fromRGB(38, 44, 60)
+		tBtn.Text = tabDef.label
+		tBtn.TextColor3 = Color3.new(1, 1, 1)
+		tBtn.Font = Enum.Font.FredokaOne
+		tBtn.TextScaled = true
+		tBtn.LayoutOrder = idx
+		tBtn.Parent = tabBar
+		makeCorner(tBtn, 7)
+		local st = makeStroke(tBtn, 1.6, Color3.fromRGB(20, 24, 34))
+		makeTextStroke(tBtn, 1.5)
+		local cap = Instance.new("UITextSizeConstraint")
+		cap.MinTextSize = 10
+		cap.MaxTextSize = 14
+		cap.Parent = tBtn
+		shopTabBtns[tabDef.id] = { btn = tBtn, stroke = st, activeCol = tabDef.activeCol }
+		tBtn.MouseButton1Click:Connect(function()
+			playClickSFX()
+			selectShopTab(tabDef.id)
+		end)
+	end
+
+	local shopBuilt = false
+	local function makeTabContainer(id: string): Frame
+		local f = Instance.new("Frame")
+		f.Name = "ShopSection_" .. id
+		f.Size = UDim2.new(0.98, 0, 0, 0)
+		f.AutomaticSize = Enum.AutomaticSize.Y
+		f.BackgroundTransparency = 1
+		f.Visible = (id == activeShopTab)
+		f.Parent = shopScroll
+		local lay = Instance.new("UIListLayout")
+		lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		lay.Padding = UDim.new(0, 8)
+		lay.SortOrder = Enum.SortOrder.LayoutOrder
+		lay.Parent = f
+		shopTabContainers[id] = f
+		return f
+	end
+
+	local function buildShopSkeleton()
 		if shopBuilt then return end
 		shopBuilt = true
 		clearScrollItems(shopScroll)
+		table.clear(passBuyButtons)
+		table.clear(cashPackAmountLabels)
+		table.clear(cashPotionCostBtns)
+		table.clear(boostStatusLabels)
 
-		local secFeat = makeOutlinedLabel(shopScroll, "~ Featured ~", UDim2.new(0.96, 0, 0, 24), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.1)
-		secFeat.TextScaled = false
-		secFeat.TextSize = 18
+		-- =====================================================================
+		-- TAB 1: FEATURED & VIP
+		-- =====================================================================
+		local featCont = makeTabContainer("Featured")
+		local vipDef = MonetizationConfig.GAME_PASSES.VIP
 
+		-- Hero VIP Banner Card
+		local vipCard = Instance.new("Frame")
+		vipCard.LayoutOrder = 1
+		vipCard.Size = UDim2.new(1, 0, 0, 128)
+		vipCard.BackgroundColor3 = Color3.new(1, 1, 1)
+		vipCard.Parent = featCont
+		makeCorner(vipCard, 10)
+		makeStroke(vipCard, 2.6, Color3.fromRGB(255, 224, 82))
+		makeGradient(vipCard, Color3.fromRGB(255, 198, 42), Color3.fromRGB(196, 98, 16))
+
+		local vipCrown = makeOutlinedLabel(vipCard, "👑 VIP RANGER PASS", UDim2.new(0.65, 0, 0, 26), UDim2.fromOffset(12, 6), Color3.new(1, 1, 1), 2.2)
+		vipCrown.TextScaled = false
+		vipCrown.TextSize = 20
+		vipCrown.TextXAlignment = Enum.TextXAlignment.Left
+
+		local vipTag = makeOutlinedLabel(vipCard, "MOST POPULAR", UDim2.fromOffset(104, 20), UDim2.new(1, -114, 0, 8), Color3.new(1, 1, 1), 1.6)
+		vipTag.TextScaled = false
+		vipTag.TextSize = 11
+		vipTag.BackgroundColor3 = Color3.fromRGB(224, 46, 56)
+		vipTag.BackgroundTransparency = 0
+		makeCorner(vipTag, 6)
+		makeStroke(vipTag, 1.6)
+
+		local perkLines = "• +50% Cash Income  • 1.5x Treadmill Speed  • Golden [👑 VIP] Tag\n• Armored Golden Jeep Unlocked  • +1 Free Lucky Cage every Daily Reward!"
+		local vipPerksLbl = makeOutlinedLabel(vipCard, perkLines, UDim2.new(1, -24, 0, 44), UDim2.fromOffset(12, 34), Color3.fromRGB(255, 250, 220), 1.6)
+		vipPerksLbl.TextScaled = false
+		vipPerksLbl.TextSize = 12
+		vipPerksLbl.TextWrapped = true
+		vipPerksLbl.TextXAlignment = Enum.TextXAlignment.Left
+		vipPerksLbl.TextYAlignment = Enum.TextYAlignment.Top
+
+		local vipBuyBtn = Instance.new("TextButton")
+		vipBuyBtn.Size = UDim2.new(1, -24, 0, 34)
+		vipBuyBtn.Position = UDim2.new(0, 12, 1, -42)
+		vipBuyBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+		vipBuyBtn.Text = "R$ " .. tostring(vipDef.priceRobux)
+		vipBuyBtn.TextColor3 = Color3.new(1, 1, 1)
+		vipBuyBtn.Font = Enum.Font.FredokaOne
+		vipBuyBtn.TextScaled = false
+		vipBuyBtn.TextSize = 17
+		vipBuyBtn.Parent = vipCard
+		makeCorner(vipBuyBtn, 8)
+		makeStroke(vipBuyBtn, 2.0)
+		makeTextStroke(vipBuyBtn, 1.8)
+		table.insert(passBuyButtons, { key = "VIP", btn = vipBuyBtn, price = vipDef.priceRobux })
+		vipBuyBtn.MouseButton1Click:Connect(function()
+			playClickSFX()
+			Remotes.Get("PromptGamePass"):FireServer("VIP")
+		end)
+
+		-- Starter Ranger Pack (1x Purchase)
+		local spDef = MonetizationConfig.DEVELOPER_PRODUCTS.StarterPack
+		local starterCard = Instance.new("Frame")
+		starterCard.LayoutOrder = 2
+		starterCard.Size = UDim2.new(1, 0, 0, 90)
+		starterCard.BackgroundColor3 = Color3.new(1, 1, 1)
+		starterCard.Parent = featCont
+		makeCorner(starterCard, 10)
+		makeStroke(starterCard, 2.4, Color3.fromRGB(82, 232, 168))
+		makeGradient(starterCard, Color3.fromRGB(32, 158, 124), Color3.fromRGB(22, 82, 88))
+
+		local spCrateBox = makeCrateThumbBox(starterCard, "Legendary", "SavannaCamp", 68)
+		spCrateBox.Position = UDim2.fromOffset(10, 11)
+
+		local spTitle = makeOutlinedLabel(starterCard, "🎒 STARTER RANGER PACK (ONE-TIME)", UDim2.new(1, -230, 0, 22), UDim2.fromOffset(88, 10), Color3.fromRGB(255, 232, 92), 1.9)
+		spTitle.TextScaled = false
+		spTitle.TextSize = 15
+		spTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+		local spDesc = makeOutlinedLabel(starterCard, spDef.description, UDim2.new(1, -230, 0, 44), UDim2.fromOffset(88, 34), Color3.fromRGB(236, 252, 244), 1.5)
+		spDesc.TextScaled = false
+		spDesc.TextSize = 12
+		spDesc.TextWrapped = true
+		spDesc.TextXAlignment = Enum.TextXAlignment.Left
+		spDesc.TextYAlignment = Enum.TextYAlignment.Top
+
+		local spBtn = Instance.new("TextButton")
+		spBtn.Size = UDim2.fromOffset(128, 38)
+		spBtn.Position = UDim2.new(1, -138, 0.5, -19)
+		spBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+		spBtn.Text = "Buy Pack • R$ " .. tostring(spDef.priceRobux)
+		spBtn.TextColor3 = Color3.new(1, 1, 1)
+		spBtn.Font = Enum.Font.FredokaOne
+		spBtn.TextScaled = true
+		spBtn.Parent = starterCard
+		makeCorner(spBtn, 8)
+		makeStroke(spBtn, 2.0)
+		makeTextStroke(spBtn, 1.7)
+		local spCap = Instance.new("UITextSizeConstraint")
+		spCap.MinTextSize = 11
+		spCap.MaxTextSize = 14
+		spCap.Parent = spBtn
+		starterBtnRef = spBtn
+		spBtn.MouseButton1Click:Connect(function()
+			playClickSFX()
+			Remotes.Get("PromptProduct"):FireServer("StarterPack")
+		end)
+
+		-- Fantasy Rescue Pack (3x Mythic+ Cages + Starlight Trail + Scaled Cash)
+		local fpDef = MonetizationConfig.DEVELOPER_PRODUCTS.FantasyPack
 		local featCard = Instance.new("Frame")
-		featCard.Size = UDim2.new(0.96, 0, 0, 176)
+		featCard.LayoutOrder = 3
+		featCard.Size = UDim2.new(1, 0, 0, 174)
 		featCard.BackgroundColor3 = Color3.fromRGB(64, 88, 178)
-		featCard.Parent = shopScroll
+		featCard.Parent = featCont
 		makeCorner(featCard, 10)
-		makeStroke(featCard, 3, Color3.fromRGB(255, 204, 52))
+		makeStroke(featCard, 2.6, Color3.fromRGB(255, 204, 52))
 		makeGradient(featCard, Color3.fromRGB(88, 126, 232), Color3.fromRGB(38, 48, 118))
 
-		local tagNew = makeOutlinedLabel(featCard, "NEW!", UDim2.fromOffset(54, 22), UDim2.fromOffset(10, 9), Color3.new(1, 1, 1), 1.8)
+		local tagNew = makeOutlinedLabel(featCard, "LIMITED", UDim2.fromOffset(62, 20), UDim2.fromOffset(10, 9), Color3.new(1, 1, 1), 1.7)
 		tagNew.TextScaled = false
-		tagNew.TextSize = 13
+		tagNew.TextSize = 11
 		tagNew.BackgroundColor3 = Color3.fromRGB(218, 38, 38)
 		tagNew.BackgroundTransparency = 0
 		makeCorner(tagNew, 6)
-		makeStroke(tagNew, 2)
+		makeStroke(tagNew, 1.6)
 
-		local fTitle = makeOutlinedLabel(featCard, "FANTASY RESCUE PACK", UDim2.fromOffset(290, 26), UDim2.fromOffset(72, 6), Color3.fromRGB(255, 214, 62), 2.2)
+		local fTitle = makeOutlinedLabel(featCard, "🐉 FANTASY RESCUE PACK", UDim2.new(1, -90, 0, 24), UDim2.fromOffset(78, 6), Color3.fromRGB(255, 214, 62), 2.1)
 		fTitle.TextScaled = false
-		fTitle.TextSize = 19
+		fTitle.TextSize = 18
 		fTitle.TextXAlignment = Enum.TextXAlignment.Left
-		local fSub = makeOutlinedLabel(featCard, "Limited Time! Top Rare & Mythic Pets", UDim2.fromOffset(290, 18), UDim2.fromOffset(72, 32), Color3.fromRGB(240, 245, 255), 1.6)
-		fSub.TextScaled = false
-		fSub.TextSize = 13
+
+		local fSub = makeOutlinedLabel(featCard, fpDef.description .. "  (" .. fpDef.oddsText .. ")", UDim2.new(1, -24, 0, 18), UDim2.fromOffset(12, 32), Color3.fromRGB(232, 242, 255), 1.5)
+		fSub.TextScaled = true
 		fSub.TextXAlignment = Enum.TextXAlignment.Left
+		local fSubCap = Instance.new("UITextSizeConstraint")
+		fSubCap.MinTextSize = 10
+		fSubCap.MaxTextSize = 12
+		fSubCap.Parent = fSub
 
 		local featuredSpecies = {
 			{ id = "SunfireRoc", chance = "Mythic" },
@@ -2875,8 +3161,8 @@ do
 			{ id = "AncientFrostDragon", chance = "Primordial" },
 		}
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, -16, 0, 74)
-		row.Position = UDim2.fromOffset(8, 56)
+		row.Size = UDim2.new(1, -16, 0, 72)
+		row.Position = UDim2.fromOffset(8, 54)
 		row.BackgroundTransparency = 1
 		row.Parent = featCard
 		local rLay = Instance.new("UIListLayout")
@@ -2887,7 +3173,7 @@ do
 
 		for _, item in ipairs(featuredSpecies) do
 			local sc = Instance.new("Frame")
-			sc.Size = UDim2.fromOffset(82, 72)
+			sc.Size = UDim2.fromOffset(82, 70)
 			sc.BackgroundTransparency = 1
 			sc.Parent = row
 			local box = makeAnimalIconFrame(sc, item.id, "None", false)
@@ -2901,10 +3187,10 @@ do
 		end
 
 		local packBtn = Instance.new("TextButton")
-		packBtn.Size = UDim2.fromOffset(220, 30)
-		packBtn.Position = UDim2.new(0.5, -110, 1, -38)
+		packBtn.Size = UDim2.fromOffset(250, 32)
+		packBtn.Position = UDim2.new(0.5, -125, 1, -39)
 		packBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 48)
-		packBtn.Text = "Starter Ranger Pack (99 R$)"
+		packBtn.Text = "Buy Fantasy Pack • R$ " .. tostring(fpDef.priceRobux)
 		packBtn.TextColor3 = Color3.new(1, 1, 1)
 		packBtn.Font = Enum.Font.FredokaOne
 		packBtn.TextScaled = false
@@ -2914,68 +3200,252 @@ do
 		makeStroke(packBtn, 2.2)
 		makeTextStroke(packBtn, 1.8)
 		packBtn.MouseButton1Click:Connect(function()
-			Remotes.Get("PromptProduct"):FireServer("StarterPack")
+			playClickSFX()
+			Remotes.Get("PromptProduct"):FireServer("FantasyPack")
 		end)
 
-		local secGp = makeOutlinedLabel(shopScroll, "~ Game Passes ~", UDim2.new(0.96, 0, 0, 24), UDim2.new(), Color3.fromRGB(255, 224, 102), 2.1)
-		secGp.TextScaled = false
-		secGp.TextSize = 18
+		-- =====================================================================
+		-- TAB 2: EXCLUSIVE CAGES & INSTANT UNBOX
+		-- =====================================================================
+		local cagesCont = makeTabContainer("Cages")
+		local cageOffers = {
+			{
+				title = "🍀 LUCKY CAGE",
+				rarity = "Legendary" :: Types.AnimalRarity,
+				biomeId = "SavannaCamp",
+				topC = Color3.fromRGB(56, 198, 92),
+				botC = Color3.fromRGB(24, 108, 56),
+				key1 = "LuckyCage1x",
+				key3 = "LuckyCage3x",
+			},
+			{
+				title = "🔮 ULTRA LUCKY CAGE (3x MUTATION!)",
+				rarity = "Mythic" :: Types.AnimalRarity,
+				biomeId = "AlpinePeaks",
+				topC = Color3.fromRGB(192, 74, 255),
+				botC = Color3.fromRGB(96, 28, 172),
+				key1 = "UltraLuckyCage1x",
+				key3 = "UltraLuckyCage3x",
+			},
+			{
+				title = "🔥 MYTHIC SOVEREIGN CAGE",
+				rarity = "Cosmic" :: Types.AnimalRarity,
+				biomeId = "VolcanicJungle",
+				topC = Color3.fromRGB(255, 112, 48),
+				botC = Color3.fromRGB(168, 34, 48),
+				key1 = "MythicCage1x",
+				key3 = nil,
+			},
+			{
+				title = "🌌 PRIMORDIAL SINGULARITY CAGE (100% MUT!)",
+				rarity = "Primordial" :: Types.AnimalRarity,
+				biomeId = "VolcanicJungle",
+				topC = Color3.fromRGB(255, 62, 186),
+				botC = Color3.fromRGB(54, 24, 128),
+				key1 = "PrimordialCage1x",
+				key3 = "PrimordialCage3x",
+			},
+		}
 
+		for idx, offer in ipairs(cageOffers) do
+			local def1 = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[offer.key1]
+			local def3 = if offer.key3 then (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[offer.key3] else nil
+
+			local card = Instance.new("Frame")
+			card.LayoutOrder = idx
+			card.Size = UDim2.new(1, 0, 0, 96)
+			card.BackgroundColor3 = Color3.new(1, 1, 1)
+			card.Parent = cagesCont
+			makeCorner(card, 10)
+			makeStroke(card, 2.2)
+			makeGradient(card, offer.topC, offer.botC)
+
+			local thumb = makeCrateThumbBox(card, offer.rarity, offer.biomeId, 74)
+			thumb.Position = UDim2.fromOffset(10, 11)
+
+			local cTitle = makeOutlinedLabel(card, offer.title, UDim2.new(1, -104, 0, 22), UDim2.fromOffset(94, 7), Color3.new(1, 1, 1), 1.9)
+			cTitle.TextScaled = false
+			cTitle.TextSize = 15
+			cTitle.TextXAlignment = Enum.TextXAlignment.Left
+			cTitle.TextTruncate = Enum.TextTruncate.AtEnd
+
+			local oddsLbl = makeOutlinedLabel(card, "Odds: " .. tostring(def1.oddsText or ""), UDim2.new(1, -104, 0, 22), UDim2.fromOffset(94, 29), Color3.fromRGB(255, 244, 178), 1.5)
+			oddsLbl.TextScaled = true
+			oddsLbl.TextXAlignment = Enum.TextXAlignment.Left
+			local oddsCap = Instance.new("UITextSizeConstraint")
+			oddsCap.MinTextSize = 10
+			oddsCap.MaxTextSize = 12
+			oddsCap.Parent = oddsLbl
+
+			local btnW = if def3 then UDim2.new(0.48, -50, 0, 30) else UDim2.new(1, -106, 0, 30)
+			local btn1 = Instance.new("TextButton")
+			btn1.Size = btnW
+			btn1.Position = UDim2.fromOffset(94, 58)
+			btn1.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+			btn1.Text = "Buy 1x • R$ " .. tostring(def1.priceRobux)
+			btn1.TextColor3 = Color3.new(1, 1, 1)
+			btn1.Font = Enum.Font.FredokaOne
+			btn1.TextScaled = false
+			btn1.TextSize = 14
+			btn1.Parent = card
+			makeCorner(btn1, 7)
+			makeStroke(btn1, 1.8)
+			makeTextStroke(btn1, 1.6)
+			btn1.MouseButton1Click:Connect(function()
+				playClickSFX()
+				Remotes.Get("PromptProduct"):FireServer(offer.key1)
+			end)
+
+			if def3 and offer.key3 then
+				local k3 = offer.key3
+				local btn3 = Instance.new("TextButton")
+				btn3.Size = UDim2.new(0.50, -56, 0, 30)
+				btn3.Position = UDim2.new(0.48, 52, 0, 58)
+				btn3.BackgroundColor3 = Color3.fromRGB(255, 176, 28)
+				btn3.Text = "Buy 3x • R$ " .. tostring(def3.priceRobux) .. " (SAVE!)"
+				btn3.TextColor3 = Color3.new(1, 1, 1)
+				btn3.Font = Enum.Font.FredokaOne
+				btn3.TextScaled = true
+				btn3.Parent = card
+				makeCorner(btn3, 7)
+				makeStroke(btn3, 1.8)
+				makeTextStroke(btn3, 1.6)
+				local b3Cap = Instance.new("UITextSizeConstraint")
+				b3Cap.MinTextSize = 11
+				b3Cap.MaxTextSize = 14
+				b3Cap.Parent = btn3
+				btn3.MouseButton1Click:Connect(function()
+					playClickSFX()
+					Remotes.Get("PromptProduct"):FireServer(k3)
+				end)
+			end
+		end
+
+		-- Instant Unbox Utility Card
+		local iu1 = MonetizationConfig.DEVELOPER_PRODUCTS.InstantUnbox
+		local iuAll = MonetizationConfig.DEVELOPER_PRODUCTS.InstantUnboxAll
+		local iuCard = Instance.new("Frame")
+		iuCard.LayoutOrder = 9
+		iuCard.Size = UDim2.new(1, 0, 0, 74)
+		iuCard.BackgroundColor3 = Color3.new(1, 1, 1)
+		iuCard.Parent = cagesCont
+		makeCorner(iuCard, 10)
+		makeStroke(iuCard, 2.2, Color3.fromRGB(68, 224, 255))
+		makeGradient(iuCard, Color3.fromRGB(36, 132, 206), Color3.fromRGB(22, 62, 124))
+
+		local iuTitle = makeOutlinedLabel(iuCard, "⚡ INSTANT UNBOX PEN CRATES", UDim2.new(0.52, 0, 0, 24), UDim2.fromOffset(12, 8), Color3.new(1, 1, 1), 1.9)
+		iuTitle.TextScaled = false
+		iuTitle.TextSize = 15
+		iuTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+		local iuSub = makeOutlinedLabel(iuCard, "Skip hatch countdowns on placed crates in your Pen!", UDim2.new(0.52, 0, 0, 32), UDim2.fromOffset(12, 34), Color3.fromRGB(218, 244, 255), 1.5)
+		iuSub.TextScaled = false
+		iuSub.TextSize = 12
+		iuSub.TextWrapped = true
+		iuSub.TextXAlignment = Enum.TextXAlignment.Left
+
+		local iuBtn1 = Instance.new("TextButton")
+		iuBtn1.Size = UDim2.fromOffset(124, 34)
+		iuBtn1.Position = UDim2.new(1, -264, 0.5, -17)
+		iuBtn1.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+		iuBtn1.Text = "1 Crate • R$ " .. tostring(iu1.priceRobux)
+		iuBtn1.TextColor3 = Color3.new(1, 1, 1)
+		iuBtn1.Font = Enum.Font.FredokaOne
+		iuBtn1.TextScaled = false
+		iuBtn1.TextSize = 13
+		iuBtn1.Parent = iuCard
+		makeCorner(iuBtn1, 7)
+		makeStroke(iuBtn1, 1.8)
+		makeTextStroke(iuBtn1, 1.6)
+		iuBtn1.MouseButton1Click:Connect(function()
+			playClickSFX()
+			Remotes.Get("PromptProduct"):FireServer("InstantUnbox")
+		end)
+
+		local iuBtnAll = Instance.new("TextButton")
+		iuBtnAll.Size = UDim2.fromOffset(124, 34)
+		iuBtnAll.Position = UDim2.new(1, -132, 0.5, -17)
+		iuBtnAll.BackgroundColor3 = Color3.fromRGB(255, 176, 28)
+		iuBtnAll.Text = "ALL • R$ " .. tostring(iuAll.priceRobux)
+		iuBtnAll.TextColor3 = Color3.new(1, 1, 1)
+		iuBtnAll.Font = Enum.Font.FredokaOne
+		iuBtnAll.TextScaled = false
+		iuBtnAll.TextSize = 13
+		iuBtnAll.Parent = iuCard
+		makeCorner(iuBtnAll, 7)
+		makeStroke(iuBtnAll, 1.8)
+		makeTextStroke(iuBtnAll, 1.6)
+		iuBtnAll.MouseButton1Click:Connect(function()
+			playClickSFX()
+			Remotes.Get("PromptProduct"):FireServer("InstantUnboxAll")
+		end)
+
+		-- =====================================================================
+		-- TAB 3: GAME PASSES (All 11 Permanent Passes in Clean 2-Column Grid)
+		-- =====================================================================
+		local passCont = makeTabContainer("Passes")
+		local gpConfigs = {
+			{ key = "DoubleCash", icon = "💵", topC = Color3.fromRGB(58, 224, 96), botC = Color3.fromRGB(24, 134, 62) },
+			{ key = "VIP", icon = "👑", topC = Color3.fromRGB(255, 212, 62), botC = Color3.fromRGB(224, 122, 22) },
+			{ key = "DoubleSpeed", icon = "👟", topC = Color3.fromRGB(52, 206, 255), botC = Color3.fromRGB(24, 108, 212) },
+			{ key = "QuadSpeed", icon = "⚡", topC = Color3.fromRGB(222, 86, 255), botC = Color3.fromRGB(112, 42, 218) },
+			{ key = "HyperSpeed", icon = "🔥", topC = Color3.fromRGB(255, 96, 62), botC = Color3.fromRGB(178, 28, 72) },
+			{ key = "PersonalLuck", icon = "🍀", topC = Color3.fromRGB(112, 238, 72), botC = Color3.fromRGB(38, 148, 52) },
+			{ key = "DoublePull", icon = "🪢", topC = Color3.fromRGB(48, 214, 242), botC = Color3.fromRGB(24, 118, 198) },
+			{ key = "DualTowHook", icon = "🪝", topC = Color3.fromRGB(72, 232, 162), botC = Color3.fromRGB(28, 142, 102) },
+			{ key = "AutoUnboxCollect", icon = "📦", topC = Color3.fromRGB(255, 168, 52), botC = Color3.fromRGB(212, 68, 42) },
+			{ key = "ExtraZooCapacity", icon = "🐾", topC = Color3.fromRGB(255, 112, 178), botC = Color3.fromRGB(176, 48, 118) },
+			{ key = "StealthCloak", icon = "🛡️", topC = Color3.fromRGB(118, 138, 238), botC = Color3.fromRGB(46, 56, 128) },
+		}
+
+		local rows = math.ceil(#gpConfigs / 2)
 		local gpGridHolder = Instance.new("Frame")
-		gpGridHolder.Size = UDim2.new(0.96, 0, 0, 344)
+		gpGridHolder.Size = UDim2.new(1, 0, 0, rows * 106 + math.max(0, rows - 1) * 8)
 		gpGridHolder.BackgroundTransparency = 1
-		gpGridHolder.Parent = shopScroll
+		gpGridHolder.Parent = passCont
 		local gpGrid = Instance.new("UIGridLayout")
-		gpGrid.CellSize = UDim2.fromOffset(270, 106)
+		gpGrid.CellSize = UDim2.fromOffset(286, 106)
 		gpGrid.CellPadding = UDim2.fromOffset(8, 8)
 		gpGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		gpGrid.Parent = gpGridHolder
 
-		local gpConfigs = {
-			{ key = "DoublePull", icon = "🪢", topC = Color3.fromRGB(48, 224, 255), botC = Color3.fromRGB(24, 118, 232) },
-			{ key = "VIP", icon = "💵", topC = Color3.fromRGB(255, 224, 72), botC = Color3.fromRGB(244, 138, 28) },
-			{ key = "DoubleSpeed", icon = "👟", topC = Color3.fromRGB(238, 86, 255), botC = Color3.fromRGB(118, 48, 232) },
-			{ key = "AutoUnboxCollect", icon = "📦", topC = Color3.fromRGB(255, 168, 52), botC = Color3.fromRGB(224, 58, 48) },
-			{ key = "DualTowHook", icon = "🪝", topC = Color3.fromRGB(72, 238, 162), botC = Color3.fromRGB(28, 152, 108) },
-			{ key = "ExtraZooCapacity", icon = "🐾", topC = Color3.fromRGB(255, 112, 178), botC = Color3.fromRGB(182, 48, 118) },
-		}
 		for _, gpc in ipairs(gpConfigs) do
 			local def = (MonetizationConfig.GAME_PASSES :: any)[gpc.key]
 			local card = Instance.new("Frame")
 			card.BackgroundColor3 = Color3.new(1, 1, 1)
 			card.Parent = gpGridHolder
 			makeCorner(card, 10)
-			makeStroke(card, 2.4)
+			makeStroke(card, 2.2)
 			makeGradient(card, gpc.topC, gpc.botC)
 
 			local badge = Instance.new("TextLabel")
-			badge.Size = UDim2.fromOffset(54, 54)
+			badge.Size = UDim2.fromOffset(52, 52)
 			badge.Position = UDim2.fromOffset(9, 10)
-			badge.BackgroundColor3 = Color3.fromRGB(28, 36, 52)
-			badge.BackgroundTransparency = 0.2
+			badge.BackgroundColor3 = Color3.fromRGB(22, 28, 42)
+			badge.BackgroundTransparency = 0.18
 			badge.Text = gpc.icon
 			badge.TextScaled = true
 			badge.Parent = card
-			makeCorner(badge, 27)
-			makeStroke(badge, 2.2)
+			makeCorner(badge, 26)
+			makeStroke(badge, 2.0)
 
-			local gpTitle = makeOutlinedLabel(card, def.name, UDim2.new(1, -76, 0, 22), UDim2.fromOffset(70, 6), Color3.new(1, 1, 1), 2.0)
+			local gpTitle = makeOutlinedLabel(card, def.name, UDim2.new(1, -74, 0, 22), UDim2.fromOffset(68, 6), Color3.new(1, 1, 1), 1.9)
 			gpTitle.TextScaled = false
-			gpTitle.TextSize = 15
+			gpTitle.TextSize = 14
 			gpTitle.TextXAlignment = Enum.TextXAlignment.Left
 			gpTitle.TextTruncate = Enum.TextTruncate.AtEnd
 
-			local desc = makeOutlinedLabel(card, def.description, UDim2.new(1, -76, 0, 34), UDim2.fromOffset(70, 28), Color3.fromRGB(230, 255, 230), 1.5)
+			local desc = makeOutlinedLabel(card, def.description, UDim2.new(1, -74, 0, 36), UDim2.fromOffset(68, 28), Color3.fromRGB(238, 255, 240), 1.4)
 			desc.TextScaled = false
-			desc.TextSize = 12
+			desc.TextSize = 11
 			desc.TextWrapped = true
 			desc.TextXAlignment = Enum.TextXAlignment.Left
 			desc.TextYAlignment = Enum.TextYAlignment.Top
 
 			local buyBtn = Instance.new("TextButton")
-			buyBtn.Size = UDim2.new(1, -80, 0, 28)
-			buyBtn.Position = UDim2.fromOffset(70, 70)
-			buyBtn.BackgroundColor3 = Color3.fromRGB(72, 224, 48)
+			buyBtn.Size = UDim2.new(1, -78, 0, 28)
+			buyBtn.Position = UDim2.fromOffset(68, 70)
+			buyBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
 			buyBtn.Text = "R$ " .. tostring(def.priceRobux)
 			buyBtn.TextColor3 = Color3.new(1, 1, 1)
 			buyBtn.Font = Enum.Font.FredokaOne
@@ -2983,11 +3453,246 @@ do
 			buyBtn.TextSize = 15
 			buyBtn.Parent = card
 			makeCorner(buyBtn, 7)
+			makeStroke(buyBtn, 1.8)
+			makeTextStroke(buyBtn, 1.7)
+			table.insert(passBuyButtons, { key = gpc.key, btn = buyBtn, price = def.priceRobux })
+			buyBtn.MouseButton1Click:Connect(function()
+				playClickSFX()
+				Remotes.Get("PromptGamePass"):FireServer(gpc.key)
+			end)
+		end
+
+		-- =====================================================================
+		-- TAB 4: TIMED BOOSTS / POTIONS & SERVER EVENTS
+		-- =====================================================================
+		local boostsCont = makeTabContainer("Boosts")
+		local boostDefs = {
+			{ key = "CashPotion15m", icon = "💵", attr = "PersonalBoost_Cash2x", topC = Color3.fromRGB(48, 206, 112), botC = Color3.fromRGB(22, 112, 64), isServer = false },
+			{ key = "SpeedPotion15m", icon = "👟", attr = "PersonalBoost_Speed2x", topC = Color3.fromRGB(48, 186, 255), botC = Color3.fromRGB(24, 88, 178), isServer = false },
+			{ key = "RainbowPotion15m", icon = "🌈", attr = "PersonalBoost_RainbowMut", topC = Color3.fromRGB(224, 78, 255), botC = Color3.fromRGB(118, 32, 188), isServer = false },
+			{ key = "ServerLuckBoost", icon = "🍀", attr = nil, topC = Color3.fromRGB(186, 68, 255), botC = Color3.fromRGB(82, 28, 152), isServer = true },
+			{ key = "CosmicCrateRain", icon = "☄️", attr = nil, topC = Color3.fromRGB(255, 118, 48), botC = Color3.fromRGB(142, 34, 96), isServer = true },
+		}
+
+		for idx, bd in ipairs(boostDefs) do
+			local def = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[bd.key]
+			local card = Instance.new("Frame")
+			card.LayoutOrder = idx
+			card.Size = UDim2.new(1, 0, 0, 82)
+			card.BackgroundColor3 = Color3.new(1, 1, 1)
+			card.Parent = boostsCont
+			makeCorner(card, 10)
+			makeStroke(card, 2.2)
+			makeGradient(card, bd.topC, bd.botC)
+
+			local iconLbl = Instance.new("TextLabel")
+			iconLbl.Size = UDim2.fromOffset(54, 54)
+			iconLbl.Position = UDim2.fromOffset(10, 14)
+			iconLbl.BackgroundColor3 = Color3.fromRGB(20, 26, 38)
+			iconLbl.BackgroundTransparency = 0.2
+			iconLbl.Text = bd.icon
+			iconLbl.TextScaled = true
+			iconLbl.Parent = card
+			makeCorner(iconLbl, 10)
+			makeStroke(iconLbl, 1.8)
+
+			local bTitle = makeOutlinedLabel(card, def.name, UDim2.new(1, -240, 0, 22), UDim2.fromOffset(74, 8), Color3.new(1, 1, 1), 1.9)
+			bTitle.TextScaled = false
+			bTitle.TextSize = 15
+			bTitle.TextXAlignment = Enum.TextXAlignment.Left
+			bTitle.TextTruncate = Enum.TextTruncate.AtEnd
+
+			local bDesc = makeOutlinedLabel(card, def.description, UDim2.new(1, -240, 0, 42), UDim2.fromOffset(74, 32), Color3.fromRGB(235, 248, 255), 1.4)
+			bDesc.TextScaled = false
+			bDesc.TextSize = 11
+			bDesc.TextWrapped = true
+			bDesc.TextXAlignment = Enum.TextXAlignment.Left
+			bDesc.TextYAlignment = Enum.TextYAlignment.Top
+
+			if bd.isServer then
+				local srvTag = makeOutlinedLabel(card, "ALL SERVER", UDim2.fromOffset(78, 18), UDim2.new(1, -88, 0, 6), Color3.new(1, 1, 1), 1.5)
+				srvTag.TextScaled = false
+				srvTag.TextSize = 10
+				srvTag.BackgroundColor3 = Color3.fromRGB(232, 62, 142)
+				srvTag.BackgroundTransparency = 0
+				makeCorner(srvTag, 5)
+				makeStroke(srvTag, 1.4)
+			elseif bd.attr then
+				local actTag = makeOutlinedLabel(card, "ACTIVE", UDim2.fromOffset(108, 18), UDim2.new(1, -118, 0, 6), Color3.new(1, 1, 1), 1.5)
+				actTag.TextScaled = false
+				actTag.TextSize = 10
+				actTag.BackgroundColor3 = Color3.fromRGB(36, 188, 86)
+				actTag.BackgroundTransparency = 0
+				actTag.Visible = false
+				makeCorner(actTag, 5)
+				makeStroke(actTag, 1.4)
+				table.insert(boostStatusLabels, { attr = bd.attr, lbl = actTag })
+			end
+
+			if def.cashCostBase then
+				local cashBtn = Instance.new("TextButton")
+				cashBtn.Size = UDim2.fromOffset(104, 32)
+				cashBtn.Position = UDim2.new(1, -218, 1, -40)
+				cashBtn.BackgroundColor3 = Color3.fromRGB(48, 178, 96)
+				cashBtn.Text = "💵 Cash"
+				cashBtn.TextColor3 = Color3.new(1, 1, 1)
+				cashBtn.Font = Enum.Font.FredokaOne
+				cashBtn.TextScaled = true
+				cashBtn.Parent = card
+				makeCorner(cashBtn, 7)
+				makeStroke(cashBtn, 1.8)
+				makeTextStroke(cashBtn, 1.5)
+				local cCap = Instance.new("UITextSizeConstraint")
+				cCap.MinTextSize = 10
+				cCap.MaxTextSize = 13
+				cCap.Parent = cashBtn
+				table.insert(cashPotionCostBtns, { prodKey = bd.key, baseCost = def.cashCostBase, btn = cashBtn })
+				cashBtn.MouseButton1Click:Connect(function()
+					playClickSFX()
+					Remotes.Get("BuyCashBoost"):FireServer(bd.key)
+				end)
+
+				local rbxBtn = Instance.new("TextButton")
+				rbxBtn.Size = UDim2.fromOffset(98, 32)
+				rbxBtn.Position = UDim2.new(1, -108, 1, -40)
+				rbxBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+				rbxBtn.Text = "R$ " .. tostring(def.priceRobux)
+				rbxBtn.TextColor3 = Color3.new(1, 1, 1)
+				rbxBtn.Font = Enum.Font.FredokaOne
+				rbxBtn.TextScaled = false
+				rbxBtn.TextSize = 14
+				rbxBtn.Parent = card
+				makeCorner(rbxBtn, 7)
+				makeStroke(rbxBtn, 1.8)
+				makeTextStroke(rbxBtn, 1.6)
+				rbxBtn.MouseButton1Click:Connect(function()
+					playClickSFX()
+					Remotes.Get("PromptProduct"):FireServer(bd.key)
+				end)
+			else
+				local rbxBtn = Instance.new("TextButton")
+				rbxBtn.Size = UDim2.fromOffset(132, 34)
+				rbxBtn.Position = UDim2.new(1, -142, 1, -42)
+				rbxBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+				rbxBtn.Text = "Activate • R$ " .. tostring(def.priceRobux)
+				rbxBtn.TextColor3 = Color3.new(1, 1, 1)
+				rbxBtn.Font = Enum.Font.FredokaOne
+				rbxBtn.TextScaled = true
+				rbxBtn.Parent = card
+				makeCorner(rbxBtn, 7)
+				makeStroke(rbxBtn, 1.8)
+				makeTextStroke(rbxBtn, 1.6)
+				local rCap = Instance.new("UITextSizeConstraint")
+				rCap.MinTextSize = 11
+				rCap.MaxTextSize = 14
+				rCap.Parent = rbxBtn
+				rbxBtn.MouseButton1Click:Connect(function()
+					playClickSFX()
+					Remotes.Get("PromptProduct"):FireServer(bd.key)
+				end)
+			end
+		end
+
+		-- =====================================================================
+		-- TAB 5: DYNAMIC CASH PACKS (Auto-Scaled w/ Rebirth & Pen Level)
+		-- =====================================================================
+		local cashCont = makeTabContainer("Cash")
+		local cashBanner = makeOutlinedLabel(cashCont, "💡 Cash packs automatically scale with your Rebirth & Pen Upgrade multiplier!", UDim2.new(1, 0, 0, 22), UDim2.new(), Color3.fromRGB(162, 255, 182), 1.6)
+		cashBanner.LayoutOrder = 0
+		cashBanner.TextScaled = false
+		cashBanner.TextSize = 13
+
+		local cashGridHolder = Instance.new("Frame")
+		cashGridHolder.LayoutOrder = 1
+		cashGridHolder.Size = UDim2.new(1, 0, 0, 218)
+		cashGridHolder.BackgroundTransparency = 1
+		cashGridHolder.Parent = cashCont
+		local cashGrid = Instance.new("UIGridLayout")
+		cashGrid.CellSize = UDim2.fromOffset(186, 208)
+		cashGrid.CellPadding = UDim2.fromOffset(10, 8)
+		cashGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		cashGrid.Parent = cashGridHolder
+
+		local cashPacks = {
+			{ key = "CoinsSmall", icon = "🪙", topC = Color3.fromRGB(72, 212, 118), botC = Color3.fromRGB(28, 128, 72) },
+			{ key = "CoinsMedium", icon = "💼", topC = Color3.fromRGB(58, 206, 232), botC = Color3.fromRGB(24, 106, 168) },
+			{ key = "CoinsLarge", icon = "🏦", topC = Color3.fromRGB(255, 198, 46), botC = Color3.fromRGB(214, 102, 24) },
+		}
+
+		for _, cp in ipairs(cashPacks) do
+			local def = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[cp.key]
+			local card = Instance.new("Frame")
+			card.BackgroundColor3 = Color3.new(1, 1, 1)
+			card.Parent = cashGridHolder
+			makeCorner(card, 10)
+			makeStroke(card, 2.4)
+			makeGradient(card, cp.topC, cp.botC)
+
+			if def.bonusTag then
+				local bTag = makeOutlinedLabel(card, def.bonusTag, UDim2.new(1, -16, 0, 18), UDim2.fromOffset(8, 8), Color3.new(1, 1, 1), 1.5)
+				bTag.TextScaled = true
+				bTag.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
+				bTag.BackgroundTransparency = 0.2
+				makeCorner(bTag, 5)
+				local btCap = Instance.new("UITextSizeConstraint")
+				btCap.MinTextSize = 9
+				btCap.MaxTextSize = 11
+				btCap.Parent = bTag
+			end
+
+			local ico = Instance.new("TextLabel")
+			ico.Size = UDim2.fromOffset(58, 58)
+			ico.Position = UDim2.new(0.5, -29, 0, 32)
+			ico.BackgroundTransparency = 1
+			ico.Text = cp.icon
+			ico.TextScaled = true
+			ico.Parent = card
+
+			local cName = makeOutlinedLabel(card, def.name, UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 94), Color3.new(1, 1, 1), 1.8)
+			cName.TextScaled = false
+			cName.TextSize = 14
+
+			local amtLbl = makeOutlinedLabel(card, "+$0", UDim2.new(1, -12, 0, 30), UDim2.fromOffset(6, 120), Color3.fromRGB(255, 242, 112), 2.1)
+			amtLbl.TextScaled = true
+			local aCap = Instance.new("UITextSizeConstraint")
+			aCap.MinTextSize = 14
+			aCap.MaxTextSize = 22
+			aCap.Parent = amtLbl
+			table.insert(cashPackAmountLabels, { baseCoins = def.baseCoins, lbl = amtLbl })
+
+			local buyBtn = Instance.new("TextButton")
+			buyBtn.Size = UDim2.new(1, -20, 0, 34)
+			buyBtn.Position = UDim2.new(0, 10, 1, -44)
+			buyBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+			buyBtn.Text = "R$ " .. tostring(def.priceRobux)
+			buyBtn.TextColor3 = Color3.new(1, 1, 1)
+			buyBtn.Font = Enum.Font.FredokaOne
+			buyBtn.TextScaled = false
+			buyBtn.TextSize = 16
+			buyBtn.Parent = card
+			makeCorner(buyBtn, 8)
 			makeStroke(buyBtn, 2.0)
 			makeTextStroke(buyBtn, 1.8)
 			buyBtn.MouseButton1Click:Connect(function()
-				Remotes.Get("PromptGamePass"):FireServer(gpc.key)
+				playClickSFX()
+				Remotes.Get("PromptProduct"):FireServer(cp.key)
 			end)
+		end
+
+		selectShopTab(activeShopTab)
+	end
+
+	renderShopModal = function()
+		if not profile then return end
+		buildShopSkeleton()
+		refreshShopDynamicState()
+	end
+
+	openShopToTab = function(tabId: string)
+		activeShopTab = tabId
+		openModal("Shop")
+		if shopBuilt then
+			selectShopTab(tabId)
 		end
 	end
 end
@@ -5980,12 +6685,15 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		if refreshSpeedAndCashDisplay then
 			refreshSpeedAndCashDisplay()
 		end
-	elseif attrName == "OnTreadmill" or attrName == "ClientOnTreadmill" or string.sub(attrName, 1, 9) == "OwnsPass_" then
+	elseif attrName == "OnTreadmill" or attrName == "ClientOnTreadmill" or string.sub(attrName, 1, 9) == "OwnsPass_" or string.sub(attrName, 1, 14) == "PersonalBoost_" then
 		if attrName == "OnTreadmill" then
 			leftUI.onTreadmillLocal = (localPlayer:GetAttribute("OnTreadmill") == true)
 		end
 		if leftUI.refreshLeftTreadmillMode then
 			leftUI.refreshLeftTreadmillMode(attrName == "OnTreadmill" and localPlayer:GetAttribute("OnTreadmill") == true)
+		end
+		if currentModal == "Shop" then
+			renderShopModal()
 		end
 	end
 end)
@@ -6333,6 +7041,9 @@ do
 		elseif currentModal == "Rebirth" and rebSig ~= lastRebirthModalSig then
 			lastRebirthModalSig = rebSig
 			rewardsUI.renderRebirth()
+		elseif currentModal == "Shop" and rebSig ~= lastRebirthModalSig then
+			lastRebirthModalSig = rebSig
+			renderShopModal()
 		end
 	end)
 	-- Request immediate initial ProfileSync + AllPlotsSync once MainHUD listener is bound (prevents empty inventory on join!)

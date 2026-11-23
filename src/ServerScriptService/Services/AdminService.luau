@@ -240,11 +240,22 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	if oldTag then oldTag:Destroy() end
 
 	local rec = verifiedRoles[player.UserId] or refreshRoleCacheForPlayer(player)
-	if rec.rank < 2 or rec.title == "" then
+	local badgeText: string = ""
+	local badgeColor: Color3 = Color3.fromRGB(255, 214, 62)
+	local strokeColor: Color3 = Color3.fromRGB(58, 32, 6)
+	if rec.rank >= 2 and rec.title ~= "" then
+		local titleMeta = (AdminConfig.TITLES :: any)[rec.title] or AdminConfig.TITLES.Admin
+		badgeText = titleMeta.badgeText
+		badgeColor = titleMeta.color
+		strokeColor = titleMeta.strokeColor
+	elseif PassManager.OwnsPass(player, "VIP") then
+		badgeText = "👑 VIP"
+		badgeColor = Color3.fromRGB(255, 214, 62)
+		strokeColor = Color3.fromRGB(64, 34, 4)
+	else
 		return
 	end
 
-	local titleMeta = (AdminConfig.TITLES :: any)[rec.title] or AdminConfig.TITLES.Admin
 	local head = (char:FindFirstChild("Head") or char:WaitForChild("Head", 3) or char:FindFirstChild("HumanoidRootPart")) :: BasePart?
 	if not head or not head:IsA("BasePart") then return end
 
@@ -261,15 +272,15 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	lbl.Name = "RoleTitleLabel"
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = titleMeta.badgeText
-	lbl.TextColor3 = titleMeta.color
+	lbl.Text = badgeText
+	lbl.TextColor3 = badgeColor
 	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextScaled = true
 	lbl.Parent = bb
 
 	local st = Instance.new("UIStroke")
 	st.Thickness = 2.6
-	st.Color = titleMeta.strokeColor
+	st.Color = strokeColor
 	st.Parent = lbl
 
 	local tools = selfTools[player.UserId]

@@ -142,12 +142,14 @@ function PlotService.ComputePlayerCashMultiplier(player: Player, profile: Types.
 	local penMult = 1 + (profile.penUpgradeLevel - 1) * GameConfig.PEN.INCOME_BONUS_PER_LEVEL
 	local rebirthMult = 1 + profile.rebirths * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
 	local vipMult = if PassManager.OwnsPass(player, "VIP") then 1.5 else 1.0
+	local doubleCashMult = if PassManager.OwnsPass(player, "DoubleCash") then 2.0 else 1.0
+	local potionCashMult = PassManager.GetPersonalCashMultiplier(player)
 	local trailMult = 1 + getTrailCashBonus(profile.equippedTrail)
 	local indexMult = 1 + getIndexCashBonus(profile)
 	local friendMult = 1 + PassManager.GetFriendBoost(player)
 	local eventMult = liveGetters.getCashMultiplier()
 
-	return penMult * rebirthMult * vipMult * trailMult * indexMult * friendMult * eventMult
+	return penMult * rebirthMult * vipMult * doubleCashMult * potionCashMult * trailMult * indexMult * friendMult * eventMult
 end
 
 function PlotService.ComputePlayerIncomePerSec(player: Player, profile: Types.PlayerProfileSchema): number
@@ -381,7 +383,9 @@ function PlotService.GrantAnimalToPlayer(
 		return nil
 	end
 	local spec = AnimalConfig.GetById(speciesId) or AnimalConfig.ALL[1]
-	local luckMult = PassManager.GetServerLuckMultiplier() * liveGetters.getMutationLuckMultiplier()
+	local luckMult = PassManager.GetServerLuckMultiplier()
+		* PassManager.GetPersonalMutationLuckMultiplier(player)
+		* liveGetters.getMutationLuckMultiplier()
 	local mutOverrides = if liveGetters.getMutationWeightOverrides then liveGetters.getMutationWeightOverrides() else nil
 	local forcedWild = if liveGetters.getForcedWildMutation then liveGetters.getForcedWildMutation() else nil
 	local sizeOverrides = if liveGetters.getSizeBracketOverrides then liveGetters.getSizeBracketOverrides() else nil
@@ -646,6 +650,34 @@ function PlotService.AddPendingCrate(player: Player, biomeId: string, rarity: Ty
 	PlotService.BroadcastAllPlotsSync()
 	DataService.SyncProfile(player)
 	return true
+end
+
+function PlotService.InstantUnboxPendingCrates(player: Player, maxCount: number?): number
+	local profile = DataService.GetProfile(player)
+	if not profile or type(profile.pendingCrates) ~= "table" then
+		return 0
+	end
+	local list: { { uid: string, unlockAt: number } } = {}
+	for uid, cr in pairs(profile.pendingCrates) do
+		if type(cr) == "table" then
+			table.insert(list, { uid = uid, unlockAt = tonumber(cr.unlockAt) or 0 })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.unlockAt < b.unlockAt
+	end)
+	local cap = math.max(1, math.floor(maxCount or 1))
+	local opened = 0
+	for i = 1, math.min(#list, cap) do
+		local uid = list[i].uid
+		local cr = profile.pendingCrates[uid]
+		if cr then
+			cr.unlockAt = 0
+			PlotService.OpenCrate(player, uid)
+			opened += 1
+		end
+	end
+	return opened
 end
 
 function PlotService.OpenCrate(player: Player, crateUid: string)

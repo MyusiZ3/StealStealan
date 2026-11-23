@@ -69,13 +69,14 @@ local function computeBaseAndTotalMultiplier(player: Player, profile: any): (num
 	if PassManager.OwnsPass(player, "QuadSpeed") then passMult *= 4.0 end
 	if PassManager.OwnsPass(player, "HyperSpeed") then passMult *= 16.0 end
 	local vipMult = if PassManager.OwnsPass(player, "VIP") then 1.5 else 1.0
+	local potionMult = PassManager.GetPersonalSpeedMultiplier(player)
 	local indexMult = 1.0
 	if profile.zoneIndexBonusesClaimed.PineWoods then indexMult += 0.15 end
 	if profile.zoneIndexBonusesClaimed.AlpinePeaks then indexMult += 0.50 end
 	if profile.zoneIndexBonusesClaimed.VolcanicJungle then indexMult += 1.00 end
 	local adminMult = AdminService.GetSpeedMultiplier()
 	local bubbleMult = if os.clock() < (bubbleBoostUntil[player.UserId] or 0) then 3.0 else 1.0
-	local permanentBaseMult = trailMult * passMult * vipMult * indexMult * adminMult
+	local permanentBaseMult = trailMult * passMult * vipMult * potionMult * indexMult * adminMult
 	local baseMult = permanentBaseMult * bubbleMult
 	local vehicleDef = getVehicleDef(profile.equippedVehicle)
 	local ridingVehicle = player:GetAttribute("IsRidingVehicle") == true

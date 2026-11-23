@@ -376,6 +376,7 @@ function DataService.CreateDefaultProfile(): Types.PlayerProfileSchema
 			elapsedSeconds = 0,
 			claimedTiers = {},
 		},
+		activeBoosts = {},
 		settings = deepCopy(GameConfig.DEFAULT_SETTINGS),
 		analyticsMeta = {
 			firstJoinTime = os.time(),
@@ -433,6 +434,9 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 		if type(raw.afkRewards.claimedTiers) ~= "table" then
 			raw.afkRewards.claimedTiers = {}
 		end
+	end
+	if type(raw.activeBoosts) ~= "table" then
+		raw.activeBoosts = {}
 	end
 	if type(raw.pendingCrates) == "table" then
 		local usedSlots: { [number]: boolean } = {}

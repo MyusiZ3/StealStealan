@@ -623,12 +623,74 @@ UserInputService.InputChanged:Connect(function(inp)
 	end
 end)
 
+local lastServerRawBuffs: { any } = {}
+
+local PERSONAL_BOOST_DEFS = {
+	{
+		attr = "PersonalBoost_Cash2x",
+		id = "Personal_Cash2x",
+		icon = "💵",
+		shortLabel = "2x Cash",
+		detail = "2x Personal Cash Potion (+100% Zoo Pen Income)",
+		color = { 46, 224, 118 },
+		duration = 900,
+	},
+	{
+		attr = "PersonalBoost_Speed2x",
+		id = "Personal_Speed2x",
+		icon = "👟",
+		shortLabel = "2x Speed",
+		detail = "2x Personal Speed Potion (+100% Treadmill Training)",
+		color = { 56, 198, 255 },
+		duration = 900,
+	},
+	{
+		attr = "PersonalBoost_RainbowMut",
+		id = "Personal_RainbowMut",
+		icon = "🌈",
+		shortLabel = "3x Mut",
+		detail = "3x Personal Rainbow Mutation Luck Potion!",
+		color = { 232, 92, 255 },
+		duration = 900,
+	},
+}
+
+local function mergeAndRebuildBuffs()
+	local combined: { any } = {}
+	for _, raw in ipairs(lastServerRawBuffs) do
+		table.insert(combined, raw)
+	end
+	local srvNow = Workspace:GetServerTimeNow()
+	for _, def in ipairs(PERSONAL_BOOST_DEFS) do
+		local endsAt = tonumber(localPlayer:GetAttribute(def.attr)) or 0
+		if endsAt > srvNow + 0.5 then
+			table.insert(combined, {
+				id = def.id,
+				icon = def.icon,
+				shortLabel = def.shortLabel,
+				detail = def.detail,
+				color = def.color,
+				endsAt = endsAt,
+				duration = def.duration,
+			})
+		end
+	end
+	rebuildBuffIcons(combined)
+end
+
+for _, def in ipairs(PERSONAL_BOOST_DEFS) do
+	localPlayer:GetAttributeChangedSignal(def.attr):Connect(mergeAndRebuildBuffs)
+end
+
 Remotes.Get("ActiveEventsSync").OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" or type(payload.buffs) ~= "table" then
 		return
 	end
-	rebuildBuffIcons(payload.buffs)
+	lastServerRawBuffs = payload.buffs
+	mergeAndRebuildBuffs()
 end)
+
+task.defer(mergeAndRebuildBuffs)
 
 task.spawn(function()
 	while true do

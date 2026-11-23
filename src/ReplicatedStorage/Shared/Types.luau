@@ -141,6 +141,7 @@ export type PlayerProfileSchema = {
 		elapsedSeconds: number,
 		claimedTiers: { [string]: boolean },
 	}?,
+	activeBoosts: { [string]: number }?,
 	settings: PlayerSettings,
 	analyticsMeta: {
 		firstJoinTime: number,

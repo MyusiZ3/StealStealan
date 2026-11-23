@@ -80,6 +80,7 @@ local EVENT_NAMES = {
 	-- Monetization
 	"PromptGamePass",
 	"PromptProduct",
+	"BuyCashBoost",
 }
 
 local function getFolder(): Folder

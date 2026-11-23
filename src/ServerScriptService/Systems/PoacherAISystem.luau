@@ -16,6 +16,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.Parent.Services.DataService)
 local AdminService = require(script.Parent.Parent.Services.AdminService)
+local PassManager = require(script.Parent.Parent.Services.PassManager)
 
 local PoacherAISystem = {}
 
@@ -264,7 +265,9 @@ function PoacherAISystem.Init()
 		if not pRoot or not pRoot:IsA("BasePart") or pRoot.Position.Z <= GameConfig.WORLD.SAFE_ZONE_Z_MAX + 2 then
 			return
 		end
-		if (now - (lastCatchTick[player.UserId] or 0)) <= 1.1 then
+		local hasStealth = PassManager.OwnsPass(player, "StealthCloak")
+		local catchCooldown = if hasStealth then 2.6 else 1.1
+		if (now - (lastCatchTick[player.UserId] or 0)) <= catchCooldown then
 			return
 		end
 		lastCatchTick[player.UserId] = now
@@ -286,16 +289,22 @@ function PoacherAISystem.Init()
 			else
 				away = away.Unit
 			end
-			local horizSpeed = if ag.isBoss then 118 else 98
-			local liftY = if ag.isBoss then 66 else 56
+			local kbScale = if hasStealth then 0.55 else 1.0
+			local horizSpeed = (if ag.isBoss then 118 else 98) * kbScale
+			local liftY = (if ag.isBoss then 66 else 56) * kbScale
+			local stunDur = if hasStealth then 0.80 else 1.65
 			local knockDir = Vector3.new(away.X * horizSpeed, liftY, (away.Z - 0.35) * horizSpeed)
-			player:SetAttribute("StunnedUntil", os.clock() + 1.65)
+			player:SetAttribute("StunnedUntil", os.clock() + stunDur)
 			PoacherAISystem.ClearBiomeAggro(player, nil)
 			for _, cb in ipairs(onCatchCallbacks) do
 				cb(player, pRoot.Position)
 			end
-			Remotes.Get("PlayerKnockback"):FireClient(player, knockDir, 1.55)
-			Remotes.Get("NotifyClient"):FireClient(player, ag.model.Name .. " tackled you! Pick up your dropped crate within 50s!", Color3.fromRGB(255, 118, 72))
+			Remotes.Get("PlayerKnockback"):FireClient(player, knockDir, stunDur)
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				ag.model.Name .. (if hasStealth then " grazed your Stealth Cloak! Reduced stun!" else " tackled you! Pick up your dropped crate within 50s!"),
+				Color3.fromRGB(255, 118, 72)
+			)
 		end
 	end
 

@@ -38,6 +38,16 @@ PassManager.RegisterRewardCallbacks({
 	addCrateToInventory = function(p, biomeId, rarity, speciesId, sizeScale, customStats)
 		return PlotService.AddCrateToInventory(p, biomeId, rarity, speciesId, sizeScale, customStats)
 	end,
+	instantUnboxCrates = PlotService.InstantUnboxPendingCrates,
+	spawnCrateRain = function()
+		LassoRescueSystem.SpawnCrateRain()
+	end,
+	syncActiveBuffs = function()
+		AdminService.BroadcastActiveBuffs()
+	end,
+	refreshCharacterTag = function(p)
+		AdminService.ApplyCharacterTag(p, p.Character)
+	end,
 	refreshPlotVisuals = PlotService.RefreshPlotBoardVisuals,
 	refreshLeaderboards = LeaderboardService.RefreshGlobalLeaderboards,
 })
@@ -75,6 +85,7 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	sessionStartTimes[player.UserId] = os.time()
+	PassManager.OnProfileLoaded(player)
 	AnalyticsTracker.LogOnboardingStep(player, 1, "JoinedExperience")
 	PlotService.AssignPlot(player)
 	PoacherAISystem.ResetShieldsForPlayer(player)
