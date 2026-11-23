@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VoxelTreadmillBuilder = require(ReplicatedStorage.Modules.VoxelTreadmillBuilder)
 local VoxelUpgradeSignBuilder = require(ReplicatedStorage.Modules.VoxelUpgradeSignBuilder)
 local VoxelCashStorageBuilder = require(ReplicatedStorage.Modules.VoxelCashStorageBuilder)
+local RewardConfig = require(ReplicatedStorage.Config.RewardConfig)
 
 local PlotVisualBuilder = {}
 
@@ -848,22 +849,48 @@ function PlotVisualBuilder.BuildTreadmillTier(plotModel: Model, plotCF: CFrame, 
 		end
 		local stepBb = Instance.new("BillboardGui")
 		stepBb.Name = "TreadmillStepBadge"
-		stepBb.Size = UDim2.fromOffset(236, 38)
+		stepBb.Size = UDim2.fromOffset(268, 40)
 		stepBb.StudsOffsetWorldSpace = Vector3.new(0, 3.6, 0)
 		stepBb.AlwaysOnTop = false
 		stepBb.MaxDistance = 85
 		stepBb.Enabled = false
 		stepBb.Parent = standAnchor
 
+		local row = Instance.new("Frame")
+		row.Name = "StepRow"
+		row.Size = UDim2.fromScale(1, 1)
+		row.BackgroundTransparency = 1
+		row.Parent = stepBb
+
+		local lay = Instance.new("UIListLayout")
+		lay.FillDirection = Enum.FillDirection.Horizontal
+		lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		lay.VerticalAlignment = Enum.VerticalAlignment.Center
+		lay.Padding = UDim.new(0, 5)
+		lay.SortOrder = Enum.SortOrder.LayoutOrder
+		lay.Parent = row
+
+		local speedIcon = Instance.new("ImageLabel")
+		speedIcon.Name = "SpeedIcon"
+		speedIcon.LayoutOrder = 1
+		speedIcon.Size = UDim2.fromOffset(30, 30)
+		speedIcon.BackgroundTransparency = 1
+		speedIcon.Image = RewardConfig.ICONS.Speed
+		speedIcon.ScaleType = Enum.ScaleType.Fit
+		speedIcon.Parent = row
+
 		local stepLbl = Instance.new("TextLabel")
 		stepLbl.Name = "ValueLabel"
-		stepLbl.Size = UDim2.fromScale(1, 1)
+		stepLbl.LayoutOrder = 2
+		stepLbl.AutomaticSize = Enum.AutomaticSize.X
+		stepLbl.Size = UDim2.fromOffset(0, 36)
 		stepLbl.BackgroundTransparency = 1
-		stepLbl.Text = "👟 +2/Step"
+		stepLbl.Text = "+2/Step"
 		stepLbl.TextColor3 = Color3.fromRGB(96, 224, 255)
 		stepLbl.Font = Enum.Font.FredokaOne
-		stepLbl.TextScaled = true
-		stepLbl.Parent = stepBb
+		stepLbl.TextScaled = false
+		stepLbl.TextSize = 24
+		stepLbl.Parent = row
 		local stepSt = Instance.new("UIStroke")
 		stepSt.Thickness = 2.6
 		stepSt.Color = Color3.fromRGB(10, 14, 20)

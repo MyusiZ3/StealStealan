@@ -126,52 +126,30 @@ local function ensureHopOffUI()
 	flash.Parent = sg
 	impactFlash = flash
 
+	-- Clean no-background outlined boost text matching HUD typography
 	local badge = Instance.new("TextLabel")
 	badge.Name = "BoostBadge"
 	badge.AnchorPoint = Vector2.new(0.5, 0)
-	badge.Position = UDim2.new(0.5, 0, 0.14, 0)
-	badge.Size = UDim2.fromOffset(310, 38)
-	badge.BackgroundColor3 = Color3.fromRGB(16, 48, 72)
-	badge.BackgroundTransparency = 0.15
-	badge.Text = "⚡ x3 TREADMILL SPEED (15s)"
-	badge.TextColor3 = Color3.fromRGB(88, 238, 255)
+	badge.Position = UDim2.new(0.5, 0, 0, 74)
+	badge.Size = UDim2.fromOffset(360, 40)
+	badge.BackgroundTransparency = 1
+	badge.Text = "⚡ x3 TREADMILL SPEED (5s)"
+	badge.TextColor3 = Color3.fromRGB(92, 238, 255)
 	badge.Font = Enum.Font.FredokaOne
 	badge.TextScaled = true
 	badge.ZIndex = 8
 	badge.Visible = false
 	badge.Parent = sg
-	Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 12)
 	local bSt = Instance.new("UIStroke")
-	bSt.Thickness = 2.5
-	bSt.Color = Color3.fromRGB(255, 212, 64)
+	bSt.Thickness = 3.0
+	bSt.Color = Color3.fromRGB(10, 14, 22)
+	bSt.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	bSt.Parent = badge
 	boostBadge = badge
 
 	local badgeScale = Instance.new("UIScale")
 	badgeScale.Name = "ResponsiveScale"
 	badgeScale.Parent = badge
-
-	local btn = Instance.new("TextButton")
-	btn.Name = "HopOffButton"
-	btn.AnchorPoint = Vector2.new(0.5, 1)
-	btn.Size = UDim2.fromOffset(240, 40)
-	btn.Position = UDim2.new(0.5, 0, 1, -142)
-	btn.BackgroundColor3 = Color3.fromRGB(224, 58, 52)
-	btn.Text = "JUMP / CLICK TO HOP OFF"
-	btn.TextColor3 = Color3.new(1, 1, 1)
-	btn.Font = Enum.Font.FredokaOne
-	btn.TextSize = 15
-	btn.ZIndex = 8
-	btn.Parent = sg
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
-	local st = Instance.new("UIStroke")
-	st.Thickness = 2.5
-	st.Color = Color3.fromRGB(14, 15, 18)
-	st.Parent = btn
-
-	local btnScale = Instance.new("UIScale")
-	btnScale.Name = "ResponsiveScale"
-	btnScale.Parent = btn
 
 	local function updateHopOffResponsive()
 		local cam = Workspace.CurrentCamera
@@ -182,13 +160,9 @@ local function ensureHopOffUI()
 		if vp.X < 100 or vp.Y < 100 then
 			vp = Vector2.new(1280, 720)
 		end
-		local sc = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1.12)
+		local sc = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.56, 1.12)
 		badgeScale.Scale = sc
-		btnScale.Scale = sc
 		badge.Position = UDim2.new(0.5, 0, 0, math.round(74 * sc))
-		local isTouch = UserInputService.TouchEnabled
-		local bottomOffset = if isTouch then (if vp.X < 520 then 166 else 128) else 142
-		btn.Position = UDim2.new(0.5, 0, 1, -bottomOffset)
 	end
 
 	local vpConn: RBXScriptConnection? = nil
@@ -213,11 +187,6 @@ local function ensureHopOffUI()
 	bindHopOffCamera()
 	task.defer(updateHopOffResponsive)
 
-	btn.MouseButton1Click:Connect(function()
-		if onTreadmill then
-			exitTreadmillClient(true)
-		end
-	end)
 	hopOffGui = sg
 end
 
@@ -374,39 +343,131 @@ startSpeedRushVFX = function()
 	end
 end
 
+local UI_STUD_TILE_ASSET = "rbxassetid://104108059408341"
+
+local BUBBLE_TIER_STYLES: { [number]: { topC: Color3, botC: Color3, accentText: Color3, rimC: Color3 } } = {
+	[2] = {
+		topC = Color3.fromRGB(78, 244, 255),
+		botC = Color3.fromRGB(16, 148, 232),
+		accentText = Color3.fromRGB(255, 246, 138),
+		rimC = Color3.fromRGB(16, 22, 34),
+	},
+	[3] = {
+		topC = Color3.fromRGB(255, 224, 72),
+		botC = Color3.fromRGB(238, 126, 20),
+		accentText = Color3.new(1, 1, 1),
+		rimC = Color3.fromRGB(26, 18, 12),
+	},
+	[4] = {
+		topC = Color3.fromRGB(255, 92, 224),
+		botC = Color3.fromRGB(148, 28, 228),
+		accentText = Color3.fromRGB(255, 236, 98),
+		rimC = Color3.fromRGB(22, 12, 34),
+	},
+}
+
 local function spawnSpeedBubble()
 	if not onTreadmill then return end
 	ensureHopOffUI()
 	if not hopOffGui then return end
 	destroyActiveBubble()
 
+	local chosenMult = ({ 2, 3, 4 })[math.random(1, 3)]
+	local chosenDur = math.random(4, 5)
+	local style = BUBBLE_TIER_STYLES[chosenMult] or BUBBLE_TIER_STYLES[3]
+
 	local rx = 0.25 + math.random() * 0.50
 	local b = Instance.new("TextButton")
 	b.Name = "SpeedBoostBubble"
 	b.AnchorPoint = Vector2.new(0.5, 0.5)
 	b.Position = UDim2.fromScale(rx, 0.58)
-	b.Size = UDim2.fromOffset(118, 118)
-	b.BackgroundColor3 = Color3.fromRGB(32, 198, 255)
-	b.BackgroundTransparency = 0.08
+	b.Size = UDim2.fromOffset(116, 116)
+	b.BackgroundColor3 = Color3.new(1, 1, 1)
+	b.BackgroundTransparency = 0
 	b.AutoButtonColor = true
-	b.Text = "⚡ x3\nSPEED!\n(CLICK)"
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Font = Enum.Font.FredokaOne
-	b.TextSize = 19
+	b.Text = ""
+	b.ClipsDescendants = true
 	b.ZIndex = 20
 	b.Parent = hopOffGui
-	Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 24)
 
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new(style.topC, style.botC)
+	grad.Rotation = 90
+	grad.Parent = b
+
+	-- Classic Roblox Stud Texture Overlay
+	local studImg = Instance.new("ImageLabel")
+	studImg.Name = "StudPatternOverlay"
+	studImg.Size = UDim2.fromScale(1, 1)
+	studImg.BackgroundTransparency = 1
+	studImg.Image = UI_STUD_TILE_ASSET
+	studImg.ImageTransparency = 0.22
+	studImg.ScaleType = Enum.ScaleType.Tile
+	studImg.TileSize = UDim2.fromOffset(22, 22)
+	studImg.ZIndex = 21
+	studImg.Active = false
+	studImg.Interactable = false
+	studImg.Parent = b
+	Instance.new("UICorner", studImg).CornerRadius = UDim.new(0, 24)
+
+	-- Classic dark outer outline
 	local st = Instance.new("UIStroke")
-	st.Thickness = 3.5
-	st.Color = Color3.fromRGB(255, 212, 62)
+	st.Thickness = 3.2
+	st.Color = style.rimC
 	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	st.Parent = b
-	local tst = Instance.new("UIStroke")
-	tst.Thickness = 2.6
-	tst.Color = Color3.fromRGB(10, 16, 28)
-	tst.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-	tst.Parent = b
+
+	local multLbl = Instance.new("TextLabel")
+	multLbl.Size = UDim2.new(1, -10, 0, 40)
+	multLbl.Position = UDim2.fromOffset(5, 14)
+	multLbl.BackgroundTransparency = 1
+	multLbl.Text = string.format("⚡ x%d", chosenMult)
+	multLbl.TextColor3 = style.accentText
+	multLbl.Font = Enum.Font.FredokaOne
+	multLbl.TextScaled = true
+	multLbl.ZIndex = 23
+	multLbl.Active = false
+	multLbl.Interactable = false
+	multLbl.Parent = b
+	local mSt = Instance.new("UIStroke")
+	mSt.Thickness = 2.8
+	mSt.Color = Color3.fromRGB(10, 14, 22)
+	mSt.Parent = multLbl
+
+	local spdLbl = Instance.new("TextLabel")
+	spdLbl.Size = UDim2.new(1, -10, 0, 24)
+	spdLbl.Position = UDim2.fromOffset(5, 54)
+	spdLbl.BackgroundTransparency = 1
+	spdLbl.Text = "SPEED!"
+	spdLbl.TextColor3 = Color3.new(1, 1, 1)
+	spdLbl.Font = Enum.Font.FredokaOne
+	spdLbl.TextScaled = true
+	spdLbl.ZIndex = 23
+	spdLbl.Active = false
+	spdLbl.Interactable = false
+	spdLbl.Parent = b
+	local sSt = Instance.new("UIStroke")
+	sSt.Thickness = 2.4
+	sSt.Color = Color3.fromRGB(10, 14, 22)
+	sSt.Parent = spdLbl
+
+	local tapLbl = Instance.new("TextLabel")
+	tapLbl.Size = UDim2.new(1, -10, 0, 18)
+	tapLbl.Position = UDim2.fromOffset(5, 80)
+	tapLbl.BackgroundTransparency = 1
+	tapLbl.Text = string.format("CLICK (%ds)", chosenDur)
+	tapLbl.TextColor3 = Color3.fromRGB(240, 250, 255)
+	tapLbl.Font = Enum.Font.FredokaOne
+	tapLbl.TextScaled = true
+	tapLbl.ZIndex = 23
+	tapLbl.Active = false
+	tapLbl.Interactable = false
+	tapLbl.Parent = b
+	local tSt = Instance.new("UIStroke")
+	tSt.Thickness = 2.0
+	tSt.Color = Color3.fromRGB(10, 14, 22)
+	tSt.Parent = tapLbl
 
 	activeBubble = b
 	TweenService:Create(b, TweenInfo.new(5.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
@@ -418,12 +479,15 @@ local function spawnSpeedBubble()
 		if claimed or not b.Parent then return end
 		claimed = true
 		startSpeedRushVFX()
-		Remotes.Get("TrainingTapOrb"):FireServer("BubbleBoost")
+		Remotes.Get("TrainingTapOrb"):FireServer("BubbleBoost", chosenMult, chosenDur)
 		TweenService:Create(b, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Size = UDim2.fromOffset(152, 152),
+			Size = UDim2.fromOffset(146, 146),
 			BackgroundTransparency = 1,
-			TextTransparency = 1,
 		}):Play()
+		TweenService:Create(studImg, TweenInfo.new(0.16), { ImageTransparency = 1 }):Play()
+		TweenService:Create(multLbl, TweenInfo.new(0.16), { TextTransparency = 1 }):Play()
+		TweenService:Create(spdLbl, TweenInfo.new(0.16), { TextTransparency = 1 }):Play()
+		TweenService:Create(tapLbl, TweenInfo.new(0.16), { TextTransparency = 1 }):Play()
 		task.delay(0.2, function()
 			if activeBubble == b then
 				activeBubble = nil
@@ -938,15 +1002,20 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	if nowClk >= nextBubbleAt and not activeBubble then
-		nextBubbleAt = nowClk + math.random(15, 22)
+		nextBubbleAt = nowClk + math.random(10, 16)
 		spawnSpeedBubble()
 	end
 	if boostBadge then
 		local endsAt = tonumber(localPlayer:GetAttribute("TreadmillBoostEndsAt")) or 0
 		local rem = math.max(0, endsAt - nowUnix)
 		if rem > 0 then
+			local mult = math.clamp(math.floor(tonumber(localPlayer:GetAttribute("TreadmillBoostMult")) or 3), 2, 4)
 			boostBadge.Visible = true
-			boostBadge.Text = string.format("⚡ x3 TREADMILL SPEED (%ds)", rem)
+			boostBadge.Text = string.format("⚡ x%d TREADMILL SPEED (%ds)", mult, rem)
+			boostBadge.TextColor3 = if mult == 4
+				then Color3.fromRGB(255, 138, 242)
+				elseif mult == 3 then Color3.fromRGB(255, 224, 72)
+				else Color3.fromRGB(92, 238, 255)
 		else
 			boostBadge.Visible = false
 		end

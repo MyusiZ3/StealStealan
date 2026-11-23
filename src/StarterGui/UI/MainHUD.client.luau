@@ -160,6 +160,26 @@ local function makeTextStroke(parent: Instance, thickness: number?, color: Color
 	return s
 end
 
+local UI_STUD_TILE_ASSET = "rbxassetid://104108059408341"
+local function applyStudOverlay(card: GuiObject, cornerRadius: number, imgTransp: number?, tilePx: number?)
+	local studImg = Instance.new("ImageLabel")
+	studImg.Name = "StudPatternOverlay"
+	studImg.Size = UDim2.fromScale(1, 1)
+	studImg.Position = UDim2.fromScale(0, 0)
+	studImg.BackgroundTransparency = 1
+	studImg.Image = UI_STUD_TILE_ASSET
+	studImg.ImageTransparency = imgTransp or 0.25
+	studImg.ScaleType = Enum.ScaleType.Tile
+	local tp = tilePx or 22
+	studImg.TileSize = UDim2.fromOffset(tp, tp)
+	studImg.ZIndex = 1
+	studImg.Active = false
+	studImg.Interactable = false
+	studImg.Parent = card
+	makeCorner(studImg, cornerRadius)
+	return studImg
+end
+
 local function makeGradient(parent: Instance, topCol: Color3, botCol: Color3, rot: number?)
 	local g = Instance.new("UIGradient")
 	g.Color = ColorSequence.new(topCol, botCol)
@@ -1077,24 +1097,6 @@ do
 	end
 
 	-- Treadmill Left Promo Stack (shown on left instead of LeftActionStack while training on Treadmill)
-	local UI_STUD_TILE_ASSET = "rbxassetid://104108059408341"
-	local function applyStudOverlay(card: GuiObject, cornerRadius: number, imgTransp: number?)
-		local studImg = Instance.new("ImageLabel")
-		studImg.Name = "StudPatternOverlay"
-		studImg.Size = UDim2.fromScale(1, 1)
-		studImg.Position = UDim2.fromScale(0, 0)
-		studImg.BackgroundTransparency = 1
-		studImg.Image = UI_STUD_TILE_ASSET
-		studImg.ImageTransparency = imgTransp or 0.25
-		studImg.ScaleType = Enum.ScaleType.Tile
-		studImg.TileSize = UDim2.fromOffset(22, 22)
-		studImg.ZIndex = 1
-		studImg.Active = false
-		studImg.Interactable = false
-		studImg.Parent = card
-		makeCorner(studImg, cornerRadius)
-	end
-
 	local treadPromoStack = Instance.new("Frame")
 	treadPromoStack.Name = "TreadmillPromoStack"
 	treadPromoStack.AnchorPoint = Vector2.new(0, 0.5)
@@ -5129,13 +5131,14 @@ do
 		btnLabel: string,
 		iconSizePx: number,
 		titleSizePx: number,
-		onClick: () -> ()
+		onClick: () -> (),
+		studStyle: boolean?
 	): (Frame, TextButton)
 		local card = Instance.new("Frame")
 		card.BackgroundColor3 = Color3.new(1, 1, 1)
 		card.Parent = parent
 		makeCorner(card, 10)
-		makeStroke(card, 2.4, if isOP then Color3.fromRGB(255, 228, 120) else Color3.fromRGB(16, 20, 28))
+		makeStroke(card, if studStyle then 2.8 else 2.4, if isOP then Color3.fromRGB(255, 228, 120) else Color3.fromRGB(16, 20, 28))
 
 		if themeKey == "Rainbow" then
 			local grad = Instance.new("UIGradient")
@@ -5145,6 +5148,10 @@ do
 		else
 			local th = THEME_COLORS[themeKey] or THEME_COLORS.Blue
 			makeGradient(card, th.c1, th.c2, 90)
+		end
+
+		if studStyle then
+			applyStudOverlay(card, 10, if themeKey == "Rainbow" then 0.30 else 0.22, 22)
 		end
 
 		if isOP then
@@ -5165,6 +5172,7 @@ do
 		)
 		titleLbl.TextScaled = false
 		titleLbl.TextSize = titleSizePx
+		titleLbl.ZIndex = 3
 
 		local iconHolder = Instance.new("ImageLabel")
 		iconHolder.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -5173,7 +5181,7 @@ do
 		iconHolder.BackgroundTransparency = 1
 		iconHolder.Image = (RewardConfig.ICONS :: any)[iconKey] or RewardConfig.ICONS.Crate
 		iconHolder.ScaleType = Enum.ScaleType.Fit
-		iconHolder.ZIndex = 2
+		iconHolder.ZIndex = 3
 		iconHolder.Parent = card
 
 		local subLbl = makeOutlinedLabel(card, subText, UDim2.new(1, -12, 0, 18), UDim2.new(0, 6, 1, -54), Color3.new(1, 1, 1), 1.8)
@@ -5195,7 +5203,7 @@ do
 		btn.ZIndex = 3
 		btn.Parent = card
 		makeCorner(btn, 7)
-		makeStroke(btn, 2.0)
+		makeStroke(btn, if studStyle then 2.2 else 2.0)
 		makeTextStroke(btn, 1.8)
 		local btnCap = Instance.new("UITextSizeConstraint")
 		btnCap.MinTextSize = 10
@@ -5214,6 +5222,11 @@ do
 			makeGradient(btn, Color3.fromRGB(192, 198, 206), Color3.fromRGB(122, 128, 138), 90)
 		else
 			makeGradient(btn, Color3.fromRGB(255, 68, 92), Color3.fromRGB(212, 22, 54), 90)
+		end
+
+		if studStyle then
+			local bStud = applyStudOverlay(btn, 7, 0.68, 16)
+			bStud.ZIndex = 3
 		end
 
 		btn.MouseButton1Click:Connect(function()
@@ -5532,7 +5545,8 @@ do
 	afkWindow.Visible = false
 	afkWindow.Parent = gui
 	makeCorner(afkWindow, 12)
-	makeStroke(afkWindow, 3.0)
+	makeStroke(afkWindow, 3.2)
+	applyStudOverlay(afkWindow, 12, 0.84, 24)
 
 	local function isAllAfkClaimed(p: Types.PlayerProfileSchema?): boolean
 		if not p or not p.afkRewards or type(p.afkRewards.claimedTiers) ~= "table" then
@@ -5549,6 +5563,8 @@ do
 	local afkHeader = makeWindowHeader(afkWindow, "AFK Gifts", Color3.fromRGB(168, 92, 255), Color3.fromRGB(102, 34, 212), function()
 		openModal(nil)
 	end)
+	afkHeader.ZIndex = 2
+	applyStudOverlay(afkHeader, 12, 0.24, 22)
 	local afkHeaderActBtn = decorateModalHeader(afkWindow, afkHeader, RewardConfig.ICONS.Gift, "CLAIM ALL", function()
 		if isAllAfkClaimed(profile) then
 			Remotes.Get("ResetAfkCycle"):FireServer()
@@ -5556,6 +5572,9 @@ do
 			Remotes.Get("ClaimAllAfkGifts"):FireServer()
 		end
 	end)
+	if afkHeaderActBtn then
+		applyStudOverlay(afkHeaderActBtn, 8, 0.68, 18)
+	end
 
 	local afkSessionBadge = makeOutlinedLabel(afkHeader, "00:00", UDim2.fromOffset(80, 26), UDim2.new(1, -246, 0.5, -13), Color3.fromRGB(134, 248, 172), 1.9)
 	afkSessionBadge.TextScaled = false
@@ -5567,6 +5586,7 @@ do
 	afkBody.Size = UDim2.new(1, -20, 1, -58)
 	afkBody.Position = UDim2.fromOffset(10, 50)
 	afkBody.BackgroundTransparency = 1
+	afkBody.ZIndex = 2
 	afkBody.Parent = afkWindow
 
 	local afkCardRefs: { { tier: number, btn: TextButton, wasReady: boolean, claimed: boolean } } = {}
@@ -5618,7 +5638,8 @@ do
 				15,
 				function()
 					Remotes.Get("ClaimAfkGift"):FireServer(idx)
-				end
+				end,
+				true
 			)
 			card.Size = UDim2.new(0.324, 0, 0.314, 0)
 			card.Position = UDim2.fromScale(col * 0.338, row * 0.342)
@@ -6854,7 +6875,7 @@ local function spawnFloatingStepPop(gain: number, totalMult: number?, isTreadmil
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Text = string.format("+%s 👟", FormatUtil.Number(gain))
+	lbl.Text = "+" .. FormatUtil.Number(gain)
 	lbl.TextColor3 = if isTreadmill then Color3.fromRGB(92, 198, 255) else Color3.fromRGB(118, 248, 132)
 	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextScaled = true

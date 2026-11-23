@@ -26,6 +26,7 @@ local treadmillEnteredAt: { [number]: number } = {}
 local lastTreadmillFullSync: { [number]: number } = {}
 local treadmillSyncDirty: { [number]: boolean } = {}
 local bubbleBoostUntil: { [number]: number } = {}
+local bubbleBoostMult: { [number]: number } = {}
 local lastBubbleClaim: { [number]: number } = {}
 
 local TREADMILL_FULL_SYNC_INTERVAL = 4.0
@@ -72,7 +73,7 @@ local function computeBaseAndTotalMultiplier(player: Player, profile: any): (num
 	if profile.zoneIndexBonusesClaimed.AlpinePeaks then indexMult += 0.50 end
 	if profile.zoneIndexBonusesClaimed.VolcanicJungle then indexMult += 1.00 end
 	local adminMult = AdminService.GetSpeedMultiplier()
-	local bubbleMult = if os.clock() < (bubbleBoostUntil[player.UserId] or 0) then 3.0 else 1.0
+	local bubbleMult = if os.clock() < (bubbleBoostUntil[player.UserId] or 0) then (bubbleBoostMult[player.UserId] or 3) else 1.0
 	local permanentBaseMult = trailMult * passMult * vipMult * potionMult * indexMult * adminMult
 	local baseMult = permanentBaseMult * bubbleMult
 	local vehicleDef = getVehicleDef(profile.equippedVehicle)
@@ -180,18 +181,23 @@ function TrainingSystem.Init()
 		end
 	end)
 
-	Remotes.Get("TrainingTapOrb").OnServerEvent:Connect(function(player, mode)
+	Remotes.Get("TrainingTapOrb").OnServerEvent:Connect(function(player, mode, requestedMult, requestedDur)
 		local now = os.clock()
 		if mode == "BubbleBoost" then
 			if player:GetAttribute("OnTreadmill") ~= true then
 				return
 			end
-			if now - (lastBubbleClaim[player.UserId] or 0) < 10.0 then
+			if now - (lastBubbleClaim[player.UserId] or 0) < 6.0 then
 				return
 			end
 			lastBubbleClaim[player.UserId] = now
-			bubbleBoostUntil[player.UserId] = now + 15.0
-			local expiresUnix = math.floor(workspace:GetServerTimeNow()) + 15
+			local multNum = math.floor(tonumber(requestedMult) or 0)
+			local chosenMult = if (multNum == 2 or multNum == 3 or multNum == 4) then multNum else ({ 2, 3, 4 })[math.random(1, 3)]
+			local chosenDur = math.clamp(math.floor(tonumber(requestedDur) or math.random(4, 5)), 4, 5)
+			bubbleBoostMult[player.UserId] = chosenMult
+			bubbleBoostUntil[player.UserId] = now + chosenDur
+			local expiresUnix = math.floor(workspace:GetServerTimeNow()) + chosenDur
+			player:SetAttribute("TreadmillBoostMult", chosenMult)
 			player:SetAttribute("TreadmillBoostEndsAt", expiresUnix)
 			local profile = DataService.GetProfile(player)
 			if profile then
@@ -199,7 +205,11 @@ function TrainingSystem.Init()
 			end
 			DataService.SyncProfile(player, true)
 			PlotService.RefreshPlotBoardVisuals(player)
-			Remotes.Get("NotifyClient"):FireClient(player, "⚡ x3 TREADMILL SPEED BOOST ACTIVE (15s)!", Color3.fromRGB(58, 228, 255))
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("⚡ x%d TREADMILL SPEED BOOST ACTIVE (%ds)!", chosenMult, chosenDur),
+				Color3.fromRGB(58, 228, 255)
+			)
 			return
 		end
 		if now - (lastOrbTap[player.UserId] or 0) < 0.35 then

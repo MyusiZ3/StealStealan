@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local RewardConfig = require(ReplicatedStorage.Config.RewardConfig)
 local AnimalConfig = require(ReplicatedStorage.Config.AnimalConfig)
 local AnimalVisualBuilder = require(ReplicatedStorage.Modules.AnimalVisualBuilder)
 local VoxelPets = require(ReplicatedStorage.Modules.VoxelPets)
@@ -627,18 +628,66 @@ local function updatePlotPrivacyVisuals()
 			local treadVis = plotModel:FindFirstChild("TreadmillVisual")
 			setInstSubtreeVisible(treadVis, isMine or ownerOnTread, false)
 
-			-- Show "+X/Step (xMult)" static Treadmill badge cleanly for plot owner only
+			-- Show "+X/Step (xMult)" static Treadmill badge cleanly with custom blue sneaker icon for plot owner only
 			local treadAnchor = plotModel:FindFirstChild("TreadmillStandAnchor")
 			local stepBadge = if treadAnchor then treadAnchor:FindFirstChild("TreadmillStepBadge") else nil
 			if stepBadge and stepBadge:IsA("BillboardGui") then
 				stepBadge.Enabled = isMine
-				stepBadge.Size = UDim2.fromOffset(236, 38)
-				local valLbl = stepBadge:FindFirstChild("ValueLabel")
-				if valLbl and valLbl:IsA("TextLabel") and isMine then
-					local stepVal = tonumber(localPlayer:GetAttribute("StepGainPerPulse")) or 1
-					local stepMult = tonumber(localPlayer:GetAttribute("StepSpeedMultiplier")) or 1
-					local multTag = if stepMult > 1.005 then string.format(" (x%s)", FormatUtil.Multiplier(stepMult)) else ""
-					valLbl.Text = "👟 +" .. FormatUtil.Number(stepVal) .. "/Step" .. multTag
+				stepBadge.Size = UDim2.fromOffset(268, 40)
+				if isMine then
+					-- Auto-upgrade legacy emoji-only TreadmillStepBadge in-place to custom Speed icon row
+					local stepRow = stepBadge:FindFirstChild("StepRow")
+					if not stepRow then
+						for _, ch in ipairs(stepBadge:GetChildren()) do
+							ch:Destroy()
+						end
+						local row = Instance.new("Frame")
+						row.Name = "StepRow"
+						row.Size = UDim2.fromScale(1, 1)
+						row.BackgroundTransparency = 1
+						row.Parent = stepBadge
+
+						local lay = Instance.new("UIListLayout")
+						lay.FillDirection = Enum.FillDirection.Horizontal
+						lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+						lay.VerticalAlignment = Enum.VerticalAlignment.Center
+						lay.Padding = UDim.new(0, 5)
+						lay.SortOrder = Enum.SortOrder.LayoutOrder
+						lay.Parent = row
+
+						local speedIcon = Instance.new("ImageLabel")
+						speedIcon.Name = "SpeedIcon"
+						speedIcon.LayoutOrder = 1
+						speedIcon.Size = UDim2.fromOffset(30, 30)
+						speedIcon.BackgroundTransparency = 1
+						speedIcon.Image = RewardConfig.ICONS.Speed
+						speedIcon.ScaleType = Enum.ScaleType.Fit
+						speedIcon.Parent = row
+
+						local valLblNew = Instance.new("TextLabel")
+						valLblNew.Name = "ValueLabel"
+						valLblNew.LayoutOrder = 2
+						valLblNew.AutomaticSize = Enum.AutomaticSize.X
+						valLblNew.Size = UDim2.fromOffset(0, 36)
+						valLblNew.BackgroundTransparency = 1
+						valLblNew.TextColor3 = Color3.fromRGB(96, 224, 255)
+						valLblNew.Font = Enum.Font.FredokaOne
+						valLblNew.TextScaled = false
+						valLblNew.TextSize = 24
+						valLblNew.Parent = row
+						local stNew = Instance.new("UIStroke")
+						stNew.Thickness = 2.6
+						stNew.Color = Color3.fromRGB(10, 14, 20)
+						stNew.Parent = valLblNew
+						stepRow = row
+					end
+					local valLbl = stepRow:FindFirstChild("ValueLabel")
+					if valLbl and valLbl:IsA("TextLabel") then
+						local stepVal = tonumber(localPlayer:GetAttribute("StepGainPerPulse")) or 1
+						local stepMult = tonumber(localPlayer:GetAttribute("StepSpeedMultiplier")) or 1
+						local multTag = if stepMult > 1.005 then string.format(" (x%s)", FormatUtil.Multiplier(stepMult)) else ""
+						valLbl.Text = "+" .. FormatUtil.Number(stepVal) .. "/Step" .. multTag
+					end
 				end
 			end
 
