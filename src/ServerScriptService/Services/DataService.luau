@@ -390,6 +390,12 @@ function DataService.CreateDefaultProfile(): Types.PlayerProfileSchema
 		processedReceipts = {},
 		giftedPasses = {},
 		revokedPasses = {},
+		redeemedCodes = {},
+		missions = {
+			dayKey = math.floor(os.time() / 86400),
+			progress = {},
+			claimed = {},
+		},
 	}
 end
 
@@ -433,6 +439,27 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 	end
 	if type(raw.revokedPasses) ~= "table" then
 		raw.revokedPasses = {}
+	end
+	if type(raw.redeemedCodes) ~= "table" then
+		raw.redeemedCodes = {}
+	end
+	if type(raw.missions) ~= "table" then
+		raw.missions = {
+			dayKey = math.floor(os.time() / 86400),
+			progress = {},
+			claimed = {},
+		}
+	else
+		raw.missions.dayKey = tonumber(raw.missions.dayKey) or math.floor(os.time() / 86400)
+		if type(raw.missions.progress) ~= "table" then
+			raw.missions.progress = {}
+		end
+		if type(raw.missions.claimed) ~= "table" then
+			raw.missions.claimed = {}
+		end
+	end
+	if type(raw.settings.autoSellRarities) ~= "table" then
+		raw.settings.autoSellRarities = {}
 	end
 	if type(raw.crateInventory) ~= "table" then
 		raw.crateInventory = {}

@@ -18,6 +18,9 @@ local WorkspaceService = game:GetService("Workspace")
 local AnimalConfig = require(ReplicatedStorage.Config.AnimalConfig)
 local BiomeConfig = require(ReplicatedStorage.Config.BiomeConfig)
 local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local LassoConfig = require(ReplicatedStorage.Config.LassoConfig)
+local TrailConfig = require(ReplicatedStorage.Config.TrailConfig)
+local VehicleConfig = require(ReplicatedStorage.Config.VehicleConfig)
 local MonetizationConfig = require(ReplicatedStorage.Config.MonetizationConfig)
 local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -76,7 +79,23 @@ local uiState = {
 	ecoSpeedText = "10.000",
 	ecoLevelText = "12",
 	ecoRebirthText = "1",
+	-- Admin Feature #2: Megaphone Broadcast
+	megaphoneText = "",
+	megaphoneDuration = 8,
+	megaphoneColorIdx = 1,
+	-- Admin Feature #1 & #3: Owner Tab sub-mode, Speed Ladder, Gear, & Live Promo Codes
+	ownerSubTab = "Passes", -- "Passes" | "Codes"
+	gearCategory = "Lasso", -- "Lasso" | "Trail" | "Vehicle"
+	promoCodeInput = "",
+	promoRewardType = "Cash",
+	promoAmountText = "100000",
+	promoHoursText = "0",
+	promoPassKey = "VIP",
+	-- Admin Feature #4: Inventory Inspector
+	inspectMode = "Pets", -- "Pets" | "Crates"
 }
+
+local inspectSnapshot: any = nil
 
 local EVENT_CATEGORIES: { [string]: string } = {
 	DoubleCash = "Economy",
@@ -1337,16 +1356,68 @@ local function formatEventSubText(def: any, rem: number?): string
 	return string.format("%s (%s)", def.description, FormatUtil.Time(def.durationSeconds or 120))
 end
 
+local MEGAPHONE_COLORS: { { name: string, col: Color3, rgb: { number } } } = {
+	{ name = "Gold", col = Color3.fromRGB(255, 214, 62), rgb = { 255, 214, 62 } },
+	{ name = "Alert Red", col = Color3.fromRGB(255, 78, 86), rgb = { 255, 78, 86 } },
+	{ name = "Cyan Info", col = Color3.fromRGB(64, 218, 255), rgb = { 64, 218, 255 } },
+	{ name = "Event Green", col = Color3.fromRGB(84, 245, 148), rgb = { 84, 245, 148 } },
+}
+
 local function buildEventsTab()
-	-- Global Announcement Row
-	local bcCard = mkCard(46, content)
-	local bcIn = mkInput(bcCard, "", "Broadcast message to banner (" .. uiState.scope .. ")...", UDim2.new(0.74, -6, 1, 0))
-	mkBtn(bcCard, "📢 Broadcast", C.AccentAmber, UDim2.new(0.26, 0, 1, 0), function()
-		if bcIn.Text ~= "" then
-			fireAdmin("Broadcast", { message = bcIn.Text })
+	-- Admin Feature #2: Global Broadcast Megaphone (This Server / All Servers + Banner + Chat)
+	mkSection("📢 Global Broadcast Megaphone (" .. uiState.scope .. ")", content)
+	local bcCard = mkCard(nil, content)
+	local bcv = Instance.new("UIListLayout")
+	bcv.Padding = UDim.new(0, 6)
+	bcv.Parent = bcCard
+
+	local bcRow1 = Instance.new("Frame")
+	bcRow1.Size = UDim2.new(1, 0, 0, 30)
+	bcRow1.BackgroundTransparency = 1
+	bcRow1.Parent = bcCard
+	local bcIn = mkInput(bcRow1, uiState.megaphoneText, "Type announcement banner + chat message...", UDim2.new(0.72, -6, 1, 0))
+	bcIn:GetPropertyChangedSignal("Text"):Connect(function()
+		uiState.megaphoneText = bcIn.Text
+	end)
+	mkBtn(bcRow1, "📢 Send Megaphone", C.AccentAmber, UDim2.new(0.28, 0, 1, 0), function()
+		local msgTxt = string.gsub(bcIn.Text, "^%s*(.-)%s*$", "%1")
+		if msgTxt ~= "" then
+			local cDef = MEGAPHONE_COLORS[uiState.megaphoneColorIdx] or MEGAPHONE_COLORS[1]
+			fireAdmin("Broadcast", {
+				message = msgTxt,
+				duration = uiState.megaphoneDuration,
+				colorRgb = cDef.rgb,
+			})
+			uiState.megaphoneText = ""
 			bcIn.Text = ""
 		end
-	end).Position = UDim2.fromScale(0.74, 0)
+	end).Position = UDim2.fromScale(0.72, 0)
+
+	local bcRow2 = Instance.new("Frame")
+	bcRow2.Size = UDim2.new(1, 0, 0, 24)
+	bcRow2.BackgroundTransparency = 1
+	bcRow2.Parent = bcCard
+	local bcl2 = Instance.new("UIListLayout")
+	bcl2.FillDirection = Enum.FillDirection.Horizontal
+	bcl2.Padding = UDim.new(0, 5)
+	bcl2.Parent = bcRow2
+
+	for _, secVal in ipairs({ 5, 8, 15, 25 }) do
+		mkBtn(bcRow2, tostring(secVal) .. "s", if uiState.megaphoneDuration == secVal then C.AccentBlue else C.TabIdle, UDim2.fromOffset(42, 24), function()
+			uiState.megaphoneDuration = secVal
+			renderAdminPanel(true)
+		end)
+	end
+	for idx, cDef in ipairs(MEGAPHONE_COLORS) do
+		local sel = (uiState.megaphoneColorIdx == idx)
+		local cb = mkBtn(bcRow2, cDef.name, if sel then cDef.col else C.TabIdle, UDim2.fromOffset(78, 24), function()
+			uiState.megaphoneColorIdx = idx
+			renderAdminPanel(true)
+		end)
+		if sel then
+			cb.TextColor3 = Color3.fromRGB(14, 18, 28)
+		end
+	end
 
 	-- Duration & Stop All Bar
 	local durCard = mkCard(nil, content)
@@ -1643,6 +1714,133 @@ local function buildModTab()
 			fireAdmin("ResetPlayerData", { targetUserId = uiState.selectedTargetUserId })
 		end)
 	end
+
+	-- Admin Feature #4: Player Inventory Inspector (View & Delete Specific Pet / Crate by UID)
+	mkSection("🔍 Player Inventory Inspector (View & Delete Item)", content)
+	local inspCard = mkCard(nil, content)
+	local iv = Instance.new("UIListLayout")
+	iv.Padding = UDim.new(0, 6)
+	iv.Parent = inspCard
+
+	local inspTop = Instance.new("Frame")
+	inspTop.Size = UDim2.new(1, 0, 0, 28)
+	inspTop.BackgroundTransparency = 1
+	inspTop.Parent = inspCard
+	mkBtn(inspTop, "🔍 Inspect Selected Player", C.AccentBlue, UDim2.new(0.48, -4, 1, 0), function()
+		fireAdmin("InspectInventory", { targetUserId = uiState.selectedTargetUserId })
+	end)
+	mkBtn(inspTop, "🐾 Pets", if uiState.inspectMode == "Pets" then C.AccentPurple else C.TabIdle, UDim2.new(0.26, -4, 1, 0), function()
+		uiState.inspectMode = "Pets"
+		renderAdminPanel(true)
+	end).Position = UDim2.new(0.48, 2, 0, 0)
+	mkBtn(inspTop, "📦 Crates", if uiState.inspectMode == "Crates" then C.AccentTeal else C.TabIdle, UDim2.new(0.26, 0, 1, 0), function()
+		uiState.inspectMode = "Crates"
+		renderAdminPanel(true)
+	end).Position = UDim2.new(0.74, 0, 0, 0)
+
+	if inspectSnapshot and inspectSnapshot.targetUserId == uiState.selectedTargetUserId then
+		local sumLbl = Instance.new("TextLabel")
+		sumLbl.Size = UDim2.new(1, 0, 0, 18)
+		sumLbl.BackgroundTransparency = 1
+		sumLbl.TextXAlignment = Enum.TextXAlignment.Left
+		sumLbl.Text = string.format(
+			"%s  •  Cash: $%s  •  Spd: %s  •  Reb: %d  •  Pets: %d  •  Crates: %d",
+			tostring(inspectSnapshot.targetName),
+			FormatUtil.Number(tonumber(inspectSnapshot.coins) or 0),
+			FormatUtil.Number(tonumber(inspectSnapshot.speedStat) or 0),
+			tonumber(inspectSnapshot.rebirths) or 0,
+			tonumber(inspectSnapshot.totalPets) or #(inspectSnapshot.pets or {}),
+			#(inspectSnapshot.crates or {})
+		)
+		sumLbl.TextColor3 = Color3.fromRGB(255, 224, 92)
+		sumLbl.Font = Enum.Font.GothamBold
+		sumLbl.TextSize = 11
+		sumLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		sumLbl.Parent = inspCard
+
+		local items = if uiState.inspectMode == "Pets" then (inspectSnapshot.pets or {}) else (inspectSnapshot.crates or {})
+		if #items == 0 then
+			local emptyLbl = Instance.new("TextLabel")
+			emptyLbl.Size = UDim2.new(1, 0, 0, 22)
+			emptyLbl.BackgroundTransparency = 1
+			emptyLbl.Text = "No " .. uiState.inspectMode .. " found on this player."
+			emptyLbl.TextColor3 = C.TextMuted
+			emptyLbl.Font = Enum.Font.Gotham
+			emptyLbl.TextSize = 11
+			emptyLbl.Parent = inspCard
+		else
+			local shown = 0
+			for _, it in ipairs(items) do
+				local descHay = if uiState.inspectMode == "Pets"
+					then (tostring(it.speciesName) .. " " .. tostring(it.rarity) .. " " .. tostring(it.mutation) .. " " .. tostring(it.uid))
+					else (tostring(it.speciesName) .. " " .. tostring(it.rarity) .. " " .. tostring(it.biomeId) .. " " .. tostring(it.location) .. " " .. tostring(it.uid))
+				if matchesQuery(descHay) then
+					shown += 1
+					if shown > 35 then break end
+					local row = Instance.new("Frame")
+					row.Size = UDim2.new(1, 0, 0, 28)
+					row.BackgroundColor3 = C.InputBg
+					row.Parent = inspCard
+					Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+					addPad(row, 8, 0)
+
+					local rCol: Color3 = (GameConfig.RARITY_COLORS :: any)[it.rarity] or C.TextMain
+					local infoLbl = Instance.new("TextLabel")
+					infoLbl.Size = UDim2.new(1, -86, 1, 0)
+					infoLbl.BackgroundTransparency = 1
+					infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+					infoLbl.Font = Enum.Font.GothamBold
+					infoLbl.TextSize = 11
+					infoLbl.TextColor3 = rCol
+					infoLbl.TextTruncate = Enum.TextTruncate.AtEnd
+					if uiState.inspectMode == "Pets" then
+						local mutTag = if it.mutation and it.mutation ~= "None" then ("[" .. it.mutation .. "] ") else ""
+						local penTag = if it.isRoaming then " [PEN]" else ""
+						infoLbl.Text = string.format(
+							"%s%s (%s • %.2fx • $%s/s)%s  #%s",
+							mutTag,
+							tostring(it.speciesName),
+							tostring(it.rarity),
+							tonumber(it.sizeRatio) or 1,
+							FormatUtil.Number(tonumber(it.income) or 0),
+							penTag,
+							string.sub(tostring(it.uid), 1, 6)
+						)
+					else
+						infoLbl.Text = string.format(
+							"[%s] %s (%s • %s)  #%s",
+							tostring(it.rarity),
+							tostring(it.speciesName),
+							tostring(it.biomeId),
+							tostring(it.location),
+							string.sub(tostring(it.uid), 1, 6)
+						)
+					end
+					infoLbl.Parent = row
+
+					local delKind = if uiState.inspectMode == "Pets" then "Pet" else "Crate"
+					local delBtn = mkBtn(row, "🗑️ Delete", C.AccentRed, UDim2.fromOffset(74, 22), function()
+						fireAdmin("DeletePlayerItem", {
+							targetUserId = inspectSnapshot.targetUserId,
+							itemKind = delKind,
+							uid = it.uid,
+						})
+					end)
+					delBtn.Position = UDim2.new(1, -74, 0.5, -11)
+				end
+			end
+		end
+	else
+		local hintLbl = Instance.new("TextLabel")
+		hintLbl.Size = UDim2.new(1, 0, 0, 20)
+		hintLbl.BackgroundTransparency = 1
+		hintLbl.Text = "Click 'Inspect Selected Player' to view their Pets & Crates (delete individual UIDs without wiping data)."
+		hintLbl.TextColor3 = C.TextMuted
+		hintLbl.Font = Enum.Font.Gotham
+		hintLbl.TextSize = 11
+		hintLbl.TextXAlignment = Enum.TextXAlignment.Left
+		hintLbl.Parent = inspCard
+	end
 end
 
 -- ============================================================================
@@ -1722,6 +1920,18 @@ local CORE_PASS_META: { { key: string, icon: string } } = {
 	{ key = "StealthCloak", icon = "🧥" },
 }
 
+local PROMO_REWARD_TYPES = {
+	{ id = "Cash", label = "💵 Cash" },
+	{ id = "Speed", label = "👟 Speed" },
+	{ id = "LuckyCage", label = "📦 Lucky" },
+	{ id = "UltraLuckyCage", label = "💎 Ultra" },
+	{ id = "MythicCage", label = "🔥 Mythic" },
+	{ id = "CashPotion15m", label = "🧪 2x Cash" },
+	{ id = "SpeedPotion15m", label = "⚡ 2x Spd" },
+	{ id = "RainbowPotion15m", label = "🌈 3x Mut" },
+	{ id = "GamePass", label = "👑 Pass" },
+}
+
 local function buildGamePassTab()
 	local isOwner = ((adminState.rank or 0) >= 3) or (adminState.title == "Owner")
 	if not isOwner then
@@ -1729,11 +1939,154 @@ local function buildGamePassTab()
 		local lockLbl = Instance.new("TextLabel")
 		lockLbl.Size = UDim2.new(1, 0, 0, 32)
 		lockLbl.BackgroundTransparency = 1
-		lockLbl.Text = "🔒 Owner (Superadmin) access required to Gift or Remove Game Passes."
+		lockLbl.Text = "🔒 Owner (Superadmin) access required to Gift/Remove Passes, Gear, or Live Promo Codes."
 		lockLbl.TextColor3 = Color3.fromRGB(255, 132, 132)
 		lockLbl.Font = Enum.Font.GothamBold
 		lockLbl.TextSize = 13
 		lockLbl.Parent = lockCard
+		return
+	end
+
+	-- Owner Sub-Tab Switcher: [🎫 Passes, Speed & Gear] vs [🏷️ Live Promo Codes]
+	local subBar = Instance.new("Frame")
+	subBar.Size = UDim2.new(1, 0, 0, 30)
+	subBar.BackgroundTransparency = 1
+	subBar.LayoutOrder = nextOrder()
+	subBar.Parent = content
+	mkBtn(subBar, "🎫 Passes, Speed Ladder & Gear", if uiState.ownerSubTab == "Passes" then C.AccentAmber else C.TabIdle, UDim2.new(0.5, -4, 1, 0), function()
+		uiState.ownerSubTab = "Passes"
+		renderAdminPanel(true)
+	end)
+	mkBtn(subBar, "🏷️ Live Promo Code Creator", if uiState.ownerSubTab == "Codes" then C.AccentPurple else C.TabIdle, UDim2.new(0.5, -4, 1, 0), function()
+		uiState.ownerSubTab = "Codes"
+		renderAdminPanel(true)
+	end).Position = UDim2.new(0.5, 4, 0, 0)
+
+	if uiState.ownerSubTab == "Codes" then
+		-- Admin Feature #1: Live Promo Code Creator (DataStore + Cross-Server MessagingService)
+		mkSection("1. Create Live Promo Code (Instant All-Server Sync)", content)
+		local cCard = mkCard(nil, content)
+		local cv = Instance.new("UIListLayout")
+		cv.Padding = UDim.new(0, 7)
+		cv.Parent = cCard
+
+		local r1 = Instance.new("Frame")
+		r1.Size = UDim2.new(1, 0, 0, 28)
+		r1.BackgroundTransparency = 1
+		r1.Parent = cCard
+		local codeBox = mkInput(r1, uiState.promoCodeInput, "Code Name (e.g. 5KLIKES)", UDim2.new(0.44, -4, 1, 0))
+		codeBox:GetPropertyChangedSignal("Text"):Connect(function() uiState.promoCodeInput = codeBox.Text end)
+		local amtBox = mkInput(r1, uiState.promoAmountText, "Amount / Count", UDim2.new(0.28, -4, 1, 0))
+		amtBox.Position = UDim2.fromScale(0.44, 0)
+		amtBox:GetPropertyChangedSignal("Text"):Connect(function() uiState.promoAmountText = amtBox.Text end)
+		local hrsBox = mkInput(r1, uiState.promoHoursText, "Hours (0=Forever)", UDim2.new(0.28, 0, 1, 0))
+		hrsBox.Position = UDim2.fromScale(0.72, 0)
+		hrsBox:GetPropertyChangedSignal("Text"):Connect(function() uiState.promoHoursText = hrsBox.Text end)
+
+		mkChipRow(cCard, PROMO_REWARD_TYPES, uiState.promoRewardType, function(id)
+			uiState.promoRewardType = id
+			if id == "Cash" then
+				uiState.promoAmountText = "100000"
+			elseif id == "Speed" then
+				uiState.promoAmountText = "5000"
+			else
+				uiState.promoAmountText = "1"
+			end
+			renderAdminPanel(true)
+		end)
+
+		if uiState.promoRewardType == "GamePass" then
+			local passChips = {}
+			for _, m in ipairs(CORE_PASS_META) do
+				table.insert(passChips, { id = m.key, label = m.icon .. " " .. m.key, color = C.AccentAmber })
+			end
+			mkChipRow(cCard, passChips, uiState.promoPassKey, function(id)
+				uiState.promoPassKey = id
+				renderAdminPanel(true)
+			end)
+		end
+
+		mkBtn(cCard, "✨ Publish Live Promo Code (All Servers)", C.AccentGreen, UDim2.new(1, 0, 0, 30), function()
+			local codeStr = string.gsub(uiState.promoCodeInput, "^%s*(.-)%s*$", "%1")
+			if codeStr == "" then return end
+			fireAdmin("CreatePromoCode", {
+				code = codeStr,
+				rewardType = uiState.promoRewardType,
+				amount = tonumber(uiState.promoAmountText) or 1,
+				durationHours = tonumber(uiState.promoHoursText) or 0,
+				passKey = uiState.promoPassKey,
+			})
+			uiState.promoCodeInput = ""
+			renderAdminPanel(true)
+		end)
+
+		mkSection("2. Active Live & Built-In Promo Codes", content)
+		local codesList = adminState.promoCodes or {}
+		if #codesList == 0 then
+			local emptyCard = mkCard(34, content)
+			local el = Instance.new("TextLabel")
+			el.Size = UDim2.fromScale(1, 1)
+			el.BackgroundTransparency = 1
+			el.Text = "No promo codes loaded yet."
+			el.TextColor3 = C.TextMuted
+			el.Font = Enum.Font.Gotham
+			el.TextSize = 12
+			el.Parent = emptyCard
+		else
+			local nowUnix = os.time()
+			for _, entry in ipairs(codesList) do
+				if matchesQuery(tostring(entry.code) .. " " .. tostring(entry.description) .. " " .. tostring(entry.rewardType)) then
+					local rowCard = mkCard(46, content)
+					local isBuiltIn = entry.isBuiltIn == true
+					local expired = (tonumber(entry.expiresAt) or 0) > 0 and nowUnix > (tonumber(entry.expiresAt) or 0)
+					local expText = if (tonumber(entry.expiresAt) or 0) <= 0
+						then "Permanent"
+						elseif expired then "EXPIRED"
+						else ("Exp: " .. FormatUtil.Time(math.max(0, (tonumber(entry.expiresAt) or 0) - nowUnix)))
+
+					local lbl = Instance.new("TextLabel")
+					lbl.Size = UDim2.new(1, -170, 0, 20)
+					lbl.Position = UDim2.fromOffset(0, 1)
+					lbl.BackgroundTransparency = 1
+					lbl.TextXAlignment = Enum.TextXAlignment.Left
+					lbl.Text = string.format("[%s]  •  %s", tostring(entry.code), tostring(entry.description))
+					lbl.TextColor3 = if expired then Color3.fromRGB(255, 118, 118) elseif isBuiltIn then Color3.fromRGB(168, 212, 255) else Color3.fromRGB(118, 255, 168)
+					lbl.Font = Enum.Font.GothamBold
+					lbl.TextSize = 12
+					lbl.TextTruncate = Enum.TextTruncate.AtEnd
+					lbl.Parent = rowCard
+
+					local sub = Instance.new("TextLabel")
+					sub.Size = UDim2.new(1, -170, 0, 14)
+					sub.Position = UDim2.fromOffset(0, 21)
+					sub.BackgroundTransparency = 1
+					sub.TextXAlignment = Enum.TextXAlignment.Left
+					sub.Text = string.format("%s  •  By %s  •  %s", if isBuiltIn then "BUILT-IN" else "LIVE CODE", tostring(entry.createdBy or "Owner"), expText)
+					sub.TextColor3 = C.TextMuted
+					sub.Font = Enum.Font.Gotham
+					sub.TextSize = 10
+					sub.Parent = rowCard
+
+					if not isBuiltIn then
+						local delBtn = mkBtn(rowCard, "🗑️ Delete", C.AccentRed, UDim2.fromOffset(82, 26), function()
+							fireAdmin("DeletePromoCode", { code = entry.code })
+						end)
+						delBtn.Position = UDim2.new(1, -82, 0.5, -13)
+					else
+						local tagLbl = Instance.new("TextLabel")
+						tagLbl.Size = UDim2.fromOffset(82, 24)
+						tagLbl.Position = UDim2.new(1, -82, 0.5, -12)
+						tagLbl.BackgroundColor3 = C.TabIdle
+						tagLbl.Text = "STARTER"
+						tagLbl.TextColor3 = C.TextMuted
+						tagLbl.Font = Enum.Font.GothamBold
+						tagLbl.TextSize = 10
+						tagLbl.Parent = rowCard
+						Instance.new("UICorner", tagLbl).CornerRadius = UDim.new(0, 6)
+					end
+				end
+			end
+		end
 		return
 	end
 
@@ -1869,6 +2222,114 @@ local function buildGamePassTab()
 			remBtn.Position = UDim2.new(1, -78, 0.5, -14)
 		end
 	end
+
+	-- Admin Feature #3A: Treadmill Speed Multiplier Ladder (1x -> 32x)
+	local curLadderTier = if targetRec then (tonumber(targetRec.speedLadderTier) or 0) else 0
+	mkSection(string.format("3. Treadmill Speed Ladder (Current: Tier %d • %dx)", curLadderTier, MonetizationConfig.GetSpeedLadderMultiplier(curLadderTier)), content)
+	local ladCard = mkCard(nil, content)
+	local ladRow = Instance.new("Frame")
+	ladRow.Size = UDim2.new(1, 0, 0, 30)
+	ladRow.BackgroundTransparency = 1
+	ladRow.Parent = ladCard
+	local ladLayout = Instance.new("UIListLayout")
+	ladLayout.FillDirection = Enum.FillDirection.Horizontal
+	ladLayout.Padding = UDim.new(0, 5)
+	ladLayout.Parent = ladRow
+
+	local ladderOptions = {
+		{ tier = 0, label = "Reset 1x" },
+		{ tier = 1, label = "2x" },
+		{ tier = 2, label = "4x" },
+		{ tier = 3, label = "6x" },
+		{ tier = 4, label = "12x" },
+		{ tier = 5, label = "20x" },
+		{ tier = 6, label = "32x MAX" },
+	}
+	for _, opt in ipairs(ladderOptions) do
+		local isCur = (curLadderTier == opt.tier)
+		mkBtn(ladRow, opt.label, if isCur then C.AccentCyan elseif opt.tier == 0 then C.AccentRed else C.TabIdle, UDim2.new(1 / #ladderOptions, -4, 1, 0), function()
+			fireAdmin("SetSpeedLadderTier", { targetUserId = uiState.selectedTargetUserId, tier = opt.tier })
+		end)
+	end
+
+	-- Admin Feature #3B: Per-Item Gear Manager (Lassos / Trails / Vehicles)
+	mkSection("4. Per-Item Gear Manager (Gift / Remove Specific Gear)", content)
+	local gearSwitchCard = mkCard(nil, content)
+	local gsv = Instance.new("UIListLayout")
+	gsv.Padding = UDim.new(0, 6)
+	gsv.Parent = gearSwitchCard
+
+	mkChipRow(gearSwitchCard, {
+		{ id = "Lasso", label = "🪢 Lassos", color = C.AccentAmber },
+		{ id = "Trail", label = "✨ Trails", color = C.AccentCyan },
+		{ id = "Vehicle", label = "🚙 Vehicles", color = C.AccentGreen },
+	}, uiState.gearCategory, function(id)
+		uiState.gearCategory = id
+		renderAdminPanel(true)
+	end)
+
+	local gearList: { { id: string, name: string, starter: boolean } } = {}
+	local ownedMap: { [string]: boolean } = {}
+	if uiState.gearCategory == "Lasso" then
+		ownedMap = if targetRec and type(targetRec.ownedLassos) == "table" then targetRec.ownedLassos else {}
+		for _, l in ipairs(LassoConfig) do
+			table.insert(gearList, { id = l.id, name = l.name, starter = (l.id == "RopeLasso") })
+		end
+	elseif uiState.gearCategory == "Trail" then
+		ownedMap = if targetRec and type(targetRec.ownedTrails) == "table" then targetRec.ownedTrails else {}
+		for _, t in ipairs(TrailConfig) do
+			table.insert(gearList, { id = t.id, name = t.name, starter = (t.id == "BreezeTrail") })
+		end
+	else
+		ownedMap = if targetRec and type(targetRec.ownedVehicles) == "table" then targetRec.ownedVehicles else {}
+		for _, v in ipairs(VehicleConfig) do
+			table.insert(gearList, { id = v.id, name = v.name, starter = (v.id == "StarterATV") })
+		end
+	end
+
+	for _, gItem in ipairs(gearList) do
+		if matchesQuery(gItem.id .. " " .. gItem.name .. " " .. uiState.gearCategory) then
+			local ownsIt = ownedMap[gItem.id] == true
+			local gRow = Instance.new("Frame")
+			gRow.Size = UDim2.new(1, 0, 0, 28)
+			gRow.BackgroundColor3 = C.InputBg
+			gRow.Parent = gearSwitchCard
+			Instance.new("UICorner", gRow).CornerRadius = UDim.new(0, 6)
+			addPad(gRow, 8, 0)
+
+			local gLbl = Instance.new("TextLabel")
+			gLbl.Size = UDim2.new(1, -210, 1, 0)
+			gLbl.BackgroundTransparency = 1
+			gLbl.TextXAlignment = Enum.TextXAlignment.Left
+			gLbl.Text = gItem.name .. (if gItem.starter then " (Starter)" else "")
+			gLbl.TextColor3 = if ownsIt then Color3.fromRGB(132, 255, 168) else C.TextMain
+			gLbl.Font = Enum.Font.GothamBold
+			gLbl.TextSize = 11
+			gLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			gLbl.Parent = gRow
+
+			local gPill = Instance.new("TextLabel")
+			gPill.Size = UDim2.fromOffset(58, 20)
+			gPill.Position = UDim2.new(1, -206, 0.5, -10)
+			gPill.BackgroundColor3 = if ownsIt then C.AccentGreen else C.TabIdle
+			gPill.Text = if ownsIt then "OWNED" else "NONE"
+			gPill.TextColor3 = if ownsIt then Color3.new(1, 1, 1) else C.TextMuted
+			gPill.Font = Enum.Font.GothamBlack
+			gPill.TextSize = 9
+			gPill.Parent = gRow
+			Instance.new("UICorner", gPill).CornerRadius = UDim.new(0, 5)
+
+			mkBtn(gRow, "Gift", if ownsIt then Color3.fromRGB(28, 74, 48) else C.AccentGreen, UDim2.fromOffset(64, 22), function()
+				fireAdmin("SetPlayerGear", { targetUserId = uiState.selectedTargetUserId, gearType = uiState.gearCategory, gearId = gItem.id, owned = true })
+			end).Position = UDim2.new(1, -140, 0.5, -11)
+
+			mkBtn(gRow, if gItem.starter then "Locked" else "Remove", if ownsIt and not gItem.starter then C.AccentRed else C.TabIdle, UDim2.fromOffset(68, 22), function()
+				if not gItem.starter then
+					fireAdmin("SetPlayerGear", { targetUserId = uiState.selectedTargetUserId, gearType = uiState.gearCategory, gearId = gItem.id, owned = false })
+				end
+			end).Position = UDim2.new(1, -70, 0.5, -11)
+		end
+	end
 end
 
 -- ============================================================================
@@ -1997,6 +2458,14 @@ UserInputService.InputBegan:Connect(function(input, gp)
 		if frame.Visible then
 			renderAdminPanel()
 		end
+	end
+end)
+
+Remotes.Get("AdminInspectSync").OnClientEvent:Connect(function(snap)
+	if type(snap) ~= "table" then return end
+	inspectSnapshot = snap
+	if frame.Visible and uiState.activeTab == "Mod" then
+		renderAdminPanel(true)
 	end
 end)
 

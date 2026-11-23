@@ -105,6 +105,7 @@ export type PlayerSettings = {
 	graphicsQuality: GraphicsQuality,
 	hatchCutsceneEnabled: boolean?,
 	depthOfFieldEnabled: boolean?,
+	autoSellRarities: { [string]: boolean }?,
 }
 
 export type PlayerProfileSchema = {
@@ -156,6 +157,12 @@ export type PlayerProfileSchema = {
 	lastPendingProductKey: string?,
 	giftedPasses: { [string]: boolean }?,
 	revokedPasses: { [string]: boolean }?,
+	redeemedCodes: { [string]: number }?,
+	missions: {
+		dayKey: number,
+		progress: { [string]: number },
+		claimed: { [string]: boolean },
+	}?,
 	sessionLock: {
 		jobId: string,
 		timestamp: number,

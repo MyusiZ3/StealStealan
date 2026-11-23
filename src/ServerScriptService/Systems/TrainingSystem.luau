@@ -17,6 +17,7 @@ local DataService = require(script.Parent.Parent.Services.DataService)
 local PlotService = require(script.Parent.Parent.Services.PlotService)
 local PassManager = require(script.Parent.Parent.Services.PassManager)
 local AdminService = require(script.Parent.Parent.Services.AdminService)
+local MissionService = require(script.Parent.Parent.Services.MissionService)
 
 local TrainingSystem = {}
 
@@ -332,6 +333,7 @@ function TrainingSystem.Init()
 							local rawGain, totalMult = computeSpeedGainPerPulse(player)
 							local gain = math.max(1, math.floor(rawGain))
 							profile.speedStat += gain
+							MissionService.RecordProgress(player, "treadmill", 1, true)
 							syncLightweightSpeedState(player, profile)
 							Remotes.Get("TrainingPulse"):FireClient(player, gain, totalMult, true)
 							if now - (lastTreadmillFullSync[player.UserId] or 0) >= TREADMILL_FULL_SYNC_INTERVAL then

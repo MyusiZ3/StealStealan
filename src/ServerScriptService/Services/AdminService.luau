@@ -19,6 +19,7 @@ local BiomeConfig = require(ReplicatedStorage.Config.BiomeConfig)
 local LassoConfig = require(ReplicatedStorage.Config.LassoConfig)
 local TrailConfig = require(ReplicatedStorage.Config.TrailConfig)
 local VehicleConfig = require(ReplicatedStorage.Config.VehicleConfig)
+local MonetizationConfig = require(ReplicatedStorage.Config.MonetizationConfig)
 local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -27,6 +28,7 @@ local AdminConfig = require(script.Parent.AdminConfig)
 local DataService = require(script.Parent.DataService)
 local PassManager = require(script.Parent.PassManager)
 local PlotService = require(script.Parent.PlotService)
+local PromoCodeService = require(script.Parent.PromoCodeService)
 
 local AdminService = {}
 
@@ -585,6 +587,7 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 	local playerListOwner = {}
 	for _, p in ipairs(Players:GetPlayers()) do
 		local rec = verifiedRoles[p.UserId] or refreshRoleCacheForPlayer(p)
+		local prof = DataService.GetProfile(p)
 		table.insert(playerList, {
 			userId = p.UserId,
 			name = p.Name,
@@ -601,9 +604,14 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			title = rec.title,
 			isRoot = rec.isRoot,
 			passes = PassManager.GetPlayerPassStates(p),
+			speedLadderTier = if prof then math.clamp(math.floor(tonumber(prof.speedLadderTier) or 0), 0, #MonetizationConfig.SPEED_LADDER) else 0,
+			ownedLassos = if prof and type(prof.ownedLassos) == "table" then prof.ownedLassos else {},
+			ownedTrails = if prof and type(prof.ownedTrails) == "table" then prof.ownedTrails else {},
+			ownedVehicles = if prof and type(prof.ownedVehicles) == "table" then prof.ownedVehicles else {},
 		})
 	end
 	local eventsCatalog = buildEventsCatalog()
+	local ownerPromoCodes = PromoCodeService.GetAllCodesForOwner()
 
 	local function sendTo(p: Player)
 		local rec = verifiedRoles[p.UserId] or refreshRoleCacheForPlayer(p)
@@ -629,6 +637,7 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			forcedWildMutation = forcedWildMutation,
 			selfTools = selfTools[p.UserId] or { godMode = false, instantPull = false, instantUnbox = false, superSpeed = false, invisible = false },
 			players = if rec.rank >= 3 then playerListOwner else playerList,
+			promoCodes = if rec.rank >= 3 then ownerPromoCodes else nil,
 		})
 	end
 
@@ -1100,15 +1109,31 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 		local bannerSender: string
 		if adminPlayer then
 			local rec = verifiedRoles[adminPlayer.UserId] or refreshRoleCacheForPlayer(adminPlayer)
-			local tag = if rec.title == "Owner" then "[OWNER " else "[ADMIN "
+			local tag = if rec.title == "Owner" then "📢 [OWNER " else "📢 [ADMIN "
 			filteredMsg = filterBroadcastMessage(adminPlayer, tostring(payload.message or "Hello Rangers!"))
 			bannerSender = tag .. adminPlayer.DisplayName .. "]: "
 			payload.filteredBanner = bannerSender .. filteredMsg
 		else
 			bannerSender = ""
-			filteredMsg = tostring(payload.filteredBanner or payload.message or "[GLOBAL ADMIN BROADCAST]")
+			filteredMsg = tostring(payload.filteredBanner or payload.message or "📢 [GLOBAL ADMIN BROADCAST]")
 		end
-		Remotes.Get("GlobalEventBanner"):FireAllClients(bannerSender .. filteredMsg, Color3.fromRGB(255, 214, 62), 7)
+		local dur = math.clamp(math.floor(tonumber(payload.duration) or 8), 3, 30)
+		local col = Color3.fromRGB(255, 214, 62)
+		if type(payload.colorRgb) == "table" and #payload.colorRgb >= 3 then
+			col = Color3.fromRGB(
+				math.clamp(math.floor(tonumber(payload.colorRgb[1]) or 255), 0, 255),
+				math.clamp(math.floor(tonumber(payload.colorRgb[2]) or 214), 0, 255),
+				math.clamp(math.floor(tonumber(payload.colorRgb[3]) or 62), 0, 255)
+			)
+		end
+		local fullText = bannerSender .. filteredMsg
+		Remotes.Get("GlobalEventBanner"):FireAllClients(fullText, col, dur)
+		local hex = string.format("#%02X%02X%02X", math.round(col.R * 255), math.round(col.G * 255), math.round(col.B * 255))
+		Remotes.Get("ServerChatAnnounce"):FireAllClients({
+			text = fullText,
+			colorHex = hex,
+			kind = "Megaphone",
+		})
 		return true, true
 	end
 	return false, false
@@ -1341,6 +1366,249 @@ function AdminService.Init()
 				(if action == "Freeze" then "Froze " else "Unfroze ") .. target.Name,
 				if action == "Freeze" then Color3.fromRGB(56, 189, 248) else Color3.fromRGB(84, 245, 148)
 			)
+
+		-- SUPERADMIN ONLY: LIVE PROMO CODE CREATOR (Admin Feature #1 — Rank 3 Exclusively)
+		elseif action == "CreatePromoCode" or action == "DeletePromoCode" then
+			if rank < 3 then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required to manage Promo Codes!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			if action == "CreatePromoCode" then
+				local ok, msg = PromoCodeService.CreateLiveCode(
+					tostring(payload.code or ""),
+					tostring(payload.rewardType or "Cash"),
+					tonumber(payload.amount) or 1,
+					tonumber(payload.durationHours) or 0,
+					if type(payload.passKey) == "string" then payload.passKey else nil,
+					adminPlayer.Name
+				)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, msg, if ok then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 96, 96))
+			else
+				local ok, msg = PromoCodeService.DeleteLiveCode(tostring(payload.code or ""))
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, msg, if ok then Color3.fromRGB(255, 168, 82) else Color3.fromRGB(255, 96, 96))
+			end
+
+		-- SUPERADMIN ONLY: SPEED LADDER (2x-32x) & PER-GEAR MANAGER (Admin Feature #3 — Rank 3 Exclusively)
+		elseif action == "SetSpeedLadderTier" or action == "SetPlayerGear" then
+			if rank < 3 then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			local requestedUid = tonumber(payload.targetUserId)
+			local target = findTargetPlayer(payload)
+			if not target then
+				if requestedUid and requestedUid > 0 then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target player must be online in this server!", Color3.fromRGB(255, 196, 62))
+					return
+				end
+				target = adminPlayer
+			end
+			local prof = DataService.GetProfile(target)
+			if not prof then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target profile not loaded yet!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			if action == "SetSpeedLadderTier" then
+				local tier = math.clamp(math.floor(tonumber(payload.tier) or 0), 0, #MonetizationConfig.SPEED_LADDER)
+				prof.speedLadderTier = tier
+				target:SetAttribute("SpeedLadderTier", tier)
+				PlotService.RefreshPlotBoardVisuals(target)
+				DataService.SyncProfile(target, true)
+				task.spawn(DataService.SaveProfile, target, false)
+				local mult = MonetizationConfig.GetSpeedLadderMultiplier(tier)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("⚡ Set %s Speed Ladder -> Tier %d (%dx)!", target.Name, tier, mult), Color3.fromRGB(84, 245, 255))
+				if target ~= adminPlayer then
+					Remotes.Get("NotifyClient"):FireClient(target, string.format("👑 Owner set your Treadmill Speed Multiplier to %dx!", mult), Color3.fromRGB(84, 245, 255))
+				end
+			else
+				local gearType = tostring(payload.gearType or "")
+				local gearId = tostring(payload.gearId or "")
+				local grant = payload.owned == true
+				local starterId = if gearType == "Lasso" then "RopeLasso" elseif gearType == "Trail" then "BreezeTrail" elseif gearType == "Vehicle" then "StarterATV" else ""
+				local validId = false
+				local displayName = gearId
+				if gearType == "Lasso" then
+					for _, l in ipairs(LassoConfig) do if l.id == gearId then validId = true; displayName = l.name; break end end
+				elseif gearType == "Trail" then
+					for _, t in ipairs(TrailConfig) do if t.id == gearId then validId = true; displayName = t.name; break end end
+				elseif gearType == "Vehicle" then
+					for _, v in ipairs(VehicleConfig) do if v.id == gearId then validId = true; displayName = v.name; break end end
+				end
+				if not validId then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Unknown gear item: " .. gearId, Color3.fromRGB(255, 96, 96))
+					return
+				end
+				if not grant and gearId == starterId then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Cannot remove starter gear (" .. displayName .. ")!", Color3.fromRGB(255, 196, 62))
+					return
+				end
+				if gearType == "Lasso" then
+					prof.ownedLassos[gearId] = if grant then true else nil
+					if grant then
+						prof.equippedLasso = gearId
+					elseif prof.equippedLasso == gearId then
+						prof.equippedLasso = starterId
+					end
+				elseif gearType == "Trail" then
+					prof.ownedTrails[gearId] = if grant then true else nil
+					if grant then
+						prof.equippedTrail = gearId
+						target:SetAttribute("EquippedTrail", gearId)
+					elseif prof.equippedTrail == gearId then
+						prof.equippedTrail = starterId
+						target:SetAttribute("EquippedTrail", starterId)
+					end
+				elseif gearType == "Vehicle" then
+					prof.ownedVehicles[gearId] = if grant then true else nil
+					if grant then
+						prof.equippedVehicle = gearId
+					elseif prof.equippedVehicle == gearId then
+						prof.equippedVehicle = starterId
+					end
+				end
+				PlotService.RefreshPlotBoardVisuals(target)
+				DataService.SyncProfile(target, true)
+				task.spawn(DataService.SaveProfile, target, false)
+				Remotes.Get("NotifyClient"):FireClient(
+					adminPlayer,
+					string.format("%s [%s] %s %s %s!", if grant then "🎁 Gifted" else "🗑️ Removed", gearType, displayName, if grant then "->" else "from", target.Name),
+					if grant then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 142, 92)
+				)
+			end
+
+		-- ADMIN / OWNER: PLAYER INVENTORY INSPECTOR & SURGICAL ITEM DELETE (Admin Feature #4 — Rank 2+)
+		elseif action == "InspectInventory" or action == "DeletePlayerItem" then
+			local requestedUid = tonumber(payload.targetUserId)
+			local target = findTargetPlayer(payload)
+			if not target then
+				if requestedUid and requestedUid > 0 then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target player must be online to inspect inventory!", Color3.fromRGB(255, 196, 62))
+					return
+				end
+				target = adminPlayer
+			end
+			local prof = DataService.GetProfile(target)
+			if not prof then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target profile not loaded!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+
+			if action == "DeletePlayerItem" then
+				if target ~= adminPlayer then
+					local allowed, err = canModerateTarget(adminPlayer, rank, target)
+					if not allowed then
+						Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(err), Color3.fromRGB(255, 96, 96))
+						return
+					end
+				end
+				local itemKind = tostring(payload.itemKind or "")
+				local itemUid = tostring(payload.uid or "")
+				if itemUid == "" then
+					return
+				end
+				if not DataService.AcquireTransactionLock(target.UserId, { itemUid }) then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Item is busy in a transaction — try again!", Color3.fromRGB(255, 196, 62))
+					return
+				end
+				local removedLabel: string? = nil
+				if itemKind == "Pet" and prof.inventoryAnimals[itemUid] then
+					local a = prof.inventoryAnimals[itemUid]
+					local sp = AnimalConfig.GetById(a.speciesId)
+					removedLabel = string.format("[%s] %s", a.mutation, if sp then sp.name else a.speciesId)
+					prof.inventoryAnimals[itemUid] = nil
+					for idx = #prof.roamingAnimalUids, 1, -1 do
+						if prof.roamingAnimalUids[idx] == itemUid then
+							table.remove(prof.roamingAnimalUids, idx)
+						end
+					end
+					DataService.ForceDismountIfMatches(target, itemUid)
+					DataService.MarkUidConsumed(prof, itemUid)
+				elseif itemKind == "Crate" then
+					local cr = (if type(prof.crateInventory) == "table" then prof.crateInventory[itemUid] else nil) or prof.pendingCrates[itemUid]
+					if cr then
+						removedLabel = string.format("[%s] %s Crate", cr.rarity, cr.biomeId)
+						if type(prof.crateInventory) == "table" then
+							prof.crateInventory[itemUid] = nil
+						end
+						prof.pendingCrates[itemUid] = nil
+						DataService.MarkUidConsumed(prof, itemUid)
+					end
+				end
+				DataService.ReleaseTransactionLock(target.UserId, { itemUid })
+				if removedLabel then
+					PlotService.RefreshPlotBoardVisuals(target)
+					PlotService.BroadcastAllPlotsSync()
+					DataService.SyncProfile(target, true)
+					task.spawn(DataService.SaveProfile, target, false)
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Deleted %s (%s) from %s!", removedLabel, string.sub(itemUid, 1, 8), target.Name), Color3.fromRGB(255, 142, 92))
+				else
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Item UID no longer exists on target!", Color3.fromRGB(255, 196, 62))
+				end
+			end
+
+			-- Always send fresh Inspector snapshot after Inspect or Delete
+			local roamingSet: { [string]: boolean } = {}
+			for _, rUid in ipairs(prof.roamingAnimalUids) do
+				roamingSet[rUid] = true
+			end
+			local petsSnap = {}
+			for uid, a in pairs(prof.inventoryAnimals) do
+				local sp = AnimalConfig.GetById(a.speciesId)
+				table.insert(petsSnap, {
+					uid = uid,
+					speciesName = if sp then sp.name else a.speciesId,
+					rarity = if sp then sp.rarity else "Common",
+					mutation = a.mutation,
+					sizeRatio = a.sizeRatio,
+					income = AnimalConfig.ComputeIncomePerSec(a),
+					isRoaming = roamingSet[uid] == true,
+					locked = a.locked == true,
+				})
+			end
+			table.sort(petsSnap, function(a, b)
+				return a.income > b.income
+			end)
+			if #petsSnap > 120 then
+				for i = #petsSnap, 121, -1 do
+					table.remove(petsSnap, i)
+				end
+			end
+			local cratesSnap = {}
+			if type(prof.crateInventory) == "table" then
+				for uid, cr in pairs(prof.crateInventory) do
+					local sp = AnimalConfig.GetById(cr.speciesId)
+					table.insert(cratesSnap, {
+						uid = uid,
+						rarity = cr.rarity,
+						biomeId = cr.biomeId,
+						speciesName = if sp then sp.name else cr.speciesId,
+						location = "Backpack",
+					})
+				end
+			end
+			for uid, cr in pairs(prof.pendingCrates) do
+				local sp = AnimalConfig.GetById(cr.speciesId)
+				table.insert(cratesSnap, {
+					uid = uid,
+					rarity = cr.rarity,
+					biomeId = cr.biomeId,
+					speciesName = if sp then sp.name else cr.speciesId,
+					location = "Pen",
+				})
+			end
+			table.sort(cratesSnap, function(a, b)
+				return GameConfig.GetRarityTier(a.rarity) > GameConfig.GetRarityTier(b.rarity)
+			end)
+			Remotes.Get("AdminInspectSync"):FireClient(adminPlayer, {
+				targetUserId = target.UserId,
+				targetName = target.Name,
+				coins = prof.coins,
+				speedStat = prof.speedStat,
+				rebirths = prof.rebirths,
+				totalPets = (function() local c = 0; for _ in pairs(prof.inventoryAnimals) do c += 1 end; return c end)(),
+				pets = petsSnap,
+				crates = cratesSnap,
+			})
 
 		-- SUPERADMIN ONLY: GAME PASS GIFT & REMOVE (Rank 3 / Owner Exclusively)
 		elseif action == "GiftGamePass" or action == "RemoveGamePass" or action == "GiftAllGamePasses" or action == "RemoveAllGamePasses" then

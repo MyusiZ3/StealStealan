@@ -10,6 +10,7 @@ local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.Parent.Services.DataService)
 local PlotService = require(script.Parent.Parent.Services.PlotService)
+local MissionService = require(script.Parent.Parent.Services.MissionService)
 
 local FuseMergeSystem = {}
 
@@ -150,6 +151,7 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 	end
 	PlotService.RefreshPlotBoardVisuals(player)
 	PlotService.BroadcastAllPlotsSync()
+	MissionService.RecordProgress(player, "fuse", 1, true)
 	DataService.SyncProfile(player)
 	task.spawn(DataService.SaveProfile, player)
 

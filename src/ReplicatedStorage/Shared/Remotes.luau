@@ -81,6 +81,11 @@ local EVENT_NAMES = {
 	"PromptGamePass",
 	"PromptProduct",
 	"BuyCashBoost",
+	-- Promo Codes, Missions, Chat Announcements & Admin Inspector
+	"RedeemCode",
+	"ClaimMission",
+	"ServerChatAnnounce",
+	"AdminInspectSync",
 }
 
 local function getFolder(): Folder

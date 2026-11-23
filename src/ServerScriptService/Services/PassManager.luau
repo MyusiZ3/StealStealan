@@ -153,6 +153,14 @@ local function grantPersonalBoost(player: Player, profile: Types.PlayerProfileSc
 	end
 end
 
+function PassManager.GrantPersonalBoost(player: Player, boostKey: string, durationSec: number)
+	local profile = DataService.GetProfile(player)
+	if not profile then
+		return
+	end
+	grantPersonalBoost(player, profile, boostKey, durationSec)
+end
+
 function PassManager.GetSpeedLadderMultiplier(player: Player): number
 	local profile = DataService.GetProfile(player)
 	local tier = if profile then math.clamp(math.floor(tonumber(profile.speedLadderTier) or 0), 0, #MonetizationConfig.SPEED_LADDER) else 0

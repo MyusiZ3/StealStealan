@@ -29,6 +29,7 @@ local TrailConfig = require(ReplicatedStorage.Config.TrailConfig)
 local VehicleConfig = require(ReplicatedStorage.Config.VehicleConfig)
 local AnimalConfig = require(ReplicatedStorage.Config.AnimalConfig)
 local MonetizationConfig = require(ReplicatedStorage.Config.MonetizationConfig)
+local MissionConfig = require(ReplicatedStorage.Config.MissionConfig)
 local RewardConfig = require(ReplicatedStorage.Config.RewardConfig)
 local SoundConfig = require(ReplicatedStorage.Config.SoundConfig)
 local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
@@ -93,6 +94,35 @@ pcall(function()
 			end
 		end
 		return props
+	end
+end)
+
+-- Global Server Chat Announcements (Cosmic+/Primordial Hatches & Admin Megaphone)
+Remotes.Get("ServerChatAnnounce").OnClientEvent:Connect(function(payload)
+	if type(payload) ~= "table" or typeof(payload.text) ~= "string" then
+		return
+	end
+	local hex = if typeof(payload.colorHex) == "string" and string.sub(payload.colorHex, 1, 1) == "#" then payload.colorHex else "#FFD54F"
+	local safeText = string.gsub(string.gsub(payload.text, "<", "&lt;"), ">", "&gt;")
+	local richMsg = string.format("<font color='%s'><b>%s</b></font>", hex, safeText)
+	local displayed = false
+	pcall(function()
+		local channels = TextChatService:FindFirstChild("TextChannels")
+		local sysChan = if channels then (channels:FindFirstChild("RBXSystem") or channels:FindFirstChild("RBXGeneral")) else nil
+		if sysChan and sysChan:IsA("TextChannel") then
+			sysChan:DisplaySystemMessage(richMsg)
+			displayed = true
+		end
+	end)
+	if not displayed then
+		pcall(function()
+			StarterGui:SetCore("ChatMakeSystemMessage", {
+				Text = payload.text,
+				Color = Color3.fromHex(hex),
+				Font = Enum.Font.FredokaOne,
+				TextSize = 16,
+			})
+		end)
 	end
 end)
 
@@ -961,7 +991,7 @@ rescueSuccessLbl.Visible = false
 local leftStack = Instance.new("Frame")
 leftStack.Name = "LeftActionStack"
 leftStack.AnchorPoint = Vector2.new(0, 0.5)
-leftStack.Size = UDim2.fromOffset(160, 206)
+leftStack.Size = UDim2.fromOffset(160, 294)
 leftStack.Position = UDim2.new(0, 14, 0.44, 0)
 leftStack.BackgroundTransparency = 1
 leftStack.Parent = gui
@@ -971,6 +1001,8 @@ local leftUI: {
 	shopBtn: TextButton,
 	indexBtn: TextButton,
 	dailyBtn: TextButton,
+	questsBtn: TextButton,
+	codesBtn: TextButton,
 	afkBtn: TextButton?,
 	afkTimerBtn: TextButton?,
 	afkTimerLbl: TextLabel?,
@@ -978,6 +1010,7 @@ local leftUI: {
 	shopBadge: TextLabel?,
 	indexBadge: TextLabel?,
 	dailyBadge: TextLabel?,
+	questsBadge: TextLabel?,
 	afkBadge: TextLabel?,
 	petsBadge: TextLabel?,
 	cratesBadge: TextLabel?,
@@ -1057,11 +1090,79 @@ do
 	local dailyBtn, dailyBadge = makeLeftIconButton("DailyButton", RewardConfig.ICONS.Daily, "Daily", 1, 1, "!")
 	if indexBadge then indexBadge.Visible = false end
 
-	-- Slow Mode Switch Row directly below the 2x2 icons
+	-- Row 3: Quests & Promo Codes (Classic Stud Glossy Icon Badges matching 2x3 Left Stack)
+	local function makeLeftGlyphButton(name: string, glyph: string, labelText: string, col: number, row: number, cTop: Color3, cBot: Color3, initialBadge: string?): (TextButton, TextLabel?)
+		local btn = Instance.new("TextButton")
+		btn.Name = name
+		btn.Size = UDim2.fromOffset(76, 82)
+		btn.Position = UDim2.fromOffset(col * 84, row * 86)
+		btn.BackgroundTransparency = 1
+		btn.Text = ""
+		btn.AutoButtonColor = true
+		btn.Parent = leftStack
+
+		local tile = Instance.new("Frame")
+		tile.Name = "Tile"
+		tile.Size = UDim2.fromOffset(52, 52)
+		tile.Position = UDim2.fromOffset(12, 3)
+		tile.BackgroundColor3 = Color3.new(1, 1, 1)
+		tile.Interactable = false
+		tile.Parent = btn
+		makeCorner(tile, 12)
+		makeStroke(tile, 2.4, Color3.fromRGB(16, 18, 26))
+		makeGradient(tile, cTop, cBot, 90)
+
+		local gl = Instance.new("TextLabel")
+		gl.Size = UDim2.fromScale(1, 1)
+		gl.BackgroundTransparency = 1
+		gl.Text = glyph
+		gl.TextScaled = true
+		gl.Font = Enum.Font.FredokaOne
+		gl.TextColor3 = Color3.new(1, 1, 1)
+		gl.Interactable = false
+		gl.Parent = tile
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, 6)
+		pad.PaddingBottom = UDim.new(0, 6)
+		pad.PaddingLeft = UDim.new(0, 6)
+		pad.PaddingRight = UDim.new(0, 6)
+		pad.Parent = gl
+
+		local lbl = makeOutlinedLabel(btn, labelText, UDim2.fromOffset(76, 18), UDim2.fromOffset(0, 58), Color3.new(1, 1, 1), 2.4)
+		lbl.TextScaled = false
+		lbl.TextSize = 14
+		lbl.TextXAlignment = Enum.TextXAlignment.Center
+
+		local badge: TextLabel? = nil
+		if initialBadge ~= nil then
+			local b = Instance.new("TextLabel")
+			b.Name = "Badge"
+			b.Size = UDim2.fromOffset(22, 22)
+			b.Position = UDim2.fromOffset(50, -2)
+			b.BackgroundColor3 = Color3.fromRGB(46, 204, 113)
+			b.Text = initialBadge
+			b.TextColor3 = Color3.new(1, 1, 1)
+			b.Font = Enum.Font.FredokaOne
+			b.TextScaled = true
+			b.ZIndex = 3
+			b.Visible = false
+			b.Parent = btn
+			makeCorner(b, 11)
+			makeStroke(b, 2.0)
+			makeTextStroke(b, 1.5)
+			badge = b
+		end
+		return btn, badge
+	end
+
+	local questsBtn, questsBadge = makeLeftGlyphButton("QuestsButton", "📋", "Quests", 0, 2, Color3.fromRGB(78, 202, 255), Color3.fromRGB(26, 118, 232), "0")
+	local codesBtn = makeLeftGlyphButton("CodesButton", "🎁", "Codes", 1, 2, Color3.fromRGB(204, 118, 255), Color3.fromRGB(118, 42, 224), nil)
+
+	-- Slow Mode Switch Row directly below the 2x3 icons
 	local slowSwitchTrack = Instance.new("TextButton")
 	slowSwitchTrack.Name = "SlowModeSwitch"
 	slowSwitchTrack.Size = UDim2.fromOffset(56, 26)
-	slowSwitchTrack.Position = UDim2.fromOffset(4, 176)
+	slowSwitchTrack.Position = UDim2.fromOffset(4, 262)
 	slowSwitchTrack.BackgroundColor3 = Color3.fromRGB(56, 72, 22)
 	slowSwitchTrack.Text = ""
 	slowSwitchTrack.Parent = leftStack
@@ -1078,7 +1179,7 @@ do
 	makeCorner(slowKnob, 4)
 	makeStroke(slowKnob, 1.8)
 
-	local slowText = makeOutlinedLabel(leftStack, "Slow Mode", UDim2.fromOffset(92, 26), UDim2.fromOffset(66, 176), Color3.new(1, 1, 1), 2.0)
+	local slowText = makeOutlinedLabel(leftStack, "Slow Mode", UDim2.fromOffset(92, 26), UDim2.fromOffset(66, 262), Color3.new(1, 1, 1), 2.0)
 	slowText.TextScaled = false
 	slowText.TextSize = 14
 	slowText.TextXAlignment = Enum.TextXAlignment.Left
@@ -1086,7 +1187,7 @@ do
 	local slowLabelBtn = Instance.new("TextButton")
 	slowLabelBtn.Name = "SlowModeLabelButton"
 	slowLabelBtn.Size = UDim2.fromOffset(92, 26)
-	slowLabelBtn.Position = UDim2.fromOffset(66, 176)
+	slowLabelBtn.Position = UDim2.fromOffset(66, 262)
 	slowLabelBtn.BackgroundTransparency = 1
 	slowLabelBtn.Text = ""
 	slowLabelBtn.ZIndex = 4
@@ -1319,6 +1420,8 @@ do
 		shopBtn = shopBtn,
 		indexBtn = indexBtn,
 		dailyBtn = dailyBtn,
+		questsBtn = questsBtn,
+		codesBtn = codesBtn,
 		afkBtn = nil,
 		afkTimerBtn = nil,
 		afkTimerLbl = nil,
@@ -1326,6 +1429,7 @@ do
 		shopBadge = shopBadge,
 		indexBadge = indexBadge,
 		dailyBadge = dailyBadge,
+		questsBadge = questsBadge,
 		afkBadge = nil,
 		petsBadge = nil,
 		cratesBadge = nil,
@@ -6658,6 +6762,387 @@ local function renderSettingsModal()
 		Remotes.Get("UpdateSettings"):FireServer({ graphicsQuality = nextVal })
 		renderSettingsModal()
 	end)
+
+	-- Player Feature #3: Auto-Sell Low Rarity on Unbox Checklist (Mutated & Mythic+ always safe!)
+	local asCard = Instance.new("Frame")
+	asCard.Name = "AutoSellRow"
+	asCard.Size = UDim2.new(0.96, 0, 0, 86)
+	asCard.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
+	asCard.Parent = settingsBody
+	makeCorner(asCard, 6)
+	makeStroke(asCard, 1.8)
+
+	local asTitle = makeOutlinedLabel(asCard, "Auto-Sell on Unbox", UDim2.new(1, -20, 0, 22), UDim2.fromOffset(10, 4), Color3.fromRGB(255, 224, 92), 1.9)
+	asTitle.TextScaled = false
+	asTitle.TextSize = 15
+	asTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+	local asSub = makeOutlinedLabel(asCard, "Mutated & Mythic+ pets are ALWAYS kept safe!", UDim2.new(1, -20, 0, 14), UDim2.fromOffset(10, 24), Color3.fromRGB(168, 224, 186), 1.3)
+	asSub.TextScaled = false
+	asSub.TextSize = 11
+	asSub.TextXAlignment = Enum.TextXAlignment.Left
+
+	local asRow = Instance.new("Frame")
+	asRow.Size = UDim2.new(1, -16, 0, 32)
+	asRow.Position = UDim2.fromOffset(8, 46)
+	asRow.BackgroundTransparency = 1
+	asRow.Parent = asCard
+	local asLayout = Instance.new("UIListLayout")
+	asLayout.FillDirection = Enum.FillDirection.Horizontal
+	asLayout.Padding = UDim.new(0, 5)
+	asLayout.Parent = asRow
+
+	local autoSellMap = if type((s :: any).autoSellRarities) == "table" then (s :: any).autoSellRarities else {}
+	for _, rar in ipairs(MissionConfig.AUTO_SELL_ALLOWED_RARITIES) do
+		local isOn = autoSellMap[rar] == true
+		local rCol: Color3 = (GameConfig.RARITY_COLORS :: any)[rar] or Color3.fromRGB(160, 170, 185)
+		local chip = Instance.new("TextButton")
+		chip.Size = UDim2.new(0.2, -4, 1, 0)
+		chip.BackgroundColor3 = if isOn then rCol else Color3.fromRGB(30, 32, 38)
+		chip.Text = (if isOn then "✓ " else "") .. string.sub(rar, 1, 6)
+		chip.TextColor3 = if isOn then Color3.new(1, 1, 1) else Color3.fromRGB(172, 180, 196)
+		chip.Font = Enum.Font.FredokaOne
+		chip.TextScaled = false
+		chip.TextSize = 12
+		chip.Parent = asRow
+		makeCorner(chip, 6)
+		makeStroke(chip, if isOn then 2.0 else 1.4, if isOn then Color3.new(1, 1, 1) else Color3.fromRGB(20, 22, 28))
+		makeTextStroke(chip, 1.5)
+		chip.MouseButton1Click:Connect(function()
+			playClickSFX()
+			if not profile or type(profile.settings) ~= "table" then return end
+			if type((profile.settings :: any).autoSellRarities) ~= "table" then
+				(profile.settings :: any).autoSellRarities = {}
+			end
+			local m = (profile.settings :: any).autoSellRarities
+			local nextState = not (m[rar] == true)
+			m[rar] = nextState
+			Remotes.Get("UpdateSettings"):FireServer({ autoSellRarities = { [rar] = nextState } })
+			renderSettingsModal()
+		end)
+	end
+end
+
+-- ============================================================================
+-- A9. RANGER QUESTS MODAL (Daily 24h Reset + Permanent Milestones)
+-- ============================================================================
+local questsWindow = Instance.new("Frame")
+questsWindow.Name = "QuestsModal"
+questsWindow.AnchorPoint = Vector2.new(0.5, 0.5)
+questsWindow.Size = UDim2.fromOffset(556, 428)
+questsWindow.Position = UDim2.fromScale(0.5, 0.5)
+questsWindow.BackgroundColor3 = Color3.fromRGB(32, 36, 48)
+questsWindow.Visible = false
+questsWindow.Parent = gui
+makeCorner(questsWindow, 14)
+makeStroke(questsWindow, 3.0)
+
+local questsHeader = makeWindowHeader(questsWindow, "📋 Ranger Quests", Color3.fromRGB(84, 206, 255), Color3.fromRGB(28, 112, 232), function()
+	playClickSFX()
+	openModal(nil)
+end)
+local questsResetLbl = makeOutlinedLabel(questsHeader, "Daily Reset: --h --m", UDim2.fromOffset(170, 22), UDim2.new(1, -214, 0.5, -11), Color3.fromRGB(255, 236, 132), 1.8)
+questsResetLbl.TextScaled = false
+questsResetLbl.TextSize = 13
+questsResetLbl.TextXAlignment = Enum.TextXAlignment.Right
+
+local questsScroll = Instance.new("ScrollingFrame")
+questsScroll.Name = "QuestsScroll"
+questsScroll.Size = UDim2.new(1, -20, 1, -60)
+questsScroll.Position = UDim2.fromOffset(10, 52)
+questsScroll.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+questsScroll.BorderSizePixel = 0
+questsScroll.ScrollBarThickness = 6
+questsScroll.ScrollBarImageColor3 = Color3.fromRGB(118, 186, 255)
+questsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+questsScroll.CanvasSize = UDim2.fromOffset(0, 0)
+questsScroll.Parent = questsWindow
+makeCorner(questsScroll, 10)
+do
+	local ql = Instance.new("UIListLayout")
+	ql.Padding = UDim.new(0, 8)
+	ql.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	ql.SortOrder = Enum.SortOrder.LayoutOrder
+	ql.Parent = questsScroll
+	local qp = Instance.new("UIPadding")
+	qp.PaddingTop = UDim.new(0, 8)
+	qp.PaddingBottom = UDim.new(0, 10)
+	qp.Parent = questsScroll
+end
+
+local function computeMissionReadyCount(prof: Types.PlayerProfileSchema?): number
+	if not prof or type(prof.missions) ~= "table" then
+		return 0
+	end
+	local curDay = MissionConfig.GetCurrentDayKey()
+	local st = prof.missions
+	local sameDay = (tonumber(st.dayKey) or 0) == curDay
+	local ready = 0
+	for _, def in ipairs(MissionConfig.ALL) do
+		local isDailyStale = (def.kind == "Daily") and (not sameDay)
+		local claimed = (not isDailyStale) and (st.claimed and st.claimed[def.id] == true)
+		local prog = if isDailyStale then 0 else math.floor(tonumber(st.progress and st.progress[def.id]) or 0)
+		if (not claimed) and prog >= def.goal then
+			ready += 1
+		end
+	end
+	return ready
+end
+
+local function renderQuestsModal()
+	for _, ch in ipairs(questsScroll:GetChildren()) do
+		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
+	end
+	local nowUnix = os.time()
+	local remSec = 86400 - (nowUnix % 86400)
+	questsResetLbl.Text = string.format("Resets: %dh %02dm", math.floor(remSec / 3600), math.floor((remSec % 3600) / 60))
+	if not profile then return end
+
+	local curDay = MissionConfig.GetCurrentDayKey(nowUnix)
+	local st = profile.missions
+	local sameDay = st ~= nil and (tonumber(st.dayKey) or 0) == curDay
+	local order = 0
+
+	local function addSectionHeader(labelTxt: string, accent: Color3)
+		order += 1
+		local lbl = makeOutlinedLabel(questsScroll, labelTxt, UDim2.new(0.96, 0, 0, 22), UDim2.fromOffset(0, 0), accent, 2.0)
+		lbl.LayoutOrder = order
+		lbl.TextScaled = false
+		lbl.TextSize = 15
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+	end
+
+	local function addMissionCard(def: MissionConfig.MissionDef)
+		order += 1
+		local isDailyStale = (def.kind == "Daily") and (not sameDay)
+		local claimed = (not isDailyStale) and (st ~= nil and st.claimed ~= nil and st.claimed[def.id] == true)
+		local prog = if isDailyStale or not st or not st.progress then 0 else math.min(def.goal, math.floor(tonumber(st.progress[def.id]) or 0))
+		local canClaim = (not claimed) and prog >= def.goal
+
+		local card = Instance.new("Frame")
+		card.LayoutOrder = order
+		card.Size = UDim2.new(0.96, 0, 0, 74)
+		card.BackgroundColor3 = if canClaim then Color3.fromRGB(36, 56, 44) elseif claimed then Color3.fromRGB(34, 38, 46) else Color3.fromRGB(40, 46, 62)
+		card.Parent = questsScroll
+		makeCorner(card, 10)
+		makeStroke(card, 2.2, if canClaim then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(16, 18, 26))
+
+		local iconLbl = Instance.new("TextLabel")
+		iconLbl.Size = UDim2.fromOffset(44, 44)
+		iconLbl.Position = UDim2.fromOffset(10, 15)
+		iconLbl.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
+		iconLbl.Text = def.icon
+		iconLbl.TextScaled = true
+		iconLbl.Font = Enum.Font.FredokaOne
+		iconLbl.Parent = card
+		makeCorner(iconLbl, 10)
+		makeStroke(iconLbl, 1.8)
+
+		local tLbl = makeOutlinedLabel(card, def.title, UDim2.new(1, -178, 0, 20), UDim2.fromOffset(62, 6), Color3.new(1, 1, 1), 1.9)
+		tLbl.TextScaled = false
+		tLbl.TextSize = 15
+		tLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+		local rLbl = makeOutlinedLabel(card, "Reward: " .. def.rewardLabel, UDim2.new(1, -178, 0, 16), UDim2.fromOffset(62, 26), Color3.fromRGB(255, 224, 86), 1.5)
+		rLbl.TextScaled = false
+		rLbl.TextSize = 12
+		rLbl.TextXAlignment = Enum.TextXAlignment.Left
+		rLbl.TextTruncate = Enum.TextTruncate.AtEnd
+
+		local barBg = Instance.new("Frame")
+		barBg.Size = UDim2.new(1, -184, 0, 18)
+		barBg.Position = UDim2.fromOffset(62, 48)
+		barBg.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+		barBg.Parent = card
+		makeCorner(barBg, 6)
+		makeStroke(barBg, 1.6)
+
+		local frac = math.clamp(prog / math.max(1, def.goal), 0, 1)
+		local barFill = Instance.new("Frame")
+		barFill.Size = UDim2.fromScale(frac, 1)
+		barFill.BackgroundColor3 = if claimed then Color3.fromRGB(120, 134, 152) elseif canClaim then Color3.fromRGB(64, 232, 118) else Color3.fromRGB(56, 172, 255)
+		barFill.BorderSizePixel = 0
+		barFill.Parent = barBg
+		makeCorner(barFill, 5)
+
+		local progLbl = makeOutlinedLabel(barBg, string.format("%d / %d", prog, def.goal), UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), Color3.new(1, 1, 1), 1.5)
+		progLbl.TextScaled = false
+		progLbl.TextSize = 12
+		progLbl.ZIndex = 3
+
+		local actBtn = Instance.new("TextButton")
+		actBtn.Size = UDim2.fromOffset(102, 40)
+		actBtn.Position = UDim2.new(1, -112, 0.5, -20)
+		actBtn.Font = Enum.Font.FredokaOne
+		actBtn.TextScaled = false
+		actBtn.TextSize = 15
+		actBtn.TextColor3 = Color3.new(1, 1, 1)
+		actBtn.Parent = card
+		makeCorner(actBtn, 9)
+		makeStroke(actBtn, 2.2)
+		makeTextStroke(actBtn, 1.8)
+
+		if claimed then
+			actBtn.Text = "CLAIMED"
+			actBtn.BackgroundColor3 = Color3.fromRGB(92, 98, 112)
+		elseif canClaim then
+			actBtn.Text = "CLAIM!"
+			actBtn.BackgroundColor3 = Color3.fromRGB(46, 208, 92)
+			actBtn.MouseButton1Click:Connect(function()
+				playClickSFX()
+				Remotes.Get("ClaimMission"):FireServer(def.id)
+			end)
+		else
+			actBtn.Text = string.format("%d%%", math.floor(frac * 100))
+			actBtn.BackgroundColor3 = Color3.fromRGB(54, 64, 84)
+		end
+	end
+
+	addSectionHeader("☀️ DAILY MISSIONS (Resets Every 24h)", Color3.fromRGB(118, 224, 255))
+	for _, def in ipairs(MissionConfig.ALL) do
+		if def.kind == "Daily" then addMissionCard(def) end
+	end
+	addSectionHeader("🏆 MILESTONE MISSIONS (Permanent Rewards)", Color3.fromRGB(255, 214, 72))
+	for _, def in ipairs(MissionConfig.ALL) do
+		if def.kind == "Milestone" then addMissionCard(def) end
+	end
+end
+
+-- ============================================================================
+-- A10. PROMO CODES MODAL (Redeem Starter & Live Owner Codes)
+-- ============================================================================
+local codesWindow = Instance.new("Frame")
+codesWindow.Name = "CodesModal"
+codesWindow.AnchorPoint = Vector2.new(0.5, 0.5)
+codesWindow.Size = UDim2.fromOffset(456, 326)
+codesWindow.Position = UDim2.fromScale(0.5, 0.5)
+codesWindow.BackgroundColor3 = Color3.fromRGB(34, 34, 48)
+codesWindow.Visible = false
+codesWindow.Parent = gui
+makeCorner(codesWindow, 14)
+makeStroke(codesWindow, 3.0)
+
+makeWindowHeader(codesWindow, "🎁 Promo Codes", Color3.fromRGB(204, 118, 255), Color3.fromRGB(118, 42, 224), function()
+	playClickSFX()
+	openModal(nil)
+end)
+
+local codesBody = Instance.new("Frame")
+codesBody.Size = UDim2.new(1, -24, 1, -64)
+codesBody.Position = UDim2.fromOffset(12, 54)
+codesBody.BackgroundColor3 = Color3.fromRGB(22, 24, 36)
+codesBody.Parent = codesWindow
+makeCorner(codesBody, 10)
+
+local codeHintLbl = makeOutlinedLabel(codesBody, "Enter a Promo Code for Free Cash, Potions, or Lucky Cages!", UDim2.new(1, -20, 0, 24), UDim2.fromOffset(10, 12), Color3.fromRGB(230, 238, 255), 1.8)
+codeHintLbl.TextScaled = false
+codeHintLbl.TextSize = 14
+
+local codeTipLbl = makeOutlinedLabel(codesBody, "Try starter codes: RELEASE • WILDRESCUE • RANGER100", UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 38), Color3.fromRGB(255, 224, 92), 1.5)
+codeTipLbl.TextScaled = false
+codeTipLbl.TextSize = 12
+
+local codeInputBox = Instance.new("TextBox")
+codeInputBox.Name = "CodeInput"
+codeInputBox.Size = UDim2.new(1, -138, 0, 44)
+codeInputBox.Position = UDim2.fromOffset(14, 68)
+codeInputBox.BackgroundColor3 = Color3.fromRGB(14, 16, 26)
+codeInputBox.PlaceholderText = "TYPE CODE HERE..."
+codeInputBox.PlaceholderColor3 = Color3.fromRGB(130, 142, 166)
+codeInputBox.Text = ""
+codeInputBox.ClearTextOnFocus = false
+codeInputBox.TextColor3 = Color3.new(1, 1, 1)
+codeInputBox.Font = Enum.Font.FredokaOne
+codeInputBox.TextSize = 18
+codeInputBox.Parent = codesBody
+makeCorner(codeInputBox, 9)
+makeStroke(codeInputBox, 2.2, Color3.fromRGB(148, 92, 255))
+
+local redeemCodeBtn = Instance.new("TextButton")
+redeemCodeBtn.Name = "RedeemButton"
+redeemCodeBtn.Size = UDim2.fromOffset(108, 44)
+redeemCodeBtn.Position = UDim2.new(1, -118, 0, 68)
+redeemCodeBtn.BackgroundColor3 = Color3.fromRGB(46, 208, 92)
+redeemCodeBtn.Text = "REDEEM"
+redeemCodeBtn.TextColor3 = Color3.new(1, 1, 1)
+redeemCodeBtn.Font = Enum.Font.FredokaOne
+redeemCodeBtn.TextSize = 18
+redeemCodeBtn.Parent = codesBody
+makeCorner(redeemCodeBtn, 9)
+makeStroke(redeemCodeBtn, 2.2)
+makeTextStroke(redeemCodeBtn, 2.0)
+
+redeemCodeBtn.MouseButton1Click:Connect(function()
+	playClickSFX()
+	local txt = string.gsub(codeInputBox.Text, "^%s*(.-)%s*$", "%1")
+	if txt == "" then
+		toastUI.show("Type a promo code first!", Color3.fromRGB(255, 196, 62))
+		return
+	end
+	Remotes.Get("RedeemCode"):FireServer(txt)
+	codeInputBox.Text = ""
+end)
+
+local redeemedTitle = makeOutlinedLabel(codesBody, "Redeemed Codes:", UDim2.new(1, -24, 0, 20), UDim2.fromOffset(14, 126), Color3.fromRGB(172, 186, 212), 1.6)
+redeemedTitle.TextScaled = false
+redeemedTitle.TextSize = 13
+redeemedTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+local redeemedScroll = Instance.new("ScrollingFrame")
+redeemedScroll.Size = UDim2.new(1, -28, 1, -156)
+redeemedScroll.Position = UDim2.fromOffset(14, 148)
+redeemedScroll.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
+redeemedScroll.BorderSizePixel = 0
+redeemedScroll.ScrollBarThickness = 5
+redeemedScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+redeemedScroll.CanvasSize = UDim2.fromOffset(0, 0)
+redeemedScroll.Parent = codesBody
+makeCorner(redeemedScroll, 8)
+do
+	local rGrid = Instance.new("UIGridLayout")
+	rGrid.CellSize = UDim2.fromOffset(122, 28)
+	rGrid.CellPadding = UDim2.fromOffset(6, 6)
+	rGrid.Parent = redeemedScroll
+	local rPad = Instance.new("UIPadding")
+	rPad.PaddingLeft = UDim.new(0, 8)
+	rPad.PaddingTop = UDim.new(0, 8)
+	rPad.PaddingBottom = UDim.new(0, 8)
+	rPad.Parent = redeemedScroll
+end
+
+local function renderCodesModal()
+	for _, ch in ipairs(redeemedScroll:GetChildren()) do
+		if not ch:IsA("UIGridLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
+	end
+	if not profile or type(profile.redeemedCodes) ~= "table" then return end
+	local list: { string } = {}
+	for codeKey in pairs(profile.redeemedCodes) do
+		table.insert(list, codeKey)
+	end
+	table.sort(list)
+	if #list == 0 then
+		local emptyLbl = Instance.new("TextLabel")
+		emptyLbl.Size = UDim2.fromOffset(220, 26)
+		emptyLbl.BackgroundTransparency = 1
+		emptyLbl.Text = "No codes redeemed yet!"
+		emptyLbl.TextColor3 = Color3.fromRGB(142, 152, 174)
+		emptyLbl.Font = Enum.Font.FredokaOne
+		emptyLbl.TextSize = 14
+		emptyLbl.Parent = redeemedScroll
+		return
+	end
+	for _, cName in ipairs(list) do
+		local pill = Instance.new("TextLabel")
+		pill.BackgroundColor3 = Color3.fromRGB(36, 64, 48)
+		pill.Text = "✓ " .. cName
+		pill.TextColor3 = Color3.fromRGB(132, 255, 168)
+		pill.Font = Enum.Font.FredokaOne
+		pill.TextSize = 13
+		pill.TextTruncate = Enum.TextTruncate.AtEnd
+		pill.Parent = redeemedScroll
+		makeCorner(pill, 6)
+		makeStroke(pill, 1.5)
+	end
 end
 
 -- Master Modal Switcher
@@ -6673,6 +7158,8 @@ renderActiveModal = function()
 	indexWindow.Visible = (currentModal == "Index")
 	invWindow.Visible = (currentModal == "Inventory")
 	settingsWindow.Visible = (currentModal == "Settings")
+	questsWindow.Visible = (currentModal == "Quests")
+	codesWindow.Visible = (currentModal == "Codes")
 	local showSideHud = (currentModal == nil)
 	if leftUI.refreshLeftTreadmillMode then
 		leftUI.refreshLeftTreadmillMode(false)
@@ -6695,7 +7182,9 @@ renderActiveModal = function()
 		if renderInventoryModalRef then
 			renderInventoryModalRef()
 		end
-	elseif currentModal == "Settings" then renderSettingsModal() end
+	elseif currentModal == "Settings" then renderSettingsModal()
+	elseif currentModal == "Quests" then renderQuestsModal()
+	elseif currentModal == "Codes" then renderCodesModal() end
 	refreshMountButton()
 end
 
@@ -6721,6 +7210,14 @@ end)
 leftUI.dailyBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	openModal("Daily")
+end)
+leftUI.questsBtn.MouseButton1Click:Connect(function()
+	playClickSFX()
+	openModal("Quests")
+end)
+leftUI.codesBtn.MouseButton1Click:Connect(function()
+	playClickSFX()
+	openModal("Codes")
 end)
 if leftUI.afkBtn then
 	leftUI.afkBtn.MouseButton1Click:Connect(function()
@@ -7012,14 +7509,39 @@ local function computeProfileUISignatures(p: Types.PlayerProfileSchema): (string
 			if v then afkClaimedCount += 1 end
 		end
 	end
-	local modalSig = string.format("%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s",
+	local missionSum, missionClaimed, codeCount = 0, 0, 0
+	if type(p.missions) == "table" then
+		if type(p.missions.progress) == "table" then
+			for _, pv in pairs(p.missions.progress) do
+				missionSum += math.floor(tonumber(pv) or 0)
+			end
+		end
+		if type(p.missions.claimed) == "table" then
+			for _, cv in pairs(p.missions.claimed) do
+				if cv then missionClaimed += 1 end
+			end
+		end
+	end
+	if type(p.redeemedCodes) == "table" then
+		for _ in pairs(p.redeemedCodes) do codeCount += 1 end
+	end
+	local autoSellMask = 0
+	if p.settings and type((p.settings :: any).autoSellRarities) == "table" then
+		for idx, rar in ipairs(MissionConfig.AUTO_SELL_ALLOWED_RARITIES) do
+			if (p.settings :: any).autoSellRarities[rar] == true then
+				autoSellMask += bit32.lshift(1, idx)
+			end
+		end
+	end
+	local modalSig = string.format("%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%d|%d|%d|%d",
 		p.equippedLasso, p.equippedTrail, p.equippedVehicle, invCount, crateCount, invCrateCount, p.rebirths,
 		discCount, claimedIdxCount, ownedTrailCount,
 		if p.dailyReward then (p.dailyReward.streak or 0) else 0,
 		if p.dailyReward then (p.dailyReward.lastClaimTime or 0) else 0,
 		afkClaimedCount,
 		tostring(p.settings and (p.settings :: any).graphicsQuality), tostring(p.settings and p.settings.lowVFX),
-		tostring(p.settings and (p.settings :: any).depthOfFieldEnabled)
+		tostring(p.settings and (p.settings :: any).depthOfFieldEnabled),
+		missionSum, missionClaimed, codeCount, autoSellMask
 	)
 	return drawerSig, hotbarSig, modalSig
 end
@@ -7150,6 +7672,11 @@ do
 		if leftUI.refreshRebirthBadge then
 			leftUI.refreshRebirthBadge()
 		end
+		if leftUI.questsBadge then
+			local readyQuests = computeMissionReadyCount(newProfile)
+			leftUI.questsBadge.Visible = readyQuests > 0
+			leftUI.questsBadge.Text = tostring(readyQuests)
+		end
 		rewardsUI.updateAfkLiveUI()
 
 		refreshSpeedAndCashDisplay()
@@ -7272,6 +7799,9 @@ Remotes.Get("GlobalEventBanner").OnClientEvent:Connect(function(msg, color, dura
 	eventBannerStroke.Color = col
 	eventBanner:SetAttribute("ExpiresAt", os.clock() + dur + 0.25)
 	eventBanner.Visible = true
+	if string.find(tostring(msg), "📢", 1, true) then
+		playClickSFX()
+	end
 	task.delay(dur, function()
 		if eventBanner.Text == tostring(msg) then eventBanner.Visible = false end
 	end)
@@ -7918,8 +8448,8 @@ do
 	local leftActionSlot = Instance.new("Frame")
 	leftActionSlot.Name = "LeftActionSlot"
 	leftActionSlot.AnchorPoint = Vector2.new(0, 0.5)
-	leftActionSlot.Position = UDim2.new(0, 14, 0.48, 0)
-	leftActionSlot.Size = UDim2.fromOffset(174, 206)
+	leftActionSlot.Position = UDim2.new(0, 14, 0.46, 0)
+	leftActionSlot.Size = UDim2.fromOffset(174, 294)
 	leftActionSlot.BackgroundTransparency = 1
 	leftActionSlot.Active = false
 	leftActionSlot.Parent = hudRoot
@@ -7927,7 +8457,7 @@ do
 	clearLegacyScale(leftStack)
 	leftStack.AnchorPoint = Vector2.new(0, 0.5)
 	leftStack.Position = UDim2.fromScale(0, 0.5)
-	leftStack.Size = UDim2.fromOffset(160, 206)
+	leftStack.Size = UDim2.fromOffset(160, 294)
 	leftStack.Parent = leftActionSlot
 
 	if leftUI.treadPromoStack then
@@ -8107,6 +8637,8 @@ do
 		indexWindow,
 		invWindow,
 		settingsWindow,
+		questsWindow,
+		codesWindow,
 	}
 
 	local function updateResponsiveScales()

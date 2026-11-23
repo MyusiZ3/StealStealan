@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local Types = require(game.ReplicatedStorage.Shared.Types)
 local GameConfig = require(game.ReplicatedStorage.Config.GameConfig)
+local MissionConfig = require(game.ReplicatedStorage.Config.MissionConfig)
 local AnimalConfig = require(game.ReplicatedStorage.Config.AnimalConfig)
 local TrailConfig = require(game.ReplicatedStorage.Config.TrailConfig)
 local VehicleConfig = require(game.ReplicatedStorage.Config.VehicleConfig)
@@ -24,6 +25,11 @@ local PlotService = {}
 
 local plotOwners: { [number]: Player? } = {} -- plotIndex (1..6) -> Player
 local playerPlots: { [number]: number } = {} -- userId -> plotIndex
+
+local onHatchCallback: ((Player) -> ())? = nil
+function PlotService.RegisterOnHatchCallback(cb: (Player) -> ())
+	onHatchCallback = cb
+end
 
 -- Live event hooks injected by AdminService to avoid circular dependency
 local liveGetters = {
@@ -741,9 +747,35 @@ function PlotService.OpenCrate(player: Player, crateUid: string)
 	end
 	if animal then
 		local spec = AnimalConfig.GetById(animal.speciesId)
+		local specName = if spec then spec.name else animal.speciesId
 		local mutText = if animal.mutation ~= "None" then ("[" .. animal.mutation .. "] ") else ""
 		local oddsDenom = GameConfig.ComputePullOddsDenominator(crate.rarity, animal.mutation)
 		local tier = GameConfig.GetRarityTier(crate.rarity)
+
+		-- Player Feature #3: Optional Auto-Sell for low-rarity non-mutated pets (Mythic+ and Mutated pets always protected!)
+		local autoSoldValue: number? = nil
+		local autoSellMap = if type(profile.settings) == "table" then (profile.settings :: any).autoSellRarities else nil
+		if
+			type(autoSellMap) == "table"
+			and autoSellMap[crate.rarity] == true
+			and MissionConfig.IsAutoSellAllowedRarity(crate.rarity)
+			and animal.mutation == "None"
+		then
+			local sellVal = math.max(10, math.floor(AnimalConfig.ComputeIncomePerSec(animal) * 35))
+			profile.inventoryAnimals[animal.uid] = nil
+			for rIdx = #profile.roamingAnimalUids, 1, -1 do
+				if profile.roamingAnimalUids[rIdx] == animal.uid then
+					table.remove(profile.roamingAnimalUids, rIdx)
+				end
+			end
+			DataService.MarkUidConsumed(profile, animal.uid)
+			profile.coins += sellVal
+			autoSoldValue = sellVal
+			PlotService.RefreshPlotBoardVisuals(player)
+			PlotService.BroadcastAllPlotsSync()
+			DataService.SyncProfile(player)
+		end
+
 		Remotes.Get("CrateHatchReveal"):FireAllClients({
 			openerUserId = player.UserId,
 			openerName = player.DisplayName,
@@ -764,16 +796,44 @@ function PlotService.OpenCrate(player: Player, crateUid: string)
 		})
 		if tier >= 10 or oddsDenom >= 2500 then
 			Remotes.Get("GlobalEventBanner"):FireAllClients(
-				string.format("🌌 [%s • 1 IN %s] %s hatched %s%s!", string.upper(crate.rarity), FormatUtil.Number(oddsDenom), player.DisplayName, mutText, spec and spec.name or animal.speciesId),
+				string.format("🌌 [%s • 1 IN %s] %s hatched %s%s!", string.upper(crate.rarity), FormatUtil.Number(oddsDenom), player.DisplayName, mutText, specName),
 				GameConfig.RARITY_COLORS[crate.rarity] or Color3.fromRGB(186, 128, 255),
 				8
 			)
 		end
-		Remotes.Get("NotifyClient"):FireClient(
-			player,
-			string.format("Hatched %s%s (%.2fx Size | %.1fkg)!", mutText, spec and spec.name or animal.speciesId, animal.sizeRatio, animal.weightKg),
-			GameConfig.RARITY_COLORS[crate.rarity] or Color3.fromRGB(84, 245, 148)
-		)
+		-- Player Feature #4: Global Server Chat Announcement for Cosmic+ / Primordial / Rainbow-Celestial Hatches
+		if tier >= 7 or animal.mutation == "Rainbow" or animal.mutation == "Celestial" then
+			local col: Color3 = GameConfig.RARITY_COLORS[crate.rarity] or Color3.fromRGB(186, 128, 255)
+			local hex = string.format("#%02X%02X%02X", math.round(col.R * 255), math.round(col.G * 255), math.round(col.B * 255))
+			Remotes.Get("ServerChatAnnounce"):FireAllClients({
+				text = string.format(
+					"[🌟 HATCH] %s just hatched a %s%s (%s • 1 in %s)!",
+					player.DisplayName,
+					mutText,
+					specName,
+					string.upper(crate.rarity),
+					FormatUtil.Number(oddsDenom)
+				),
+				colorHex = hex,
+				kind = "Hatch",
+			})
+		end
+		if autoSoldValue then
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("💰 Auto-Sold [%s] %s for +$%s!", crate.rarity, specName, FormatUtil.Number(autoSoldValue)),
+				Color3.fromRGB(255, 214, 72)
+			)
+		else
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("Hatched %s%s (%.2fx Size | %.1fkg)!", mutText, specName, animal.sizeRatio, animal.weightKg),
+				GameConfig.RARITY_COLORS[crate.rarity] or Color3.fromRGB(84, 245, 148)
+			)
+		end
+		if onHatchCallback then
+			onHatchCallback(player)
+		end
 	else
 		PlotService.BroadcastAllPlotsSync()
 		DataService.SyncProfile(player)

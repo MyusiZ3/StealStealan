@@ -20,6 +20,9 @@ local AdminService = require(Services.AdminService)
 local OwnerBalanceService = require(Services.OwnerBalanceService)
 local AnalyticsTracker = require(Services.AnalyticsTracker)
 local LeaderboardService = require(Services.LeaderboardService)
+local PromoCodeService = require(Services.PromoCodeService)
+local MissionService = require(Services.MissionService)
+local MissionConfig = require(ReplicatedStorage.Config.MissionConfig)
 
 local PoacherAISystem = require(Systems.PoacherAISystem)
 local LassoRescueSystem = require(Systems.LassoRescueSystem)
@@ -53,6 +56,11 @@ PassManager.RegisterRewardCallbacks({
 })
 EconomyService.Init()
 AdminService.Init()
+PromoCodeService.Init()
+MissionService.Init()
+PlotService.RegisterOnHatchCallback(function(p)
+	MissionService.RecordProgress(p, "hatch", 1)
+end)
 OwnerBalanceService.Init()
 LeaderboardService.Init()
 PoacherAISystem.Init()
@@ -86,6 +94,7 @@ local function onPlayerAdded(player: Player)
 	end
 	sessionStartTimes[player.UserId] = os.time()
 	PassManager.OnProfileLoaded(player)
+	MissionService.EnsureState(player)
 	AnalyticsTracker.LogOnboardingStep(player, 1, "JoinedExperience")
 	PlotService.AssignPlot(player)
 	PoacherAISystem.ResetShieldsForPlayer(player)
@@ -201,6 +210,17 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 	if type(newSettings.depthOfFieldEnabled) == "boolean" then profile.settings.depthOfFieldEnabled = newSettings.depthOfFieldEnabled end
 	if newSettings.graphicsQuality == "Low" or newSettings.graphicsQuality == "Medium" or newSettings.graphicsQuality == "High" then
 		profile.settings.graphicsQuality = newSettings.graphicsQuality
+	end
+	if type(newSettings.autoSellRarities) == "table" then
+		if type(profile.settings.autoSellRarities) ~= "table" then
+			profile.settings.autoSellRarities = {}
+		end
+		local map = profile.settings.autoSellRarities :: { [string]: boolean }
+		for rar, enabled in pairs(newSettings.autoSellRarities) do
+			if typeof(rar) == "string" and MissionConfig.IsAutoSellAllowedRarity(rar) and type(enabled) == "boolean" then
+				map[rar] = enabled
+			end
+		end
 	end
 	DataService.SyncProfile(player)
 end)
