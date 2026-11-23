@@ -581,6 +581,132 @@ local function buildCornerLanternPost(parent: Instance, worldPos: Vector3, pal: 
 	})
 end
 
+local TERRITORY_SIDE_RAILS: { [string]: boolean } = {
+	Left_RailTop = true,
+	Left_RailBot = true,
+	Right_RailTop = true,
+	Right_RailBot = true,
+}
+
+local TERRITORY_REAR_CORNERS: { [string]: boolean } = {
+	Left_Post_0 = true,
+	Left_StoneFoot_0 = true,
+	Left_LampCap_0 = true,
+	Left_Lantern_0 = true,
+	Right_Post_0 = true,
+	Right_StoneFoot_0 = true,
+	Right_LampCap_0 = true,
+	Right_Lantern_0 = true,
+}
+
+local function syncTerritoryFenceToPenDepth(plotModel: Model, plotCF: CFrame, zBack: number)
+	local plotIndex = tonumber(plotModel:GetAttribute("PlotIndex"))
+	if not plotIndex or plotIndex <= 0 then
+		local numStr = string.match(plotModel.Name, "^Plot_(%d+)$")
+		plotIndex = if numStr then tonumber(numStr) else nil
+	end
+	if not plotIndex or plotIndex <= 0 then
+		return
+	end
+
+	local gw = workspace:FindFirstChild("GameWorld")
+	local hub = if gw then gw:FindFirstChild("SanctuaryHub") else nil
+	local pfFolder = if hub then hub:FindFirstChild("PlotTerritoryFences") else nil
+	local fenceModel = if pfFolder then pfFolder:FindFirstChild("PlotFence_" .. tostring(plotIndex)) else nil
+	if not fenceModel then
+		return
+	end
+
+	local frontZ = -31.2
+	local baseBackZ = 31.2
+	local targetBackZ = math.max(baseBackZ, zBack - 0.3)
+
+	-- Clean old dynamically added intermediate extension posts
+	local oldExt = fenceModel:FindFirstChild("DynamicExtPosts")
+	if oldExt then
+		oldExt:Destroy()
+	end
+
+	-- Update existing rails (stretch seamlessly to targetBackZ) and rear wing/corner parts (slide to targetBackZ)
+	for _, ch in ipairs(fenceModel:GetChildren()) do
+		if ch:IsA("BasePart") then
+			local n = ch.Name
+			if TERRITORY_SIDE_RAILS[n] then
+				local relCF = plotCF:ToObjectSpace(ch.CFrame)
+				local rotOnly = relCF - relCF.Position
+				local newLen = targetBackZ - frontZ
+				local midZ = (frontZ + targetBackZ) * 0.5
+				ch.Size = Vector3.new(ch.Size.X, ch.Size.Y, newLen)
+				ch.CFrame = plotCF * CFrame.new(relCF.Position.X, relCF.Position.Y, midZ) * rotOnly
+			elseif TERRITORY_REAR_CORNERS[n] or string.sub(n, 1, 6) == "RearL_" or string.sub(n, 1, 6) == "RearR_" then
+				local relCF = plotCF:ToObjectSpace(ch.CFrame)
+				local rotOnly = relCF - relCF.Position
+				ch.CFrame = plotCF * CFrame.new(relCF.Position.X, relCF.Position.Y, targetBackZ) * rotOnly
+			end
+		end
+	end
+
+	-- Add matching intermediate wooden fence posts, cobblestone feet & alternating warm lanterns along the extended span
+	if targetBackZ > baseBackZ + 0.5 then
+		local extFolder = Instance.new("Folder")
+		extFolder.Name = "DynamicExtPosts"
+		extFolder.Parent = fenceModel
+
+		local stepIdx = 0
+		local zPos = baseBackZ
+		while zPos <= targetBackZ - 3.9 do
+			for _, sideSign in ipairs({ -1, 1 }) do
+				local xPos = sideSign * 31.2
+				local tag = (if sideSign < 0 then "LeftExt_" else "RightExt_") .. tostring(stepIdx)
+				makePart({
+					name = tag .. "_StoneFoot",
+					size = Vector3.new(1.15, 0.65, 1.15),
+					cframe = plotCF * CFrame.new(xPos, 1.32, zPos),
+					color = Color3.fromRGB(154, 150, 144),
+					material = Enum.Material.Cobblestone,
+					canCollide = false,
+					canQuery = false,
+					parent = extFolder,
+				})
+				makePart({
+					name = tag .. "_Post",
+					size = Vector3.new(0.68, 3.10, 0.68),
+					cframe = plotCF * CFrame.new(xPos, 2.55, zPos),
+					color = Color3.fromRGB(108, 64, 34),
+					material = Enum.Material.Wood,
+					canCollide = false,
+					canQuery = false,
+					parent = extFolder,
+				})
+				if stepIdx % 2 == 0 then
+					makePart({
+						name = tag .. "_LampCap",
+						size = Vector3.new(1.05, 0.30, 1.05),
+						cframe = plotCF * CFrame.new(xPos, 4.20, zPos),
+						color = Color3.fromRGB(72, 42, 24),
+						material = Enum.Material.SmoothPlastic,
+						canCollide = false,
+						canQuery = false,
+						parent = extFolder,
+					})
+					makePart({
+						name = tag .. "_Lantern",
+						size = Vector3.new(0.70, 0.72, 0.70),
+						cframe = plotCF * CFrame.new(xPos, 4.70, zPos),
+						color = Color3.fromRGB(255, 212, 92),
+						material = Enum.Material.Neon,
+						canCollide = false,
+						canQuery = false,
+						parent = extFolder,
+					})
+				end
+			end
+			stepIdx += 1
+			zPos += 7.8
+		end
+	end
+end
+
 function PlotVisualBuilder.BuildPenFences(plotModel: Model, plotCF: CFrame, penLevel: number)
 	-- Clear old fence container & legacy single-part fences
 	local old = plotModel:FindFirstChild("PenFenceVisuals")
@@ -764,6 +890,8 @@ function PlotVisualBuilder.BuildPenFences(plotModel: Model, plotCF: CFrame, penL
 			d.CanQuery = false
 		end
 	end
+
+	syncTerritoryFenceToPenDepth(plotModel, plotCF, zBack)
 
 	plotModel:SetAttribute("AppliedPenTier", tier)
 	plotModel:SetAttribute("AppliedPenLevel", lv)
