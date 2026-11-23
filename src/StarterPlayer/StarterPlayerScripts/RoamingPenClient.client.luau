@@ -456,13 +456,13 @@ local function rebuildEntities(forceReset: boolean?)
 							bb.MaxDistance = 75
 							bb.Parent = cRoot
 
-							-- Clean 2-line floating text (Image 11 style: Crate Name + Rarity/Status, NO dark box!)
+							-- Clean 2-line floating text (Rarity + Hatch Status, NO long crate name)
 							local topLbl = Instance.new("TextLabel")
 							topLbl.Size = UDim2.new(1, -4, 0.48, 0)
 							topLbl.Position = UDim2.fromOffset(2, 2)
 							topLbl.BackgroundTransparency = 1
 							local mergePrefix = if crate.originSource == "Merge" then "⚡ MERGED " else ""
-							topLbl.Text = string.format("%s%s (%s)", mergePrefix, crateTitle, crate.rarity)
+							topLbl.Text = mergePrefix .. tostring(crate.rarity)
 							topLbl.TextColor3 = if crate.originSource == "Merge" then Color3.fromRGB(118, 240, 255) else rarityCol
 							topLbl.Font = Enum.Font.FredokaOne
 							topLbl.TextScaled = true

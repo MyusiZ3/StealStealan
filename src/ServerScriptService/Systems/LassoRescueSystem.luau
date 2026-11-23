@@ -328,35 +328,20 @@ local function spawnCrateAt(
 	model:SetAttribute("Mutation", "None")
 	model:PivotTo(CFrame.new(spawnPos))
 
-	-- Clean 2-Line Floating Crate Label (Crate Name + Rarity only; mutation is revealed on hatch)
+	-- Clean 1-Line Floating Rarity Label (Common, Epic, Mythic, etc.; mutation is revealed on hatch)
 	local root = model.PrimaryPart :: BasePart
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(195, 54)
-	bb.StudsOffset = Vector3.new(0, 4.4 * sizeScale + 1.1, 0)
+	bb.Size = UDim2.fromOffset(175, 34)
+	bb.StudsOffset = Vector3.new(0, 4.4 * sizeScale + 0.9, 0)
 	bb.MaxDistance = if GameConfig.IsCosmicOrAbove(rarity) then 135 else 85
 	if GameConfig.IsCosmicOrAbove(rarity) then
 		bb:SetAttribute("CosmicRarity", rarity)
 	end
 	bb.Parent = root
 
-	local lbl = Instance.new("TextLabel")
-	lbl.Name = "CrateTitleLabel"
-	lbl.Size = UDim2.fromScale(1, 0.52)
-	lbl.BackgroundTransparency = 1
-	lbl.Text = crateTitle
-	lbl.TextColor3 = Color3.new(1, 1, 1)
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextScaled = true
-	lbl.Parent = bb
-	local lblStroke = Instance.new("UIStroke")
-	lblStroke.Thickness = 2.6
-	lblStroke.Color = Color3.fromRGB(10, 12, 16)
-	lblStroke.Parent = lbl
-
 	local rarityLbl = Instance.new("TextLabel")
 	rarityLbl.Name = "RarityLabel"
-	rarityLbl.Size = UDim2.fromScale(1, 0.44)
-	rarityLbl.Position = UDim2.fromScale(0, 0.52)
+	rarityLbl.Size = UDim2.fromScale(1, 1)
 	rarityLbl.BackgroundTransparency = 1
 	rarityLbl.Text = rarity
 	rarityLbl.TextColor3 = GameConfig.RARITY_COLORS[rarity] or Color3.new(1, 1, 1)
@@ -364,7 +349,7 @@ local function spawnCrateAt(
 	rarityLbl.TextScaled = true
 	rarityLbl.Parent = bb
 	local rarStroke = Instance.new("UIStroke")
-	rarStroke.Thickness = 2.4
+	rarStroke.Thickness = 2.6
 	rarStroke.Color = Color3.fromRGB(10, 12, 16)
 	rarStroke.Parent = rarityLbl
 
@@ -404,7 +389,7 @@ local function spawnCrateAt(
 		progress = 0,
 		spawnPos = spawnPos,
 		model = model,
-		billboardLabel = lbl,
+		billboardLabel = rarityLbl,
 		lassoPrompt = prompt,
 		grabPrompt = grabPrompt,
 		pullers = {},
@@ -1295,8 +1280,8 @@ function LassoRescueSystem.Init()
 				crate.model:PivotTo(CFrame.new(crate.spawnPos))
 				crate.lassoPrompt.Enabled = true
 				crate.grabPrompt.Enabled = false
-				crate.billboardLabel.Text = crate.crateTitle
-				crate.billboardLabel.TextColor3 = Color3.new(1, 1, 1)
+				crate.billboardLabel.Text = crate.rarity
+				crate.billboardLabel.TextColor3 = GameConfig.RARITY_COLORS[crate.rarity] or Color3.new(1, 1, 1)
 			elseif not crate.isTaken and not crate.isExtracted then
 				local totalPower = 0
 				local pullerCount = 0
