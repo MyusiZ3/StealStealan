@@ -21,7 +21,9 @@ local PassManager = {}
 local ownershipCache: { [number]: { [string]: boolean } } = {}
 local serverLuckBoostExpiresAt = 0
 local lastBoostActiveFlags: { [number]: { [string]: boolean } } = {}
-local pendingPurchaseIntent: { [number]: { prodKey: string, productId: number, at: number } } = {}
+-- Keyed per-user AND per-productId so a receipt for priceTier A can NEVER grant an item from priceTier B
+local pendingPurchaseIntent: { [number]: { [number]: { prodKey: string, at: number } } } = {}
+local lastPromptAt: { [number]: number } = {}
 
 local rewardCallbacks: {
 	addCrateToInventory: ((Player, string, Types.AnimalRarity, string, number?, { customSizeRatio: number?, customMutation: Types.AnimalMutation?, originSource: Types.ItemOriginSource? }?) -> string?)?,
@@ -228,7 +230,11 @@ function PassManager.OwnsPass(player: Player, passKey: string): boolean
 		return false
 	end
 	local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, userId, def.id)
-	local result = ok and owns == true
+	if not ok then
+		-- Do not cache transient MarketplaceService lookup errors; allow retry on next check
+		return false
+	end
+	local result = owns == true
 	ownershipCache[userId][passKey] = result
 	return result
 end
@@ -316,17 +322,32 @@ local function grantProductByKey(player: Player, profile: Types.PlayerProfileSch
 	end
 
 	-- 1. Progressive Treadmill Speed Ladder (2x -> 4x -> 6x -> 12x -> 20x -> 32x)
+	-- Strict anti-skip & anti-cheap-repeat:
+	-- - Cannot exceed exact targetTier (prevents repeating Tier_2 to reach Tier 2+)
+	-- - Cannot jump past curTier + 1 (prevents client-side direct PromptProductPurchase skipping earlier tiers)
 	if type(def.speedLadderTier) == "number" then
 		local curTier = math.clamp(math.floor(tonumber(profile.speedLadderTier) or 0), 0, #MonetizationConfig.SPEED_LADDER)
-		local nextTier = math.clamp(math.max(curTier + 1, math.floor(def.speedLadderTier)), 1, #MonetizationConfig.SPEED_LADDER)
-		profile.speedLadderTier = nextTier
-		player:SetAttribute("SpeedLadderTier", nextTier)
-		local mult = MonetizationConfig.GetSpeedLadderMultiplier(nextTier)
-		Remotes.Get("NotifyClient"):FireClient(
-			player,
-			string.format("⚡ TREADMILL SPEED UPGRADED TO %dx PERMANENTLY!", mult),
-			Color3.fromRGB(84, 245, 255)
-		)
+		local targetTier = math.clamp(math.floor(def.speedLadderTier), 1, #MonetizationConfig.SPEED_LADDER)
+		if curTier < targetTier then
+			local newTier = math.min(targetTier, curTier + 1)
+			profile.speedLadderTier = newTier
+			player:SetAttribute("SpeedLadderTier", newTier)
+			local mult = MonetizationConfig.GetSpeedLadderMultiplier(newTier)
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("⚡ TREADMILL SPEED UPGRADED TO %dx PERMANENTLY!", mult),
+				Color3.fromRGB(84, 245, 255)
+			)
+		else
+			-- Player already owned this tier (e.g. duplicate purchase): give fair scaled Cash compensation
+			local compCash = MonetizationConfig.ComputeCashPackAmount(15000 * targetTier, profile.rebirths, profile.penUpgradeLevel)
+			profile.coins += compCash
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("Tier already owned — granted +$%s Cash bonus!", FormatUtil.Number(compCash)),
+				Color3.fromRGB(255, 214, 72)
+			)
+		end
 		return true
 	end
 
@@ -726,8 +747,27 @@ function PassManager.Init()
 		end
 	end)
 
+	local function recordPurchaseIntent(userId: number, prodId: number, prodKey: string, prof: Types.PlayerProfileSchema?)
+		if not pendingPurchaseIntent[userId] then
+			pendingPurchaseIntent[userId] = {}
+		end
+		pendingPurchaseIntent[userId][prodId] = { prodKey = prodKey, at = os.clock() }
+		if prof then
+			prof.lastPendingProductKey = prodKey
+		end
+	end
+
+	local function checkPromptDebounce(player: Player): boolean
+		local nowClk = os.clock()
+		if nowClk - (lastPromptAt[player.UserId] or 0) < 0.45 then
+			return false
+		end
+		lastPromptAt[player.UserId] = nowClk
+		return true
+	end
+
 	Remotes.Get("PromptGamePass").OnServerEvent:Connect(function(player, passKey)
-		if typeof(passKey) ~= "string" then
+		if typeof(passKey) ~= "string" or not checkPromptDebounce(player) then
 			return
 		end
 		local def = (MonetizationConfig.GAME_PASSES :: any)[passKey]
@@ -735,7 +775,7 @@ function PassManager.Init()
 			Remotes.Get("NotifyClient"):FireClient(player, "Unknown Game Pass!", Color3.fromRGB(255, 86, 86))
 			return
 		end
-		if def.id == 0 then
+		if type(def.id) ~= "number" or def.id <= 0 then
 			Remotes.Get("NotifyClient"):FireClient(player, string.format("Purchase Unavailable: %s (Robux Pass ID not configured yet)", def.name), Color3.fromRGB(255, 112, 92))
 			return
 		end
@@ -752,7 +792,7 @@ function PassManager.Init()
 	end)
 
 	Remotes.Get("PromptProduct").OnServerEvent:Connect(function(player, prodKey)
-		if typeof(prodKey) ~= "string" then
+		if typeof(prodKey) ~= "string" or not checkPromptDebounce(player) then
 			return
 		end
 		local prof = DataService.GetProfile(player)
@@ -762,7 +802,7 @@ function PassManager.Init()
 				Remotes.Get("NotifyClient"):FireClient(player, "You already own this Trail!", Color3.fromRGB(255, 198, 62))
 				return
 			end
-			if (trailDef.passId or 0) ~= 0 then
+			if (trailDef.passId or 0) > 0 then
 				local ok = pcall(function()
 					MarketplaceService:PromptGamePassPurchase(player, trailDef.passId)
 				end)
@@ -772,12 +812,11 @@ function PassManager.Init()
 				return
 			end
 			local resolvedId = MonetizationConfig.ResolveProductId(prodKey)
-			if resolvedId == 0 then
+			if resolvedId <= 0 then
 				Remotes.Get("NotifyClient"):FireClient(player, string.format("Purchase Unavailable: %s (Configure %s ID in MonetizationConfig)", prodKey, tostring(trailDef.priceTier or prodKey)), Color3.fromRGB(255, 112, 92))
 				return
 			end
-			pendingPurchaseIntent[player.UserId] = { prodKey = prodKey, productId = resolvedId, at = os.clock() }
-			if prof then prof.lastPendingProductKey = prodKey end
+			recordPurchaseIntent(player.UserId, resolvedId, prodKey, prof)
 			local ok = pcall(function()
 				MarketplaceService:PromptProductPurchase(player, resolvedId)
 			end)
@@ -827,7 +866,7 @@ function PassManager.Init()
 			end
 		end
 		local resolvedId = MonetizationConfig.ResolveProductId(prodKey)
-		if resolvedId == 0 then
+		if resolvedId <= 0 then
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
 				string.format("Purchase Unavailable: %s (Set %s Robux ID in MonetizationConfig)", def.name, tostring(def.priceTier or prodKey)),
@@ -835,10 +874,7 @@ function PassManager.Init()
 			)
 			return
 		end
-		pendingPurchaseIntent[player.UserId] = { prodKey = prodKey, productId = resolvedId, at = os.clock() }
-		if prof then
-			prof.lastPendingProductKey = prodKey
-		end
+		recordPurchaseIntent(player.UserId, resolvedId, prodKey, prof)
 		local ok = pcall(function()
 			MarketplaceService:PromptProductPurchase(player, resolvedId)
 		end)
@@ -848,14 +884,18 @@ function PassManager.Init()
 	end)
 
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
-		if not purchased then
-			Remotes.Get("NotifyClient"):FireClient(player, "Robux purchase cancelled or not completed.", Color3.fromRGB(255, 168, 82))
+		if not purchased or type(passId) ~= "number" or passId <= 0 then
+			if not purchased then
+				Remotes.Get("NotifyClient"):FireClient(player, "Robux purchase cancelled or not completed.", Color3.fromRGB(255, 168, 82))
+			end
 			return
 		end
 		ownershipCache[player.UserId] = ownershipCache[player.UserId] or {}
+		local matchedAny = false
 		for key, def in pairs(MonetizationConfig.GAME_PASSES) do
-			if def.id == passId then
+			if type(def.id) == "number" and def.id > 0 and def.id == passId then
 				ownershipCache[player.UserId][key] = true
+				matchedAny = true
 				syncPassAttributes(player)
 				if rewardCallbacks.refreshPlotVisuals then
 					rewardCallbacks.refreshPlotVisuals(player)
@@ -866,20 +906,25 @@ function PassManager.Init()
 		local prof = DataService.GetProfile(player)
 		if prof and MonetizationConfig.TRAIL_PRODUCTS then
 			for _, tDef in pairs(MonetizationConfig.TRAIL_PRODUCTS :: any) do
-				if tDef.passId and tDef.passId == passId then
+				if type(tDef.passId) == "number" and tDef.passId > 0 and tDef.passId == passId then
 					prof.ownedTrails[tDef.trailId] = true
 					prof.equippedTrail = tDef.trailId
+					matchedAny = true
 					Remotes.Get("NotifyClient"):FireClient(player, "Unlocked Trail: " .. tDef.trailId .. "!", Color3.fromRGB(0, 224, 255))
 				end
 			end
 		end
-		DataService.SyncProfile(player)
+		if matchedAny then
+			DataService.SyncProfile(player)
+		end
 	end)
 
 	pcall(function()
-		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _productId, isPurchased)
+		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, productId, isPurchased)
 			if not isPurchased then
-				pendingPurchaseIntent[userId] = nil
+				if pendingPurchaseIntent[userId] then
+					pendingPurchaseIntent[userId][productId] = nil
+				end
 				local p = Players:GetPlayerByUserId(userId)
 				if p then
 					Remotes.Get("NotifyClient"):FireClient(p, "Robux purchase cancelled or not completed.", Color3.fromRGB(255, 168, 82))
@@ -898,6 +943,12 @@ function PassManager.Init()
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 
+		local prodId = receiptInfo.ProductId
+		if type(prodId) ~= "number" or prodId <= 0 then
+			warn("[PassManager] Rejected invalid ProductId in receipt:", tostring(prodId))
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+
 		local purchaseId = tostring(receiptInfo.PurchaseId or "")
 		-- Idempotency guard: never grant the same PurchaseId twice across retries/crashes
 		if purchaseId ~= "" and DataService.HasProcessedReceipt(profile, purchaseId) then
@@ -905,42 +956,50 @@ function PassManager.Init()
 			return if persisted then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 
-		local prodId = receiptInfo.ProductId
 		local targetKey: string? = nil
 
 		-- Step 1: Check dedicated per-product IDs first (if developer assigned custom IDs)
 		for key, def in pairs(MonetizationConfig.DEVELOPER_PRODUCTS :: any) do
-			if type(def.id) == "number" and def.id ~= 0 and def.id == prodId then
+			if type(def.id) == "number" and def.id > 0 and def.id == prodId then
 				targetKey = key
 				break
 			end
 		end
 		if not targetKey and MonetizationConfig.TRAIL_PRODUCTS then
 			for key, tDef in pairs(MonetizationConfig.TRAIL_PRODUCTS :: any) do
-				if type(tDef.id) == "number" and tDef.id ~= 0 and tDef.id == prodId then
+				if type(tDef.id) == "number" and tDef.id > 0 and tDef.id == prodId then
 					targetKey = key
 					break
 				end
 			end
 		end
 
-		-- Step 2: Check Shared Price-Tier Developer Products via verified pendingPurchaseIntent
+		-- Step 2: Check Shared Price-Tier Developer Products with STRICT priceTier verification
 		if not targetKey then
 			local matchedTierKey: string? = nil
 			local matchedTierDef: any = nil
 			for tierKey, tierDef in pairs(MonetizationConfig.PRICE_TIER_PRODUCTS :: any) do
-				if type(tierDef.id) == "number" and tierDef.id ~= 0 and tierDef.id == prodId then
+				if type(tierDef.id) == "number" and tierDef.id > 0 and tierDef.id == prodId then
 					matchedTierKey = tierKey
 					matchedTierDef = tierDef
 					break
 				end
 			end
 			if matchedTierKey and matchedTierDef then
-				local intent = pendingPurchaseIntent[player.UserId]
-				if intent and intent.productId == prodId and (os.clock() - intent.at) < 300 then
-					targetKey = intent.prodKey
-					pendingPurchaseIntent[player.UserId] = nil
-				elseif type(profile.lastPendingProductKey) == "string" and profile.lastPendingProductKey ~= "" then
+				local userIntents = pendingPurchaseIntent[player.UserId]
+				local intent = if userIntents then userIntents[prodId] else nil
+				if intent and (os.clock() - intent.at) < 300 then
+					-- Strict cross-tier check: intent key MUST belong to THIS exact priceTier!
+					local intentDef = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[intent.prodKey]
+						or (MonetizationConfig.TRAIL_PRODUCTS :: any)[intent.prodKey]
+					if intentDef and intentDef.priceTier == matchedTierKey then
+						targetKey = intent.prodKey
+					end
+					if userIntents then
+						userIntents[prodId] = nil
+					end
+				end
+				if not targetKey and type(profile.lastPendingProductKey) == "string" and profile.lastPendingProductKey ~= "" then
 					local savedDef = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[profile.lastPendingProductKey]
 						or (MonetizationConfig.TRAIL_PRODUCTS :: any)[profile.lastPendingProductKey]
 					if savedDef and savedDef.priceTier == matchedTierKey then
@@ -953,10 +1012,17 @@ function PassManager.Init()
 			end
 		end
 
-		if targetKey then
-			grantProductByKey(player, profile, targetKey)
-			profile.lastPendingProductKey = nil
+		if not targetKey then
+			warn(string.format("[PassManager] Unrecognized ProductId=%d for userId=%d — returning NotProcessedYet to protect buyer!", prodId, receiptInfo.PlayerId))
+			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
+
+		local granted = grantProductByKey(player, profile, targetKey)
+		if not granted then
+			warn(string.format("[PassManager] Failed to grant prodKey=%s for userId=%d — returning NotProcessedYet!", targetKey, receiptInfo.PlayerId))
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+		profile.lastPendingProductKey = nil
 
 		if purchaseId ~= "" then
 			DataService.MarkReceiptProcessed(profile, purchaseId)
@@ -973,6 +1039,7 @@ function PassManager.Init()
 		ownershipCache[player.UserId] = nil
 		lastBoostActiveFlags[player.UserId] = nil
 		pendingPurchaseIntent[player.UserId] = nil
+		lastPromptAt[player.UserId] = nil
 	end)
 end
 

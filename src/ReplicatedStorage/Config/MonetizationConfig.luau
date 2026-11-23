@@ -27,14 +27,14 @@ local MonetizationConfig = {
 	-- Any item below with id = 0 automatically routes through its matching priceTier.
 	-- =========================================================================
 	PRICE_TIER_PRODUCTS = {
-		Tier_2 = { id = 0, priceRobux = 2, fallbackKey = "SpeedTier1" },
-		Tier_6 = { id = 0, priceRobux = 6, fallbackKey = "SpeedTier2" },
-		Tier_9 = { id = 0, priceRobux = 9, fallbackKey = "SpeedTier3" },
-		Tier_22 = { id = 0, priceRobux = 22, fallbackKey = "CashPotion15m" },
-		Tier_45 = { id = 0, priceRobux = 45, fallbackKey = "CashPct20" },
-		Tier_79 = { id = 0, priceRobux = 79, fallbackKey = "CashPct40" },
-		Tier_149 = { id = 0, priceRobux = 149, fallbackKey = "CashPct100" },
-		Tier_299 = { id = 0, priceRobux = 299, fallbackKey = "CashPct225" },
+		Tier_2 = { id = 3735186853, priceRobux = 2, fallbackKey = "SpeedTier1" },
+		Tier_6 = { id = 3735187661, priceRobux = 6, fallbackKey = "SpeedTier2" },
+		Tier_9 = { id = 3735187700, priceRobux = 9, fallbackKey = "SpeedTier3" },
+		Tier_22 = { id = 3735187770, priceRobux = 22, fallbackKey = "CashPotion15m" },
+		Tier_45 = { id = 3735187813, priceRobux = 45, fallbackKey = "CashPct20" },
+		Tier_79 = { id = 3735187862, priceRobux = 79, fallbackKey = "CashPct40" },
+		Tier_149 = { id = 3735187912, priceRobux = 149, fallbackKey = "CashPct100" },
+		Tier_299 = { id = 3735187970, priceRobux = 299, fallbackKey = "CashPct225" },
 	},
 
 	-- =========================================================================
@@ -115,7 +115,7 @@ local MonetizationConfig = {
 	-- =========================================================================
 	GAME_PASSES = {
 		VIP = {
-			id = 0,
+			id = 2096935138,
 			name = "VIP Ranger Pass",
 			priceRobux = 299,
 			description = "+50% Cash, 1.5x Speed, Golden VIP Tag, Golden Rescue Jeep, & +1 Daily Lucky Cage!",
@@ -128,43 +128,43 @@ local MonetizationConfig = {
 			},
 		},
 		DoubleCash = {
-			id = 0,
+			id = 2092579352,
 			name = "2x Cash Income",
 			priceRobux = 249,
 			description = "Permanently doubles all Cash earned from your Zoo Pen animals!",
 		},
 		DoublePull = {
-			id = 0,
+			id = 2093887165,
 			name = "2x Lasso Pull Power",
 			priceRobux = 249,
 			description = "Doubles your Lasso Pull Power to extract buried crates twice as fast.",
 		},
 		DualTowHook = {
-			id = 0,
+			id = 2092369148,
 			name = "Dual Tow Hook (+1 Crate)",
 			priceRobux = 349,
 			description = "Carry up to 2 animal crates at the same time from any biome!",
 		},
 		PersonalLuck = {
-			id = 0,
+			id = 2094175246,
 			name = "2x Personal Luck & Mutation",
 			priceRobux = 299,
 			description = "Permanently 2x Mutation & Rare Pet Luck on every crate you hatch!",
 		},
 		AutoUnboxCollect = {
-			id = 0,
+			id = 2094103221,
 			name = "Auto-Unbox & Collect",
 			priceRobux = 149,
 			description = "Automatically collects zoo pen coins and opens finished crates.",
 		},
 		ExtraZooCapacity = {
-			id = 0,
+			id = 2092975215,
 			name = "Extra Pen Capacity (+5 Pets)",
 			priceRobux = 199,
 			description = "Increases max roaming pen capacity from 20 to 25 and +50 backpack slots.",
 		},
 		StealthCloak = {
-			id = 0,
+			id = 2092741240,
 			name = "Ranger Stealth Cloak",
 			priceRobux = 249,
 			description = "Cuts Poacher tackle stun & knockback in half with extra escape immunity!",
