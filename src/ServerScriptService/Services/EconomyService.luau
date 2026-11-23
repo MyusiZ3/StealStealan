@@ -401,9 +401,10 @@ function EconomyService.Init()
 			return
 		end
 		profile.rebirths += 1
-		-- Rebirth resets BOTH wallet coins AND unclaimed Pen Collector cash (preserves Speed, Pets, Crates, Tools, and Upgrades!)
+		-- Rebirth resets wallet coins, unclaimed Pen Collector cash, AND Treadmill level back to Lv.1 (preserves Speed, Pets, Crates, Tools, and Pen Capacity!)
 		profile.coins = 0
 		profile.unclaimedPenCoins = 0
+		profile.treadmillLevel = 1
 		player:SetAttribute("Coins", 0)
 		player:SetAttribute("Rebirths", profile.rebirths)
 		PlotService.RefreshPlotBoardVisuals(player)
@@ -417,7 +418,7 @@ function EconomyService.Init()
 		})
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
-			string.format("REBIRTH %d COMPLETE! Only Coins reset — Permanent +%d%% Cash Bonus!", profile.rebirths, profile.rebirths * 75),
+			string.format("REBIRTH %d COMPLETE! Coins & Treadmill reset — Permanent +%d%% Cash Bonus!", profile.rebirths, profile.rebirths * 75),
 			Color3.fromRGB(255, 86, 178)
 		)
 	end)
