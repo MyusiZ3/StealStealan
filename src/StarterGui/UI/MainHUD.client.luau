@@ -85,9 +85,9 @@ pcall(function()
 			if sender then
 				local title = tostring(sender:GetAttribute("AdminTitle") or "")
 				if title == "Owner" then
-					props.PrefixText = "<font color='#FFC638'><b>[OWNER]</b></font> " .. message.PrefixText
+					props.PrefixText = "<font color='#FF6B35'><b>[</b></font><font color='#FFD54F'><b>👑 OWNER</b></font><font color='#FF6B35'><b>]</b></font> " .. message.PrefixText
 				elseif title == "Admin" then
-					props.PrefixText = "<font color='#FF4E80'><b>[ADMIN]</b></font> " .. message.PrefixText
+					props.PrefixText = "<font color='#FF4E80'><b>[🛡️ ADMIN]</b></font> " .. message.PrefixText
 				elseif sender:GetAttribute("OwnsPass_VIP") == true then
 					props.PrefixText = "<font color='#FFD54F'><b>[👑 VIP RANGER]</b></font> " .. message.PrefixText
 				end
@@ -126,7 +126,7 @@ Remotes.Get("ServerChatAnnounce").OnClientEvent:Connect(function(payload)
 	end
 end)
 
--- Smooth client-side golden gleam animation for overhead VIP RANGER titles (zero server cost)
+-- Smooth client-side overhead animations: VIP Gold Shimmer + Exclusive Owner Sliced-Image Flipbook & Imperial Aura (zero server cost)
 do
 	local shimmerAcc = 0
 	RunService.Heartbeat:Connect(function(dt)
@@ -135,16 +135,63 @@ do
 			return
 		end
 		shimmerAcc = 0
-		local tagged = CollectionService:GetTagged("VipGoldShimmer")
-		if #tagged == 0 then
-			return
+		local now = os.clock()
+
+		local vipTagged = CollectionService:GetTagged("VipGoldShimmer")
+		if #vipTagged > 0 then
+			local cycle = now % 2.8
+			local offsetX = if cycle < 1.2 then (-0.85 + (cycle / 1.2) * 1.7) else -0.85
+			local vec = Vector2.new(offsetX, 0)
+			for _, inst in ipairs(vipTagged) do
+				if inst:IsA("UIGradient") then
+					inst.Offset = vec
+				end
+			end
 		end
-		local cycle = os.clock() % 2.8
-		local offsetX = if cycle < 1.2 then (-0.85 + (cycle / 1.2) * 1.7) else -0.85
-		local vec = Vector2.new(offsetX, 0)
-		for _, inst in ipairs(tagged) do
-			if inst:IsA("UIGradient") then
-				inst.Offset = vec
+
+		local flipTagged = CollectionService:GetTagged("OwnerFlipbook")
+		if #flipTagged > 0 then
+			for _, inst in ipairs(flipTagged) do
+				if inst:IsA("ImageLabel") then
+					local cols = math.max(1, tonumber(inst:GetAttribute("FlipCols")) or 4)
+					local total = math.max(1, tonumber(inst:GetAttribute("FlipFrames")) or 16)
+					local cell = math.max(16, tonumber(inst:GetAttribute("FlipCell")) or 256)
+					local fps = math.max(1, tonumber(inst:GetAttribute("FlipFPS")) or 16)
+					local idx = math.floor(now * fps) % total
+					local col = idx % cols
+					local row = math.floor(idx / cols)
+					inst.ImageRectOffset = Vector2.new(col * cell, row * cell)
+				end
+			end
+		end
+
+		local ownerGradTagged = CollectionService:GetTagged("OwnerImperialShimmer")
+		if #ownerGradTagged > 0 then
+			local cycle = now % 2.0
+			local offsetX = -0.9 + (cycle / 2.0) * 1.8
+			local rot = 16 + math.sin(now * 2.4) * 7
+			local vec = Vector2.new(offsetX, 0)
+			for _, inst in ipairs(ownerGradTagged) do
+				if inst:IsA("UIGradient") then
+					inst.Offset = vec
+					inst.Rotation = rot
+				end
+			end
+		end
+
+		local pulseTagged = CollectionService:GetTagged("OwnerTitlePulse")
+		if #pulseTagged > 0 then
+			local wave = 0.5 + 0.5 * math.sin(now * 4.2)
+			local tTrans = 0.34 + (1 - wave) * 0.30
+			local sTrans = 0.36 + (1 - wave) * 0.32
+			for _, inst in ipairs(pulseTagged) do
+				if inst:IsA("TextLabel") then
+					inst.TextTransparency = tTrans
+					local st = inst:FindFirstChildOfClass("UIStroke")
+					if st then
+						st.Transparency = sTrans
+					end
+				end
 			end
 		end
 	end)

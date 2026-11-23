@@ -231,6 +231,8 @@ local function applyInvisibilityToCharacter(player: Player, isInvisible: boolean
 			d.Transparency = if isInvisible then 1 else (tonumber(d:GetAttribute("_AdminOrigTrans")) or 0)
 		elseif d:IsA("BillboardGui") and d.Name == "AdminRoleTag" then
 			d.Enabled = not isInvisible
+		elseif d:IsA("ParticleEmitter") and d.Name == "OwnerTitleParticles" then
+			d.Enabled = not isInvisible
 		end
 	end
 end
@@ -251,15 +253,35 @@ local function createVipShimmerGradient(parent: GuiObject): UIGradient
 	return grad
 end
 
+local function createOwnerImperialGradient(parent: GuiObject): UIGradient
+	local grad = Instance.new("UIGradient")
+	grad.Name = "OwnerImperialShimmer"
+	grad.Rotation = 16
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 136, 24)),
+		ColorSequenceKeypoint.new(0.24, Color3.fromRGB(255, 214, 62)),
+		ColorSequenceKeypoint.new(0.46, Color3.fromRGB(255, 255, 232)),
+		ColorSequenceKeypoint.new(0.54, Color3.fromRGB(255, 255, 232)),
+		ColorSequenceKeypoint.new(0.76, Color3.fromRGB(255, 184, 38)),
+		ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 92, 54)),
+	})
+	grad.Parent = parent
+	CollectionService:AddTag(grad, "OwnerImperialShimmer")
+	return grad
+end
+
 function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	local char = character or player.Character
 	if not char or not char.Parent then return end
 
 	local oldTag = char:FindFirstChild("AdminRoleTag", true)
 	if oldTag then oldTag:Destroy() end
+	local oldParticles = char:FindFirstChild("OwnerTitleParticles", true)
+	if oldParticles then oldParticles:Destroy() end
 
 	local rec = verifiedRoles[player.UserId] or refreshRoleCacheForPlayer(player)
 	local isAdmin = rec.rank >= 2 and rec.title ~= ""
+	local isOwner = rec.rank >= 3 or rec.title == "Owner"
 	local ownsVip = PassManager.OwnsPass(player, "VIP")
 	if not isAdmin and not ownsVip then
 		return
@@ -270,12 +292,165 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "AdminRoleTag"
-	bb.MaxDistance = 95
+	bb.MaxDistance = if isOwner then 125 else 95
 	bb.AlwaysOnTop = false
+	bb.LightInfluence = 0
 	bb.Adornee = head
 	bb.Parent = head
 
-	if isAdmin then
+	if isOwner then
+		-- Exclusive Imperial Owner Showcase: Sliced-Image 16-Frame Animated Aura + Floating Animated Crown + Shimmer Text + Subtle 3D Sparks
+		local ownerMeta = AdminConfig.TITLES.Owner
+		bb.Size = UDim2.fromOffset(296, 132)
+		bb.StudsOffset = Vector3.new(0, 3.65, 0)
+
+		-- Layer 1: 4x4 Sliced-Image Animated Royal Flame & Starlight Aura ("GIF" Flipbook)
+		local auraImg = Instance.new("ImageLabel")
+		auraImg.Name = "OwnerAuraFlipbook"
+		auraImg.AnchorPoint = Vector2.new(0.5, 0.5)
+		auraImg.Size = UDim2.new(1.0, 0, 0.72, 0)
+		auraImg.Position = UDim2.new(0.5, 0, 0.62, 0)
+		auraImg.BackgroundTransparency = 1
+		auraImg.Image = ownerMeta.auraSpritesheet
+		auraImg.ImageRectSize = Vector2.new(256, 256)
+		auraImg.ImageRectOffset = Vector2.new(0, 0)
+		auraImg.ScaleType = Enum.ScaleType.Stretch
+		auraImg.ZIndex = 1
+		auraImg.Parent = bb
+		auraImg:SetAttribute("FlipCols", 4)
+		auraImg:SetAttribute("FlipRows", 4)
+		auraImg:SetAttribute("FlipFrames", 16)
+		auraImg:SetAttribute("FlipCell", 256)
+		auraImg:SetAttribute("FlipFPS", 16)
+		CollectionService:AddTag(auraImg, "OwnerFlipbook")
+
+		-- Layer 2: 4x4 Sliced-Image Animated Floating Imperial Crown Crest ("GIF" Flipbook)
+		local crownImg = Instance.new("ImageLabel")
+		crownImg.Name = "OwnerCrownFlipbook"
+		crownImg.AnchorPoint = Vector2.new(0.5, 0.5)
+		crownImg.Size = UDim2.fromOffset(66, 66)
+		crownImg.Position = UDim2.new(0.5, 0, 0.24, 0)
+		crownImg.BackgroundTransparency = 1
+		crownImg.Image = ownerMeta.crownSpritesheet
+		crownImg.ImageRectSize = Vector2.new(256, 256)
+		crownImg.ImageRectOffset = Vector2.new(0, 0)
+		crownImg.ScaleType = Enum.ScaleType.Fit
+		crownImg.ZIndex = 6
+		crownImg.Parent = bb
+		crownImg:SetAttribute("FlipCols", 4)
+		crownImg:SetAttribute("FlipRows", 4)
+		crownImg:SetAttribute("FlipFrames", 16)
+		crownImg:SetAttribute("FlipCell", 256)
+		crownImg:SetAttribute("FlipFPS", 16)
+		CollectionService:AddTag(crownImg, "OwnerFlipbook")
+
+		-- Layer 3: Breathing Molten Back-Glow Shadow Text
+		local glowLbl = Instance.new("TextLabel")
+		glowLbl.Name = "OwnerTitleGlow"
+		glowLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		glowLbl.Size = UDim2.new(0.88, 0, 0.34, 0)
+		glowLbl.Position = UDim2.new(0.5, 0, 0.565, 0)
+		glowLbl.BackgroundTransparency = 1
+		glowLbl.Text = ownerMeta.badgeText
+		glowLbl.TextColor3 = Color3.fromRGB(255, 168, 36)
+		glowLbl.TextTransparency = 0.45
+		glowLbl.Font = Enum.Font.FredokaOne
+		glowLbl.TextScaled = true
+		glowLbl.ZIndex = 3
+		glowLbl.Parent = bb
+		local glowSt = Instance.new("UIStroke")
+		glowSt.Thickness = 5.5
+		glowSt.Color = Color3.fromRGB(255, 118, 28)
+		glowSt.Transparency = 0.48
+		glowSt.Parent = glowLbl
+		CollectionService:AddTag(glowLbl, "OwnerTitlePulse")
+
+		-- Layer 4: Crisp Foreground Imperial Shimmering Text
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "RoleTitleLabel"
+		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		lbl.Size = UDim2.new(0.84, 0, 0.31, 0)
+		lbl.Position = UDim2.new(0.5, 0, 0.565, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = ownerMeta.badgeText
+		lbl.TextColor3 = Color3.new(1, 1, 1)
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextScaled = true
+		lbl.ZIndex = 5
+		lbl.Parent = bb
+		local st = Instance.new("UIStroke")
+		st.Thickness = 3.6
+		st.Color = ownerMeta.strokeColor
+		st.Parent = lbl
+		createOwnerImperialGradient(lbl)
+
+		-- Layer 5: Tapered Glowing Gold-Crimson Accent Bar + Prestige Subtitle
+		local bar = Instance.new("Frame")
+		bar.Name = "OwnerAccentBar"
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Size = UDim2.new(0.68, 0, 0, 4)
+		bar.Position = UDim2.new(0.5, 0, 0.74, 0)
+		bar.BackgroundColor3 = Color3.new(1, 1, 1)
+		bar.BorderSizePixel = 0
+		bar.ZIndex = 5
+		bar.Parent = bb
+		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+		local barGrad = createOwnerImperialGradient(bar)
+		barGrad.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 1.0),
+			NumberSequenceKeypoint.new(0.18, 0.0),
+			NumberSequenceKeypoint.new(0.5, 0.0),
+			NumberSequenceKeypoint.new(0.82, 0.0),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+
+		local sub = Instance.new("TextLabel")
+		sub.Name = "OwnerSubTitleLabel"
+		sub.AnchorPoint = Vector2.new(0.5, 0.5)
+		sub.Size = UDim2.new(0.82, 0, 0.16, 0)
+		sub.Position = UDim2.new(0.5, 0, 0.855, 0)
+		sub.BackgroundTransparency = 1
+		sub.Text = if ownsVip then "★ CREATOR • VIP RANGER ★" else "★ CREATOR & SUPERADMIN ★"
+		sub.TextColor3 = Color3.fromRGB(255, 248, 210)
+		sub.Font = Enum.Font.FredokaOne
+		sub.TextScaled = true
+		sub.ZIndex = 5
+		sub.Parent = bb
+		local subSt = Instance.new("UIStroke")
+		subSt.Thickness = 2.2
+		subSt.Color = Color3.fromRGB(64, 12, 20)
+		subSt.Parent = sub
+		createVipShimmerGradient(sub)
+
+		-- Layer 6: Lightweight 3D Golden Starlight Halo Sparkles above Head (zero FPS impact)
+		local pEmit = Instance.new("ParticleEmitter")
+		pEmit.Name = "OwnerTitleParticles"
+		pEmit.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pEmit.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 248, 196)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 196, 48)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 78, 56)),
+		})
+		pEmit.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.05),
+			NumberSequenceKeypoint.new(0.28, 0.24),
+			NumberSequenceKeypoint.new(1.0, 0.0),
+		})
+		pEmit.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.1),
+			NumberSequenceKeypoint.new(0.75, 0.25),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		pEmit.LightEmission = 1
+		pEmit.LightInfluence = 0
+		pEmit.Rate = 7
+		pEmit.Lifetime = NumberRange.new(0.9, 1.45)
+		pEmit.Speed = NumberRange.new(1.2, 2.4)
+		pEmit.SpreadAngle = Vector2.new(50, 50)
+		pEmit.EmissionDirection = Enum.NormalId.Top
+		pEmit.RotSpeed = NumberRange.new(-90, 90)
+		pEmit.Parent = head
+	elseif isAdmin then
 		local titleMeta = (AdminConfig.TITLES :: any)[rec.title] or AdminConfig.TITLES.Admin
 		bb.Size = if ownsVip then UDim2.fromOffset(210, 52) else UDim2.fromOffset(170, 34)
 		bb.StudsOffset = if ownsVip then Vector3.new(0, 2.75, 0) else Vector3.new(0, 2.55, 0)

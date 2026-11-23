@@ -25,10 +25,12 @@ local AdminConfig = {
 		Owner = {
 			id = "Owner",
 			rank = 3,
-			badgeText = "👑 OWNER",
-			chatPrefix = "[OWNER]",
-			color = Color3.fromRGB(255, 198, 56),
-			strokeColor = Color3.fromRGB(92, 18, 22),
+			badgeText = "✦ OWNER ✦",
+			chatPrefix = "[👑 OWNER]",
+			color = Color3.fromRGB(255, 214, 72),
+			strokeColor = Color3.fromRGB(58, 10, 18),
+			auraSpritesheet = "rbxassetid://75185206423995",
+			crownSpritesheet = "rbxassetid://129734289796958",
 		},
 		Admin = {
 			id = "Admin",
