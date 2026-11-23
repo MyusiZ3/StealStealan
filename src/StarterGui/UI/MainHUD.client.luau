@@ -1233,38 +1233,29 @@ do
 	spPrice.ZIndex = 3
 	spPrice.Interactable = false
 
-	local activeSpeedPassKey = "DoubleSpeed"
+	local activeSpeedPassKey = "SpeedTier1"
 	local function refreshPromoPassCard()
 		local ownsVip = localPlayer:GetAttribute("OwnsPass_VIP") == true
 		topPromoCard.Visible = (not ownsVip) and (not promoDismissedThisVisit)
 
-		local owns2x = localPlayer:GetAttribute("OwnsPass_DoubleSpeed") == true
-		local owns4x = localPlayer:GetAttribute("OwnsPass_QuadSpeed") == true
-		local owns16x = localPlayer:GetAttribute("OwnsPass_HyperSpeed") == true
+		local curTier = tonumber(localPlayer:GetAttribute("SpeedLadderTier"))
+		if curTier == nil and profile then
+			curTier = tonumber(profile.speedLadderTier) or 0
+		end
+		curTier = math.clamp(math.floor(curTier or 0), 0, #MonetizationConfig.SPEED_LADDER)
+		local nextDef = MonetizationConfig.SPEED_LADDER[curTier + 1]
 
-		if not owns2x then
-			activeSpeedPassKey = "DoubleSpeed"
-			spTitle.Text = "2x Speed"
-			spSub.Text = "+ Speed Aura"
-			spPrice.Text = "ONLY " .. tostring(MonetizationConfig.GAME_PASSES.DoubleSpeed.priceRobux) .. " R$"
-			speedPassGrad.Color = ColorSequence.new(Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
-		elseif not owns4x then
-			activeSpeedPassKey = "QuadSpeed"
-			spTitle.Text = "4x Speed"
-			spSub.Text = "+ Speed Aura"
-			spPrice.Text = "ONLY " .. tostring(MonetizationConfig.GAME_PASSES.QuadSpeed.priceRobux) .. " R$"
-			speedPassGrad.Color = ColorSequence.new(Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
-		elseif not owns16x then
-			activeSpeedPassKey = "HyperSpeed"
-			spTitle.Text = "16x Speed"
-			spSub.Text = "+ Speed Aura"
-			spPrice.Text = "ONLY " .. tostring(MonetizationConfig.GAME_PASSES.HyperSpeed.priceRobux) .. " R$"
-			speedPassGrad.Color = ColorSequence.new(Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
+		if nextDef then
+			activeSpeedPassKey = nextDef.key
+			spTitle.Text = nextDef.name
+			spSub.Text = string.format("%s (Lv.%d/%d)", nextDef.subtitle, nextDef.tier, #MonetizationConfig.SPEED_LADDER)
+			spPrice.Text = "ONLY " .. tostring(nextDef.priceRobux) .. " R$"
+			speedPassGrad.Color = ColorSequence.new(nextDef.topColor, nextDef.botColor)
 		else
 			activeSpeedPassKey = ""
-			spTitle.Text = "MAX SPEED!"
-			spSub.Text = "All Speed Passes Active"
-			spPrice.Text = "OWNED"
+			spTitle.Text = "MAX 32x!"
+			spSub.Text = "Max Treadmill Speed Active"
+			spPrice.Text = "OWNED ✓"
 			speedPassGrad.Color = ColorSequence.new(Color3.fromRGB(98, 244, 118), Color3.fromRGB(36, 174, 62))
 		end
 	end
@@ -1272,9 +1263,9 @@ do
 	speedPassCard.MouseButton1Click:Connect(function()
 		playClickSFX()
 		if activeSpeedPassKey ~= "" then
-			Remotes.Get("PromptGamePass"):FireServer(activeSpeedPassKey)
+			Remotes.Get("PromptProduct"):FireServer(activeSpeedPassKey)
 		else
-			toastUI.show("You already own all Speed Multiplier Game Passes!", Color3.fromRGB(118, 255, 148))
+			toastUI.show("You already unlocked MAX 32x Treadmill Speed!", Color3.fromRGB(118, 255, 148))
 		end
 	end)
 
@@ -2845,7 +2836,7 @@ do
 		{ id = "Cages", label = "📦 Cages", activeCol = Color3.fromRGB(186, 86, 255) },
 		{ id = "Passes", label = "🎫 Passes", activeCol = Color3.fromRGB(64, 214, 96) },
 		{ id = "Boosts", label = "⚡ Boosts", activeCol = Color3.fromRGB(52, 196, 255) },
-		{ id = "Cash", label = "💵 Cash", activeCol = Color3.fromRGB(108, 232, 72) },
+		{ id = "Cash", label = "💵 Cash/Spd", activeCol = Color3.fromRGB(108, 232, 72) },
 	}
 	local activeShopTab = "Featured"
 	local shopTabBtns: { [string]: { btn: TextButton, stroke: UIStroke, activeCol: Color3 } } = {}
@@ -2873,7 +2864,12 @@ do
 	-- Dynamic refs updated in-place whenever profile / pass attributes / boost timers update
 	local passBuyButtons: { { key: string, btn: TextButton, price: number } } = {}
 	local starterBtnRef: TextButton? = nil
-	local cashPackAmountLabels: { { baseCoins: number, lbl: TextLabel } } = {}
+	local speedLadderTitleRef: TextLabel? = nil
+	local speedLadderSubRef: TextLabel? = nil
+	local speedLadderBtnRef: TextButton? = nil
+	local shopNextSpeedKey = "SpeedTier1"
+	local pctCashAmountLabels: { { pct: number, minBase: number, lbl: TextLabel } } = {}
+	local pctSpeedAmountLabels: { { pct: number, minBase: number, lbl: TextLabel } } = {}
 	local cashPotionCostBtns: { { prodKey: string, baseCost: number, btn: TextButton } } = {}
 	local boostStatusLabels: { { attr: string, lbl: TextLabel } } = {}
 
@@ -2923,12 +2919,39 @@ do
 				starterBtnRef.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
 			end
 		end
-		-- 3. Dynamic Cash Packs (auto-scaled with Rebirth + Pen Upgrade!)
-		for _, entry in ipairs(cashPackAmountLabels) do
-			local amt = MonetizationConfig.ComputeCashPackAmount(entry.baseCoins, profile.rebirths, profile.penUpgradeLevel)
-			entry.lbl.Text = "+$" .. FormatUtil.Number(amt)
+		-- 3. Progressive Treadmill Speed Ladder Card in Passes Tab
+		if speedLadderTitleRef and speedLadderSubRef and speedLadderBtnRef then
+			local curTier = tonumber(localPlayer:GetAttribute("SpeedLadderTier"))
+			if curTier == nil then
+				curTier = tonumber(profile.speedLadderTier) or 0
+			end
+			curTier = math.clamp(math.floor(curTier or 0), 0, #MonetizationConfig.SPEED_LADDER)
+			local curMult = MonetizationConfig.GetSpeedLadderMultiplier(curTier)
+			local nextDef = MonetizationConfig.SPEED_LADDER[curTier + 1]
+			if nextDef then
+				shopNextSpeedKey = nextDef.key
+				speedLadderTitleRef.Text = string.format("⚡ TREADMILL SPEED MULTIPLIER: %dx → %dx", curMult, nextDef.multiplier)
+				speedLadderSubRef.Text = string.format("Step %d/%d • Step-by-step ladder (2x → 4x → 6x → 12x → 20x → 32x MAX)", nextDef.tier, #MonetizationConfig.SPEED_LADDER)
+				speedLadderBtnRef.Text = string.format("Upgrade %dx • %d R$", nextDef.multiplier, nextDef.priceRobux)
+				speedLadderBtnRef.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+			else
+				shopNextSpeedKey = ""
+				speedLadderTitleRef.Text = "⚡ TREADMILL SPEED MULTIPLIER: MAX 32x!"
+				speedLadderSubRef.Text = "All 6 Treadmill Speed Ladder tiers permanently unlocked!"
+				speedLadderBtnRef.Text = "MAX OWNED ✓"
+				speedLadderBtnRef.BackgroundColor3 = Color3.fromRGB(52, 74, 62)
+			end
 		end
-		-- 4. Cash-purchasable 15m Potion Costs
+		-- 4. Instant % Total Cash Now & % Total Speed Now live amounts
+		for _, entry in ipairs(pctCashAmountLabels) do
+			local gain = MonetizationConfig.ComputePctCashGain(profile.coins, entry.pct, entry.minBase, profile.rebirths, profile.penUpgradeLevel)
+			entry.lbl.Text = "+$" .. FormatUtil.Number(gain)
+		end
+		for _, entry in ipairs(pctSpeedAmountLabels) do
+			local gain = MonetizationConfig.ComputePctSpeedGain(profile.speedStat, entry.pct, entry.minBase, profile.rebirths)
+			entry.lbl.Text = "+" .. FormatUtil.Number(gain) .. " Spd"
+		end
+		-- 5. Cash-purchasable 15m Potion Costs
 		for _, entry in ipairs(cashPotionCostBtns) do
 			local cost = MonetizationConfig.ComputeCashPotionCost(entry.baseCost, profile.rebirths)
 			local afford = (profile.coins or 0) >= cost
@@ -3012,7 +3035,8 @@ do
 		shopBuilt = true
 		clearScrollItems(shopScroll)
 		table.clear(passBuyButtons)
-		table.clear(cashPackAmountLabels)
+		table.clear(pctCashAmountLabels)
+		table.clear(pctSpeedAmountLabels)
 		table.clear(cashPotionCostBtns)
 		table.clear(boostStatusLabels)
 
@@ -3243,7 +3267,7 @@ do
 				topC = Color3.fromRGB(255, 62, 186),
 				botC = Color3.fromRGB(54, 24, 128),
 				key1 = "PrimordialCage1x",
-				key3 = "PrimordialCage3x",
+				key3 = nil,
 			},
 		}
 
@@ -3381,15 +3405,65 @@ do
 		end)
 
 		-- =====================================================================
-		-- TAB 3: GAME PASSES (All 11 Permanent Passes in Clean 2-Column Grid)
+		-- TAB 3: TREADMILL SPEED LADDER + 8 CORE GAME PASSES
 		-- =====================================================================
 		local passCont = makeTabContainer("Passes")
+
+		-- Progressive Treadmill Speed Ladder Banner (2x -> 4x -> 6x -> 12x -> 20x -> 32x)
+		local slCard = Instance.new("Frame")
+		slCard.LayoutOrder = 0
+		slCard.Size = UDim2.new(1, 0, 0, 74)
+		slCard.BackgroundColor3 = Color3.new(1, 1, 1)
+		slCard.Parent = passCont
+		makeCorner(slCard, 10)
+		makeStroke(slCard, 2.4, Color3.fromRGB(112, 244, 255))
+		makeGradient(slCard, Color3.fromRGB(48, 206, 255), Color3.fromRGB(36, 78, 212))
+
+		local slTitle = makeOutlinedLabel(slCard, "⚡ TREADMILL SPEED MULTIPLIER: 1x → 2x", UDim2.new(1, -182, 0, 22), UDim2.fromOffset(12, 8), Color3.new(1, 1, 1), 1.9)
+		slTitle.TextScaled = true
+		slTitle.TextXAlignment = Enum.TextXAlignment.Left
+		local slTCap = Instance.new("UITextSizeConstraint")
+		slTCap.MinTextSize = 11
+		slTCap.MaxTextSize = 15
+		slTCap.Parent = slTitle
+		speedLadderTitleRef = slTitle
+
+		local slSub = makeOutlinedLabel(slCard, "Step-by-step ladder (2x → 4x → 6x → 12x → 20x → 32x MAX)", UDim2.new(1, -182, 0, 32), UDim2.fromOffset(12, 34), Color3.fromRGB(224, 248, 255), 1.4)
+		slSub.TextScaled = false
+		slSub.TextSize = 11
+		slSub.TextWrapped = true
+		slSub.TextXAlignment = Enum.TextXAlignment.Left
+		speedLadderSubRef = slSub
+
+		local slBtn = Instance.new("TextButton")
+		slBtn.Size = UDim2.fromOffset(158, 38)
+		slBtn.Position = UDim2.new(1, -168, 0.5, -19)
+		slBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+		slBtn.Text = "Upgrade 2x • 2 R$"
+		slBtn.TextColor3 = Color3.new(1, 1, 1)
+		slBtn.Font = Enum.Font.FredokaOne
+		slBtn.TextScaled = true
+		slBtn.Parent = slCard
+		makeCorner(slBtn, 8)
+		makeStroke(slBtn, 1.9)
+		makeTextStroke(slBtn, 1.6)
+		local slBCap = Instance.new("UITextSizeConstraint")
+		slBCap.MinTextSize = 11
+		slBCap.MaxTextSize = 14
+		slBCap.Parent = slBtn
+		speedLadderBtnRef = slBtn
+		slBtn.MouseButton1Click:Connect(function()
+			playClickSFX()
+			if shopNextSpeedKey ~= "" then
+				Remotes.Get("PromptProduct"):FireServer(shopNextSpeedKey)
+			else
+				toastUI.show("MAX 32x Treadmill Speed already unlocked!", Color3.fromRGB(118, 255, 148))
+			end
+		end)
+
 		local gpConfigs = {
 			{ key = "DoubleCash", icon = "💵", topC = Color3.fromRGB(58, 224, 96), botC = Color3.fromRGB(24, 134, 62) },
 			{ key = "VIP", icon = "👑", topC = Color3.fromRGB(255, 212, 62), botC = Color3.fromRGB(224, 122, 22) },
-			{ key = "DoubleSpeed", icon = "👟", topC = Color3.fromRGB(52, 206, 255), botC = Color3.fromRGB(24, 108, 212) },
-			{ key = "QuadSpeed", icon = "⚡", topC = Color3.fromRGB(222, 86, 255), botC = Color3.fromRGB(112, 42, 218) },
-			{ key = "HyperSpeed", icon = "🔥", topC = Color3.fromRGB(255, 96, 62), botC = Color3.fromRGB(178, 28, 72) },
 			{ key = "PersonalLuck", icon = "🍀", topC = Color3.fromRGB(112, 238, 72), botC = Color3.fromRGB(38, 148, 52) },
 			{ key = "DoublePull", icon = "🪢", topC = Color3.fromRGB(48, 214, 242), botC = Color3.fromRGB(24, 118, 198) },
 			{ key = "DualTowHook", icon = "🪝", topC = Color3.fromRGB(72, 232, 162), botC = Color3.fromRGB(28, 142, 102) },
@@ -3400,6 +3474,7 @@ do
 
 		local rows = math.ceil(#gpConfigs / 2)
 		local gpGridHolder = Instance.new("Frame")
+		gpGridHolder.LayoutOrder = 1
 		gpGridHolder.Size = UDim2.new(1, 0, 0, rows * 106 + math.max(0, rows - 1) * 8)
 		gpGridHolder.BackgroundTransparency = 1
 		gpGridHolder.Parent = passCont
@@ -3594,90 +3669,100 @@ do
 		end
 
 		-- =====================================================================
-		-- TAB 5: DYNAMIC CASH PACKS (Auto-Scaled w/ Rebirth & Pen Level)
+		-- TAB 5: INSTANT % TOTAL CASH NOW & % TOTAL SPEED NOW PACKS
 		-- =====================================================================
 		local cashCont = makeTabContainer("Cash")
-		local cashBanner = makeOutlinedLabel(cashCont, "💡 Cash packs automatically scale with your Rebirth & Pen Upgrade multiplier!", UDim2.new(1, 0, 0, 22), UDim2.new(), Color3.fromRGB(162, 255, 182), 1.6)
-		cashBanner.LayoutOrder = 0
-		cashBanner.TextScaled = false
-		cashBanner.TextSize = 13
 
-		local cashGridHolder = Instance.new("Frame")
-		cashGridHolder.LayoutOrder = 1
-		cashGridHolder.Size = UDim2.new(1, 0, 0, 218)
-		cashGridHolder.BackgroundTransparency = 1
-		cashGridHolder.Parent = cashCont
-		local cashGrid = Instance.new("UIGridLayout")
-		cashGrid.CellSize = UDim2.fromOffset(186, 208)
-		cashGrid.CellPadding = UDim2.fromOffset(10, 8)
-		cashGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
-		cashGrid.Parent = cashGridHolder
+		local function buildPctSection(
+			orderBase: number,
+			headerTxt: string,
+			headerCol: Color3,
+			isCash: boolean,
+			items: { { key: string, icon: string, topC: Color3, botC: Color3 } }
+		)
+			local hdr = makeOutlinedLabel(cashCont, headerTxt, UDim2.new(1, 0, 0, 22), UDim2.new(), headerCol, 1.8)
+			hdr.LayoutOrder = orderBase
+			hdr.TextScaled = false
+			hdr.TextSize = 15
 
-		local cashPacks = {
-			{ key = "CoinsSmall", icon = "🪙", topC = Color3.fromRGB(72, 212, 118), botC = Color3.fromRGB(28, 128, 72) },
-			{ key = "CoinsMedium", icon = "💼", topC = Color3.fromRGB(58, 206, 232), botC = Color3.fromRGB(24, 106, 168) },
-			{ key = "CoinsLarge", icon = "🏦", topC = Color3.fromRGB(255, 198, 46), botC = Color3.fromRGB(214, 102, 24) },
-		}
+			local gridHolder = Instance.new("Frame")
+			gridHolder.LayoutOrder = orderBase + 1
+			gridHolder.Size = UDim2.new(1, 0, 0, 152)
+			gridHolder.BackgroundTransparency = 1
+			gridHolder.Parent = cashCont
+			local g = Instance.new("UIGridLayout")
+			g.CellSize = UDim2.fromOffset(140, 148)
+			g.CellPadding = UDim2.fromOffset(8, 8)
+			g.HorizontalAlignment = Enum.HorizontalAlignment.Center
+			g.Parent = gridHolder
 
-		for _, cp in ipairs(cashPacks) do
-			local def = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[cp.key]
-			local card = Instance.new("Frame")
-			card.BackgroundColor3 = Color3.new(1, 1, 1)
-			card.Parent = cashGridHolder
-			makeCorner(card, 10)
-			makeStroke(card, 2.4)
-			makeGradient(card, cp.topC, cp.botC)
+			for _, item in ipairs(items) do
+				local def = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[item.key]
+				local pct = if isCash then def.cashPercent else def.speedPercent
+				local card = Instance.new("Frame")
+				card.BackgroundColor3 = Color3.new(1, 1, 1)
+				card.Parent = gridHolder
+				makeCorner(card, 10)
+				makeStroke(card, 2.2)
+				makeGradient(card, item.topC, item.botC)
 
-			if def.bonusTag then
-				local bTag = makeOutlinedLabel(card, def.bonusTag, UDim2.new(1, -16, 0, 18), UDim2.fromOffset(8, 8), Color3.new(1, 1, 1), 1.5)
-				bTag.TextScaled = true
-				bTag.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
-				bTag.BackgroundTransparency = 0.2
-				makeCorner(bTag, 5)
-				local btCap = Instance.new("UITextSizeConstraint")
-				btCap.MinTextSize = 9
-				btCap.MaxTextSize = 11
-				btCap.Parent = bTag
+				local pctBadge = makeOutlinedLabel(card, string.format("+%d%%", math.round(pct * 100)), UDim2.new(1, -12, 0, 26), UDim2.fromOffset(6, 6), Color3.new(1, 1, 1), 2.1)
+				pctBadge.TextScaled = false
+				pctBadge.TextSize = 21
+
+				local ico = Instance.new("TextLabel")
+				ico.Size = UDim2.fromOffset(36, 36)
+				ico.Position = UDim2.new(0.5, -18, 0, 34)
+				ico.BackgroundTransparency = 1
+				ico.Text = item.icon
+				ico.TextScaled = true
+				ico.Parent = card
+
+				local amtLbl = makeOutlinedLabel(card, if isCash then "+$0" else "+0 Spd", UDim2.new(1, -10, 0, 26), UDim2.fromOffset(5, 74), Color3.fromRGB(255, 244, 128), 1.8)
+				amtLbl.TextScaled = true
+				local aCap = Instance.new("UITextSizeConstraint")
+				aCap.MinTextSize = 11
+				aCap.MaxTextSize = 16
+				aCap.Parent = amtLbl
+				if isCash then
+					table.insert(pctCashAmountLabels, { pct = def.cashPercent, minBase = def.minBaseCoins, lbl = amtLbl })
+				else
+					table.insert(pctSpeedAmountLabels, { pct = def.speedPercent, minBase = def.minBaseSpeed, lbl = amtLbl })
+				end
+
+				local buyBtn = Instance.new("TextButton")
+				buyBtn.Size = UDim2.new(1, -14, 0, 30)
+				buyBtn.Position = UDim2.new(0, 7, 1, -38)
+				buyBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
+				buyBtn.Text = "R$ " .. tostring(def.priceRobux)
+				buyBtn.TextColor3 = Color3.new(1, 1, 1)
+				buyBtn.Font = Enum.Font.FredokaOne
+				buyBtn.TextScaled = false
+				buyBtn.TextSize = 15
+				buyBtn.Parent = card
+				makeCorner(buyBtn, 7)
+				makeStroke(buyBtn, 1.8)
+				makeTextStroke(buyBtn, 1.6)
+				buyBtn.MouseButton1Click:Connect(function()
+					playClickSFX()
+					Remotes.Get("PromptProduct"):FireServer(item.key)
+				end)
 			end
-
-			local ico = Instance.new("TextLabel")
-			ico.Size = UDim2.fromOffset(58, 58)
-			ico.Position = UDim2.new(0.5, -29, 0, 32)
-			ico.BackgroundTransparency = 1
-			ico.Text = cp.icon
-			ico.TextScaled = true
-			ico.Parent = card
-
-			local cName = makeOutlinedLabel(card, def.name, UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 94), Color3.new(1, 1, 1), 1.8)
-			cName.TextScaled = false
-			cName.TextSize = 14
-
-			local amtLbl = makeOutlinedLabel(card, "+$0", UDim2.new(1, -12, 0, 30), UDim2.fromOffset(6, 120), Color3.fromRGB(255, 242, 112), 2.1)
-			amtLbl.TextScaled = true
-			local aCap = Instance.new("UITextSizeConstraint")
-			aCap.MinTextSize = 14
-			aCap.MaxTextSize = 22
-			aCap.Parent = amtLbl
-			table.insert(cashPackAmountLabels, { baseCoins = def.baseCoins, lbl = amtLbl })
-
-			local buyBtn = Instance.new("TextButton")
-			buyBtn.Size = UDim2.new(1, -20, 0, 34)
-			buyBtn.Position = UDim2.new(0, 10, 1, -44)
-			buyBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
-			buyBtn.Text = "R$ " .. tostring(def.priceRobux)
-			buyBtn.TextColor3 = Color3.new(1, 1, 1)
-			buyBtn.Font = Enum.Font.FredokaOne
-			buyBtn.TextScaled = false
-			buyBtn.TextSize = 16
-			buyBtn.Parent = card
-			makeCorner(buyBtn, 8)
-			makeStroke(buyBtn, 2.0)
-			makeTextStroke(buyBtn, 1.8)
-			buyBtn.MouseButton1Click:Connect(function()
-				playClickSFX()
-				Remotes.Get("PromptProduct"):FireServer(cp.key)
-			end)
 		end
+
+		buildPctSection(0, "💵 INSTANT +TOTAL CASH NOW (Live % of your Cash)", Color3.fromRGB(132, 255, 148), true, {
+			{ key = "CashPct20", icon = "🪙", topC = Color3.fromRGB(72, 212, 118), botC = Color3.fromRGB(28, 128, 72) },
+			{ key = "CashPct40", icon = "💵", topC = Color3.fromRGB(58, 206, 178), botC = Color3.fromRGB(24, 112, 112) },
+			{ key = "CashPct100", icon = "💼", topC = Color3.fromRGB(58, 186, 242), botC = Color3.fromRGB(24, 88, 178) },
+			{ key = "CashPct225", icon = "🏦", topC = Color3.fromRGB(255, 198, 46), botC = Color3.fromRGB(214, 102, 24) },
+		})
+
+		buildPctSection(2, "⚡ INSTANT +TOTAL SPEED NOW (Live % of your Speed)", Color3.fromRGB(118, 232, 255), false, {
+			{ key = "SpeedPct20", icon = "👟", topC = Color3.fromRGB(68, 206, 255), botC = Color3.fromRGB(24, 106, 198) },
+			{ key = "SpeedPct40", icon = "💨", topC = Color3.fromRGB(122, 148, 255), botC = Color3.fromRGB(52, 68, 196) },
+			{ key = "SpeedPct100", icon = "⚡", topC = Color3.fromRGB(206, 86, 255), botC = Color3.fromRGB(108, 34, 192) },
+			{ key = "SpeedPct225", icon = "🔥", topC = Color3.fromRGB(255, 96, 62), botC = Color3.fromRGB(186, 32, 68) },
+		})
 
 		selectShopTab(activeShopTab)
 	end
@@ -6685,7 +6770,7 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		if refreshSpeedAndCashDisplay then
 			refreshSpeedAndCashDisplay()
 		end
-	elseif attrName == "OnTreadmill" or attrName == "ClientOnTreadmill" or string.sub(attrName, 1, 9) == "OwnsPass_" or string.sub(attrName, 1, 14) == "PersonalBoost_" then
+	elseif attrName == "OnTreadmill" or attrName == "ClientOnTreadmill" or attrName == "SpeedLadderTier" or string.sub(attrName, 1, 9) == "OwnsPass_" or string.sub(attrName, 1, 14) == "PersonalBoost_" then
 		if attrName == "OnTreadmill" then
 			leftUI.onTreadmillLocal = (localPlayer:GetAttribute("OnTreadmill") == true)
 		end

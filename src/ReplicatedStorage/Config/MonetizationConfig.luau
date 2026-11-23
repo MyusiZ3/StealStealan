@@ -1,6 +1,6 @@
 --!strict
 -- MonetizationConfig.luau
--- Centralized Game Pass & Developer Product Registry, Odds Tables, & Dynamic Cash Scaling
+-- Centralized Game Pass, Shared Price-Tier Developer Products, Progressive Treadmill Speed Ladder, & % Boost Packs
 
 local GameConfig = require(script.Parent.GameConfig)
 
@@ -9,7 +9,110 @@ export type DropEntry = {
 	weight: number,
 }
 
+export type SpeedLadderTierDef = {
+	tier: number,
+	key: string,
+	multiplier: number,
+	name: string,
+	priceRobux: number,
+	priceTier: string,
+	subtitle: string,
+	topColor: Color3,
+	botColor: Color3,
+}
+
 local MonetizationConfig = {
+	-- =========================================================================
+	-- SHARED PRICE-TIER DEVELOPER PRODUCTS (Create ONLY these 8 Dev Products!)
+	-- Any item below with id = 0 automatically routes through its matching priceTier.
+	-- =========================================================================
+	PRICE_TIER_PRODUCTS = {
+		Tier_2 = { id = 0, priceRobux = 2, fallbackKey = "SpeedTier1" },
+		Tier_6 = { id = 0, priceRobux = 6, fallbackKey = "SpeedTier2" },
+		Tier_9 = { id = 0, priceRobux = 9, fallbackKey = "SpeedTier3" },
+		Tier_22 = { id = 0, priceRobux = 22, fallbackKey = "CashPotion15m" },
+		Tier_45 = { id = 0, priceRobux = 45, fallbackKey = "CashPct20" },
+		Tier_79 = { id = 0, priceRobux = 79, fallbackKey = "CashPct40" },
+		Tier_149 = { id = 0, priceRobux = 149, fallbackKey = "CashPct100" },
+		Tier_299 = { id = 0, priceRobux = 299, fallbackKey = "CashPct225" },
+	},
+
+	-- =========================================================================
+	-- PROGRESSIVE TREADMILL SPEED MULTIPLIER LADDER (Auto-escalates 2x -> 32x)
+	-- Saved permanently in profile.speedLadderTier (replace-style, max 32x!)
+	-- =========================================================================
+	SPEED_LADDER = {
+		{
+			tier = 1,
+			key = "SpeedTier1",
+			multiplier = 2,
+			name = "2x Speed",
+			priceRobux = 2,
+			priceTier = "Tier_2",
+			subtitle = "+ Speed Aura",
+			topColor = Color3.fromRGB(78, 244, 255),
+			botColor = Color3.fromRGB(14, 162, 232),
+		},
+		{
+			tier = 2,
+			key = "SpeedTier2",
+			multiplier = 4,
+			name = "4x Speed",
+			priceRobux = 6,
+			priceTier = "Tier_6",
+			subtitle = "+ Surge Aura",
+			topColor = Color3.fromRGB(92, 214, 255),
+			botColor = Color3.fromRGB(36, 114, 238),
+		},
+		{
+			tier = 3,
+			key = "SpeedTier3",
+			multiplier = 6,
+			name = "6x Speed",
+			priceRobux = 9,
+			priceTier = "Tier_9",
+			subtitle = "+ Volt Aura",
+			topColor = Color3.fromRGB(168, 122, 255),
+			botColor = Color3.fromRGB(88, 48, 218),
+		},
+		{
+			tier = 4,
+			key = "SpeedTier4",
+			multiplier = 12,
+			name = "12x Speed",
+			priceRobux = 22,
+			priceTier = "Tier_22",
+			subtitle = "+ Plasma Aura",
+			topColor = Color3.fromRGB(238, 86, 255),
+			botColor = Color3.fromRGB(132, 32, 214),
+		},
+		{
+			tier = 5,
+			key = "SpeedTier5",
+			multiplier = 20,
+			name = "20x Speed",
+			priceRobux = 45,
+			priceTier = "Tier_45",
+			subtitle = "+ Solar Aura",
+			topColor = Color3.fromRGB(255, 188, 48),
+			botColor = Color3.fromRGB(228, 86, 24),
+		},
+		{
+			tier = 6,
+			key = "SpeedTier6",
+			multiplier = 32,
+			name = "32x Speed",
+			priceRobux = 79,
+			priceTier = "Tier_79",
+			subtitle = "+ Blazing MAX Aura!",
+			topColor = Color3.fromRGB(255, 76, 128),
+			botColor = Color3.fromRGB(178, 24, 68),
+		},
+	} :: { SpeedLadderTierDef },
+
+	-- =========================================================================
+	-- CORE PERMANENT GAME PASSES (Displayed in Roblox Store tab & Shop Passes)
+	-- =========================================================================
 	GAME_PASSES = {
 		VIP = {
 			id = 0,
@@ -29,24 +132,6 @@ local MonetizationConfig = {
 			name = "2x Cash Income",
 			priceRobux = 249,
 			description = "Permanently doubles all Cash earned from your Zoo Pen animals!",
-		},
-		DoubleSpeed = {
-			id = 0,
-			name = "2x Speed Training",
-			priceRobux = 199,
-			description = "Permanently doubles Speed gained from Treadmill training.",
-		},
-		QuadSpeed = {
-			id = 0,
-			name = "4x Speed + Speed Aura",
-			priceRobux = 349,
-			description = "Permanently 4x Speed gained from Treadmill training + Speed Aura!",
-		},
-		HyperSpeed = {
-			id = 0,
-			name = "16x Speed + Blazing Aura",
-			priceRobux = 599,
-			description = "Permanently 16x Speed gained from Treadmill training + Blazing Speed Aura!",
 		},
 		DoublePull = {
 			id = 0,
@@ -84,21 +169,138 @@ local MonetizationConfig = {
 			priceRobux = 249,
 			description = "Cuts Poacher tackle stun & knockback in half with extra escape immunity!",
 		},
+		-- Legacy pass IDs kept for backwards compatibility if previously purchased
+		DoubleSpeed = {
+			id = 0,
+			name = "2x Speed Training (Legacy)",
+			priceRobux = 199,
+			description = "Legacy permanent 2x Treadmill Speed pass.",
+		},
+		QuadSpeed = {
+			id = 0,
+			name = "4x Speed + Speed Aura (Legacy)",
+			priceRobux = 349,
+			description = "Legacy permanent 4x Treadmill Speed pass.",
+		},
+		HyperSpeed = {
+			id = 0,
+			name = "16x Speed + Blazing Aura (Legacy)",
+			priceRobux = 599,
+			description = "Legacy permanent 16x Treadmill Speed pass.",
+		},
 	},
 
+	-- =========================================================================
+	-- DEVELOPER PRODUCTS (All aligned to the 8 Shared Price Tiers above!)
+	-- Leave id = 0 to share PRICE_TIER_PRODUCTS[priceTier].id automatically!
+	-- =========================================================================
 	DEVELOPER_PRODUCTS = {
+		-- Treadmill Speed Multiplier Ladder (2x -> 4x -> 6x -> 12x -> 20x -> 32x)
+		SpeedTier1 = { id = 0, name = "2x Speed Training", priceRobux = 2, priceTier = "Tier_2", speedLadderTier = 1, description = "Permanently upgrade Treadmill Speed Multiplier to 2x!" },
+		SpeedTier2 = { id = 0, name = "4x Speed Training", priceRobux = 6, priceTier = "Tier_6", speedLadderTier = 2, description = "Permanently upgrade Treadmill Speed Multiplier to 4x!" },
+		SpeedTier3 = { id = 0, name = "6x Speed Training", priceRobux = 9, priceTier = "Tier_9", speedLadderTier = 3, description = "Permanently upgrade Treadmill Speed Multiplier to 6x!" },
+		SpeedTier4 = { id = 0, name = "12x Speed Training", priceRobux = 22, priceTier = "Tier_22", speedLadderTier = 4, description = "Permanently upgrade Treadmill Speed Multiplier to 12x!" },
+		SpeedTier5 = { id = 0, name = "20x Speed Training", priceRobux = 45, priceTier = "Tier_45", speedLadderTier = 5, description = "Permanently upgrade Treadmill Speed Multiplier to 20x!" },
+		SpeedTier6 = { id = 0, name = "32x MAX Speed Training", priceRobux = 79, priceTier = "Tier_79", speedLadderTier = 6, description = "Permanently max out Treadmill Speed Multiplier at 32x!" },
+
+		-- Instant % Total Cash Now (Balanced curve: +20% 45R$, +40% 79R$, +100% 149R$, +225% 299R$)
+		CashPct20 = {
+			id = 0,
+			name = "+20% Total Cash",
+			priceRobux = 45,
+			priceTier = "Tier_45",
+			cashPercent = 0.20,
+			minBaseCoins = 50000,
+			bonusTag = "+20% CASH NOW",
+			description = "Instantly adds +20% of your current Cash (with generous starter minimum)!",
+		},
+		CashPct40 = {
+			id = 0,
+			name = "+40% Total Cash",
+			priceRobux = 79,
+			priceTier = "Tier_79",
+			cashPercent = 0.40,
+			minBaseCoins = 200000,
+			bonusTag = "+40% CASH NOW",
+			description = "Instantly adds +40% of your current Cash!",
+		},
+		CashPct100 = {
+			id = 0,
+			name = "+100% Total Cash",
+			priceRobux = 149,
+			priceTier = "Tier_149",
+			cashPercent = 1.00,
+			minBaseCoins = 800000,
+			bonusTag = "DOUBLE YOUR CASH!",
+			description = "Instantly DOUBLES (+100%) your current Total Cash!",
+		},
+		CashPct225 = {
+			id = 0,
+			name = "+225% Total Cash",
+			priceRobux = 299,
+			priceTier = "Tier_299",
+			cashPercent = 2.25,
+			minBaseCoins = 3000000,
+			bonusTag = "BEST VALUE • +225%",
+			description = "Instantly adds +225% of your current Total Cash!",
+		},
+
+		-- Instant % Total Speed Now (Balanced curve: +20% 45R$, +40% 79R$, +100% 149R$, +225% 299R$)
+		SpeedPct20 = {
+			id = 0,
+			name = "+20% Total Speed",
+			priceRobux = 45,
+			priceTier = "Tier_45",
+			speedPercent = 0.20,
+			minBaseSpeed = 1500,
+			bonusTag = "+20% SPEED NOW",
+			description = "Instantly adds +20% of your current Speed stat!",
+		},
+		SpeedPct40 = {
+			id = 0,
+			name = "+40% Total Speed",
+			priceRobux = 79,
+			priceTier = "Tier_79",
+			speedPercent = 0.40,
+			minBaseSpeed = 8000,
+			bonusTag = "+40% SPEED NOW",
+			description = "Instantly adds +40% of your current Speed stat!",
+		},
+		SpeedPct100 = {
+			id = 0,
+			name = "+100% Total Speed",
+			priceRobux = 149,
+			priceTier = "Tier_149",
+			speedPercent = 1.00,
+			minBaseSpeed = 35000,
+			bonusTag = "DOUBLE YOUR SPEED!",
+			description = "Instantly DOUBLES (+100%) your current Total Speed!",
+		},
+		SpeedPct225 = {
+			id = 0,
+			name = "+225% Total Speed",
+			priceRobux = 299,
+			priceTier = "Tier_299",
+			speedPercent = 2.25,
+			minBaseSpeed = 150000,
+			bonusTag = "BEST VALUE • +225%",
+			description = "Instantly adds +225% of your current Total Speed!",
+		},
+
 		-- Featured Bundles
 		StarterPack = {
 			id = 0,
 			name = "Starter Ranger Pack",
-			priceRobux = 99,
+			priceRobux = 79,
+			priceTier = "Tier_79",
 			oneTime = true,
 			description = "Taser Tether + Mud Buggy + Spark Trail + $100K Cash + 1x Legendary Cage!",
 		},
 		FantasyPack = {
 			id = 0,
 			name = "Fantasy Rescue Pack",
-			priceRobux = 399,
+			priceRobux = 299,
+			priceTier = "Tier_299",
 			description = "3x Mythic+ Fantasy Cages + Starlight Trail + $2.5M Scaled Cash!",
 			crateCount = 3,
 			biomeId = "VolcanicJungle",
@@ -118,7 +320,8 @@ local MonetizationConfig = {
 		LuckyCage1x = {
 			id = 0,
 			name = "Lucky Cage (1x)",
-			priceRobux = 39,
+			priceRobux = 45,
+			priceTier = "Tier_45",
 			crateCount = 1,
 			previewRarity = "Legendary",
 			biomeId = "SavannaCamp",
@@ -134,13 +337,14 @@ local MonetizationConfig = {
 		LuckyCage3x = {
 			id = 0,
 			name = "Lucky Cage (3x Bundle)",
-			priceRobux = 99,
+			priceRobux = 79,
+			priceTier = "Tier_79",
 			crateCount = 3,
 			previewRarity = "Legendary",
 			biomeId = "SavannaCamp",
 			mutationMult = 1.5,
 			oddsText = "65% Epic • 30% Legendary • 5% Mythic",
-			description = "3x Lucky Cages delivered straight to your Backpack (Save 15%)!",
+			description = "3x Lucky Cages delivered straight to your Backpack (Save 40%)!",
 			dropTable = {
 				{ rarity = "Epic", weight = 65 },
 				{ rarity = "Legendary", weight = 30 },
@@ -150,7 +354,8 @@ local MonetizationConfig = {
 		UltraLuckyCage1x = {
 			id = 0,
 			name = "Ultra Lucky Cage (1x)",
-			priceRobux = 99,
+			priceRobux = 79,
+			priceTier = "Tier_79",
 			crateCount = 1,
 			previewRarity = "Mythic",
 			biomeId = "AlpinePeaks",
@@ -167,13 +372,14 @@ local MonetizationConfig = {
 		UltraLuckyCage3x = {
 			id = 0,
 			name = "Ultra Lucky Cage (3x Bundle)",
-			priceRobux = 249,
+			priceRobux = 149,
+			priceTier = "Tier_149",
 			crateCount = 3,
 			previewRarity = "Mythic",
 			biomeId = "AlpinePeaks",
 			mutationMult = 3.0,
 			oddsText = "60% Legendary • 32% Mythic • 7% Cosmic • 1% Secret (3x Mut!)",
-			description = "3x Ultra Lucky Cages with 3x Mutation chance (Save 16%)!",
+			description = "3x Ultra Lucky Cages with 3x Mutation chance (Save 37%)!",
 			dropTable = {
 				{ rarity = "Legendary", weight = 60 },
 				{ rarity = "Mythic", weight = 32 },
@@ -184,7 +390,8 @@ local MonetizationConfig = {
 		MythicCage1x = {
 			id = 0,
 			name = "Mythic Sovereign Cage",
-			priceRobux = 179,
+			priceRobux = 149,
+			priceTier = "Tier_149",
 			crateCount = 1,
 			previewRarity = "Cosmic",
 			biomeId = "VolcanicJungle",
@@ -201,7 +408,8 @@ local MonetizationConfig = {
 		PrimordialCage1x = {
 			id = 0,
 			name = "Primordial Singularity Cage (1x)",
-			priceRobux = 399,
+			priceRobux = 299,
+			priceTier = "Tier_299",
 			crateCount = 1,
 			previewRarity = "Primordial",
 			biomeId = "VolcanicJungle",
@@ -218,32 +426,13 @@ local MonetizationConfig = {
 				{ rarity = "Primordial", weight = 4 },
 			},
 		},
-		PrimordialCage3x = {
-			id = 0,
-			name = "Primordial Singularity Cage (3x)",
-			priceRobux = 999,
-			crateCount = 3,
-			previewRarity = "Primordial",
-			biomeId = "VolcanicJungle",
-			guaranteedMutation = true,
-			oddsText = "55% Cosmic/Secret • 35% Eternal/Divine/Inf • 10% Sing/Primordial (100% Mut!)",
-			description = "3x Apex Cages with 100% Guaranteed Mutation (Best Value)!",
-			dropTable = {
-				{ rarity = "Cosmic", weight = 30 },
-				{ rarity = "Secret", weight = 25 },
-				{ rarity = "Eternal", weight = 14 },
-				{ rarity = "Divine", weight = 12 },
-				{ rarity = "Infinity", weight = 9 },
-				{ rarity = "Singularity", weight = 6 },
-				{ rarity = "Primordial", weight = 4 },
-			},
-		},
 
 		-- Instant Unbox
 		InstantUnbox = {
 			id = 0,
 			name = "Instant Unbox (1 Crate)",
-			priceRobux = 25,
+			priceRobux = 22,
+			priceTier = "Tier_22",
 			unboxCount = 1,
 			description = "Immediately open 1 pending crate in your sanctuary pen.",
 		},
@@ -251,6 +440,7 @@ local MonetizationConfig = {
 			id = 0,
 			name = "Instant Unbox ALL Crates",
 			priceRobux = 79,
+			priceTier = "Tier_79",
 			unboxCount = 99,
 			description = "Immediately open ALL pending crates currently placed in your pen!",
 		},
@@ -259,7 +449,8 @@ local MonetizationConfig = {
 		CashPotion15m = {
 			id = 0,
 			name = "2x Cash Potion (15m)",
-			priceRobux = 29,
+			priceRobux = 22,
+			priceTier = "Tier_22",
 			cashCostBase = 75000,
 			boostKey = "Cash2x",
 			durationSeconds = 900,
@@ -268,7 +459,8 @@ local MonetizationConfig = {
 		SpeedPotion15m = {
 			id = 0,
 			name = "2x Speed Potion (15m)",
-			priceRobux = 29,
+			priceRobux = 22,
+			priceTier = "Tier_22",
 			cashCostBase = 75000,
 			boostKey = "Speed2x",
 			durationSeconds = 900,
@@ -277,7 +469,8 @@ local MonetizationConfig = {
 		RainbowPotion15m = {
 			id = 0,
 			name = "3x Rainbow Mutation Potion (15m)",
-			priceRobux = 49,
+			priceRobux = 45,
+			priceTier = "Tier_45",
 			boostKey = "RainbowMut",
 			durationSeconds = 900,
 			description = "Triples rare Mutation chances (Diamond, Void, Rainbow) for 15 minutes!",
@@ -285,7 +478,8 @@ local MonetizationConfig = {
 		ServerLuckBoost = {
 			id = 0,
 			name = "10x Server Mutation Luck (15m)",
-			priceRobux = 75,
+			priceRobux = 79,
+			priceTier = "Tier_79",
 			durationSeconds = 900,
 			description = "Boosts Rare/Mythic & Mutation chances by 10x for EVERYONE in the server!",
 		},
@@ -293,61 +487,95 @@ local MonetizationConfig = {
 			id = 0,
 			name = "Summon Cosmic Crate Rain",
 			priceRobux = 149,
+			priceTier = "Tier_149",
 			description = "Triggers an immediate High-Rarity Crate Rain across all 5 Biomes for the server!",
 		},
 
-		-- Dynamic Cash Packs (scale with Rebirth & Pen Level!)
-		CoinsSmall = {
-			id = 0,
-			name = "Pocket of Cash",
-			priceRobux = 49,
-			baseCoins = 50000,
-			bonusTag = "SCALES W/ REBIRTH",
-			description = "Quick cash injection scaled to your Rebirth & Pen multiplier.",
-		},
-		CoinsMedium = {
-			id = 0,
-			name = "Ranger Crate of Cash",
-			priceRobux = 149,
-			baseCoins = 500000,
-			bonusTag = "+15% BONUS",
-			description = "Big cash crate scaled to your Rebirth & Pen multiplier.",
-		},
-		CoinsLarge = {
-			id = 0,
-			name = "Sanctuary Vault of Cash",
-			priceRobux = 399,
-			baseCoins = 5000000,
-			bonusTag = "BEST VALUE +40%",
-			description = "Massive cash vault scaled to your Rebirth & Pen multiplier!",
-		},
+		-- Legacy fixed-base Cash packs (still supported if dedicated IDs are configured)
+		CoinsSmall = { id = 0, name = "Pocket of Cash", priceRobux = 45, priceTier = "Tier_45", baseCoins = 50000 },
+		CoinsMedium = { id = 0, name = "Ranger Crate of Cash", priceRobux = 149, priceTier = "Tier_149", baseCoins = 500000 },
+		CoinsLarge = { id = 0, name = "Sanctuary Vault of Cash", priceRobux = 299, priceTier = "Tier_299", baseCoins = 5000000 },
 
 		SkipRebirth = {
 			id = 0,
 			name = "Skip Rebirth (Keep Stats!)",
-			priceRobux = 19,
+			priceRobux = 22,
+			priceTier = "Tier_22",
 			description = "Instantly Rebirth and keep your Cash, Treadmill & Stats!",
 		},
 	},
 
 	-- Plug in your published Developer Product / GamePass IDs for direct Robux Trail purchases!
+	-- Or leave id = 0 to reuse the matching Shared Price Tier automatically!
 	TRAIL_PRODUCTS = {
-		LeafTrail = { id = 0, priceRobux = 19, trailId = "LeafTrail" },
-		SparkTrail = { id = 0, priceRobux = 39, trailId = "SparkTrail" },
-		HydroTrail = { id = 0, priceRobux = 59, trailId = "HydroTrail" },
-		VoltTrail = { id = 0, priceRobux = 89, trailId = "VoltTrail" },
-		PlasmaTrail = { id = 0, priceRobux = 129, trailId = "PlasmaTrail" },
-		CrimsonTrail = { id = 0, priceRobux = 179, trailId = "CrimsonTrail" },
-		FrostTrail = { id = 0, priceRobux = 229, trailId = "FrostTrail" },
-		StarlightTrail = { id = 0, priceRobux = 270, trailId = "StarlightTrail" },
-		RainbowTrail = { id = 0, priceRobux = 399, trailId = "RainbowTrail" },
+		LeafTrail = { id = 0, priceRobux = 22, priceTier = "Tier_22", trailId = "LeafTrail" },
+		SparkTrail = { id = 0, priceRobux = 45, priceTier = "Tier_45", trailId = "SparkTrail" },
+		HydroTrail = { id = 0, priceRobux = 45, priceTier = "Tier_45", trailId = "HydroTrail" },
+		VoltTrail = { id = 0, priceRobux = 79, priceTier = "Tier_79", trailId = "VoltTrail" },
+		PlasmaTrail = { id = 0, priceRobux = 149, priceTier = "Tier_149", trailId = "PlasmaTrail" },
+		CrimsonTrail = { id = 0, priceRobux = 149, priceTier = "Tier_149", trailId = "CrimsonTrail" },
+		FrostTrail = { id = 0, priceRobux = 299, priceTier = "Tier_299", trailId = "FrostTrail" },
+		StarlightTrail = { id = 0, priceRobux = 299, priceTier = "Tier_299", trailId = "StarlightTrail" },
+		RainbowTrail = { id = 0, priceRobux = 299, priceTier = "Tier_299", trailId = "RainbowTrail" },
 	},
 }
+
+function MonetizationConfig.GetSpeedLadderMultiplier(tier: number?): number
+	local t = math.clamp(math.floor(tonumber(tier) or 0), 0, #MonetizationConfig.SPEED_LADDER)
+	if t <= 0 then
+		return 1
+	end
+	return MonetizationConfig.SPEED_LADDER[t].multiplier
+end
+
+function MonetizationConfig.ResolveProductId(prodKey: string): number
+	local def = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[prodKey]
+		or (MonetizationConfig.TRAIL_PRODUCTS :: any)[prodKey]
+	if not def then
+		return 0
+	end
+	if type(def.id) == "number" and def.id ~= 0 then
+		return def.id
+	end
+	if type(def.priceTier) == "string" then
+		local tierDef = (MonetizationConfig.PRICE_TIER_PRODUCTS :: any)[def.priceTier]
+		if tierDef and type(tierDef.id) == "number" and tierDef.id ~= 0 then
+			return tierDef.id
+		end
+	end
+	return 0
+end
 
 function MonetizationConfig.ComputeCashPackAmount(baseCoins: number, rebirths: number?, penUpgradeLevel: number?): number
 	local rebMult = 1 + math.max(0, tonumber(rebirths) or 0) * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
 	local penMult = 1 + math.max(0, (tonumber(penUpgradeLevel) or 1) - 1) * GameConfig.PEN.INCOME_BONUS_PER_LEVEL
 	return math.floor(baseCoins * rebMult * penMult)
+end
+
+function MonetizationConfig.ComputePctCashGain(
+	currentCoins: number?,
+	pct: number,
+	minBaseCoins: number,
+	rebirths: number?,
+	penUpgradeLevel: number?
+): number
+	local cur = math.max(0, tonumber(currentCoins) or 0)
+	local pctGain = math.floor(cur * pct)
+	local floorGain = MonetizationConfig.ComputeCashPackAmount(minBaseCoins, rebirths, penUpgradeLevel)
+	return math.max(pctGain, floorGain)
+end
+
+function MonetizationConfig.ComputePctSpeedGain(
+	currentSpeed: number?,
+	pct: number,
+	minBaseSpeed: number,
+	rebirths: number?
+): number
+	local cur = math.max(0, tonumber(currentSpeed) or 0)
+	local pctGain = math.floor(cur * pct)
+	local rebMult = 1 + math.max(0, tonumber(rebirths) or 0) * 1.5
+	local floorGain = math.floor(minBaseSpeed * rebMult)
+	return math.max(pctGain, floorGain)
 end
 
 function MonetizationConfig.ComputeCashPotionCost(baseCost: number, rebirths: number?): number

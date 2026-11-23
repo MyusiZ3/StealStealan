@@ -352,6 +352,7 @@ function DataService.CreateDefaultProfile(): Types.PlayerProfileSchema
 		penCapacity = GameConfig.PEN.STARTING_CAPACITY,
 		penUpgradeLevel = 1,
 		treadmillLevel = 1,
+		speedLadderTier = 0,
 		unclaimedPenCoins = 0,
 
 		equippedLasso = "RopeLasso",
@@ -416,6 +417,7 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 	raw.penCapacity = math.max(GameConfig.PEN.STARTING_CAPACITY, raw.penCapacity or GameConfig.PEN.STARTING_CAPACITY)
 	raw.penUpgradeLevel = math.max(1, raw.penUpgradeLevel or 1)
 	raw.treadmillLevel = math.clamp(math.floor(tonumber(raw.treadmillLevel) or 1), 1, GameConfig.TREADMILL.MAX_LEVEL)
+	raw.speedLadderTier = math.clamp(math.floor(tonumber(raw.speedLadderTier) or 0), 0, 6)
 	raw.saveVersion = math.max(1, tonumber(raw.saveVersion) or 1)
 	raw.itemSerialCounter = math.max(0, tonumber(raw.itemSerialCounter) or 0)
 	if type(raw.consumedUids) ~= "table" then
@@ -757,6 +759,7 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 	local displayedSpeed, baseMult, totalMult, vehMult, trailMult, mountMult = computeSpeedMetricsFallback(player, profile)
 	player:SetAttribute("Coins", profile.coins)
 	player:SetAttribute("Rebirths", profile.rebirths)
+	player:SetAttribute("SpeedLadderTier", math.clamp(math.floor(tonumber(profile.speedLadderTier) or 0), 0, 6))
 	player:SetAttribute("EquippedTrail", profile.equippedTrail or "")
 	player:SetAttribute("EffectiveSpeedStat", displayedSpeed)
 	player:SetAttribute("BaseSpeedMult", baseMult)

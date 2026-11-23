@@ -1,6 +1,7 @@
 --!strict
 -- PassManager.luau
--- Game Pass caching, Developer Product receipt handling, Exclusive Cages, Potions, VIP Perks, Friend Boost, & Daily/AFK Rewards
+-- Game Pass caching, Shared Price-Tier Dev Product intent routing, Treadmill Speed Ladder (2x->32x),
+-- Instant % Cash/Speed packs, Exclusive Cages, Potions, VIP Perks, Friend Boost, & Daily/AFK Rewards
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -20,6 +21,7 @@ local PassManager = {}
 local ownershipCache: { [number]: { [string]: boolean } } = {}
 local serverLuckBoostExpiresAt = 0
 local lastBoostActiveFlags: { [number]: { [string]: boolean } } = {}
+local pendingPurchaseIntent: { [number]: { prodKey: string, productId: number, at: number } } = {}
 
 local rewardCallbacks: {
 	addCrateToInventory: ((Player, string, Types.AnimalRarity, string, number?, { customSizeRatio: number?, customMutation: Types.AnimalMutation?, originSource: Types.ItemOriginSource? }?) -> string?)?,
@@ -133,6 +135,22 @@ local function grantPersonalBoost(player: Player, profile: Types.PlayerProfileSc
 	end
 end
 
+function PassManager.GetSpeedLadderMultiplier(player: Player): number
+	local profile = DataService.GetProfile(player)
+	local tier = if profile then math.clamp(math.floor(tonumber(profile.speedLadderTier) or 0), 0, #MonetizationConfig.SPEED_LADDER) else 0
+	local ladderMult = MonetizationConfig.GetSpeedLadderMultiplier(tier)
+	-- Backwards-compatible honor for any legacy speed Game Pass if previously purchased
+	local legacyMult = 1
+	if PassManager.OwnsPass(player, "HyperSpeed") then
+		legacyMult = 16
+	elseif PassManager.OwnsPass(player, "QuadSpeed") then
+		legacyMult = 4
+	elseif PassManager.OwnsPass(player, "DoubleSpeed") then
+		legacyMult = 2
+	end
+	return math.max(ladderMult, legacyMult)
+end
+
 function PassManager.GetPersonalCashMultiplier(player: Player): number
 	local profile = DataService.GetProfile(player)
 	if not profile or type(profile.activeBoosts) ~= "table" then
@@ -190,6 +208,10 @@ end
 function PassManager.OnProfileLoaded(player: Player)
 	applyVipProfilePerks(player)
 	PassManager.SyncPersonalBoostAttributes(player)
+	local profile = DataService.GetProfile(player)
+	if profile then
+		player:SetAttribute("SpeedLadderTier", math.clamp(math.floor(tonumber(profile.speedLadderTier) or 0), 0, #MonetizationConfig.SPEED_LADDER))
+	end
 end
 
 function PassManager.OwnsPass(player: Player, passKey: string): boolean
@@ -276,6 +298,154 @@ local function grantShopCrateProduct(
 		Remotes.Get("CrateDelivered"):FireClient(player, grantedCount, lastUid)
 	end
 	return grantedCount, lastUid
+end
+
+local function grantProductByKey(player: Player, profile: Types.PlayerProfileSchema, prodKey: string): boolean
+	local DP = MonetizationConfig.DEVELOPER_PRODUCTS
+	local trailDef = (MonetizationConfig.TRAIL_PRODUCTS :: any)[prodKey]
+	if trailDef then
+		profile.ownedTrails[trailDef.trailId] = true
+		profile.equippedTrail = trailDef.trailId
+		Remotes.Get("NotifyClient"):FireClient(player, "Unlocked Trail: " .. trailDef.trailId .. "!", Color3.fromRGB(0, 224, 255))
+		return true
+	end
+
+	local def = (DP :: any)[prodKey]
+	if not def then
+		return false
+	end
+
+	-- 1. Progressive Treadmill Speed Ladder (2x -> 4x -> 6x -> 12x -> 20x -> 32x)
+	if type(def.speedLadderTier) == "number" then
+		local curTier = math.clamp(math.floor(tonumber(profile.speedLadderTier) or 0), 0, #MonetizationConfig.SPEED_LADDER)
+		local nextTier = math.clamp(math.max(curTier + 1, math.floor(def.speedLadderTier)), 1, #MonetizationConfig.SPEED_LADDER)
+		profile.speedLadderTier = nextTier
+		player:SetAttribute("SpeedLadderTier", nextTier)
+		local mult = MonetizationConfig.GetSpeedLadderMultiplier(nextTier)
+		Remotes.Get("NotifyClient"):FireClient(
+			player,
+			string.format("⚡ TREADMILL SPEED UPGRADED TO %dx PERMANENTLY!", mult),
+			Color3.fromRGB(84, 245, 255)
+		)
+		return true
+	end
+
+	-- 2. Instant % Total Cash Now
+	if type(def.cashPercent) == "number" then
+		local gain = MonetizationConfig.ComputePctCashGain(
+			profile.coins,
+			def.cashPercent,
+			def.minBaseCoins or 50000,
+			profile.rebirths,
+			profile.penUpgradeLevel
+		)
+		profile.coins += gain
+		Remotes.Get("NotifyClient"):FireClient(
+			player,
+			string.format("💵 +%d%% Cash Pack! Received +$%s!", math.round(def.cashPercent * 100), FormatUtil.Number(gain)),
+			Color3.fromRGB(84, 245, 148)
+		)
+		return true
+	end
+
+	-- 3. Instant % Total Speed Now
+	if type(def.speedPercent) == "number" then
+		local gain = MonetizationConfig.ComputePctSpeedGain(
+			profile.speedStat,
+			def.speedPercent,
+			def.minBaseSpeed or 1500,
+			profile.rebirths
+		)
+		profile.speedStat += gain
+		if rewardCallbacks.refreshLeaderboards then
+			task.spawn(rewardCallbacks.refreshLeaderboards)
+		end
+		Remotes.Get("NotifyClient"):FireClient(
+			player,
+			string.format("⚡ +%d%% Speed Pack! Received +%s Speed!", math.round(def.speedPercent * 100), FormatUtil.Number(gain)),
+			Color3.fromRGB(84, 232, 255)
+		)
+		return true
+	end
+
+	-- 4. Server Events & Special Products
+	if prodKey == "ServerLuckBoost" then
+		serverLuckBoostExpiresAt = math.max(os.time(), serverLuckBoostExpiresAt) + (def.durationSeconds or 900)
+		if rewardCallbacks.syncActiveBuffs then
+			rewardCallbacks.syncActiveBuffs()
+		end
+		Remotes.Get("GlobalEventBanner"):FireAllClients(player.Name .. " activated 10x Server Mutation Luck (15m)!", Color3.fromRGB(224, 92, 255), 8)
+		return true
+	elseif prodKey == "CosmicCrateRain" then
+		if rewardCallbacks.spawnCrateRain then
+			task.spawn(rewardCallbacks.spawnCrateRain)
+		end
+		Remotes.Get("GlobalEventBanner"):FireAllClients("☄️ " .. player.DisplayName .. " summoned a COSMIC CRATE RAIN across all Biomes!", Color3.fromRGB(168, 96, 255), 9)
+		return true
+	elseif prodKey == "SkipRebirth" then
+		profile.rebirths += 1
+		if rewardCallbacks.refreshLeaderboards then
+			task.spawn(rewardCallbacks.refreshLeaderboards)
+		end
+		Remotes.Get("NotifyClient"):FireClient(player, string.format("SKIPPED REBIRTH #%d (Kept All Cash, Treadmill & Stats!)", profile.rebirths), Color3.fromRGB(255, 118, 224))
+		return true
+	elseif prodKey == "StarterPack" then
+		local alreadyOwned = profile.ownedLassos.TaserTether and profile.ownedVehicles.MudBuggy and profile.ownedTrails.SparkTrail
+		profile.ownedLassos.TaserTether = true
+		profile.equippedLasso = "TaserTether"
+		profile.ownedVehicles.MudBuggy = true
+		profile.equippedVehicle = "MudBuggy"
+		profile.ownedTrails.SparkTrail = true
+		profile.equippedTrail = "SparkTrail"
+		if not alreadyOwned then
+			profile.coins += 100000
+		end
+		grantShopCrateProduct(player, 1, "SavannaCamp", { { rarity = "Legendary", weight = 100 } }, 1.5, false)
+		Remotes.Get("NotifyClient"):FireClient(player, "Unlocked Starter Ranger Pack (+$100K, Gear & Legendary Cage)!", Color3.fromRGB(84, 245, 148))
+		return true
+	elseif prodKey == "FantasyPack" then
+		profile.ownedTrails[def.trailId] = true
+		profile.equippedTrail = def.trailId
+		local coinsGain = MonetizationConfig.ComputeCashPackAmount(def.baseCoins, profile.rebirths, profile.penUpgradeLevel)
+		profile.coins += coinsGain
+		grantShopCrateProduct(player, def.crateCount, def.biomeId, def.dropTable, def.mutationMult, false)
+		Remotes.Get("NotifyClient"):FireClient(
+			player,
+			string.format("Unlocked Fantasy Rescue Pack (3x Mythic+ Cages, Starlight Trail & +$%s)!", FormatUtil.Number(coinsGain)),
+			Color3.fromRGB(255, 214, 72)
+		)
+		return true
+	elseif prodKey == "InstantUnbox" or prodKey == "InstantUnboxAll" then
+		local count = def.unboxCount or 1
+		local opened = if rewardCallbacks.instantUnboxCrates then rewardCallbacks.instantUnboxCrates(player, count) else 0
+		Remotes.Get("NotifyClient"):FireClient(player, string.format("Instant Unboxed %d Crate(s)!", opened), Color3.fromRGB(84, 245, 148))
+		return true
+	elseif def.boostKey then
+		grantPersonalBoost(player, profile, def.boostKey, def.durationSeconds or 900)
+		Remotes.Get("NotifyClient"):FireClient(player, "Activated " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
+		return true
+	elseif def.dropTable and def.crateCount then
+		local cnt = grantShopCrateProduct(
+			player,
+			def.crateCount,
+			def.biomeId or "VolcanicJungle",
+			def.dropTable,
+			def.mutationMult,
+			def.guaranteedMutation
+		)
+		Remotes.Get("NotifyClient"):FireClient(
+			player,
+			string.format("Delivered %dx %s to your Backpack!", cnt, def.name),
+			Color3.fromRGB(118, 255, 148)
+		)
+		return true
+	elseif def.baseCoins then
+		local coinsGain = MonetizationConfig.ComputeCashPackAmount(def.baseCoins, profile.rebirths, profile.penUpgradeLevel)
+		profile.coins += coinsGain
+		Remotes.Get("NotifyClient"):FireClient(player, string.format("Purchased %s (+$%s)!", def.name, FormatUtil.Number(coinsGain)), Color3.fromRGB(84, 245, 148))
+		return true
+	end
+	return false
 end
 
 local function ensureAfkState(profile: Types.PlayerProfileSchema): { elapsedSeconds: number, claimedTiers: { [string]: boolean } }
@@ -600,22 +770,43 @@ function PassManager.Init()
 					Remotes.Get("NotifyClient"):FireClient(player, "Could not open Robux purchase prompt — please try again!", Color3.fromRGB(255, 86, 86))
 				end
 				return
-			elseif (trailDef.id or 0) ~= 0 then
-				local ok = pcall(function()
-					MarketplaceService:PromptProductPurchase(player, trailDef.id)
-				end)
-				if not ok then
-					Remotes.Get("NotifyClient"):FireClient(player, "Could not open Robux purchase prompt — please try again!", Color3.fromRGB(255, 86, 86))
-				end
+			end
+			local resolvedId = MonetizationConfig.ResolveProductId(prodKey)
+			if resolvedId == 0 then
+				Remotes.Get("NotifyClient"):FireClient(player, string.format("Purchase Unavailable: %s (Configure %s ID in MonetizationConfig)", prodKey, tostring(trailDef.priceTier or prodKey)), Color3.fromRGB(255, 112, 92))
 				return
 			end
-			Remotes.Get("NotifyClient"):FireClient(player, string.format("Purchase Unavailable: %s Robux ID not configured yet!", prodKey), Color3.fromRGB(255, 112, 92))
+			pendingPurchaseIntent[player.UserId] = { prodKey = prodKey, productId = resolvedId, at = os.clock() }
+			if prof then prof.lastPendingProductKey = prodKey end
+			local ok = pcall(function()
+				MarketplaceService:PromptProductPurchase(player, resolvedId)
+			end)
+			if not ok then
+				Remotes.Get("NotifyClient"):FireClient(player, "Could not open Robux purchase prompt — please try again!", Color3.fromRGB(255, 86, 86))
+			end
 			return
 		end
+
 		local def = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[prodKey]
 		if not def then
 			Remotes.Get("NotifyClient"):FireClient(player, "Purchase Unavailable: Item not found!", Color3.fromRGB(255, 86, 86))
 			return
+		end
+		if type(def.speedLadderTier) == "number" and prof then
+			local curTier = math.clamp(math.floor(tonumber(prof.speedLadderTier) or 0), 0, #MonetizationConfig.SPEED_LADDER)
+			if curTier >= def.speedLadderTier then
+				Remotes.Get("NotifyClient"):FireClient(player, "You already unlocked this Speed Multiplier tier!", Color3.fromRGB(255, 198, 62))
+				return
+			end
+			if def.speedLadderTier > curTier + 1 then
+				local nextDef = MonetizationConfig.SPEED_LADDER[curTier + 1]
+				Remotes.Get("NotifyClient"):FireClient(
+					player,
+					string.format("Unlock %s (%d R$) first!", nextDef.name, nextDef.priceRobux),
+					Color3.fromRGB(255, 198, 62)
+				)
+				return
+			end
 		end
 		if def.oneTime and prodKey == "StarterPack" and prof then
 			if prof.ownedLassos.TaserTether and prof.ownedVehicles.MudBuggy and prof.ownedTrails.SparkTrail then
@@ -635,12 +826,21 @@ function PassManager.Init()
 				return
 			end
 		end
-		if def.id == 0 then
-			Remotes.Get("NotifyClient"):FireClient(player, string.format("Purchase Unavailable: %s (Robux ID not configured yet)", def.name), Color3.fromRGB(255, 112, 92))
+		local resolvedId = MonetizationConfig.ResolveProductId(prodKey)
+		if resolvedId == 0 then
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("Purchase Unavailable: %s (Set %s Robux ID in MonetizationConfig)", def.name, tostring(def.priceTier or prodKey)),
+				Color3.fromRGB(255, 112, 92)
+			)
 			return
 		end
+		pendingPurchaseIntent[player.UserId] = { prodKey = prodKey, productId = resolvedId, at = os.clock() }
+		if prof then
+			prof.lastPendingProductKey = prodKey
+		end
 		local ok = pcall(function()
-			MarketplaceService:PromptProductPurchase(player, def.id)
+			MarketplaceService:PromptProductPurchase(player, resolvedId)
 		end)
 		if not ok then
 			Remotes.Get("NotifyClient"):FireClient(player, "Could not open Robux purchase prompt — please try again!", Color3.fromRGB(255, 86, 86))
@@ -679,6 +879,7 @@ function PassManager.Init()
 	pcall(function()
 		MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _productId, isPurchased)
 			if not isPurchased then
+				pendingPurchaseIntent[userId] = nil
 				local p = Players:GetPlayerByUserId(userId)
 				if p then
 					Remotes.Get("NotifyClient"):FireClient(p, "Robux purchase cancelled or not completed.", Color3.fromRGB(255, 168, 82))
@@ -705,101 +906,56 @@ function PassManager.Init()
 		end
 
 		local prodId = receiptInfo.ProductId
-		local DP = MonetizationConfig.DEVELOPER_PRODUCTS
-		if prodId == DP.ServerLuckBoost.id and prodId ~= 0 then
-			serverLuckBoostExpiresAt = math.max(os.time(), serverLuckBoostExpiresAt) + 900
-			if rewardCallbacks.syncActiveBuffs then
-				rewardCallbacks.syncActiveBuffs()
+		local targetKey: string? = nil
+
+		-- Step 1: Check dedicated per-product IDs first (if developer assigned custom IDs)
+		for key, def in pairs(MonetizationConfig.DEVELOPER_PRODUCTS :: any) do
+			if type(def.id) == "number" and def.id ~= 0 and def.id == prodId then
+				targetKey = key
+				break
 			end
-			Remotes.Get("GlobalEventBanner"):FireAllClients(player.Name .. " activated 10x Server Mutation Luck (15m)!", Color3.fromRGB(224, 92, 255), 8)
-		elseif prodId == DP.CosmicCrateRain.id and prodId ~= 0 then
-			if rewardCallbacks.spawnCrateRain then
-				task.spawn(rewardCallbacks.spawnCrateRain)
-			end
-			Remotes.Get("GlobalEventBanner"):FireAllClients("☄️ " .. player.DisplayName .. " summoned a COSMIC CRATE RAIN across all Biomes!", Color3.fromRGB(168, 96, 255), 9)
-		elseif prodId == DP.SkipRebirth.id and prodId ~= 0 then
-			profile.rebirths += 1
-			if rewardCallbacks.refreshPlotVisuals then
-				rewardCallbacks.refreshPlotVisuals(player)
-			end
-			if rewardCallbacks.refreshLeaderboards then
-				task.spawn(rewardCallbacks.refreshLeaderboards)
-			end
-			Remotes.Get("NotifyClient"):FireClient(player, string.format("SKIPPED REBIRTH #%d (Kept All Cash, Treadmill & Stats!)", profile.rebirths), Color3.fromRGB(255, 118, 224))
-		elseif prodId == DP.StarterPack.id and prodId ~= 0 then
-			local alreadyOwned = profile.ownedLassos.TaserTether and profile.ownedVehicles.MudBuggy and profile.ownedTrails.SparkTrail
-			profile.ownedLassos.TaserTether = true
-			profile.equippedLasso = "TaserTether"
-			profile.ownedVehicles.MudBuggy = true
-			profile.equippedVehicle = "MudBuggy"
-			profile.ownedTrails.SparkTrail = true
-			profile.equippedTrail = "SparkTrail"
-			if not alreadyOwned then
-				profile.coins += 100000
-			end
-			grantShopCrateProduct(player, 1, "SavannaCamp", { { rarity = "Legendary", weight = 100 } }, 1.5, false)
-			Remotes.Get("NotifyClient"):FireClient(player, "Unlocked Starter Ranger Pack (+$100K, Gear & Legendary Cage)!", Color3.fromRGB(84, 245, 148))
-		elseif prodId == DP.FantasyPack.id and prodId ~= 0 then
-			local fp = DP.FantasyPack
-			profile.ownedTrails[fp.trailId] = true
-			profile.equippedTrail = fp.trailId
-			local coinsGain = MonetizationConfig.ComputeCashPackAmount(fp.baseCoins, profile.rebirths, profile.penUpgradeLevel)
-			profile.coins += coinsGain
-			grantShopCrateProduct(player, fp.crateCount, fp.biomeId, fp.dropTable, fp.mutationMult, false)
-			Remotes.Get("NotifyClient"):FireClient(
-				player,
-				string.format("Unlocked Fantasy Rescue Pack (3x Mythic+ Cages, Starlight Trail & +$%s)!", FormatUtil.Number(coinsGain)),
-				Color3.fromRGB(255, 214, 72)
-			)
-		elseif (prodId == DP.InstantUnbox.id or prodId == DP.InstantUnboxAll.id) and prodId ~= 0 then
-			local count = if prodId == DP.InstantUnboxAll.id then 99 else 1
-			local opened = if rewardCallbacks.instantUnboxCrates then rewardCallbacks.instantUnboxCrates(player, count) else 0
-			Remotes.Get("NotifyClient"):FireClient(player, string.format("Instant Unboxed %d Crate(s)!", opened), Color3.fromRGB(84, 245, 148))
-		else
-			local granted = false
-			-- Check Personal Potions & Exclusive Cages & Dynamic Cash Packs
-			for _, def in pairs(DP :: any) do
-				if def.id == prodId and prodId ~= 0 then
-					if def.boostKey then
-						grantPersonalBoost(player, profile, def.boostKey, def.durationSeconds or 900)
-						Remotes.Get("NotifyClient"):FireClient(player, "Activated " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
-						granted = true
-						break
-					elseif def.dropTable and def.crateCount then
-						local cnt = grantShopCrateProduct(
-							player,
-							def.crateCount,
-							def.biomeId or "VolcanicJungle",
-							def.dropTable,
-							def.mutationMult,
-							def.guaranteedMutation
-						)
-						Remotes.Get("NotifyClient"):FireClient(
-							player,
-							string.format("Delivered %dx %s to your Backpack!", cnt, def.name),
-							Color3.fromRGB(118, 255, 148)
-						)
-						granted = true
-						break
-					elseif def.baseCoins then
-						local coinsGain = MonetizationConfig.ComputeCashPackAmount(def.baseCoins, profile.rebirths, profile.penUpgradeLevel)
-						profile.coins += coinsGain
-						Remotes.Get("NotifyClient"):FireClient(player, string.format("Purchased %s (+$%s)!", def.name, FormatUtil.Number(coinsGain)), Color3.fromRGB(84, 245, 148))
-						granted = true
-						break
-					end
+		end
+		if not targetKey and MonetizationConfig.TRAIL_PRODUCTS then
+			for key, tDef in pairs(MonetizationConfig.TRAIL_PRODUCTS :: any) do
+				if type(tDef.id) == "number" and tDef.id ~= 0 and tDef.id == prodId then
+					targetKey = key
+					break
 				end
 			end
-			if not granted and MonetizationConfig.TRAIL_PRODUCTS then
-				for _, tDef in pairs(MonetizationConfig.TRAIL_PRODUCTS :: any) do
-					if tDef.id == prodId and prodId ~= 0 then
-						profile.ownedTrails[tDef.trailId] = true
-						profile.equippedTrail = tDef.trailId
-						Remotes.Get("NotifyClient"):FireClient(player, "Unlocked Trail: " .. tDef.trailId .. "!", Color3.fromRGB(0, 224, 255))
-						break
-					end
+		end
+
+		-- Step 2: Check Shared Price-Tier Developer Products via verified pendingPurchaseIntent
+		if not targetKey then
+			local matchedTierKey: string? = nil
+			local matchedTierDef: any = nil
+			for tierKey, tierDef in pairs(MonetizationConfig.PRICE_TIER_PRODUCTS :: any) do
+				if type(tierDef.id) == "number" and tierDef.id ~= 0 and tierDef.id == prodId then
+					matchedTierKey = tierKey
+					matchedTierDef = tierDef
+					break
 				end
 			end
+			if matchedTierKey and matchedTierDef then
+				local intent = pendingPurchaseIntent[player.UserId]
+				if intent and intent.productId == prodId and (os.clock() - intent.at) < 300 then
+					targetKey = intent.prodKey
+					pendingPurchaseIntent[player.UserId] = nil
+				elseif type(profile.lastPendingProductKey) == "string" and profile.lastPendingProductKey ~= "" then
+					local savedDef = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[profile.lastPendingProductKey]
+						or (MonetizationConfig.TRAIL_PRODUCTS :: any)[profile.lastPendingProductKey]
+					if savedDef and savedDef.priceTier == matchedTierKey then
+						targetKey = profile.lastPendingProductKey
+					end
+				end
+				if not targetKey then
+					targetKey = matchedTierDef.fallbackKey
+				end
+			end
+		end
+
+		if targetKey then
+			grantProductByKey(player, profile, targetKey)
+			profile.lastPendingProductKey = nil
 		end
 
 		if purchaseId ~= "" then
@@ -816,6 +972,7 @@ function PassManager.Init()
 	Players.PlayerRemoving:Connect(function(player)
 		ownershipCache[player.UserId] = nil
 		lastBoostActiveFlags[player.UserId] = nil
+		pendingPurchaseIntent[player.UserId] = nil
 	end)
 end
 

@@ -64,10 +64,7 @@ end
 
 local function computeBaseAndTotalMultiplier(player: Player, profile: any): (number, number, number, number, number, number, number)
 	local trailMult = getTrailSpeedMult(profile.equippedTrail)
-	local passMult = 1.0
-	if PassManager.OwnsPass(player, "DoubleSpeed") then passMult *= 2.0 end
-	if PassManager.OwnsPass(player, "QuadSpeed") then passMult *= 4.0 end
-	if PassManager.OwnsPass(player, "HyperSpeed") then passMult *= 16.0 end
+	local passMult = PassManager.GetSpeedLadderMultiplier(player)
 	local vipMult = if PassManager.OwnsPass(player, "VIP") then 1.5 else 1.0
 	local potionMult = PassManager.GetPersonalSpeedMultiplier(player)
 	local indexMult = 1.0

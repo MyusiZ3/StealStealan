@@ -117,6 +117,7 @@ export type PlayerProfileSchema = {
 	penCapacity: number,
 	penUpgradeLevel: number,
 	treadmillLevel: number,
+	speedLadderTier: number?,
 	unclaimedPenCoins: number,
 
 	equippedLasso: string,
@@ -152,6 +153,7 @@ export type PlayerProfileSchema = {
 	itemSerialCounter: number?,
 	consumedUids: { string }?,
 	processedReceipts: { string }?,
+	lastPendingProductKey: string?,
 	sessionLock: {
 		jobId: string,
 		timestamp: number,
