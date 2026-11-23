@@ -133,7 +133,7 @@ local function ensureHopOffUI()
 	badge.Position = UDim2.new(0.5, 0, 0, 74)
 	badge.Size = UDim2.fromOffset(360, 40)
 	badge.BackgroundTransparency = 1
-	badge.Text = "⚡ x3 TREADMILL SPEED (5s)"
+	badge.Text = "3x TREADMILL SPEED (5s)"
 	badge.TextColor3 = Color3.fromRGB(92, 238, 255)
 	badge.Font = Enum.Font.FredokaOne
 	badge.TextScaled = true
@@ -419,10 +419,10 @@ local function spawnSpeedBubble()
 	st.Parent = b
 
 	local multLbl = Instance.new("TextLabel")
-	multLbl.Size = UDim2.new(1, -10, 0, 40)
-	multLbl.Position = UDim2.fromOffset(5, 14)
+	multLbl.Size = UDim2.new(1, -12, 0, 48)
+	multLbl.Position = UDim2.fromOffset(6, 22)
 	multLbl.BackgroundTransparency = 1
-	multLbl.Text = string.format("⚡ x%d", chosenMult)
+	multLbl.Text = string.format("%dx", chosenMult)
 	multLbl.TextColor3 = style.accentText
 	multLbl.Font = Enum.Font.FredokaOne
 	multLbl.TextScaled = true
@@ -436,10 +436,10 @@ local function spawnSpeedBubble()
 	mSt.Parent = multLbl
 
 	local spdLbl = Instance.new("TextLabel")
-	spdLbl.Size = UDim2.new(1, -10, 0, 24)
-	spdLbl.Position = UDim2.fromOffset(5, 54)
+	spdLbl.Size = UDim2.new(1, -12, 0, 28)
+	spdLbl.Position = UDim2.fromOffset(6, 68)
 	spdLbl.BackgroundTransparency = 1
-	spdLbl.Text = "SPEED!"
+	spdLbl.Text = "Speed"
 	spdLbl.TextColor3 = Color3.new(1, 1, 1)
 	spdLbl.Font = Enum.Font.FredokaOne
 	spdLbl.TextScaled = true
@@ -451,23 +451,6 @@ local function spawnSpeedBubble()
 	sSt.Thickness = 2.4
 	sSt.Color = Color3.fromRGB(10, 14, 22)
 	sSt.Parent = spdLbl
-
-	local tapLbl = Instance.new("TextLabel")
-	tapLbl.Size = UDim2.new(1, -10, 0, 18)
-	tapLbl.Position = UDim2.fromOffset(5, 80)
-	tapLbl.BackgroundTransparency = 1
-	tapLbl.Text = string.format("CLICK (%ds)", chosenDur)
-	tapLbl.TextColor3 = Color3.fromRGB(240, 250, 255)
-	tapLbl.Font = Enum.Font.FredokaOne
-	tapLbl.TextScaled = true
-	tapLbl.ZIndex = 23
-	tapLbl.Active = false
-	tapLbl.Interactable = false
-	tapLbl.Parent = b
-	local tSt = Instance.new("UIStroke")
-	tSt.Thickness = 2.0
-	tSt.Color = Color3.fromRGB(10, 14, 22)
-	tSt.Parent = tapLbl
 
 	activeBubble = b
 	TweenService:Create(b, TweenInfo.new(5.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
@@ -487,7 +470,6 @@ local function spawnSpeedBubble()
 		TweenService:Create(studImg, TweenInfo.new(0.16), { ImageTransparency = 1 }):Play()
 		TweenService:Create(multLbl, TweenInfo.new(0.16), { TextTransparency = 1 }):Play()
 		TweenService:Create(spdLbl, TweenInfo.new(0.16), { TextTransparency = 1 }):Play()
-		TweenService:Create(tapLbl, TweenInfo.new(0.16), { TextTransparency = 1 }):Play()
 		task.delay(0.2, function()
 			if activeBubble == b then
 				activeBubble = nil
@@ -1011,7 +993,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		if rem > 0 then
 			local mult = math.clamp(math.floor(tonumber(localPlayer:GetAttribute("TreadmillBoostMult")) or 3), 2, 4)
 			boostBadge.Visible = true
-			boostBadge.Text = string.format("⚡ x%d TREADMILL SPEED (%ds)", mult, rem)
+			boostBadge.Text = string.format("%dx TREADMILL SPEED (%ds)", mult, rem)
 			boostBadge.TextColor3 = if mult == 4
 				then Color3.fromRGB(255, 138, 242)
 				elseif mult == 3 then Color3.fromRGB(255, 224, 72)

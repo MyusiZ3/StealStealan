@@ -205,11 +205,6 @@ function TrainingSystem.Init()
 			end
 			DataService.SyncProfile(player, true)
 			PlotService.RefreshPlotBoardVisuals(player)
-			Remotes.Get("NotifyClient"):FireClient(
-				player,
-				string.format("⚡ x%d TREADMILL SPEED BOOST ACTIVE (%ds)!", chosenMult, chosenDur),
-				Color3.fromRGB(58, 228, 255)
-			)
 			return
 		end
 		if now - (lastOrbTap[player.UserId] or 0) < 0.35 then
