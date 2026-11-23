@@ -39,6 +39,22 @@ function PassManager.RegisterRewardCallbacks(cbs: typeof(rewardCallbacks))
 	rewardCallbacks = cbs
 end
 
+local CORE_PASS_KEYS = {
+	"VIP",
+	"DoubleCash",
+	"DoublePull",
+	"DualTowHook",
+	"PersonalLuck",
+	"AutoUnboxCollect",
+	"ExtraZooCapacity",
+	"StealthCloak",
+}
+
+local CORE_PASS_SET: { [string]: boolean } = {}
+for _, k in ipairs(CORE_PASS_KEYS) do
+	CORE_PASS_SET[k] = true
+end
+
 local ALL_PASS_KEYS = {
 	"VIP",
 	"DoubleCash",
@@ -208,7 +224,7 @@ local function syncPassAttributes(player: Player)
 end
 
 function PassManager.OnProfileLoaded(player: Player)
-	applyVipProfilePerks(player)
+	syncPassAttributes(player)
 	PassManager.SyncPersonalBoostAttributes(player)
 	local profile = DataService.GetProfile(player)
 	if profile then
@@ -216,7 +232,7 @@ function PassManager.OnProfileLoaded(player: Player)
 	end
 end
 
-function PassManager.OwnsPass(player: Player, passKey: string): boolean
+local function ownsMarketplacePass(player: Player, passKey: string): boolean
 	local userId = player.UserId
 	if not ownershipCache[userId] then
 		ownershipCache[userId] = {}
@@ -237,6 +253,165 @@ function PassManager.OwnsPass(player: Player, passKey: string): boolean
 	local result = owns == true
 	ownershipCache[userId][passKey] = result
 	return result
+end
+
+function PassManager.OwnsPass(player: Player, passKey: string): boolean
+	local profile = DataService.GetProfile(player)
+	if profile then
+		if type(profile.revokedPasses) == "table" and profile.revokedPasses[passKey] == true then
+			return false
+		end
+		if type(profile.giftedPasses) == "table" and profile.giftedPasses[passKey] == true then
+			return true
+		end
+	end
+	return ownsMarketplacePass(player, passKey)
+end
+
+function PassManager.GetCorePassKeys(): { string }
+	return CORE_PASS_KEYS
+end
+
+function PassManager.GetPlayerPassStates(player: Player): { [string]: { owned: boolean, source: string } }
+	local profile = DataService.GetProfile(player)
+	local gifted = if profile and type(profile.giftedPasses) == "table" then profile.giftedPasses else nil
+	local revoked = if profile and type(profile.revokedPasses) == "table" then profile.revokedPasses else nil
+	local states: { [string]: { owned: boolean, source: string } } = {}
+	for _, key in ipairs(CORE_PASS_KEYS) do
+		if revoked and revoked[key] == true then
+			states[key] = { owned = false, source = "Revoked" }
+		elseif gifted and gifted[key] == true then
+			states[key] = { owned = true, source = "Gifted" }
+		elseif ownsMarketplacePass(player, key) then
+			states[key] = { owned = true, source = "Bought" }
+		else
+			states[key] = { owned = false, source = "None" }
+		end
+	end
+	return states
+end
+
+local function refreshTargetPassSideEffects(target: Player)
+	syncPassAttributes(target)
+	if rewardCallbacks.refreshCharacterTag then
+		rewardCallbacks.refreshCharacterTag(target)
+	end
+	if rewardCallbacks.refreshPlotVisuals then
+		rewardCallbacks.refreshPlotVisuals(target)
+	end
+	DataService.SyncProfile(target, true)
+	task.spawn(DataService.SaveProfile, target, false)
+end
+
+-- Owner-only API (called exclusively by verified Rank 3 AdminService commands)
+function PassManager.OwnerGiftPass(target: Player, passKey: string): (boolean, string)
+	if not CORE_PASS_SET[passKey] then
+		return false, "Invalid Game Pass key."
+	end
+	local def = (MonetizationConfig.GAME_PASSES :: any)[passKey]
+	if not def then
+		return false, "Game Pass not found."
+	end
+	local profile = DataService.GetProfile(target)
+	if not profile then
+		return false, "Target player profile is not loaded yet."
+	end
+	if type(profile.giftedPasses) ~= "table" then
+		profile.giftedPasses = {}
+	end
+	if type(profile.revokedPasses) ~= "table" then
+		profile.revokedPasses = {}
+	end
+	local gifted = profile.giftedPasses :: { [string]: boolean }
+	local revoked = profile.revokedPasses :: { [string]: boolean }
+	revoked[passKey] = nil
+	gifted[passKey] = true
+	refreshTargetPassSideEffects(target)
+	return true, def.name
+end
+
+function PassManager.OwnerRemovePass(target: Player, passKey: string): (boolean, string)
+	if not CORE_PASS_SET[passKey] then
+		return false, "Invalid Game Pass key."
+	end
+	local def = (MonetizationConfig.GAME_PASSES :: any)[passKey]
+	if not def then
+		return false, "Game Pass not found."
+	end
+	local profile = DataService.GetProfile(target)
+	if not profile then
+		return false, "Target player profile is not loaded yet."
+	end
+	if type(profile.giftedPasses) ~= "table" then
+		profile.giftedPasses = {}
+	end
+	if type(profile.revokedPasses) ~= "table" then
+		profile.revokedPasses = {}
+	end
+	local gifted = profile.giftedPasses :: { [string]: boolean }
+	local revoked = profile.revokedPasses :: { [string]: boolean }
+	gifted[passKey] = nil
+	if ownsMarketplacePass(target, passKey) then
+		-- Explicitly revoke so Remove also works for purchased/creator passes
+		revoked[passKey] = true
+	else
+		revoked[passKey] = nil
+	end
+	refreshTargetPassSideEffects(target)
+	return true, def.name
+end
+
+function PassManager.OwnerGiftAllPasses(target: Player): (boolean, number)
+	local profile = DataService.GetProfile(target)
+	if not profile then
+		return false, 0
+	end
+	if type(profile.giftedPasses) ~= "table" then
+		profile.giftedPasses = {}
+	end
+	if type(profile.revokedPasses) ~= "table" then
+		profile.revokedPasses = {}
+	end
+	local gifted = profile.giftedPasses :: { [string]: boolean }
+	local revoked = profile.revokedPasses :: { [string]: boolean }
+	local count = 0
+	for _, key in ipairs(CORE_PASS_KEYS) do
+		revoked[key] = nil
+		gifted[key] = true
+		count += 1
+	end
+	refreshTargetPassSideEffects(target)
+	return true, count
+end
+
+function PassManager.OwnerRemoveAllPasses(target: Player): (boolean, number)
+	local profile = DataService.GetProfile(target)
+	if not profile then
+		return false, 0
+	end
+	if type(profile.giftedPasses) ~= "table" then
+		profile.giftedPasses = {}
+	end
+	if type(profile.revokedPasses) ~= "table" then
+		profile.revokedPasses = {}
+	end
+	local gifted = profile.giftedPasses :: { [string]: boolean }
+	local revoked = profile.revokedPasses :: { [string]: boolean }
+	local count = 0
+	for _, key in ipairs(CORE_PASS_KEYS) do
+		local wasOwned = PassManager.OwnsPass(target, key)
+		gifted[key] = nil
+		if ownsMarketplacePass(target, key) then
+			revoked[key] = true
+		else
+			revoked[key] = nil
+		end
+		if wasOwned then
+			count += 1
+		end
+	end
+	refreshTargetPassSideEffects(target)
+	return true, count
 end
 
 function PassManager.GetFriendBoost(player: Player): number
@@ -891,10 +1066,14 @@ function PassManager.Init()
 			return
 		end
 		ownershipCache[player.UserId] = ownershipCache[player.UserId] or {}
+		local prof = DataService.GetProfile(player)
 		local matchedAny = false
 		for key, def in pairs(MonetizationConfig.GAME_PASSES) do
 			if type(def.id) == "number" and def.id > 0 and def.id == passId then
 				ownershipCache[player.UserId][key] = true
+				if prof and type(prof.revokedPasses) == "table" then
+					prof.revokedPasses[key] = nil
+				end
 				matchedAny = true
 				syncPassAttributes(player)
 				if rewardCallbacks.refreshPlotVisuals then
@@ -903,7 +1082,6 @@ function PassManager.Init()
 				Remotes.Get("NotifyClient"):FireClient(player, "Unlocked Game Pass: " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
 			end
 		end
-		local prof = DataService.GetProfile(player)
 		if prof and MonetizationConfig.TRAIL_PRODUCTS then
 			for _, tDef in pairs(MonetizationConfig.TRAIL_PRODUCTS :: any) do
 				if type(tDef.passId) == "number" and tDef.passId > 0 and tDef.passId == passId then

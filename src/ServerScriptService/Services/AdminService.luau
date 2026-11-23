@@ -582,6 +582,7 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 		end
 	end
 	local playerList = {}
+	local playerListOwner = {}
 	for _, p in ipairs(Players:GetPlayers()) do
 		local rec = verifiedRoles[p.UserId] or refreshRoleCacheForPlayer(p)
 		table.insert(playerList, {
@@ -591,6 +592,15 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			rank = rec.rank,
 			title = rec.title,
 			isRoot = rec.isRoot,
+		})
+		table.insert(playerListOwner, {
+			userId = p.UserId,
+			name = p.Name,
+			displayName = p.DisplayName,
+			rank = rec.rank,
+			title = rec.title,
+			isRoot = rec.isRoot,
+			passes = PassManager.GetPlayerPassStates(p),
 		})
 	end
 	local eventsCatalog = buildEventsCatalog()
@@ -618,7 +628,7 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			semiRngPity = semiRngPity,
 			forcedWildMutation = forcedWildMutation,
 			selfTools = selfTools[p.UserId] or { godMode = false, instantPull = false, instantUnbox = false, superSpeed = false, invisible = false },
-			players = playerList,
+			players = if rec.rank >= 3 then playerListOwner else playerList,
 		})
 	end
 
@@ -1331,6 +1341,62 @@ function AdminService.Init()
 				(if action == "Freeze" then "Froze " else "Unfroze ") .. target.Name,
 				if action == "Freeze" then Color3.fromRGB(56, 189, 248) else Color3.fromRGB(84, 245, 148)
 			)
+
+		-- SUPERADMIN ONLY: GAME PASS GIFT & REMOVE (Rank 3 / Owner Exclusively)
+		elseif action == "GiftGamePass" or action == "RemoveGamePass" or action == "GiftAllGamePasses" or action == "RemoveAllGamePasses" then
+			if rank < 3 then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required to manage Game Passes!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			local requestedUid = tonumber(payload.targetUserId)
+			local target = findTargetPlayer(payload)
+			if not target then
+				if requestedUid and requestedUid > 0 then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target player must be online in this server!", Color3.fromRGB(255, 196, 62))
+					return
+				end
+				target = adminPlayer
+			end
+
+			if action == "GiftGamePass" then
+				local passKey = tostring(payload.passKey or "")
+				local ok, info = PassManager.OwnerGiftPass(target, passKey)
+				if ok then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("👑 Gifted [%s] (FREE) -> %s!", info, target.Name), Color3.fromRGB(84, 245, 148))
+					if target ~= adminPlayer then
+						Remotes.Get("NotifyClient"):FireClient(target, string.format("👑 Owner gifted you Game Pass: %s (FREE)!", info), Color3.fromRGB(255, 214, 62))
+					end
+				else
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(info), Color3.fromRGB(255, 96, 96))
+				end
+			elseif action == "RemoveGamePass" then
+				local passKey = tostring(payload.passKey or "")
+				local ok, info = PassManager.OwnerRemovePass(target, passKey)
+				if ok then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed [%s] from %s.", info, target.Name), Color3.fromRGB(255, 142, 92))
+					if target ~= adminPlayer then
+						Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner removed Game Pass: %s from your account.", info), Color3.fromRGB(255, 112, 92))
+					end
+				else
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(info), Color3.fromRGB(255, 96, 96))
+				end
+			elseif action == "GiftAllGamePasses" then
+				local ok, count = PassManager.OwnerGiftAllPasses(target)
+				if ok then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("👑 Gifted ALL %d Game Passes (FREE) -> %s!", count, target.Name), Color3.fromRGB(84, 245, 148))
+					if target ~= adminPlayer then
+						Remotes.Get("NotifyClient"):FireClient(target, string.format("👑 Owner gifted you ALL %d Game Passes (FREE)!", count), Color3.fromRGB(255, 214, 62))
+					end
+				end
+			elseif action == "RemoveAllGamePasses" then
+				local ok, count = PassManager.OwnerRemoveAllPasses(target)
+				if ok then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed %d active Game Pass(es) from %s.", count, target.Name), Color3.fromRGB(255, 142, 92))
+					if target ~= adminPlayer then
+						Remotes.Get("NotifyClient"):FireClient(target, "Owner removed all active Game Passes from your account.", Color3.fromRGB(255, 112, 92))
+					end
+				end
+			end
 
 		-- SUPERADMIN ONLY: TITLE ASSIGNMENT & DATA WIPE (Rank 3)
 		elseif action == "GrantTitle" or action == "RevokeTitle" or action == "ResetPlayerData" then

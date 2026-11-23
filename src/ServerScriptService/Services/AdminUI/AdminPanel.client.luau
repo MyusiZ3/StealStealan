@@ -18,6 +18,7 @@ local WorkspaceService = game:GetService("Workspace")
 local AnimalConfig = require(ReplicatedStorage.Config.AnimalConfig)
 local BiomeConfig = require(ReplicatedStorage.Config.BiomeConfig)
 local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local MonetizationConfig = require(ReplicatedStorage.Config.MonetizationConfig)
 local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -451,7 +452,7 @@ tabLayout.FillDirection = Enum.FillDirection.Horizontal
 tabLayout.Padding = UDim.new(0, 6)
 tabLayout.Parent = tabBar
 
-local tabButtons: { { id: string, label: string, btn: TextButton, stroke: UIStroke } } = {}
+local tabButtons: { { id: string, label: string, ownerOnly: boolean?, btn: TextButton, stroke: UIStroke } } = {}
 
 local content = Instance.new("ScrollingFrame")
 content.Size = UDim2.new(1, -28, 1, -124)
@@ -1708,6 +1709,169 @@ local function buildToolsTab()
 end
 
 -- ============================================================================
+-- TAB 7: OWNER GAME PASS MANAGER (Gift Free & Remove — Rank 3 Superadmin Only)
+-- ============================================================================
+local CORE_PASS_META: { { key: string, icon: string } } = {
+	{ key = "VIP", icon = "👑" },
+	{ key = "DoubleCash", icon = "💵" },
+	{ key = "DoublePull", icon = "🪢" },
+	{ key = "DualTowHook", icon = "🪝" },
+	{ key = "PersonalLuck", icon = "🍀" },
+	{ key = "AutoUnboxCollect", icon = "🤖" },
+	{ key = "ExtraZooCapacity", icon = "🐾" },
+	{ key = "StealthCloak", icon = "🧥" },
+}
+
+local function buildGamePassTab()
+	local isOwner = ((adminState.rank or 0) >= 3) or (adminState.title == "Owner")
+	if not isOwner then
+		local lockCard = mkCard(nil, content)
+		local lockLbl = Instance.new("TextLabel")
+		lockLbl.Size = UDim2.new(1, 0, 0, 32)
+		lockLbl.BackgroundTransparency = 1
+		lockLbl.Text = "🔒 Owner (Superadmin) access required to Gift or Remove Game Passes."
+		lockLbl.TextColor3 = Color3.fromRGB(255, 132, 132)
+		lockLbl.Font = Enum.Font.GothamBold
+		lockLbl.TextSize = 13
+		lockLbl.Parent = lockCard
+		return
+	end
+
+	mkSection("1. Target Player — Owner Free Gift & Remove Access", content)
+	addTargetPlayerBar(content)
+
+	local targetRec: any = nil
+	for _, p in ipairs(adminState.players or {}) do
+		if p.userId == uiState.selectedTargetUserId then
+			targetRec = p
+			break
+		end
+	end
+	local targetName = if targetRec then targetRec.name else ("UserId #" .. tostring(uiState.selectedTargetUserId) .. " (Offline)")
+	local passStates = if targetRec and type(targetRec.passes) == "table" then targetRec.passes else {}
+
+	local activeCount = 0
+	for _, meta in ipairs(CORE_PASS_META) do
+		local st = passStates[meta.key]
+		if st and st.owned == true then
+			activeCount += 1
+		end
+	end
+
+	-- Bulk Action Summary Card
+	local bulkCard = mkCard(nil, content)
+	local bv = Instance.new("UIListLayout")
+	bv.Padding = UDim.new(0, 7)
+	bv.SortOrder = Enum.SortOrder.LayoutOrder
+	bv.Parent = bulkCard
+
+	local sumLbl = Instance.new("TextLabel")
+	sumLbl.Size = UDim2.new(1, 0, 0, 18)
+	sumLbl.BackgroundTransparency = 1
+	sumLbl.TextXAlignment = Enum.TextXAlignment.Left
+	sumLbl.Text = string.format("Target: %s   •   Active Game Passes: %d / %d", targetName, activeCount, #CORE_PASS_META)
+	sumLbl.TextColor3 = Color3.fromRGB(255, 214, 72)
+	sumLbl.Font = Enum.Font.GothamBold
+	sumLbl.TextSize = 12
+	sumLbl.LayoutOrder = 1
+	sumLbl.Parent = bulkCard
+
+	local bulkRow = Instance.new("Frame")
+	bulkRow.Size = UDim2.new(1, 0, 0, 30)
+	bulkRow.BackgroundTransparency = 1
+	bulkRow.LayoutOrder = 2
+	bulkRow.Parent = bulkCard
+
+	mkBtn(bulkRow, "🎁 Gift ALL 8 Passes (Free)", C.AccentGreen, UDim2.new(0.5, -4, 1, 0), function()
+		fireAdmin("GiftAllGamePasses", { targetUserId = uiState.selectedTargetUserId })
+	end)
+	mkBtn(bulkRow, "🗑️ Remove ALL Passes", C.AccentRed, UDim2.new(0.5, -4, 1, 0), function()
+		fireAdmin("RemoveAllGamePasses", { targetUserId = uiState.selectedTargetUserId })
+	end).Position = UDim2.new(0.5, 4, 0, 0)
+
+	mkSection("2. Core Game Passes (Gift Free / Remove)", content)
+
+	for _, meta in ipairs(CORE_PASS_META) do
+		local def = (MonetizationConfig.GAME_PASSES :: any)[meta.key]
+		if def and matchesQuery(meta.key .. " " .. def.name .. " " .. (def.description or "")) then
+			local st = passStates[meta.key]
+			local isOwned = st and st.owned == true
+			local src = if st and type(st.source) == "string" then st.source else "None"
+
+			local rowCard = mkCard(58, content)
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.Size = UDim2.new(1, -252, 0, 20)
+			titleLbl.Position = UDim2.fromOffset(0, 2)
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+			titleLbl.Text = string.format("%s %s  (%d R$)", meta.icon, def.name, tonumber(def.priceRobux) or 0)
+			titleLbl.TextColor3 = if meta.key == "VIP" then Color3.fromRGB(255, 214, 72) else C.TextMain
+			titleLbl.Font = Enum.Font.GothamBold
+			titleLbl.TextSize = 12
+			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			titleLbl.Parent = rowCard
+
+			local descLbl = Instance.new("TextLabel")
+			descLbl.Size = UDim2.new(1, -252, 0, 18)
+			descLbl.Position = UDim2.fromOffset(0, 22)
+			descLbl.BackgroundTransparency = 1
+			descLbl.TextXAlignment = Enum.TextXAlignment.Left
+			descLbl.Text = tostring(def.description or "")
+			descLbl.TextColor3 = C.TextMuted
+			descLbl.Font = Enum.Font.Gotham
+			descLbl.TextSize = 10
+			descLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			descLbl.Parent = rowCard
+
+			local pill = Instance.new("TextLabel")
+			pill.Size = UDim2.fromOffset(72, 24)
+			pill.Position = UDim2.new(1, -242, 0.5, -12)
+			pill.Font = Enum.Font.GothamBlack
+			pill.TextSize = 10
+			pill.TextColor3 = Color3.new(1, 1, 1)
+			pill.Parent = rowCard
+			Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 6)
+			if src == "Gifted" then
+				pill.Text = "GIFTED"
+				pill.BackgroundColor3 = C.AccentGreen
+			elseif src == "Bought" then
+				pill.Text = "BOUGHT"
+				pill.BackgroundColor3 = C.AccentCyan
+			elseif src == "Revoked" then
+				pill.Text = "REVOKED"
+				pill.BackgroundColor3 = C.AccentRed
+			else
+				pill.Text = "NONE"
+				pill.BackgroundColor3 = C.TabIdle
+				pill.TextColor3 = C.TextMuted
+			end
+
+			local giftBtn = mkBtn(
+				rowCard,
+				"Gift Free",
+				if isOwned then Color3.fromRGB(28, 74, 48) else C.AccentGreen,
+				UDim2.fromOffset(78, 28),
+				function()
+					fireAdmin("GiftGamePass", { targetUserId = uiState.selectedTargetUserId, passKey = meta.key })
+				end
+			)
+			giftBtn.Position = UDim2.new(1, -162, 0.5, -14)
+
+			local remBtn = mkBtn(
+				rowCard,
+				"Remove",
+				if isOwned then C.AccentRed else Color3.fromRGB(72, 34, 42),
+				UDim2.fromOffset(74, 28),
+				function()
+					fireAdmin("RemoveGamePass", { targetUserId = uiState.selectedTargetUserId, passKey = meta.key })
+				end
+			)
+			remBtn.Position = UDim2.new(1, -78, 0.5, -14)
+		end
+	end
+end
+
+-- ============================================================================
 -- MASTER RENDERER & EVENTS
 -- ============================================================================
 renderAdminPanel = function(preserveScroll: boolean?)
@@ -1718,11 +1882,30 @@ renderAdminPanel = function(preserveScroll: boolean?)
 			ch:Destroy()
 		end
 	end
+
+	local isOwner = ((adminState.rank or 0) >= 3) or (adminState.title == "Owner")
+	if not isOwner and uiState.activeTab == "GamePass" then
+		uiState.activeTab = "Spawner"
+	end
+
+	local visibleCount = 0
 	for _, tb in ipairs(tabButtons) do
+		local vis = (not tb.ownerOnly) or isOwner
+		tb.btn.Visible = vis
+		if vis then
+			visibleCount += 1
+		end
+	end
+	local widthScale = 1 / math.max(1, visibleCount)
+	local padOffset = math.ceil((visibleCount - 1) * 6 / math.max(1, visibleCount))
+
+	for _, tb in ipairs(tabButtons) do
+		tb.btn.Size = UDim2.new(widthScale, -padOffset, 1, 0)
 		local isSel = (tb.id == uiState.activeTab)
-		tb.btn.BackgroundColor3 = if isSel then C.AccentBlue else C.TabIdle
-		tb.btn.TextColor3 = if isSel then Color3.new(1, 1, 1) else C.TextMuted
-		tb.stroke.Color = if isSel then Color3.fromRGB(147, 197, 253) else C.CardStroke
+		local selColor = if tb.ownerOnly then C.AccentAmber else C.AccentBlue
+		tb.btn.BackgroundColor3 = if isSel then selColor else C.TabIdle
+		tb.btn.TextColor3 = if isSel then Color3.new(1, 1, 1) else (if tb.ownerOnly then Color3.fromRGB(255, 214, 72) else C.TextMuted)
+		tb.stroke.Color = if isSel then Color3.fromRGB(255, 240, 175) else (if tb.ownerOnly then Color3.fromRGB(161, 110, 24) else C.CardStroke)
 	end
 
 	if uiState.activeTab == "Spawner" then
@@ -1737,6 +1920,8 @@ renderAdminPanel = function(preserveScroll: boolean?)
 		buildModTab()
 	elseif uiState.activeTab == "Tools" then
 		buildToolsTab()
+	elseif uiState.activeTab == "GamePass" then
+		buildGamePassTab()
 	end
 
 	if preserveScroll then
@@ -1761,28 +1946,30 @@ clearSearchBtn.MouseButton1Click:Connect(function()
 	searchInput.Text = ""
 end)
 
-local tabs = {
+local tabs: { { id: string, label: string, ownerOnly: boolean? } } = {
 	{ id = "Spawner", label = "📦 Spawner" },
-	{ id = "Give", label = "🎁 Give Player" },
-	{ id = "Rates", label = "🎲 Semi-RNG" },
+	{ id = "Give", label = "🎁 Give" },
+	{ id = "Rates", label = "🎲 RNG" },
 	{ id = "Events", label = "🎉 Events" },
 	{ id = "Mod", label = "👤 Players" },
 	{ id = "Tools", label = "🛠️ Tools" },
+	{ id = "GamePass", label = "🎫 GamePass", ownerOnly = true },
 }
 for i, t in ipairs(tabs) do
 	local b = Instance.new("TextButton")
 	b.LayoutOrder = i
-	b.Size = UDim2.new(0.158, 0, 1, 0)
+	b.Size = UDim2.new(0.142, -5, 1, 0)
 	b.BackgroundColor3 = C.TabIdle
 	b.Text = t.label
-	b.TextColor3 = C.TextMuted
+	b.TextColor3 = if t.ownerOnly then Color3.fromRGB(255, 214, 72) else C.TextMuted
 	b.Font = Enum.Font.GothamBold
-	b.TextSize = 12
+	b.TextSize = 11
 	b.TextTruncate = Enum.TextTruncate.AtEnd
+	b.Visible = not t.ownerOnly
 	b.Parent = tabBar
 	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
 	addPad(b, 4, 0)
-	local st = addStroke(b, 1.0, C.CardStroke)
+	local st = addStroke(b, 1.0, if t.ownerOnly then Color3.fromRGB(161, 110, 24) else C.CardStroke)
 	b.MouseButton1Click:Connect(function()
 		uiState.activeTab = t.id
 		if searchInput.Text ~= "" then
@@ -1792,7 +1979,7 @@ for i, t in ipairs(tabs) do
 			renderAdminPanel(true)
 		end
 	end)
-	table.insert(tabButtons, { id = t.id, label = t.label, btn = b, stroke = st })
+	table.insert(tabButtons, { id = t.id, label = t.label, ownerOnly = t.ownerOnly, btn = b, stroke = st })
 end
 
 toggleBtn.MouseButton1Click:Connect(function()

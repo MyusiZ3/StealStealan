@@ -154,6 +154,8 @@ export type PlayerProfileSchema = {
 	consumedUids: { string }?,
 	processedReceipts: { string }?,
 	lastPendingProductKey: string?,
+	giftedPasses: { [string]: boolean }?,
+	revokedPasses: { [string]: boolean }?,
 	sessionLock: {
 		jobId: string,
 		timestamp: number,

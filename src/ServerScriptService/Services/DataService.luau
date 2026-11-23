@@ -388,6 +388,8 @@ function DataService.CreateDefaultProfile(): Types.PlayerProfileSchema
 		itemSerialCounter = 0,
 		consumedUids = {},
 		processedReceipts = {},
+		giftedPasses = {},
+		revokedPasses = {},
 	}
 end
 
@@ -425,6 +427,12 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 	end
 	if type(raw.processedReceipts) ~= "table" then
 		raw.processedReceipts = {}
+	end
+	if type(raw.giftedPasses) ~= "table" then
+		raw.giftedPasses = {}
+	end
+	if type(raw.revokedPasses) ~= "table" then
+		raw.revokedPasses = {}
 	end
 	if type(raw.crateInventory) ~= "table" then
 		raw.crateInventory = {}
