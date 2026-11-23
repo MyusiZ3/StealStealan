@@ -7,6 +7,7 @@
 -- Index Modal (5 Zones, 63 Animals, Right External Tabs, Right Inspect Panel, Total Unlocked Bar),
 -- All Pets Inventory Modal (Sell Toggle, Search, 6-Col Grid, Left External Tabs), & Settings Modal (Sliders + Switches).
 
+local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -73,7 +74,7 @@ disableCoreBackpack()
 task.delay(0.5, disableCoreBackpack)
 task.delay(2.0, disableCoreBackpack)
 
--- Read-only server-replicated Admin Title chat prefix ([OWNER] / [ADMIN])
+-- Read-only server-replicated Admin & VIP Title chat prefix ([OWNER] / [ADMIN] / [👑 VIP RANGER])
 pcall(function()
 	TextChatService.OnIncomingMessage = function(message: TextChatMessage)
 		local props = Instance.new("TextChatMessageProperties")
@@ -86,12 +87,38 @@ pcall(function()
 					props.PrefixText = "<font color='#FFC638'><b>[OWNER]</b></font> " .. message.PrefixText
 				elseif title == "Admin" then
 					props.PrefixText = "<font color='#FF4E80'><b>[ADMIN]</b></font> " .. message.PrefixText
+				elseif sender:GetAttribute("OwnsPass_VIP") == true then
+					props.PrefixText = "<font color='#FFD54F'><b>[👑 VIP RANGER]</b></font> " .. message.PrefixText
 				end
 			end
 		end
 		return props
 	end
 end)
+
+-- Smooth client-side golden gleam animation for overhead VIP RANGER titles (zero server cost)
+do
+	local shimmerAcc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		shimmerAcc += dt
+		if shimmerAcc < 0.04 then
+			return
+		end
+		shimmerAcc = 0
+		local tagged = CollectionService:GetTagged("VipGoldShimmer")
+		if #tagged == 0 then
+			return
+		end
+		local cycle = os.clock() % 2.8
+		local offsetX = if cycle < 1.2 then (-0.85 + (cycle / 1.2) * 1.7) else -0.85
+		local vec = Vector2.new(offsetX, 0)
+		for _, inst in ipairs(tagged) do
+			if inst:IsA("UIGradient") then
+				inst.Offset = vec
+			end
+		end
+	end)
+end
 
 local function playClickSFX()
 	local s = Instance.new("Sound")

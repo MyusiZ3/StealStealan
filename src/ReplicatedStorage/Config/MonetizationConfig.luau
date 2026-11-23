@@ -122,7 +122,7 @@ local MonetizationConfig = {
 			perks = {
 				"+50% Permanent Cash Income (stacks w/ Rebirth)",
 				"1.5x Permanent Treadmill Training Speed",
-				"Golden [VIP] Overhead Badge",
+				"Golden [👑 VIP RANGER] Animated Title & Chat Tag",
 				"Armored Golden Jeep Unlocked in Garage",
 				"+1 Free Lucky Cage every Daily Reward claim",
 			},

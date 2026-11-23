@@ -4,6 +4,7 @@
 -- Superadmin-Only Titles (Owner / Admin), Overhead & Chat Tags, Moderation (Kill/Kick/Ban/TP/Freeze),
 -- Economy (Give/Set Money, Give/Set Speed, Tuners), World & Pet Spawner, & Admin Abuse Events.
 
+local CollectionService = game:GetService("CollectionService")
 local MessagingService = game:GetService("MessagingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -232,6 +233,22 @@ local function applyInvisibilityToCharacter(player: Player, isInvisible: boolean
 	end
 end
 
+local function createVipShimmerGradient(parent: GuiObject): UIGradient
+	local grad = Instance.new("UIGradient")
+	grad.Name = "VipGoldShimmer"
+	grad.Rotation = 18
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 206, 48)),
+		ColorSequenceKeypoint.new(0.32, Color3.fromRGB(255, 224, 78)),
+		ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 252, 218)),
+		ColorSequenceKeypoint.new(0.68, Color3.fromRGB(255, 174, 24)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 214, 62)),
+	})
+	grad.Parent = parent
+	CollectionService:AddTag(grad, "VipGoldShimmer")
+	return grad
+end
+
 function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	local char = character or player.Character
 	if not char or not char.Parent then return end
@@ -240,19 +257,9 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	if oldTag then oldTag:Destroy() end
 
 	local rec = verifiedRoles[player.UserId] or refreshRoleCacheForPlayer(player)
-	local badgeText: string = ""
-	local badgeColor: Color3 = Color3.fromRGB(255, 214, 62)
-	local strokeColor: Color3 = Color3.fromRGB(58, 32, 6)
-	if rec.rank >= 2 and rec.title ~= "" then
-		local titleMeta = (AdminConfig.TITLES :: any)[rec.title] or AdminConfig.TITLES.Admin
-		badgeText = titleMeta.badgeText
-		badgeColor = titleMeta.color
-		strokeColor = titleMeta.strokeColor
-	elseif PassManager.OwnsPass(player, "VIP") then
-		badgeText = "👑 VIP"
-		badgeColor = Color3.fromRGB(255, 214, 62)
-		strokeColor = Color3.fromRGB(64, 34, 4)
-	else
+	local isAdmin = rec.rank >= 2 and rec.title ~= ""
+	local ownsVip = PassManager.OwnsPass(player, "VIP")
+	if not isAdmin and not ownsVip then
 		return
 	end
 
@@ -261,27 +268,97 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "AdminRoleTag"
-	bb.Size = UDim2.fromOffset(170, 34)
-	bb.StudsOffset = Vector3.new(0, 2.55, 0)
-	bb.MaxDistance = 85
+	bb.MaxDistance = 95
 	bb.AlwaysOnTop = false
 	bb.Adornee = head
 	bb.Parent = head
 
-	local lbl = Instance.new("TextLabel")
-	lbl.Name = "RoleTitleLabel"
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundTransparency = 1
-	lbl.Text = badgeText
-	lbl.TextColor3 = badgeColor
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextScaled = true
-	lbl.Parent = bb
+	if isAdmin then
+		local titleMeta = (AdminConfig.TITLES :: any)[rec.title] or AdminConfig.TITLES.Admin
+		bb.Size = if ownsVip then UDim2.fromOffset(210, 52) else UDim2.fromOffset(170, 34)
+		bb.StudsOffset = if ownsVip then Vector3.new(0, 2.75, 0) else Vector3.new(0, 2.55, 0)
 
-	local st = Instance.new("UIStroke")
-	st.Thickness = 2.6
-	st.Color = strokeColor
-	st.Parent = lbl
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "RoleTitleLabel"
+		lbl.Size = if ownsVip then UDim2.new(1, 0, 0.64, 0) else UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = titleMeta.badgeText
+		lbl.TextColor3 = titleMeta.color
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextScaled = true
+		lbl.Parent = bb
+
+		local st = Instance.new("UIStroke")
+		st.Thickness = 2.6
+		st.Color = titleMeta.strokeColor
+		st.Parent = lbl
+
+		if ownsVip then
+			local sub = Instance.new("TextLabel")
+			sub.Name = "VipSubTitleLabel"
+			sub.Size = UDim2.new(1, 0, 0.34, 0)
+			sub.Position = UDim2.new(0, 0, 0.66, 0)
+			sub.BackgroundTransparency = 1
+			sub.Text = "★ VIP RANGER ★"
+			sub.TextColor3 = Color3.fromRGB(255, 255, 255)
+			sub.Font = Enum.Font.FredokaOne
+			sub.TextScaled = true
+			sub.Parent = bb
+
+			local subSt = Instance.new("UIStroke")
+			subSt.Thickness = 2.0
+			subSt.Color = Color3.fromRGB(66, 26, 4)
+			subSt.Parent = sub
+
+			createVipShimmerGradient(sub)
+		end
+	else
+		-- Dedicated Prestige Golden Shimmer Title for VIP Members
+		bb.Size = UDim2.fromOffset(230, 46)
+		bb.StudsOffset = Vector3.new(0, 2.7, 0)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "RoleTitleLabel"
+		lbl.Size = UDim2.new(1, 0, 0.76, 0)
+		lbl.Position = UDim2.fromScale(0, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = "👑 VIP RANGER"
+		lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextScaled = true
+		lbl.Parent = bb
+
+		local st = Instance.new("UIStroke")
+		st.Thickness = 3.0
+		st.Color = Color3.fromRGB(66, 26, 4)
+		st.Parent = lbl
+
+		createVipShimmerGradient(lbl)
+
+		-- Tapered glowing golden accent bar under the VIP title
+		local bar = Instance.new("Frame")
+		bar.Name = "VipAccentBar"
+		bar.AnchorPoint = Vector2.new(0.5, 0)
+		bar.Size = UDim2.new(0.74, 0, 0, 4)
+		bar.Position = UDim2.new(0.5, 0, 0.80, 0)
+		bar.BackgroundColor3 = Color3.fromRGB(255, 224, 86)
+		bar.BorderSizePixel = 0
+		bar.Parent = bb
+
+		local barCorner = Instance.new("UICorner")
+		barCorner.CornerRadius = UDim.new(1, 0)
+		barCorner.Parent = bar
+
+		local barGrad = Instance.new("UIGradient")
+		barGrad.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 1.0),
+			NumberSequenceKeypoint.new(0.22, 0.05),
+			NumberSequenceKeypoint.new(0.5, 0.0),
+			NumberSequenceKeypoint.new(0.78, 0.05),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		barGrad.Parent = bar
+	end
 
 	local tools = selfTools[player.UserId]
 	if tools and tools.invisible then
@@ -656,8 +733,15 @@ function AdminService.OnPlayerJoined(player: Player)
 		stripAdminUI(player)
 		task.delay(1.2, function()
 			if player.Parent then
+				AdminService.ApplyCharacterTag(player, nil)
 				AdminService.SyncAdminState(nil)
 				AdminService.BroadcastActiveBuffs(player)
+				if PassManager.OwnsPass(player, "VIP") then
+					Remotes.Get("NotifyClient"):FireAllClients(
+						string.format("👑 VIP RANGER %s joined the server!", player.DisplayName),
+						Color3.fromRGB(255, 214, 62)
+					)
+				end
 			end
 		end)
 	end
