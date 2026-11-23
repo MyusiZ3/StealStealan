@@ -299,17 +299,19 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	bb.Parent = head
 
 	if isOwner then
-		-- Exclusive Imperial Owner Showcase: Sliced-Image 16-Frame Animated Aura + Floating Animated Crown + Shimmer Text + Subtle 3D Sparks
+		-- Exclusive Imperial Owner Showcase: World-Stud Scaled (shrinks naturally on zoom-out!)
+		-- 16-Frame Animated Sliced-Image Aura + Floating Crown + Shimmer Text + Subtle 3D Sparks
 		local ownerMeta = AdminConfig.TITLES.Owner
-		bb.Size = UDim2.fromOffset(296, 132)
-		bb.StudsOffset = Vector3.new(0, 3.65, 0)
+		bb.Size = UDim2.fromScale(7.4, 3.45)
+		bb.StudsOffset = Vector3.new(0, 3.25, 0)
+		bb.ClipsDescendants = false
 
 		-- Layer 1: 4x4 Sliced-Image Animated Royal Flame & Starlight Aura ("GIF" Flipbook)
 		local auraImg = Instance.new("ImageLabel")
 		auraImg.Name = "OwnerAuraFlipbook"
 		auraImg.AnchorPoint = Vector2.new(0.5, 0.5)
-		auraImg.Size = UDim2.new(1.0, 0, 0.72, 0)
-		auraImg.Position = UDim2.new(0.5, 0, 0.62, 0)
+		auraImg.Size = UDim2.fromScale(0.96, 0.62)
+		auraImg.Position = UDim2.fromScale(0.5, 0.60)
 		auraImg.BackgroundTransparency = 1
 		auraImg.Image = ownerMeta.auraSpritesheet
 		auraImg.ImageRectSize = Vector2.new(256, 256)
@@ -328,8 +330,8 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		local crownImg = Instance.new("ImageLabel")
 		crownImg.Name = "OwnerCrownFlipbook"
 		crownImg.AnchorPoint = Vector2.new(0.5, 0.5)
-		crownImg.Size = UDim2.fromOffset(66, 66)
-		crownImg.Position = UDim2.new(0.5, 0, 0.24, 0)
+		crownImg.Size = UDim2.fromScale(0.36, 0.40)
+		crownImg.Position = UDim2.fromScale(0.5, 0.22)
 		crownImg.BackgroundTransparency = 1
 		crownImg.Image = ownerMeta.crownSpritesheet
 		crownImg.ImageRectSize = Vector2.new(256, 256)
@@ -337,6 +339,9 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		crownImg.ScaleType = Enum.ScaleType.Fit
 		crownImg.ZIndex = 6
 		crownImg.Parent = bb
+		local crownAR = Instance.new("UIAspectRatioConstraint")
+		crownAR.AspectRatio = 1
+		crownAR.Parent = crownImg
 		crownImg:SetAttribute("FlipCols", 4)
 		crownImg:SetAttribute("FlipRows", 4)
 		crownImg:SetAttribute("FlipFrames", 16)
@@ -348,10 +353,10 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		local glowLbl = Instance.new("TextLabel")
 		glowLbl.Name = "OwnerTitleGlow"
 		glowLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		glowLbl.Size = UDim2.new(0.88, 0, 0.34, 0)
-		glowLbl.Position = UDim2.new(0.5, 0, 0.565, 0)
+		glowLbl.Size = UDim2.fromScale(0.82, 0.30)
+		glowLbl.Position = UDim2.fromScale(0.5, 0.55)
 		glowLbl.BackgroundTransparency = 1
-		glowLbl.Text = ownerMeta.badgeText
+		glowLbl.Text = "★ OWNER ★"
 		glowLbl.TextColor3 = Color3.fromRGB(255, 168, 36)
 		glowLbl.TextTransparency = 0.45
 		glowLbl.Font = Enum.Font.FredokaOne
@@ -359,7 +364,7 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		glowLbl.ZIndex = 3
 		glowLbl.Parent = bb
 		local glowSt = Instance.new("UIStroke")
-		glowSt.Thickness = 5.5
+		glowSt.Thickness = 3.2
 		glowSt.Color = Color3.fromRGB(255, 118, 28)
 		glowSt.Transparency = 0.48
 		glowSt.Parent = glowLbl
@@ -369,17 +374,17 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = "RoleTitleLabel"
 		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		lbl.Size = UDim2.new(0.84, 0, 0.31, 0)
-		lbl.Position = UDim2.new(0.5, 0, 0.565, 0)
+		lbl.Size = UDim2.fromScale(0.78, 0.28)
+		lbl.Position = UDim2.fromScale(0.5, 0.55)
 		lbl.BackgroundTransparency = 1
-		lbl.Text = ownerMeta.badgeText
+		lbl.Text = "★ OWNER ★"
 		lbl.TextColor3 = Color3.new(1, 1, 1)
 		lbl.Font = Enum.Font.FredokaOne
 		lbl.TextScaled = true
 		lbl.ZIndex = 5
 		lbl.Parent = bb
 		local st = Instance.new("UIStroke")
-		st.Thickness = 3.6
+		st.Thickness = 2.4
 		st.Color = ownerMeta.strokeColor
 		st.Parent = lbl
 		createOwnerImperialGradient(lbl)
@@ -388,8 +393,8 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		local bar = Instance.new("Frame")
 		bar.Name = "OwnerAccentBar"
 		bar.AnchorPoint = Vector2.new(0.5, 0.5)
-		bar.Size = UDim2.new(0.68, 0, 0, 4)
-		bar.Position = UDim2.new(0.5, 0, 0.74, 0)
+		bar.Size = UDim2.fromScale(0.62, 0.032)
+		bar.Position = UDim2.fromScale(0.5, 0.72)
 		bar.BackgroundColor3 = Color3.new(1, 1, 1)
 		bar.BorderSizePixel = 0
 		bar.ZIndex = 5
@@ -407,17 +412,17 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		local sub = Instance.new("TextLabel")
 		sub.Name = "OwnerSubTitleLabel"
 		sub.AnchorPoint = Vector2.new(0.5, 0.5)
-		sub.Size = UDim2.new(0.82, 0, 0.16, 0)
-		sub.Position = UDim2.new(0.5, 0, 0.855, 0)
+		sub.Size = UDim2.fromScale(0.82, 0.14)
+		sub.Position = UDim2.fromScale(0.5, 0.84)
 		sub.BackgroundTransparency = 1
-		sub.Text = if ownsVip then "★ CREATOR • VIP RANGER ★" else "★ CREATOR & SUPERADMIN ★"
+		sub.Text = if ownsVip then "CREATOR • VIP RANGER" else "CREATOR & SUPERADMIN"
 		sub.TextColor3 = Color3.fromRGB(255, 248, 210)
 		sub.Font = Enum.Font.FredokaOne
 		sub.TextScaled = true
 		sub.ZIndex = 5
 		sub.Parent = bb
 		local subSt = Instance.new("UIStroke")
-		subSt.Thickness = 2.2
+		subSt.Thickness = 1.6
 		subSt.Color = Color3.fromRGB(64, 12, 20)
 		subSt.Parent = sub
 		createVipShimmerGradient(sub)
@@ -452,8 +457,9 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		pEmit.Parent = head
 	elseif isAdmin then
 		local titleMeta = (AdminConfig.TITLES :: any)[rec.title] or AdminConfig.TITLES.Admin
-		bb.Size = if ownsVip then UDim2.fromOffset(210, 52) else UDim2.fromOffset(170, 34)
+		bb.Size = if ownsVip then UDim2.fromScale(5.6, 1.6) else UDim2.fromScale(4.8, 1.1)
 		bb.StudsOffset = if ownsVip then Vector3.new(0, 2.75, 0) else Vector3.new(0, 2.55, 0)
+		bb.ClipsDescendants = false
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = "RoleTitleLabel"
@@ -490,13 +496,14 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 			createVipShimmerGradient(sub)
 		end
 	else
-		-- Dedicated Prestige Golden Shimmer Title for VIP Members
-		bb.Size = UDim2.fromOffset(230, 46)
+		-- Dedicated Prestige Golden Shimmer Title for VIP Members (world-stud scaled)
+		bb.Size = UDim2.fromScale(5.8, 1.45)
 		bb.StudsOffset = Vector3.new(0, 2.7, 0)
+		bb.ClipsDescendants = false
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = "RoleTitleLabel"
-		lbl.Size = UDim2.new(1, 0, 0.76, 0)
+		lbl.Size = UDim2.fromScale(1, 0.72)
 		lbl.Position = UDim2.fromScale(0, 0)
 		lbl.BackgroundTransparency = 1
 		lbl.Text = "👑 VIP RANGER"
@@ -506,7 +513,7 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		lbl.Parent = bb
 
 		local st = Instance.new("UIStroke")
-		st.Thickness = 3.0
+		st.Thickness = 2.2
 		st.Color = Color3.fromRGB(66, 26, 4)
 		st.Parent = lbl
 
@@ -516,8 +523,8 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		local bar = Instance.new("Frame")
 		bar.Name = "VipAccentBar"
 		bar.AnchorPoint = Vector2.new(0.5, 0)
-		bar.Size = UDim2.new(0.74, 0, 0, 4)
-		bar.Position = UDim2.new(0.5, 0, 0.80, 0)
+		bar.Size = UDim2.fromScale(0.72, 0.09)
+		bar.Position = UDim2.fromScale(0.5, 0.78)
 		bar.BackgroundColor3 = Color3.fromRGB(255, 224, 86)
 		bar.BorderSizePixel = 0
 		bar.Parent = bb
