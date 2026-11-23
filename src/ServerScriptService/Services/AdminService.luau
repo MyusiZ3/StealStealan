@@ -875,6 +875,13 @@ local function executeBatchWorldSpawn(payload: any, originAdmin: Player?): numbe
 end
 
 local function applyGlobalAdminAction(action: string, payload: any, adminPlayer: Player?, rank: number, isRemoteRelay: boolean): (boolean, boolean)
+	-- All global/server-wide events, spawners, multipliers, rates, & megaphone broadcasts are Owner-only (Rank 3)
+	if not isRemoteRelay and rank < 3 then
+		if adminPlayer then
+			Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Rank 3) access required for global/event actions!", Color3.fromRGB(255, 96, 96))
+		end
+		return true, false
+	end
 	if action == "BatchSpawnWorldCrates" then
 		if not worldSpawnerCallback then
 			if adminPlayer then
@@ -1168,6 +1175,30 @@ function AdminService.Init()
 		end)
 	end)
 
+	-- Strict default-deny allowlist for Admin (Rank 2): Moderation, Navigation, Inspection, & Patrol Self-Tools ONLY.
+	-- Every economy, spawner, item-grant, event, multiplier, RNG, promo code, & GamePass command requires Owner (Rank 3).
+	local ADMIN_RANK2_ALLOWED_ACTIONS: { [string]: boolean } = {
+		Kill = true,
+		Kick = true,
+		Ban = true,
+		Unban = true,
+		TeleportTo = true,
+		Bring = true,
+		TeleportToPlot = true,
+		TeleportToZone = true,
+		HealUnstun = true,
+		Freeze = true,
+		Unfreeze = true,
+		InspectInventory = true,
+		DeletePlayerItem = true,
+		ToggleSelfTool = true,
+	}
+	local ADMIN_RANK2_ALLOWED_SELF_TOOLS: { [string]: boolean } = {
+		godMode = true,
+		superSpeed = true,
+		invisible = true,
+	}
+
 	Remotes.Get("AdminCommand").OnServerEvent:Connect(function(adminPlayer, action, payload)
 		if typeof(action) ~= "string" then return end
 
@@ -1176,6 +1207,11 @@ function AdminService.Init()
 		if rank < 2 then
 			warn(string.format("[AdminSecurity] Blocked unauthorized AdminCommand '%s' from %s (%d)", action, adminPlayer.Name, adminPlayer.UserId))
 			stripAdminUI(adminPlayer)
+			return
+		end
+		if rank < 3 and not ADMIN_RANK2_ALLOWED_ACTIONS[action] then
+			warn(string.format("[AdminSecurity] Blocked Owner-only AdminCommand '%s' from Rank %d Admin %s (%d)", action, rank, adminPlayer.Name, adminPlayer.UserId))
+			Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required! Admin role is limited to Moderation & Inspection.", Color3.fromRGB(255, 96, 96))
 			return
 		end
 
@@ -2024,6 +2060,10 @@ function AdminService.Init()
 
 		elseif action == "ToggleSelfTool" then
 			local key = tostring(payload.tool or "")
+			if rank < 3 and not ADMIN_RANK2_ALLOWED_SELF_TOOLS[key] then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required for tool: " .. key, Color3.fromRGB(255, 96, 96))
+				return
+			end
 			selfTools[adminPlayer.UserId] = selfTools[adminPlayer.UserId] or { godMode = false, instantPull = false, instantUnbox = false, superSpeed = false, invisible = false }
 			local st = selfTools[adminPlayer.UserId]
 			if (st :: any)[key] ~= nil then
@@ -2048,7 +2088,7 @@ function AdminService.Init()
 			end
 		else
 			local handled, relayAll = applyGlobalAdminAction(action, payload, adminPlayer, rank, false)
-			if handled and relayAll and tostring(payload.scope or "") == "AllServers" then
+			if rank >= 3 and handled and relayAll and tostring(payload.scope or "") == "AllServers" then
 				task.spawn(function()
 					pcall(function()
 						MessagingService:PublishAsync(GLOBAL_ADMIN_TOPIC, {

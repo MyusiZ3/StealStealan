@@ -1562,6 +1562,7 @@ local function buildModTab()
 	gg1.CellPadding = UDim2.new(0.01, 0, 0, 5)
 	gg1.Parent = g1
 
+	local isOwner = ((tonumber(adminState.rank) or 0) >= 3) or (adminState.title == "Owner")
 	local quickActs = {
 		{ t = "TP to Player", c = C.AccentBlue, a = "TeleportTo" },
 		{ t = "Bring Player", c = C.AccentBlue, a = "Bring" },
@@ -1570,8 +1571,10 @@ local function buildModTab()
 		{ t = "Freeze", c = C.AccentCyan, a = "Freeze" },
 		{ t = "Unfreeze", c = C.AccentTeal, a = "Unfreeze" },
 		{ t = "Kill Player", c = C.AccentRed, a = "Kill" },
-		{ t = "Unlock All Gear", c = C.AccentAmber, a = "UnlockAll" },
 	}
+	if isOwner then
+		table.insert(quickActs, { t = "Unlock All Gear", c = C.AccentAmber, a = "UnlockAll" })
+	end
 	for _, qa in ipairs(quickActs) do
 		mkBtn(g1, qa.t, qa.c, UDim2.fromOffset(0, 0), function()
 			fireAdmin(qa.a, { targetUserId = uiState.selectedTargetUserId })
@@ -1596,73 +1599,75 @@ local function buildModTab()
 		end)
 	end
 
-	-- Economy & Treadmill/Pen Level Inputs
-	mkSection("Economy, Rebirth, Treadmill Lv (1-12) & Pen Capacity (8-25)", content)
-	local ecoCard = mkCard(nil, content)
-	local ev = Instance.new("UIListLayout")
-	ev.Padding = UDim.new(0, 6)
-	ev.Parent = ecoCard
+	-- Economy & Treadmill/Pen Level Inputs (Owner / Superadmin Rank 3 Only)
+	if isOwner then
+		mkSection("Economy, Rebirth, Treadmill Lv (1-12) & Pen Capacity (8-25)", content)
+		local ecoCard = mkCard(nil, content)
+		local ev = Instance.new("UIListLayout")
+		ev.Padding = UDim.new(0, 6)
+		ev.Parent = ecoCard
 
-	local function addPairRow(
-		stateKey: string,
-		placeholder: string,
-		labelA: string,
-		colA: Color3,
-		fnA: (string) -> (),
-		labelB: string?,
-		colB: Color3?,
-		fnB: ((string) -> ())?
-	)
-		local r = Instance.new("Frame")
-		r.Size = UDim2.new(1, 0, 0, 28)
-		r.BackgroundTransparency = 1
-		r.Parent = ecoCard
-		local initVal = tostring((uiState :: any)[stateKey] or "")
-		local tb = mkInput(r, initVal, placeholder, UDim2.new(0.42, -4, 1, 0))
-		bindPureIntegerInput(tb, function(formatted)
-			(uiState :: any)[stateKey] = formatted
-		end)
-		if labelB and fnB and colB then
-			mkBtn(r, labelA, colA, UDim2.new(0.28, -4, 1, 0), function()
-				local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
-				fnA(rawVal)
-			end).Position = UDim2.fromScale(0.43, 0)
-			mkBtn(r, labelB, colB, UDim2.new(0.28, 0, 1, 0), function()
-				local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
-				fnB(rawVal)
-			end).Position = UDim2.fromScale(0.72, 0)
-		else
-			mkBtn(r, labelA, colA, UDim2.new(0.57, 0, 1, 0), function()
-				local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
-				fnA(rawVal)
-			end).Position = UDim2.fromScale(0.43, 0)
+		local function addPairRow(
+			stateKey: string,
+			placeholder: string,
+			labelA: string,
+			colA: Color3,
+			fnA: (string) -> (),
+			labelB: string?,
+			colB: Color3?,
+			fnB: ((string) -> ())?
+		)
+			local r = Instance.new("Frame")
+			r.Size = UDim2.new(1, 0, 0, 28)
+			r.BackgroundTransparency = 1
+			r.Parent = ecoCard
+			local initVal = tostring((uiState :: any)[stateKey] or "")
+			local tb = mkInput(r, initVal, placeholder, UDim2.new(0.42, -4, 1, 0))
+			bindPureIntegerInput(tb, function(formatted)
+				(uiState :: any)[stateKey] = formatted
+			end)
+			if labelB and fnB and colB then
+				mkBtn(r, labelA, colA, UDim2.new(0.28, -4, 1, 0), function()
+					local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
+					fnA(rawVal)
+				end).Position = UDim2.fromScale(0.43, 0)
+				mkBtn(r, labelB, colB, UDim2.new(0.28, 0, 1, 0), function()
+					local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
+					fnB(rawVal)
+				end).Position = UDim2.fromScale(0.72, 0)
+			else
+				mkBtn(r, labelA, colA, UDim2.new(0.57, 0, 1, 0), function()
+					local rawVal = tostring((uiState :: any)[stateKey] or tb.Text)
+					fnA(rawVal)
+				end).Position = UDim2.fromScale(0.43, 0)
+			end
 		end
-	end
 
-	addPairRow("ecoCashText", "Contoh: 1.000.000.000", "+ Give Cash", C.AccentGreen, function(v)
-		fireAdmin("GiveCoins", { targetUserId = uiState.selectedTargetUserId, amount = v })
-	end, "Set Cash", C.AccentAmber, function(v)
-		fireAdmin("SetCoins", { targetUserId = uiState.selectedTargetUserId, amount = v })
-	end)
-	addPairRow("ecoSpeedText", "Contoh: 100.000", "+ Give Speed", C.AccentBlue, function(v)
-		fireAdmin("GiveSpeed", { targetUserId = uiState.selectedTargetUserId, amount = v })
-	end, "Set Speed", C.AccentTeal, function(v)
-		fireAdmin("SetSpeed", { targetUserId = uiState.selectedTargetUserId, amount = v })
-	end)
-	addPairRow("ecoLevelText", "Angka (1-25)", "Set Treadmill Lv (1-12)", C.AccentPurple, function(v)
-		local n = FormatUtil.ParsePureInteger(v) or 12
-		fireAdmin("SetTreadmillLevel", { targetUserId = uiState.selectedTargetUserId, level = n })
-	end, "Set Pen Cap (8-25)", C.AccentPink, function(v)
-		local n = FormatUtil.ParsePureInteger(v) or 20
-		fireAdmin("SetPenCapacity", { targetUserId = uiState.selectedTargetUserId, capacity = n })
-	end)
-	addPairRow("ecoRebirthText", "Contoh: 10", "+ Give Rebirth", C.AccentPink, function(v)
-		local n = FormatUtil.ParsePureInteger(v) or 1
-		fireAdmin("GiveRebirth", { targetUserId = uiState.selectedTargetUserId, amount = n })
-	end, "Set Rebirth", C.AccentAmber, function(v)
-		local n = FormatUtil.ParsePureInteger(v) or 0
-		fireAdmin("SetRebirth", { targetUserId = uiState.selectedTargetUserId, amount = n })
-	end)
+		addPairRow("ecoCashText", "Contoh: 1.000.000.000", "+ Give Cash", C.AccentGreen, function(v)
+			fireAdmin("GiveCoins", { targetUserId = uiState.selectedTargetUserId, amount = v })
+		end, "Set Cash", C.AccentAmber, function(v)
+			fireAdmin("SetCoins", { targetUserId = uiState.selectedTargetUserId, amount = v })
+		end)
+		addPairRow("ecoSpeedText", "Contoh: 100.000", "+ Give Speed", C.AccentBlue, function(v)
+			fireAdmin("GiveSpeed", { targetUserId = uiState.selectedTargetUserId, amount = v })
+		end, "Set Speed", C.AccentTeal, function(v)
+			fireAdmin("SetSpeed", { targetUserId = uiState.selectedTargetUserId, amount = v })
+		end)
+		addPairRow("ecoLevelText", "Angka (1-25)", "Set Treadmill Lv (1-12)", C.AccentPurple, function(v)
+			local n = FormatUtil.ParsePureInteger(v) or 12
+			fireAdmin("SetTreadmillLevel", { targetUserId = uiState.selectedTargetUserId, level = n })
+		end, "Set Pen Cap (8-25)", C.AccentPink, function(v)
+			local n = FormatUtil.ParsePureInteger(v) or 20
+			fireAdmin("SetPenCapacity", { targetUserId = uiState.selectedTargetUserId, capacity = n })
+		end)
+		addPairRow("ecoRebirthText", "Contoh: 10", "+ Give Rebirth", C.AccentPink, function(v)
+			local n = FormatUtil.ParsePureInteger(v) or 1
+			fireAdmin("GiveRebirth", { targetUserId = uiState.selectedTargetUserId, amount = n })
+		end, "Set Rebirth", C.AccentAmber, function(v)
+			local n = FormatUtil.ParsePureInteger(v) or 0
+			fireAdmin("SetRebirth", { targetUserId = uiState.selectedTargetUserId, amount = n })
+		end)
+	end
 
 	-- Moderation & Owner Tools
 	mkSection("Moderation & Owner Controls", content)
@@ -1847,7 +1852,8 @@ end
 -- TAB 6: SELF TOOLS & LIVE SERVER MULTIPLIERS
 -- ============================================================================
 local function buildToolsTab()
-	mkSection("Personal Admin Toggles", content)
+	local isOwner = ((tonumber(adminState.rank) or 0) >= 3) or (adminState.title == "Owner")
+	mkSection(if isOwner then "Personal Admin Toggles" else "Patrol & Moderation Tools (Admin)", content)
 	local card = mkCard(nil, content)
 	local grid = Instance.new("UIGridLayout")
 	grid.CellSize = UDim2.new(0.324, 0, 0, 34)
@@ -1855,17 +1861,24 @@ local function buildToolsTab()
 	grid.Parent = card
 
 	local st = adminState.selfTools or {}
-	for _, tDef in ipairs({
-		{ key = "godMode", label = "God Mode" },
-		{ key = "instantPull", label = "Instant Pull" },
-		{ key = "instantUnbox", label = "Instant Unbox" },
-		{ key = "superSpeed", label = "Super Speed" },
-		{ key = "invisible", label = "Invisible" },
-	}) do
-		local active = (st[tDef.key] == true)
-		mkBtn(card, (if active then "✅ " else "⬜ ") .. tDef.label, if active then C.AccentGreen else C.TabIdle, UDim2.fromOffset(0, 0), function()
-			fireAdmin("ToggleSelfTool", { tool = tDef.key })
-		end)
+	local toolList = {
+		{ key = "godMode", label = "God Mode", ownerOnly = false },
+		{ key = "superSpeed", label = "Super Speed", ownerOnly = false },
+		{ key = "invisible", label = "Invisible", ownerOnly = false },
+		{ key = "instantPull", label = "Instant Pull", ownerOnly = true },
+		{ key = "instantUnbox", label = "Instant Unbox", ownerOnly = true },
+	}
+	for _, tDef in ipairs(toolList) do
+		if (not tDef.ownerOnly) or isOwner then
+			local active = (st[tDef.key] == true)
+			mkBtn(card, (if active then "✅ " else "⬜ ") .. tDef.label, if active then C.AccentGreen else C.TabIdle, UDim2.fromOffset(0, 0), function()
+				fireAdmin("ToggleSelfTool", { tool = tDef.key })
+			end)
+		end
+	end
+
+	if not isOwner then
+		return
 	end
 
 	mkSection("Live Gameplay Multipliers (" .. uiState.scope .. ")", content)
@@ -2345,8 +2358,12 @@ renderAdminPanel = function(preserveScroll: boolean?)
 	end
 
 	local isOwner = ((adminState.rank or 0) >= 3) or (adminState.title == "Owner")
-	if not isOwner and uiState.activeTab == "GamePass" then
-		uiState.activeTab = "Spawner"
+	scopeBtn.Visible = isOwner
+	if not isOwner then
+		uiState.scope = "ThisServer"
+		if uiState.activeTab ~= "Mod" and uiState.activeTab ~= "Tools" then
+			uiState.activeTab = "Mod"
+		end
 	end
 
 	local visibleCount = 0
@@ -2408,10 +2425,10 @@ clearSearchBtn.MouseButton1Click:Connect(function()
 end)
 
 local tabs: { { id: string, label: string, ownerOnly: boolean? } } = {
-	{ id = "Spawner", label = "📦 Spawner" },
-	{ id = "Give", label = "🎁 Give" },
-	{ id = "Rates", label = "🎲 RNG" },
-	{ id = "Events", label = "🎉 Events" },
+	{ id = "Spawner", label = "📦 Spawner", ownerOnly = true },
+	{ id = "Give", label = "🎁 Give", ownerOnly = true },
+	{ id = "Rates", label = "🎲 RNG", ownerOnly = true },
+	{ id = "Events", label = "🎉 Events", ownerOnly = true },
 	{ id = "Mod", label = "👤 Players" },
 	{ id = "Tools", label = "🛠️ Tools" },
 	{ id = "GamePass", label = "🎫 GamePass", ownerOnly = true },
