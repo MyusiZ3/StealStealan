@@ -1189,6 +1189,18 @@ function PlotService.Init()
 		local animal = profile.inventoryAnimals[animalUid]
 		local spec = if animal then AnimalConfig.GetById(animal.speciesId) else nil
 		if not animal or not spec then return end
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local stunnedUntil = tonumber(player:GetAttribute("StunnedUntil")) or 0
+		if
+			player:GetAttribute("OnTreadmill") == true
+			or player:GetAttribute("FrozenByAdmin") == true
+			or os.clock() < stunnedUntil
+			or not hum
+			or hum.Health <= 0
+		then
+			return
+		end
 		-- Dismount vehicle if active
 		player:SetAttribute("IsRidingVehicle", false)
 		local mountMult, speedBonus = AnimalConfig.ComputeMountSpeedStats(spec.id, animal.sizeRatio, animal.mutation)

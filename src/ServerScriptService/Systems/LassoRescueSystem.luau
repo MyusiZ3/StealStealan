@@ -427,8 +427,12 @@ function LassoRescueSystem.StartPull(player: Player, crateId: string)
 	end
 
 	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	if not root or not root:IsA("BasePart") then return end
+	if not root or not root:IsA("BasePart") or not hum or hum.Health <= 0 then return end
+	if player:GetAttribute("FrozenByAdmin") == true or (tonumber(player:GetAttribute("StunnedUntil")) or 0) > os.clock() then
+		return
+	end
 
 	local _, maxRange = computePlayerPullPower(player)
 	local cratePos = (crate.model.PrimaryPart :: BasePart).Position
@@ -677,29 +681,44 @@ function LassoRescueSystem.TryDeliverToPen(player: Player)
 	if not list or #list == 0 then return end
 
 	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	if not root or not root:IsA("BasePart") then return end
+	if not root or not root:IsA("BasePart") or not hum or hum.Health <= 0 then return end
+	local now = os.clock()
+	if player:GetAttribute("FrozenByAdmin") == true or (tonumber(player:GetAttribute("StunnedUntil")) or 0) > now then
+		return
+	end
+
+	-- Strict server-authoritative Safe Zone boundary verification BEFORE detaching crates!
+	local posZ = root.Position.Z
+	if posZ ~= posZ or posZ > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 8 then
+		Remotes.Get("NotifyClient"):FireClient(player, "Cross into the Safe Zone first to bank your crate!", Color3.fromRGB(255, 196, 62))
+		return
+	end
 
 	-- Atomically detach towed list FIRST so Heartbeat + Prompt can never double-deliver
 	deliveringUsers[uid] = true
 	playerTowedCrates[uid] = {}
 	syncPlayerTowAttributes(player)
 
-	-- Velocity / Anti-Teleport envelope check
-	local now = os.clock()
+	-- Velocity / Anti-Teleport envelope check across EVERY carried crate
 	local profile = DataService.GetProfile(player)
 	local maxAllowedSpeed = GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED * GameConfig.SPEED.ANTI_TELEPORT_TOLERANCE
 	if player:GetAttribute("AdminSuperSpeed") then
 		maxAllowedSpeed = 99999
 	end
 
-	local first = list[1]
-	local dt = math.max(0.5, now - first.hookedAt)
-	local dist = (root.Position - first.originPos).Magnitude
-	if (dist / dt) > maxAllowedSpeed and not AdminService.HasInstantPull(player) then
-		deliveringUsers[uid] = nil
-		Remotes.Get("NotifyClient"):FireClient(player, "Delivery rejected (movement speed anomaly)!", Color3.fromRGB(255, 84, 84))
-		return
+	if not AdminService.HasInstantPull(player) then
+		for _, rec in ipairs(list) do
+			local dt = math.max(0.5, now - rec.hookedAt)
+			local dist = (root.Position - rec.originPos).Magnitude
+			if (dist / dt) > maxAllowedSpeed then
+				deliveringUsers[uid] = nil
+				PoacherAISystem.ClearBiomeAggro(player, nil)
+				Remotes.Get("NotifyClient"):FireClient(player, "Delivery rejected (movement speed anomaly)!", Color3.fromRGB(255, 84, 84))
+				return
+			end
+		end
 	end
 
 	local remaining: { TowedCrateRecord } = {}
@@ -1228,13 +1247,27 @@ function LassoRescueSystem.Init()
 		local crate = worldCrates[cid]
 		if not crate or crate.isExtracted or crate.isTaken then return end
 		local now = os.clock()
+		if player:GetAttribute("FrozenByAdmin") == true or (tonumber(player:GetAttribute("StunnedUntil")) or 0) > now then
+			return
+		end
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		local cRoot = crate.model.PrimaryPart
+		if not root or not root:IsA("BasePart") or not cRoot or not hum or hum.Health <= 0 then
+			return
+		end
+		local pwr, maxRange = computePlayerPullPower(player)
+		if (root.Position - cRoot.Position).Magnitude > maxRange + 10 then
+			LassoRescueSystem.CancelPull(player)
+			return
+		end
 		local lastTap = crate.pullers[player.UserId] or 0
 		if now - lastTap >= 0.08 then
 			crate.pullers[player.UserId] = now
 			if not crate.pullStartedAt then
 				crate.pullStartedAt = now
 			end
-			local pwr, _ = computePlayerPullPower(player)
 			local effRes = math.max(1, crate.resistance * AdminService.GetResistanceMultiplier())
 			local ratio = pwr / effRes
 			local tapGain = if AdminService.HasInstantPull(player)
@@ -1255,6 +1288,13 @@ function LassoRescueSystem.Init()
 	end)
 
 	Remotes.Get("DropCarriedCrate").OnServerEvent:Connect(function(player)
+		local list = playerTowedCrates[player.UserId]
+		if not list or #list == 0 then
+			return
+		end
+		if player:GetAttribute("FrozenByAdmin") == true or (tonumber(player:GetAttribute("StunnedUntil")) or 0) > os.clock() then
+			return
+		end
 		local char = player.Character
 		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 		local dropOrigin = if root and root:IsA("BasePart") then root.Position else Vector3.new(0, 1.5, GameConfig.WORLD.SAFE_ZONE_Z_MAX + 6)

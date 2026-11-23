@@ -1286,6 +1286,13 @@ function AdminService.Init()
 					end)
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Teleported to " .. target.Name, Color3.fromRGB(58, 188, 255))
 				else
+					if target ~= adminPlayer then
+						local allowed, err = canModerateTarget(adminPlayer, rank, target)
+						if not allowed then
+							Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(err), Color3.fromRGB(255, 96, 96))
+							return
+						end
+					end
 					local destCF = aRoot.CFrame + Vector3.new(0, 4, 4)
 					task.spawn(function()
 						pcall(function()
@@ -1304,11 +1311,25 @@ function AdminService.Init()
 
 		elseif action == "TeleportToPlot" then
 			local target = findTargetPlayer(payload) or adminPlayer
+			if target ~= adminPlayer then
+				local allowed, err = canModerateTarget(adminPlayer, rank, target)
+				if not allowed then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(err), Color3.fromRGB(255, 96, 96))
+					return
+				end
+			end
 			PlotService.TeleportPlayerToPlot(target)
 			Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Teleported " .. target.Name .. " -> Sanctuary Plot!", Color3.fromRGB(84, 245, 148))
 
 		elseif action == "TeleportToZone" then
 			local target = findTargetPlayer(payload) or adminPlayer
+			if target ~= adminPlayer then
+				local allowed, err = canModerateTarget(adminPlayer, rank, target)
+				if not allowed then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(err), Color3.fromRGB(255, 96, 96))
+					return
+				end
+			end
 			local zoneId = tostring(payload.zoneId or "SafeZone")
 			local char = target.Character
 			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil

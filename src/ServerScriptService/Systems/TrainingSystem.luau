@@ -2,6 +2,7 @@
 -- TrainingSystem.luau
 -- Server-validated Treadmill Speed Training + Trail Multipliers + Dynamic WalkSpeed & Terrain Penalties
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -21,7 +22,13 @@ local MissionService = require(script.Parent.Parent.Services.MissionService)
 
 local TrainingSystem = {}
 
-local lastOrbTap: { [number]: number } = {}
+type BubbleOffer = {
+	token: string,
+	mult: number,
+	dur: number,
+	expiresAt: number,
+}
+
 local treadmillCooldownUntil: { [number]: number } = {}
 local treadmillEnteredAt: { [number]: number } = {}
 local lastTreadmillFullSync: { [number]: number } = {}
@@ -29,6 +36,8 @@ local treadmillSyncDirty: { [number]: boolean } = {}
 local bubbleBoostUntil: { [number]: number } = {}
 local bubbleBoostMult: { [number]: number } = {}
 local lastBubbleClaim: { [number]: number } = {}
+local nextBubbleSpawnAt: { [number]: number } = {}
+local activeBubbleOffer: { [number]: BubbleOffer } = {}
 
 local TREADMILL_FULL_SYNC_INTERVAL = 4.0
 
@@ -78,8 +87,12 @@ local function computeBaseAndTotalMultiplier(player: Player, profile: any): (num
 	local permanentBaseMult = trailMult * passMult * vipMult * potionMult * indexMult * adminMult
 	local baseMult = permanentBaseMult * bubbleMult
 	local vehicleDef = getVehicleDef(profile.equippedVehicle)
-	local ridingVehicle = player:GetAttribute("IsRidingVehicle") == true
-	local ridingPet, activeMountMult = getMountedPetStats(player, profile)
+	local onTread = player:GetAttribute("OnTreadmill") == true
+	local ridingVehicle = (not onTread) and (player:GetAttribute("IsRidingVehicle") == true)
+	local ridingPet, activeMountMult = false, 1.0
+	if not onTread then
+		ridingPet, activeMountMult = getMountedPetStats(player, profile)
+	end
 	local activeVehMult = if ridingVehicle then vehicleDef.speedMultiplier else 1.0
 	local rideMult = if ridingVehicle then activeVehMult elseif ridingPet then activeMountMult else 1.0
 	local totalMult = baseMult * rideMult
@@ -162,6 +175,23 @@ function TrainingSystem.Init()
 			return
 		end
 		if stateKey == "SlowMode" or stateKey == "IsRidingVehicle" then
+			local char = player.Character
+			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+			if stateKey == "IsRidingVehicle" and stateVal == true then
+				local stunnedUntil = tonumber(player:GetAttribute("StunnedUntil")) or 0
+				if
+					player:GetAttribute("OnTreadmill") == true
+					or player:GetAttribute("FrozenByAdmin") == true
+					or os.clock() < stunnedUntil
+					or not hum
+					or hum.Health <= 0
+				then
+					player:SetAttribute("IsRidingVehicle", false)
+					Remotes.Get("SpawnVehicle"):FireClient(player, false)
+					return
+				end
+			end
 			player:SetAttribute(stateKey, stateVal)
 			if stateKey == "IsRidingVehicle" and stateVal == true then
 				player:SetAttribute("MountedAnimalUid", "")
@@ -173,50 +203,45 @@ function TrainingSystem.Init()
 			end
 			DataService.SyncProfile(player, true)
 			PlotService.RefreshPlotBoardVisuals(player)
-			local char = player.Character
-			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 			if hum and root and root:IsA("BasePart") then
 				hum.WalkSpeed = TrainingSystem.ComputeEffectiveWalkSpeed(player, root.Position.Z)
 			end
 		end
 	end)
 
-	Remotes.Get("TrainingTapOrb").OnServerEvent:Connect(function(player, mode, requestedMult, requestedDur)
+	Remotes.Get("TrainingTapOrb").OnServerEvent:Connect(function(player, mode, token)
+		-- Server-authoritative Speed Bubble claim ONLY (reject all legacy/forged remote speed taps)
+		if mode ~= "BubbleBoost" or typeof(token) ~= "string" or token == "" then
+			return
+		end
+		if player:GetAttribute("OnTreadmill") ~= true then
+			return
+		end
 		local now = os.clock()
-		if mode == "BubbleBoost" then
-			if player:GetAttribute("OnTreadmill") ~= true then
-				return
-			end
-			if now - (lastBubbleClaim[player.UserId] or 0) < 6.0 then
-				return
-			end
-			lastBubbleClaim[player.UserId] = now
-			local multNum = math.floor(tonumber(requestedMult) or 0)
-			local chosenMult = if (multNum == 2 or multNum == 3 or multNum == 4) then multNum else ({ 2, 3, 4 })[math.random(1, 3)]
-			local chosenDur = math.clamp(math.floor(tonumber(requestedDur) or math.random(4, 5)), 4, 5)
-			bubbleBoostMult[player.UserId] = chosenMult
-			bubbleBoostUntil[player.UserId] = now + chosenDur
-			local expiresUnix = math.floor(workspace:GetServerTimeNow()) + chosenDur
-			player:SetAttribute("TreadmillBoostMult", chosenMult)
-			player:SetAttribute("TreadmillBoostEndsAt", expiresUnix)
-			local profile = DataService.GetProfile(player)
-			if profile then
-				TrainingSystem.ComputeSpeedMetrics(player, profile)
-			end
-			DataService.SyncProfile(player, true)
-			PlotService.RefreshPlotBoardVisuals(player)
+		local uid = player.UserId
+		local offer = activeBubbleOffer[uid]
+		if not offer or offer.token ~= token or now > offer.expiresAt then
 			return
 		end
-		if now - (lastOrbTap[player.UserId] or 0) < 0.35 then
+		if now - (lastBubbleClaim[uid] or 0) < 6.0 then
 			return
 		end
-		lastOrbTap[player.UserId] = now
+		-- Consume single-use server token atomically before applying server-rolled boost
+		activeBubbleOffer[uid] = nil
+		lastBubbleClaim[uid] = now
+		local chosenMult = offer.mult
+		local chosenDur = offer.dur
+		bubbleBoostMult[uid] = chosenMult
+		bubbleBoostUntil[uid] = now + chosenDur
+		local expiresUnix = math.floor(workspace:GetServerTimeNow()) + chosenDur
+		player:SetAttribute("TreadmillBoostMult", chosenMult)
+		player:SetAttribute("TreadmillBoostEndsAt", expiresUnix)
 		local profile = DataService.GetProfile(player)
-		if not profile then return end
-		local gain = computeSpeedGainPerPulse(player) * 2.5
-		profile.speedStat += math.floor(gain)
+		if profile then
+			TrainingSystem.ComputeSpeedMetrics(player, profile)
+		end
 		DataService.SyncProfile(player, true)
+		PlotService.RefreshPlotBoardVisuals(player)
 	end)
 
 	local function syncLightweightSpeedState(player: Player, profile: any)
@@ -238,13 +263,16 @@ function TrainingSystem.Init()
 	Remotes.Get("TreadmillState").OnServerEvent:Connect(function(player, wantsJoin)
 		if typeof(wantsJoin) ~= "boolean" then return end
 		if not wantsJoin then
-			treadmillEnteredAt[player.UserId] = nil
+			local uid = player.UserId
+			treadmillEnteredAt[uid] = nil
+			activeBubbleOffer[uid] = nil
+			nextBubbleSpawnAt[uid] = nil
 			player:SetAttribute("OnTreadmill", false)
-			treadmillCooldownUntil[player.UserId] = os.clock() + 2.0
+			treadmillCooldownUntil[uid] = os.clock() + 2.0
 			Remotes.Get("TreadmillState"):FireClient(player, false, nil)
-			if treadmillSyncDirty[player.UserId] then
-				treadmillSyncDirty[player.UserId] = nil
-				lastTreadmillFullSync[player.UserId] = os.clock()
+			if treadmillSyncDirty[uid] then
+				treadmillSyncDirty[uid] = nil
+				lastTreadmillFullSync[uid] = os.clock()
 				DataService.SyncProfile(player, true)
 			end
 		end
@@ -311,11 +339,15 @@ function TrainingSystem.Init()
 								then treadAnchor.CFrame
 								else (treadPad.CFrame * CFrame.new(0, 3.0, 0))
 							local beltY = if treadAnchor then treadAnchor:GetAttribute("BeltSurfaceY") else nil
+							activeBubbleOffer[player.UserId] = nil
+							nextBubbleSpawnAt[player.UserId] = now + math.random(15, 22)
 							Remotes.Get("TreadmillState"):FireClient(player, true, snapCF, beltY)
 							isOn = true
 						end
 					elseif isOn and not inExitZone and (now - (treadmillEnteredAt[player.UserId] or 0)) >= 0.85 then
 						treadmillEnteredAt[player.UserId] = nil
+						activeBubbleOffer[player.UserId] = nil
+						nextBubbleSpawnAt[player.UserId] = nil
 						treadmillCooldownUntil[player.UserId] = now + 2.0
 						player:SetAttribute("OnTreadmill", false)
 						Remotes.Get("TreadmillState"):FireClient(player, false, nil)
@@ -324,6 +356,29 @@ function TrainingSystem.Init()
 							treadmillSyncDirty[player.UserId] = nil
 							lastTreadmillFullSync[player.UserId] = now
 							DataService.SyncProfile(player, true)
+						end
+					end
+
+					if isOn then
+						local uid = player.UserId
+						local curOffer = activeBubbleOffer[uid]
+						if curOffer and now > curOffer.expiresAt then
+							activeBubbleOffer[uid] = nil
+							curOffer = nil
+						end
+						local nextAt = nextBubbleSpawnAt[uid]
+						if nextAt and now >= nextAt and not curOffer then
+							nextBubbleSpawnAt[uid] = now + math.random(10, 16)
+							local chosenMult = ({ 2, 3, 4 })[math.random(1, 3)]
+							local chosenDur = math.random(4, 5)
+							local token = HttpService:GenerateGUID(false)
+							activeBubbleOffer[uid] = {
+								token = token,
+								mult = chosenMult,
+								dur = chosenDur,
+								expiresAt = now + 6.5,
+							}
+							Remotes.Get("TrainingTapOrb"):FireClient(player, "SpawnBubble", token, chosenMult, chosenDur)
 						end
 					end
 
@@ -351,13 +406,16 @@ function TrainingSystem.Init()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
-		lastOrbTap[player.UserId] = nil
-		treadmillCooldownUntil[player.UserId] = nil
-		treadmillEnteredAt[player.UserId] = nil
-		lastTreadmillFullSync[player.UserId] = nil
-		treadmillSyncDirty[player.UserId] = nil
-		bubbleBoostUntil[player.UserId] = nil
-		lastBubbleClaim[player.UserId] = nil
+		local uid = player.UserId
+		treadmillCooldownUntil[uid] = nil
+		treadmillEnteredAt[uid] = nil
+		lastTreadmillFullSync[uid] = nil
+		treadmillSyncDirty[uid] = nil
+		bubbleBoostUntil[uid] = nil
+		bubbleBoostMult[uid] = nil
+		lastBubbleClaim[uid] = nil
+		nextBubbleSpawnAt[uid] = nil
+		activeBubbleOffer[uid] = nil
 	end)
 end
 

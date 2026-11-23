@@ -26,7 +26,6 @@ local activeRunTrack: AnimationTrack? = nil
 local hopOffGui: ScreenGui? = nil
 local boostBadge: TextLabel? = nil
 local activeBubble: TextButton? = nil
-local nextBubbleAt = 0
 local footSparkEmitter: ParticleEmitter? = nil
 local windStreakEmitter: ParticleEmitter? = nil
 local savedAutoRotate = true
@@ -366,14 +365,14 @@ local BUBBLE_TIER_STYLES: { [number]: { topC: Color3, botC: Color3, accentText: 
 	},
 }
 
-local function spawnSpeedBubble()
+local function spawnSpeedBubble(token: string, serverMult: number, serverDur: number)
 	if not onTreadmill then return end
 	ensureHopOffUI()
 	if not hopOffGui then return end
 	destroyActiveBubble()
 
-	local chosenMult = ({ 2, 3, 4 })[math.random(1, 3)]
-	local chosenDur = math.random(4, 5)
+	local chosenMult = if (serverMult == 2 or serverMult == 3 or serverMult == 4) then serverMult else 3
+	local _chosenDur = math.clamp(math.floor(serverDur), 4, 5)
 	local style = BUBBLE_TIER_STYLES[chosenMult] or BUBBLE_TIER_STYLES[3]
 
 	local rx = 0.25 + math.random() * 0.50
@@ -462,7 +461,7 @@ local function spawnSpeedBubble()
 		if claimed or not b.Parent then return end
 		claimed = true
 		startSpeedRushVFX()
-		Remotes.Get("TrainingTapOrb"):FireServer("BubbleBoost", chosenMult, chosenDur)
+		Remotes.Get("TrainingTapOrb"):FireServer("BubbleBoost", token)
 		TweenService:Create(b, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 			Size = UDim2.fromOffset(146, 146),
 			BackgroundTransparency = 1,
@@ -658,9 +657,14 @@ Remotes.Get("TreadmillState").OnClientEvent:Connect(function(active: boolean, ta
 			end)
 		end
 		startTreadmillAnim()
-		nextBubbleAt = os.clock() + math.random(15, 22)
 	else
 		exitTreadmillClient(false)
+	end
+end)
+
+Remotes.Get("TrainingTapOrb").OnClientEvent:Connect(function(mode: any, token: any, mult: any, dur: any)
+	if mode == "SpawnBubble" and typeof(token) == "string" and typeof(mult) == "number" and typeof(dur) == "number" then
+		spawnSpeedBubble(token, mult, dur)
 	end
 end)
 
@@ -983,10 +987,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 		stopSpeedRushVFX(false)
 	end
 
-	if nowClk >= nextBubbleAt and not activeBubble then
-		nextBubbleAt = nowClk + math.random(10, 16)
-		spawnSpeedBubble()
-	end
 	if boostBadge then
 		local endsAt = tonumber(localPlayer:GetAttribute("TreadmillBoostEndsAt")) or 0
 		local rem = math.max(0, endsAt - nowUnix)

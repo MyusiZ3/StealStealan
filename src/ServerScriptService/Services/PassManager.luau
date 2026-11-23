@@ -867,10 +867,16 @@ function PassManager.Init()
 	end)
 
 	-- In-game Cash Potion purchase (F2P sink for 2x Cash & 2x Speed 15m potions)
+	local lastCashBoostAt: { [number]: number } = {}
 	Remotes.Get("BuyCashBoost").OnServerEvent:Connect(function(player, prodKey)
 		if typeof(prodKey) ~= "string" then
 			return
 		end
+		local nowClk = os.clock()
+		if nowClk - (lastCashBoostAt[player.UserId] or 0) < 0.35 then
+			return
+		end
+		lastCashBoostAt[player.UserId] = nowClk
 		local def = (MonetizationConfig.DEVELOPER_PRODUCTS :: any)[prodKey]
 		if not def or not def.cashCostBase or not def.boostKey then
 			Remotes.Get("NotifyClient"):FireClient(player, "This boost cannot be purchased with Cash!", Color3.fromRGB(255, 86, 86))
@@ -1226,6 +1232,7 @@ function PassManager.Init()
 		lastBoostActiveFlags[player.UserId] = nil
 		pendingPurchaseIntent[player.UserId] = nil
 		lastPromptAt[player.UserId] = nil
+		lastCashBoostAt[player.UserId] = nil
 	end)
 end
 

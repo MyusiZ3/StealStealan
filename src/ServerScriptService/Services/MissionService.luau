@@ -207,11 +207,20 @@ function MissionService.ClaimMission(player: Player, missionId: string)
 end
 
 function MissionService.Init()
+	local lastClaimAt: { [number]: number } = {}
 	Remotes.Get("ClaimMission").OnServerEvent:Connect(function(player, missionId)
 		if typeof(missionId) ~= "string" then
 			return
 		end
+		local nowClk = os.clock()
+		if nowClk - (lastClaimAt[player.UserId] or 0) < 0.35 then
+			return
+		end
+		lastClaimAt[player.UserId] = nowClk
 		MissionService.ClaimMission(player, missionId)
+	end)
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		lastClaimAt[player.UserId] = nil
 	end)
 end
 

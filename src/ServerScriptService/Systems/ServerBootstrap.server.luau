@@ -32,6 +32,8 @@ local FuseMergeSystem = require(Systems.FuseMergeSystem)
 local sessionStartTimes: { [number]: number } = {}
 local pendingInitialSync: { [number]: boolean } = {}
 local lastInitialSyncAt: { [number]: number } = {}
+local lastSettingsAt: { [number]: number } = {}
+local lastHeldItemAt: { [number]: number } = {}
 
 -- Initialize Services & Systems
 PassManager.Init()
@@ -197,12 +199,19 @@ end)
 
 Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings)
 	if type(newSettings) ~= "table" then return end
+	local now = os.clock()
+	if now - (lastSettingsAt[player.UserId] or 0) < 0.2 then return end
+	lastSettingsAt[player.UserId] = now
 	local profile = DataService.GetProfile(player)
 	if not profile then return end
 	if type(newSettings.musicEnabled) == "boolean" then profile.settings.musicEnabled = newSettings.musicEnabled end
-	if type(newSettings.musicVolume) == "number" then profile.settings.musicVolume = math.clamp(newSettings.musicVolume, 0, 1) end
+	if type(newSettings.musicVolume) == "number" and newSettings.musicVolume == newSettings.musicVolume and math.abs(newSettings.musicVolume) ~= math.huge then
+		profile.settings.musicVolume = math.clamp(newSettings.musicVolume, 0, 1)
+	end
 	if type(newSettings.sfxEnabled) == "boolean" then profile.settings.sfxEnabled = newSettings.sfxEnabled end
-	if type(newSettings.sfxVolume) == "number" then profile.settings.sfxVolume = math.clamp(newSettings.sfxVolume, 0, 1) end
+	if type(newSettings.sfxVolume) == "number" and newSettings.sfxVolume == newSettings.sfxVolume and math.abs(newSettings.sfxVolume) ~= math.huge then
+		profile.settings.sfxVolume = math.clamp(newSettings.sfxVolume, 0, 1)
+	end
 	if type(newSettings.hideOtherAnimals) == "boolean" then profile.settings.hideOtherAnimals = newSettings.hideOtherAnimals end
 	if type(newSettings.hideOwnAnimals) == "boolean" then profile.settings.hideOwnAnimals = newSettings.hideOwnAnimals end
 	if type(newSettings.lowVFX) == "boolean" then profile.settings.lowVFX = newSettings.lowVFX end
@@ -227,6 +236,9 @@ end)
 
 Remotes.Get("SetHeldItem").OnServerEvent:Connect(function(player, itemType, itemId)
 	if typeof(itemType) ~= "string" then return end
+	local now = os.clock()
+	if now - (lastHeldItemAt[player.UserId] or 0) < 0.08 then return end
+	lastHeldItemAt[player.UserId] = now
 	local profile = DataService.GetProfile(player)
 	if not profile then return end
 
@@ -291,6 +303,8 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	pendingInitialSync[player.UserId] = nil
 	lastInitialSyncAt[player.UserId] = nil
+	lastSettingsAt[player.UserId] = nil
+	lastHeldItemAt[player.UserId] = nil
 	local started = sessionStartTimes[player.UserId]
 	if started then
 		AnalyticsTracker.LogCustom(player, "SessionEnd", os.time() - started)

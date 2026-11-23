@@ -368,13 +368,15 @@ function PromoCodeService.Redeem(player: Player, rawCode: string)
 		return
 	end
 
+	-- Mark redeemed atomically BEFORE granting rewards (rollback only on grant failure)
+	redeemed[norm] = os.time()
 	local ok, summary = grantCodeReward(player, profile, entry)
 	if not ok then
+		redeemed[norm] = nil
 		Remotes.Get("NotifyClient"):FireClient(player, tostring(summary), Color3.fromRGB(255, 96, 96))
 		return
 	end
 
-	redeemed[norm] = os.time()
 	PlotService.RefreshPlotBoardVisuals(player)
 	DataService.SyncProfile(player, true)
 	task.spawn(DataService.SaveProfile, player, false)
