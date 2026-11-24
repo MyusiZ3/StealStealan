@@ -2859,33 +2859,44 @@ local function syncHeldItemFromHotbar()
 	end
 end
 
-	-- Mobile + PC Void Boost Pill Button (visible exclusively while riding Primordial / boost-capable vehicles)
+	-- Mobile + PC Void Boost Pill Button (right-aligned in HUD, visible exclusively while riding Primordial / boost-capable vehicles)
 	local voidBoostBtn = Instance.new("TextButton")
 	voidBoostBtn.Name = "VoidBoostButton"
-	voidBoostBtn.AnchorPoint = Vector2.new(0.5, 0)
-	voidBoostBtn.Size = UDim2.fromOffset(192, 42)
-	voidBoostBtn.Position = UDim2.new(0.5, 0, 0, 1)
+	voidBoostBtn.AnchorPoint = Vector2.new(1, 1)
+	voidBoostBtn.Size = UDim2.fromOffset(204, 46)
+	voidBoostBtn.Position = UDim2.new(1, -14, 1, -64)
 	voidBoostBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	voidBoostBtn.Text = "⚡ VOID BOOST [SHIFT]"
-	voidBoostBtn.TextColor3 = Color3.new(1, 1, 1)
-	voidBoostBtn.Font = Enum.Font.FredokaOne
-	voidBoostBtn.TextScaled = true
+	voidBoostBtn.Text = ""
 	voidBoostBtn.Visible = false
 	voidBoostBtn.ZIndex = 14
-	voidBoostBtn.Parent = bottomCenterHud
-	makeCorner(voidBoostBtn, 10)
-	local voidBoostStroke = makeStroke(voidBoostBtn, 2.2, Color3.fromRGB(255, 198, 56))
-	makeTextStroke(voidBoostBtn, 1.8)
-	local voidBoostGrad = makeGradient(voidBoostBtn, Color3.fromRGB(196, 86, 255), Color3.fromRGB(102, 24, 196), 90)
+	voidBoostBtn.Parent = gui
+	makeCorner(voidBoostBtn, 11)
+	local voidBoostStroke = makeStroke(voidBoostBtn, 2.6, Color3.fromRGB(255, 206, 68))
+	local voidBoostGrad = makeGradient(voidBoostBtn, Color3.fromRGB(142, 46, 224), Color3.fromRGB(72, 16, 148), 90)
 	do
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "Label"
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = if UserInputService.TouchEnabled then "VOID BOOST" else "VOID BOOST [SHIFT]"
+		lbl.TextColor3 = Color3.new(1, 1, 1)
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextScaled = true
+		lbl.TextWrapped = false
+		lbl.ZIndex = 16
+		lbl.Interactable = false
+		lbl.Parent = voidBoostBtn
+		makeTextStroke(lbl, 2.2, Color3.fromRGB(16, 8, 28))
 		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
-		pad.Parent = voidBoostBtn
+		pad.PaddingLeft = UDim.new(0, 12)
+		pad.PaddingRight = UDim.new(0, 12)
+		pad.PaddingTop = UDim.new(0, 6)
+		pad.PaddingBottom = UDim.new(0, 6)
+		pad.Parent = lbl
 		local cap = Instance.new("UITextSizeConstraint")
-		cap.MinTextSize = 11
-		cap.MaxTextSize = 16
-		cap.Parent = voidBoostBtn
+		cap.MinTextSize = 12
+		cap.MaxTextSize = 18
+		cap.Parent = lbl
 	end
 	voidBoostBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
@@ -2899,42 +2910,44 @@ end
 		local isVeh = localPlayer:GetAttribute("IsRidingVehicle") == true
 		local eqVehId = if profile and profile.equippedVehicle then profile.equippedVehicle else tostring(localPlayer:GetAttribute("EquippedVehicle") or "")
 		local eqVehDef = findVehicleDefById(eqVehId)
-		local showBoost = isVeh and (eqVehDef.boostDuration ~= nil and eqVehDef.boostDuration > 0) and not hideForInventory
+		local showBoost = isVeh and (eqVehDef.boostDuration ~= nil and eqVehDef.boostDuration > 0) and (currentModal == nil)
 
 		mountActionBtn.Visible = false
 		dropCrateBtn.Visible = showDrop
 		voidBoostBtn.Visible = showBoost
 
-		if showDrop and showBoost then
-			dropCrateBtn.Size = UDim2.fromOffset(172, 42)
-			dropCrateBtn.Position = UDim2.new(0.5, -94, 0, 1)
-			voidBoostBtn.Size = UDim2.fromOffset(186, 42)
-			voidBoostBtn.Position = UDim2.new(0.5, 94, 0, 1)
-		elseif showDrop then
+		if showDrop then
 			dropCrateBtn.Size = UDim2.fromOffset(186, 42)
 			dropCrateBtn.Position = UDim2.new(0.5, 0, 0, 1)
-		elseif showBoost then
-			voidBoostBtn.Size = UDim2.fromOffset(204, 42)
-			voidBoostBtn.Position = UDim2.new(0.5, 0, 0, 1)
 		end
 
 		if showBoost then
-			local now = os.clock()
+			local now = Workspace:GetServerTimeNow()
 			local boostEnd = tonumber(localPlayer:GetAttribute("VehicleBoostUntil")) or 0
 			local cdEnd = tonumber(localPlayer:GetAttribute("VehicleBoostCooldownEnd")) or 0
+			local lbl = voidBoostBtn:FindFirstChild("Label")
 			if now < boostEnd then
-				voidBoostBtn.Text = "✨ VOID SURGE!"
-				voidBoostStroke.Color = Color3.fromRGB(255, 240, 148)
-				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(255, 134, 255), Color3.fromRGB(168, 48, 255))
+				if lbl and lbl:IsA("TextLabel") then
+					lbl.Text = "VOID SURGE!"
+					lbl.TextColor3 = Color3.fromRGB(255, 248, 186)
+				end
+				voidBoostStroke.Color = Color3.fromRGB(255, 244, 156)
+				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(204, 52, 236), Color3.fromRGB(116, 18, 198))
 			elseif now < cdEnd then
 				local rem = math.max(1, math.ceil(cdEnd - now))
-				voidBoostBtn.Text = string.format("⚡ BOOST (%ds)", rem)
-				voidBoostStroke.Color = Color3.fromRGB(92, 74, 128)
-				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(64, 48, 92), Color3.fromRGB(36, 26, 56))
+				if lbl and lbl:IsA("TextLabel") then
+					lbl.Text = string.format("BOOST (%ds)", rem)
+					lbl.TextColor3 = Color3.fromRGB(224, 218, 238)
+				end
+				voidBoostStroke.Color = Color3.fromRGB(122, 102, 162)
+				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(64, 50, 92), Color3.fromRGB(34, 24, 54))
 			else
-				voidBoostBtn.Text = if UserInputService.TouchEnabled then "⚡ VOID BOOST" else "⚡ VOID BOOST [SHIFT]"
-				voidBoostStroke.Color = Color3.fromRGB(255, 198, 56)
-				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(196, 86, 255), Color3.fromRGB(102, 24, 196))
+				if lbl and lbl:IsA("TextLabel") then
+					lbl.Text = if UserInputService.TouchEnabled then "VOID BOOST" else "VOID BOOST [SHIFT]"
+					lbl.TextColor3 = Color3.new(1, 1, 1)
+				end
+				voidBoostStroke.Color = Color3.fromRGB(255, 206, 68)
+				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(142, 46, 224), Color3.fromRGB(72, 16, 148))
 			end
 		end
 
@@ -8817,7 +8830,7 @@ do
 		if checkAccum < 0.14 then return end
 		checkAccum = 0
 
-		if localPlayer:GetAttribute("IsRidingVehicle") == true and (tonumber(localPlayer:GetAttribute("VehicleBoostCooldownEnd")) or 0) > os.clock() - 0.5 then
+		if localPlayer:GetAttribute("IsRidingVehicle") == true and (tonumber(localPlayer:GetAttribute("VehicleBoostCooldownEnd")) or 0) > Workspace:GetServerTimeNow() - 0.5 then
 			refreshMountButton()
 		end
 
@@ -9149,11 +9162,16 @@ do
 		end
 	end
 
-	-- ZONE 5: Bottom-Right Event Countdown
+	-- ZONE 5: Bottom-Right Event Countdown + Vehicle Void Boost Button
 	clearLegacyScale(eventTimerBox)
 	eventTimerBox.AnchorPoint = Vector2.new(1, 1)
 	eventTimerBox.Size = UDim2.fromOffset(164, 40)
 	eventTimerBox.Parent = hudRoot
+
+	clearLegacyScale(voidBoostBtn)
+	voidBoostBtn.AnchorPoint = Vector2.new(1, 1)
+	voidBoostBtn.Size = UDim2.fromOffset(204, 46)
+	voidBoostBtn.Parent = hudRoot
 
 	local modalScaleTargets: { GuiObject } = {
 		shopWindow,
@@ -9236,6 +9254,8 @@ do
 			if timerStroke then timerStroke.Thickness = 1.8 end
 			if iconStroke then iconStroke.Thickness = 1.5 end
 			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -math.round(86 / hudScale))
+			voidBoostBtn.Size = UDim2.fromOffset(152, 46)
+			voidBoostBtn.Position = UDim2.new(1, -rightEdgePad, 1, -math.round(124 / hudScale))
 		else
 			eventTimerBox.Size = UDim2.fromOffset(164, 40)
 			eventTimerIcon.Size = UDim2.fromOffset(36, 36)
@@ -9245,6 +9265,8 @@ do
 			if timerStroke then timerStroke.Thickness = 2.5 end
 			if iconStroke then iconStroke.Thickness = 2 end
 			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -12)
+			voidBoostBtn.Size = UDim2.fromOffset(204, 46)
+			voidBoostBtn.Position = UDim2.new(1, -rightEdgePad, 1, -64)
 		end
 
 		-- Bottom-Center HUD clears custom BottomHotbar (62px at -8px = 70px) cleanly on all devices

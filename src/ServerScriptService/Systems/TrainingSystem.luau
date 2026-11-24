@@ -5,6 +5,7 @@
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(game.ReplicatedStorage.Config.GameConfig)
 local BiomeConfig = require(game.ReplicatedStorage.Config.BiomeConfig)
@@ -151,7 +152,7 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	local trailWalkBonus = if trailMult > 1 then math.log10(trailMult) * 5.0 else 0
 	local vehicleBonus = if ridingVehicle then (vehicleDef.baseSpeedBonus * 0.35) else 0
 	local boostUntil = tonumber(player:GetAttribute("VehicleBoostUntil")) or 0
-	local isBoosting = ridingVehicle and (vehicleDef.boostSpeedBonus ~= nil) and (os.clock() < boostUntil)
+	local isBoosting = ridingVehicle and (vehicleDef.boostSpeedBonus ~= nil) and (Workspace:GetServerTimeNow() < boostUntil)
 	local boostBonus = if isBoosting then (vehicleDef.boostSpeedBonus or 0) else 0
 	local mountBonus = if ridingPet then (mountWalkBonus * 0.45) else 0
 	local total = GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus + boostBonus
@@ -270,11 +271,11 @@ function TrainingSystem.Init()
 		end
 		local def = getVehicleDef(equippedId)
 		local dur = def.boostDuration
-		local cd = def.boostCooldown or 6.0
+		local cd = def.boostCooldown or 8.0
 		if not dur or dur <= 0 then
 			return
 		end
-		local now = os.clock()
+		local now = Workspace:GetServerTimeNow()
 		local prev = lastVehicleBoostAt[player.UserId] or 0
 		if (now - prev) < math.max(0.5, cd - 0.15) then
 			return
@@ -298,7 +299,7 @@ function TrainingSystem.Init()
 				return
 			end
 			local curUntil = tonumber(player:GetAttribute("VehicleBoostUntil")) or 0
-			if os.clock() >= curUntil - 0.02 then
+			if Workspace:GetServerTimeNow() >= curUntil - 0.02 then
 				local c = player.Character
 				local h = if c then c:FindFirstChildOfClass("Humanoid") else nil
 				local r = if c then c:FindFirstChild("HumanoidRootPart") else nil
