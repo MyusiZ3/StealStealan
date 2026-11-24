@@ -1255,11 +1255,8 @@ Workspace:GetAttributeChangedSignal("TitanicZooActive"):Connect(function()
 	rebuildEntities(true)
 end)
 
-local activeCrateBaseCF: { [Model]: CFrame } = {}
-local activeCrateAtRest: { [Model]: boolean } = {}
 local timerAccum = 0
 local farPetAccum = 0
-local cratePruneAccum = 0
 
 local crateAnimAccum = 0
 local petBulkParts: { BasePart } = {}
@@ -1268,7 +1265,6 @@ RunService.Stepped:Connect(function(_, dt: number)
 	local now = os.clock()
 	timerAccum += dt
 	farPetAccum += dt
-	cratePruneAccum += dt
 	crateAnimAccum += dt
 	local refreshTimers = timerAccum >= 0.35
 	if refreshTimers then

@@ -193,6 +193,7 @@ function DataService.UnregisterPlayerUids(userId: number)
 	for uid, info in pairs(globalActiveUids) do
 		if info.ownerUserId == userId then
 			globalActiveUids[uid] = nil
+			lockedUids[uid] = nil
 		end
 	end
 end
@@ -783,6 +784,7 @@ function DataService.ReleaseProfile(player: Player)
 	DataService.SaveProfile(player, true)
 	DataService.UnregisterPlayerUids(player.UserId)
 	playerTxLocks[player.UserId] = nil
+	savingPlayers[player.UserId] = nil
 	profiles[player.UserId] = nil
 end
 

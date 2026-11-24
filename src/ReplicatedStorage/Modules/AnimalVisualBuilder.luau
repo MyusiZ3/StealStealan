@@ -456,8 +456,31 @@ function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: numb
 end
 
 local viewportAnimalTemplates: { [string]: Model } = {}
+local viewportAnimalOrder: { string } = {}
+local MAX_VIEWPORT_ANIMAL_TEMPLATES = 120
+
 local viewportCrateTemplates: { [string]: Model } = {}
+local viewportCrateOrder: { string } = {}
+local MAX_VIEWPORT_CRATE_TEMPLATES = 45
+
 local worldCrateTemplates: { [string]: Model } = {}
+local worldCrateOrder: { string } = {}
+local MAX_WORLD_CRATE_TEMPLATES = 60
+
+local function cacheTemplateBounded(map: { [string]: Model }, order: { string }, maxCount: number, key: string, tpl: Model)
+	map[key] = tpl
+	table.insert(order, key)
+	while #order > maxCount do
+		local oldestKey = table.remove(order, 1)
+		if oldestKey then
+			local oldModel = map[oldestKey]
+			map[oldestKey] = nil
+			if oldModel then
+				oldModel:Destroy()
+			end
+		end
+	end
+end
 
 function AnimalVisualBuilder.ComputeVisibleBounds(model: Model, ignoreFloating: boolean?): (Vector3, Vector3)
 	local minX, minY, minZ = math.huge, math.huge, math.huge
@@ -592,7 +615,7 @@ function AnimalVisualBuilder.BuildViewportAnimalClone(speciesId: string, mutatio
 	if not tpl then
 		local built = AnimalVisualBuilder.BuildAnimalModel(spec.id, 1.0, mut, true)
 		tpl = prepareViewportTemplate(built, isLocked)
-		viewportAnimalTemplates[key] = tpl
+		cacheTemplateBounded(viewportAnimalTemplates, viewportAnimalOrder, MAX_VIEWPORT_ANIMAL_TEMPLATES, key, tpl)
 	end
 	return tpl:Clone()
 end
@@ -612,7 +635,7 @@ function AnimalVisualBuilder.BuildViewportCrateClone(rarity: Types.AnimalRarity,
 			iconMode = true,
 		})
 		tpl = prepareViewportTemplate(built, false)
-		viewportCrateTemplates[key] = tpl
+		cacheTemplateBounded(viewportCrateTemplates, viewportCrateOrder, MAX_VIEWPORT_CRATE_TEMPLATES, key, tpl)
 	end
 	return tpl:Clone()
 end
@@ -651,7 +674,8 @@ function AnimalVisualBuilder.BuildCrateModel(
 	local variant = if opts and opts.variant ~= nil then opts.variant else 1
 	local lowDetail = if opts and opts.lowDetail ~= nil then opts.lowDetail else false
 
-	local scKey = math.round(sc * 100)
+	-- Quantize scale to 0.10 steps + bounded LRU/FIFO eviction so template cache never leaks RAM!
+	local scKey = math.round(sc * 10)
 	local key = string.format(
 		"%s|%s|%d|%d|%d|%d|%d",
 		tostring(rarity),
@@ -664,14 +688,14 @@ function AnimalVisualBuilder.BuildCrateModel(
 	)
 	local tpl = worldCrateTemplates[key]
 	if not tpl then
-		tpl = VoxelCrateBuilder.Build(rarity, bId, scKey / 100, {
+		tpl = VoxelCrateBuilder.Build(rarity, bId, scKey / 10, {
 			isBuried = isBuried,
 			canCollide = false,
 			showBeacon = showBeacon,
 			variant = variant,
 			lowDetail = lowDetail,
 		})
-		worldCrateTemplates[key] = tpl
+		cacheTemplateBounded(worldCrateTemplates, worldCrateOrder, MAX_WORLD_CRATE_TEMPLATES, key, tpl)
 	end
 
 	local cloned = tpl:Clone()

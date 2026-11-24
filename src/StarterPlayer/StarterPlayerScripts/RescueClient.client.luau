@@ -360,6 +360,11 @@ local function restorePullMotors()
 	table.clear(savedMotorC0)
 end
 
+localPlayer.CharacterRemoving:Connect(function()
+	table.clear(savedMotorC0)
+	destroyLassoRopeVisuals()
+end)
+
 local function applyMotorOffset(motor: Instance?, rotOffset: CFrame)
 	if not motor or not motor:IsA("Motor6D") then return end
 	if not savedMotorC0[motor] then

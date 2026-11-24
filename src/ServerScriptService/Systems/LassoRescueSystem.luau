@@ -674,7 +674,7 @@ function LassoRescueSystem.DropPlayerCrates(player: Player, dropOrigin: Vector3)
 	end
 end
 
-function LassoRescueSystem.TryDeliverToPen(player: Player)
+function LassoRescueSystem.TryDeliverToPen(player: Player, bypassSafeZone: boolean?)
 	local uid = player.UserId
 	if deliveringUsers[uid] then return end
 	local list = playerTowedCrates[uid]
@@ -685,15 +685,17 @@ function LassoRescueSystem.TryDeliverToPen(player: Player)
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 	if not root or not root:IsA("BasePart") or not hum or hum.Health <= 0 then return end
 	local now = os.clock()
-	if player:GetAttribute("FrozenByAdmin") == true or (tonumber(player:GetAttribute("StunnedUntil")) or 0) > now then
-		return
-	end
+	if not bypassSafeZone then
+		if player:GetAttribute("FrozenByAdmin") == true or (tonumber(player:GetAttribute("StunnedUntil")) or 0) > now then
+			return
+		end
 
-	-- Strict server-authoritative Safe Zone boundary verification BEFORE detaching crates!
-	local posZ = root.Position.Z
-	if posZ ~= posZ or posZ > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 8 then
-		Remotes.Get("NotifyClient"):FireClient(player, "Cross into the Safe Zone first to bank your crate!", Color3.fromRGB(255, 196, 62))
-		return
+		-- Strict server-authoritative Safe Zone boundary verification BEFORE detaching crates!
+		local posZ = root.Position.Z
+		if posZ ~= posZ or posZ > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 8 then
+			Remotes.Get("NotifyClient"):FireClient(player, "Cross into the Safe Zone first to bank your crate!", Color3.fromRGB(255, 196, 62))
+			return
+		end
 	end
 
 	-- Atomically detach towed list FIRST so Heartbeat + Prompt can never double-deliver
@@ -904,6 +906,18 @@ local function clearFieldCratesForReset(yieldBatches: boolean?)
 		droppedCrates[id] = nil
 		if dRec.model and dRec.model.Parent then
 			dRec.model:Destroy()
+		end
+	end
+	-- Prune claimedWorldTokens on wave reset (keep only tokens still carried by players so RAM stays bounded on 24h+ servers)
+	local stillActiveTokens: { [string]: boolean } = {}
+	for _, list in pairs(playerTowedCrates) do
+		for _, rec in ipairs(list) do
+			stillActiveTokens[rec.worldToken] = true
+		end
+	end
+	for token in pairs(claimedWorldTokens) do
+		if not stillActiveTokens[token] then
+			claimedWorldTokens[token] = nil
 		end
 	end
 end
@@ -1174,7 +1188,7 @@ function LassoRescueSystem.Init()
 					for _, p in ipairs(Players:GetPlayers()) do
 						LassoRescueSystem.CancelPull(p)
 						if playerTowedCrates[p.UserId] and #playerTowedCrates[p.UserId] > 0 then
-							LassoRescueSystem.TryDeliverToPen(p)
+							LassoRescueSystem.TryDeliverToPen(p, true)
 						end
 						PoacherAISystem.ClearBiomeAggro(p, nil)
 						local char = p.Character
@@ -1452,6 +1466,7 @@ function LassoRescueSystem.Init()
 			end
 		end
 		playerTowedCrates[player.UserId] = nil
+		deliveringUsers[player.UserId] = nil
 	end)
 end
 

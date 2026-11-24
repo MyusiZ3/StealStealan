@@ -30,7 +30,6 @@ if not streamingEnabled then
 end
 
 local biomeCache: { [string]: { model: Folder, decor: Folder?, zStart: number, zEnd: number, centerZ: number, visible: boolean } } = {}
-local trackedHubLights: { [PointLight]: BasePart } = {}
 local worldShadowOptimized = false
 
 local function ensureEffect<T>(className: string, name: string): T

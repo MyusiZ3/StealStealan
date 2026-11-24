@@ -1014,6 +1014,33 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
+localPlayer.CharacterRemoving:Connect(function()
+	clearHeldVisual()
+	if activeVehicleModel then
+		activeVehicleModel:Destroy()
+		activeVehicleModel = nil
+	end
+	if activeMountModel then
+		activeMountModel:Destroy()
+		activeMountModel = nil
+	end
+	for _, m in ipairs(towedCrateVisuals) do
+		if m.Parent then m:Destroy() end
+	end
+	table.clear(towedCrateVisuals)
+	table.clear(towedCrateMotors)
+	lastTowSig = ""
+	if activeSitTrack then
+		pcall(function() activeSitTrack:Stop(0); activeSitTrack:Destroy() end)
+		activeSitTrack = nil
+	end
+	if activeHoldTrack then
+		pcall(function() activeHoldTrack:Stop(0); activeHoldTrack:Destroy() end)
+		activeHoldTrack = nil
+	end
+	cachedHoldAnimator = nil
+end)
+
 localPlayer.CharacterAdded:Connect(function(char)
 	task.wait(0.2)
 	captureDefaultHipHeight(char)

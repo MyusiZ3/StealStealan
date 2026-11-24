@@ -2736,6 +2736,7 @@ end
 renderAdminPanel = function(preserveScroll: boolean?)
 	local savedY = content.CanvasPosition.Y
 	refreshScopeVisual()
+	table.clear(liveEventSubLabels)
 	for _, ch in ipairs(content:GetChildren()) do
 		if ch:IsA("GuiObject") then
 			ch:Destroy()
@@ -2900,7 +2901,7 @@ Remotes.Get("AdminStateSync").OnClientEvent:Connect(function(state)
 end)
 
 task.spawn(function()
-	while true do
+	while gui.Parent do
 		task.wait(1)
 		if frame.Visible and adminState.activeEvents then
 			for id, rem in pairs(adminState.activeEvents) do
