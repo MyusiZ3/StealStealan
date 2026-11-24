@@ -4964,8 +4964,13 @@ local function renderVehiclesModal()
 			if btn then
 				local owned = profile.ownedVehicles[v.id] == true
 				local eq = profile.equippedVehicle == v.id
+				local isPrim = (v.rarity == "Primordial")
 				btn.Text = if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost)
-				btn.BackgroundColor3 = if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) else Color3.fromRGB(64, 198, 98)
+				btn.BackgroundColor3 = if eq
+					then Color3.fromRGB(82, 92, 112)
+					elseif owned then Color3.fromRGB(58, 168, 232)
+					elseif isPrim then Color3.fromRGB(168, 52, 245)
+					else Color3.fromRGB(64, 198, 98)
 			end
 		end
 		return
@@ -5026,9 +5031,17 @@ local function renderVehiclesModal()
 				end, if isPrim then { fov = 30, yawDeg = 34, pitchDeg = 18, fill = 0.94, aspect = 1.75 } else nil)
 			end,
 			function()
-				local isOwned = profile and profile.ownedVehicles[vRef.id] == true
-				if isOwned then Remotes.Get("EquipVehicle"):FireServer(vRef.id)
-				else Remotes.Get("BuyVehicle"):FireServer(vRef.id) end
+				local nowClk = os.clock()
+				if nowClk - (tonumber(vehiclesWindow:GetAttribute("LastVehActionAt")) or 0) < 0.45 then
+					return
+				end
+				vehiclesWindow:SetAttribute("LastVehActionAt", nowClk)
+				local isOwned = profile and profile.ownedVehicles and profile.ownedVehicles[vRef.id] == true
+				if isOwned then
+					Remotes.Get("EquipVehicle"):FireServer(vRef.id)
+				else
+					Remotes.Get("BuyVehicle"):FireServer(vRef.id)
+				end
 			end,
 			idx
 		)
@@ -8016,13 +8029,19 @@ local function computeProfileUISignatures(p: Types.PlayerProfileSchema): (string
 		end
 		table.sort(invCrateUids)
 	end
-	local discCount, claimedIdxCount, ownedTrailCount = 0, 0, 0
+	local discCount, claimedIdxCount, ownedTrailCount, ownedVehCount, ownedLassoCount = 0, 0, 0, 0, 0
 	for _, de in pairs(p.discoveredIndex) do
 		discCount += 1
 		if de.rewardClaimed then claimedIdxCount += 1 end
 	end
-	for _, owned in pairs(p.ownedTrails) do
+	for _, owned in pairs(p.ownedTrails or {}) do
 		if owned then ownedTrailCount += 1 end
+	end
+	for _, owned in pairs(p.ownedVehicles or {}) do
+		if owned then ownedVehCount += 1 end
+	end
+	for _, owned in pairs(p.ownedLassos or {}) do
+		if owned then ownedLassoCount += 1 end
 	end
 	local roamStr = table.concat(p.roamingAnimalUids, ",")
 	local crateSigStr = table.concat(invCrateUids, ",")
@@ -8058,9 +8077,9 @@ local function computeProfileUISignatures(p: Types.PlayerProfileSchema): (string
 			end
 		end
 	end
-	local modalSig = string.format("%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%d|%d|%d|%d",
+	local modalSig = string.format("%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%d|%d|%d|%d",
 		p.equippedLasso, p.equippedTrail, p.equippedVehicle, invCount, crateCount, invCrateCount, p.rebirths,
-		discCount, claimedIdxCount, ownedTrailCount,
+		discCount, claimedIdxCount, ownedTrailCount, ownedVehCount, ownedLassoCount,
 		if p.dailyReward then (p.dailyReward.streak or 0) else 0,
 		if p.dailyReward then (p.dailyReward.lastClaimTime or 0) else 0,
 		afkClaimedCount,

@@ -165,6 +165,9 @@ function EconomyService.Init()
 			Remotes.Get("NotifyClient"):FireClient(player, "Garage unavailable right now — please try again!", Color3.fromRGB(255, 86, 86))
 			return
 		end
+		if type(profile.ownedVehicles) ~= "table" then
+			profile.ownedVehicles = { StarterATV = true }
+		end
 		if profile.ownedVehicles[vehicleId] then
 			profile.equippedVehicle = vehicleId
 			DataService.SyncProfile(player)
@@ -172,8 +175,9 @@ function EconomyService.Init()
 			Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
 			return
 		end
-		if profile.coins < def.cost then
-			local short = def.cost - profile.coins
+		local curCoins = tonumber(profile.coins) or 0
+		if curCoins ~= curCoins or curCoins < def.cost then
+			local short = math.max(0, def.cost - (if curCoins == curCoins then curCoins else 0))
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
 				string.format("Not enough Cash! Need $%s more for %s ($%s)", FormatUtil.Number(short), def.name, FormatUtil.Number(def.cost)),
@@ -181,12 +185,13 @@ function EconomyService.Init()
 			)
 			return
 		end
-		profile.coins -= def.cost
+		profile.coins = math.max(0, curCoins - def.cost)
 		profile.ownedVehicles[vehicleId] = true
 		profile.equippedVehicle = vehicleId
 		AnalyticsTracker.LogEconomy(player, false, "Coins", def.cost, profile.coins, "Shop", "Vehicle_" .. vehicleId)
 		DataService.SyncProfile(player)
 		PlotService.RefreshPlotBoardVisuals(player)
+		task.spawn(DataService.SaveProfile, player)
 		Remotes.Get("NotifyClient"):FireClient(player, "Unlocked " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
 	end)
 
@@ -194,22 +199,22 @@ function EconomyService.Init()
 		if typeof(vehicleId) ~= "string" then return end
 		local def = findById(VehicleConfig, vehicleId)
 		local profile = DataService.GetProfile(player)
-		if not profile then
+		if not def or not profile then
 			Remotes.Get("NotifyClient"):FireClient(player, "Profile not loaded — please wait!", Color3.fromRGB(255, 86, 86))
 			return
 		end
-		if not profile.ownedVehicles[vehicleId] then
+		if type(profile.ownedVehicles) ~= "table" or not profile.ownedVehicles[vehicleId] then
 			Remotes.Get("NotifyClient"):FireClient(player, "You don't own that Vehicle yet — buy it first!", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if profile.equippedVehicle == vehicleId then
-			Remotes.Get("NotifyClient"):FireClient(player, "Already equipped " .. (def and def.name or vehicleId) .. "!", Color3.fromRGB(255, 198, 62))
+			Remotes.Get("NotifyClient"):FireClient(player, "Already equipped " .. def.name .. "!", Color3.fromRGB(255, 198, 62))
 			return
 		end
 		profile.equippedVehicle = vehicleId
 		DataService.SyncProfile(player)
 		PlotService.RefreshPlotBoardVisuals(player)
-		Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. (def and def.name or vehicleId) .. "!", Color3.fromRGB(84, 245, 148))
+		Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
 	end)
 
 	Remotes.Get("UpgradeTreadmill").OnServerEvent:Connect(function(player)

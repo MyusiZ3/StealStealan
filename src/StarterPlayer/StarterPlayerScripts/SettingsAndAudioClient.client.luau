@@ -179,8 +179,14 @@ Remotes.Get("PlayerKnockback").OnClientEvent:Connect(function()
 end)
 
 Remotes.Get("NotifyClient").OnClientEvent:Connect(function(msg)
-	if type(msg) == "string" and (string.find(msg, "MERGED!") or string.find(msg, "CROSS-FUSE")) then
+	if type(msg) ~= "string" then
+		return
+	end
+	if string.find(msg, "MERGED!", 1, true) or string.find(msg, "CROSS-FUSE", 1, true) then
 		playSFX(SoundConfig.SFX.MergeSuccess, 0.9)
+	elseif string.sub(msg, 1, 9) == "Unlocked " or string.sub(msg, 1, 10) == "Purchased " then
+		playSFX(SoundConfig.SFX.CoinCollect, 0.78)
+		playSFX(SoundConfig.SFX.MergeSuccess, 0.72)
 	end
 end)
 

@@ -24,7 +24,10 @@ local localPlayer = Players.LocalPlayer
 
 local equippedLassoId = "RopeLasso"
 local equippedTrailId = "BreezeTrail"
-local equippedVehicleId = "StarterATV"
+local equippedVehicleId = tostring(localPlayer:GetAttribute("EquippedVehicle") or "StarterATV")
+if equippedVehicleId == "" then
+	equippedVehicleId = "StarterATV"
+end
 local isRidingVehicle = false
 local lowVFXEnabled = false
 local defaultHipHeight = 2.0
@@ -956,6 +959,11 @@ local function setRidingVehicle(state: boolean)
 
 	destroyLocalVehicleVisual(not state and wasRiding)
 	if state then
+		if not char or not hum or hum.Health <= 0 then
+			isRidingVehicle = false
+			localPlayer:SetAttribute("IsRidingVehicle", false)
+			return
+		end
 		clearHeldVisual()
 		local def = findVehicleDef(equippedVehicleId)
 		local isPrim = isPrimordialVehicleDef(def)
@@ -1139,6 +1147,16 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		setRidingVehicle(not isRidingVehicle)
 	elseif attrName == "TriggerVehicleBoostRequest" then
 		tryTriggerVehicleBoost()
+	elseif attrName == "EquippedVehicle" then
+		local nextVeh = tostring(localPlayer:GetAttribute("EquippedVehicle") or "")
+		if nextVeh ~= "" and nextVeh ~= equippedVehicleId then
+			equippedVehicleId = nextVeh
+			if isRidingVehicle then
+				setRidingVehicle(true)
+			else
+				scheduleHeldRebuild()
+			end
+		end
 	elseif attrName == "HeldItemType" or attrName == "HeldItemId" or attrName == "HeldItemSpecies" or attrName == "HeldItemMutation" or attrName == "HeldItemBiome" or attrName == "HeldItemRarity" or attrName == "HeldItemScale" or attrName == "HeldItemMerged" or attrName == "OnTreadmill" then
 		scheduleHeldRebuild()
 		if attrName == "OnTreadmill" then
@@ -1194,7 +1212,17 @@ localPlayer.CharacterRemoving:Connect(function()
 	cachedHoldAnimator = nil
 end)
 
+local function bindCharacterDeathCleanup(char: Model)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.Died:Connect(function()
+			destroyLocalVehicleVisual(false)
+		end)
+	end
+end
+
 localPlayer.CharacterAdded:Connect(function(char)
+	bindCharacterDeathCleanup(char)
 	task.wait(0.2)
 	captureDefaultHipHeight(char)
 	if (tonumber(localPlayer:GetAttribute("TowedCrateCount")) or 0) > 0 then
@@ -1210,6 +1238,7 @@ localPlayer.CharacterAdded:Connect(function(char)
 	end
 end)
 if localPlayer.Character then
+	bindCharacterDeathCleanup(localPlayer.Character)
 	captureDefaultHipHeight(localPlayer.Character)
 	if tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
 		rebuildMountVisual()

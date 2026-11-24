@@ -25,14 +25,16 @@ local SoundConfig = {
 		PoacherCatch = "rbxassetid://12222058",
 	},
 
-	-- Configurable Primordial Void Dragon vehicle audio (uses authorized project SFX; swap IDs freely if custom loops are uploaded)
+	-- Authorized Roblox ProSoundEffects audio suite for Primordial Void Dragon (Idle, Drive, Cosmic Hum, NOS Boost, Brake, Summon/Despawn)
 	VEHICLE_PRIMORDIAL = {
-		EngineIdle = "rbxassetid://12221967",
-		EnergyHum = "rbxassetid://12222253",
-		Brake = "rbxassetid://12222200",
-		Boost = "rbxassetid://12222253",
-		Summon = "rbxassetid://12222216",
-		Despawn = "rbxassetid://12222200",
+		EngineIdle = "rbxassetid://9119412790",   -- Spaceship Hover Hollow Air Rush Drone (9.0s loop)
+		EngineDrive = "rbxassetid://9125767459",  -- Pod Cruising Fast Speed Constant Tone (27.0s loop)
+		EnergyHum = "rbxassetid://9114330786",    -- Energy Field Constant Rotating Swooshes (18.0s loop)
+		Boost = "rbxassetid://9125973984",        -- Spaceship Blast High Pitch Energy Charge Up (1.43s NOS ignition punch)
+		BoostBurn = "rbxassetid://9125975400",    -- Spaceship Blast Off Big Low End Blast & Roar (NOS speed afterburner)
+		Brake = "rbxassetid://9125975673",        -- Spaceship Doors Air Release Hiss (pneumatic air-brake)
+		Summon = "rbxassetid://9125981170",       -- Spaceship Pre Blast Electric Charge Up Glassy (1.83s summon)
+		Despawn = "rbxassetid://9125981410",      -- Spaceship Sonar Low & High Pitch Tonal Throb (2.40s despawn)
 	},
 }
 

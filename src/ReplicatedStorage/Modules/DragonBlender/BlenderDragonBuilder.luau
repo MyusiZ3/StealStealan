@@ -868,8 +868,15 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 	eyeLight.Shadows = false
 	eyeLight.Parent = mouthAtt
 
-	-- Configurable Sound Instances (routed to SFXGroup)
+	-- Configurable Sound Instances (always routed to SFXGroup so Settings Volume & Mute apply reliably)
 	local sfxGroup = SoundService:FindFirstChild(SoundConfig.GROUPS.SFX)
+	if not (sfxGroup and sfxGroup:IsA("SoundGroup")) then
+		local sg = Instance.new("SoundGroup")
+		sg.Name = SoundConfig.GROUPS.SFX
+		sg.Volume = 0.75
+		sg.Parent = SoundService
+		sfxGroup = sg
+	end
 	local sndCfg = SoundConfig.VEHICLE_PRIMORDIAL
 
 	local function makeSound(sName: string, assetId: string, looped: boolean, vol: number, speed: number, rollOffMax: number): Sound
@@ -880,7 +887,7 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 		s.Volume = vol
 		s.PlaybackSpeed = speed
 		s.RollOffMode = Enum.RollOffMode.InverseTapered
-		s.RollOffMinDistance = 12
+		s.RollOffMinDistance = 14
 		s.RollOffMaxDistance = rollOffMax
 		if sfxGroup and sfxGroup:IsA("SoundGroup") then
 			s.SoundGroup = sfxGroup
@@ -889,24 +896,38 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 		return s
 	end
 
-	local idleSnd = makeSound("EngineIdle", sndCfg.EngineIdle, true, 0.0, 0.52, 55)
-	local humEq = Instance.new("EqualizerSoundEffect")
-	humEq.LowGain = 6
-	humEq.MidGain = -6
-	humEq.HighGain = -18
-	humEq.Parent = idleSnd
+	local idleSnd = makeSound("EngineIdle", sndCfg.EngineIdle, true, 0.0, 0.78, 75)
+	local idleEq = Instance.new("EqualizerSoundEffect")
+	idleEq.LowGain = 3
+	idleEq.MidGain = -2
+	idleEq.HighGain = -8
+	idleEq.Parent = idleSnd
 
-	local energyHum = makeSound("EnergyHum", sndCfg.EnergyHum, true, 0.0, 0.42, 65)
+	local driveSnd = makeSound("EngineDrive", sndCfg.EngineDrive, true, 0.0, 0.72, 95)
+	local driveEq = Instance.new("EqualizerSoundEffect")
+	driveEq.LowGain = 4
+	driveEq.MidGain = 2
+	driveEq.HighGain = -4
+	driveEq.Parent = driveSnd
+
+	local energyHum = makeSound("EnergyHum", sndCfg.EnergyHum, true, 0.0, 0.85, 80)
 	local energyEq = Instance.new("EqualizerSoundEffect")
-	energyEq.LowGain = -4
-	energyEq.MidGain = 2
-	energyEq.HighGain = -10
+	energyEq.LowGain = -6
+	energyEq.MidGain = 0
+	energyEq.HighGain = -6
 	energyEq.Parent = energyHum
 
-	makeSound("Brake", sndCfg.Brake, false, 0.24, 0.65, 55)
-	makeSound("Boost", sndCfg.Boost, false, 0.52, 1.28, 95)
-	makeSound("Summon", sndCfg.Summon, false, 0.45, 0.88, 85)
-	makeSound("Despawn", sndCfg.Despawn, false, 0.35, 0.72, 85)
+	local boostBurnSnd = makeSound("BoostBurn", sndCfg.BoostBurn, true, 0.0, 1.12, 120)
+	local boostBurnEq = Instance.new("EqualizerSoundEffect")
+	boostBurnEq.LowGain = 4
+	boostBurnEq.MidGain = 1
+	boostBurnEq.HighGain = -5
+	boostBurnEq.Parent = boostBurnSnd
+
+	makeSound("Brake", sndCfg.Brake, false, 0.34, 1.35, 65)
+	makeSound("Boost", sndCfg.Boost, false, 0.72, 1.12, 110)
+	makeSound("Summon", sndCfg.Summon, false, 0.58, 1.05, 90)
+	makeSound("Despawn", sndCfg.Despawn, false, 0.48, 0.85, 90)
 
 	local function addFolderLink(folder: Instance, linkName: string, target: Instance?)
 		if not target then
@@ -923,7 +944,9 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 	addFolderLink(fVFX, "BoostEffect", boostBurst)
 	addFolderLink(fVFX, "SpawnEffect", groundAtt)
 	addFolderLink(fSounds, "EngineIdle", idleSnd)
+	addFolderLink(fSounds, "EngineDrive", driveSnd)
 	addFolderLink(fSounds, "EnergyHum", energyHum)
+	addFolderLink(fSounds, "BoostBurn", boostBurnSnd)
 	addFolderLink(fAttachments, "SeatAnchor", seatAtt)
 	addFolderLink(fAttachments, "DragonMouth", mouthAtt)
 end

@@ -77,7 +77,9 @@ export type VehicleHandle = {
 	eyeLight: PointLight?,
 	-- Audio references
 	idleSound: Sound?,
+	driveSound: Sound?,
 	energyHum: Sound?,
+	boostBurnSound: Sound?,
 	brakeSound: Sound?,
 	boostSound: Sound?,
 	summonSound: Sound?,
@@ -90,6 +92,8 @@ export type VehicleHandle = {
 	sigilAngle: number,
 	sigilAlpha: number,
 	ribbonAlpha: number,
+	boostAudioAlpha: number,
+	brakeStopAt: number,
 	wingFlare: number,
 	smoothSpeed: number,
 	prevSpeed: number,
@@ -348,7 +352,15 @@ local function setEffectsCulled(h: VehicleHandle, isCulled: boolean)
 		if h.haloLight then h.haloLight.Brightness = 0 end
 		if h.eyeLight then h.eyeLight.Brightness = 0 end
 		if h.idleSound then h.idleSound.Volume = 0 end
+		if h.driveSound then h.driveSound.Volume = 0 end
 		if h.energyHum then h.energyHum.Volume = 0 end
+		if h.boostBurnSound then
+			h.boostBurnSound.Volume = 0
+			if h.boostBurnSound.IsPlaying then
+				h.boostBurnSound:Stop()
+			end
+		end
+		h.boostAudioAlpha = 0
 		if h.sigilGroup then
 			for _, e in ipairs(h.sigilGroup.entries) do
 				if e.baseTransparency < 0.99 then
@@ -574,7 +586,9 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local haloLight: PointLight? = nil
 	local eyeLight: PointLight? = nil
 	local idleSound: Sound? = nil
+	local driveSound: Sound? = nil
 	local energyHum: Sound? = nil
+	local boostBurnSound: Sound? = nil
 	local brakeSound: Sound? = nil
 	local boostSound: Sound? = nil
 	local summonSound: Sound? = nil
@@ -625,7 +639,9 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		elseif desc:IsA("Sound") then
 			local n = desc.Name
 			if n == "EngineIdle" then idleSound = desc
+			elseif n == "EngineDrive" then driveSound = desc
 			elseif n == "EnergyHum" then energyHum = desc
+			elseif n == "BoostBurn" then boostBurnSound = desc
 			elseif n == "Brake" then brakeSound = desc
 			elseif n == "Boost" then boostSound = desc
 			elseif n == "Summon" then summonSound = desc
@@ -675,7 +691,9 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		haloLight = haloLight,
 		eyeLight = eyeLight,
 		idleSound = idleSound,
+		driveSound = driveSound,
 		energyHum = energyHum,
+		boostBurnSound = boostBurnSound,
 		brakeSound = brakeSound,
 		boostSound = boostSound,
 		summonSound = summonSound,
@@ -687,6 +705,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		sigilAngle = 0,
 		sigilAlpha = 0,
 		ribbonAlpha = 0,
+		boostAudioAlpha = 0,
+		brakeStopAt = 0,
 		wingFlare = 0,
 		smoothSpeed = 0,
 		prevSpeed = 0,
@@ -714,10 +734,14 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	spawnGroundMagicBurst(initialCF.Position, scale, false, lowVFXMode)
 
 	if summonSound then
+		summonSound.Volume = if isLocal then 0.58 else 0.26
 		summonSound:Play()
 	end
 	if idleSound then
 		idleSound:Play()
+	end
+	if driveSound then
+		driveSound:Play()
 	end
 	if energyHum then
 		energyHum:Play()
@@ -744,7 +768,17 @@ function PrimordialVehicleController.TriggerBoostVisual(subject: Instance, durat
 		h.boostBurst:Emit(if lowVFXMode then 10 else 26)
 	end
 	if h.boostSound then
+		h.boostSound.Volume = if h.isLocal then 0.72 else 0.32
+		h.boostSound.TimePosition = 0
 		h.boostSound:Play()
+	end
+	if h.boostBurnSound then
+		h.boostAudioAlpha = 1.0
+		h.boostBurnSound.TimePosition = 0.05
+		h.boostBurnSound.Volume = if h.isLocal then 0.64 else 0.28
+		if not h.boostBurnSound.IsPlaying then
+			h.boostBurnSound:Play()
+		end
 	end
 	if h.isLocal then
 		triggerDriverBoostFov(dur)
@@ -790,7 +824,10 @@ function PrimordialVehicleController.Unregister(subject: Instance, playDespawnEf
 	end
 
 	if h.idleSound then h.idleSound:Stop() end
+	if h.driveSound then h.driveSound:Stop() end
 	if h.energyHum then h.energyHum:Stop() end
+	if h.boostBurnSound then h.boostBurnSound:Stop() end
+	if h.brakeSound then h.brakeSound:Stop() end
 	if playDespawnEffect and h.model.Parent and not h.culled then
 		setEffectsCulled(h, true)
 		local opacity = Instance.new("NumberValue")
@@ -1182,21 +1219,70 @@ function PrimordialVehicleController.StepHandle(
 		h.eyeLight.Brightness = if lowVFXMode then 0 else (0.55 + accelGlow * 0.95)
 	end
 
-	-- 8. SPEED-SYNCHRONIZED AUDIO (Engine Idle, Cosmic Hum, Braking SFX)
-	local distVol = math.clamp(1 - (distToCam / 85), 0, 1)
-	local driverFactor = if h.isLocal then 1.0 else 0.45
+	-- 8. SPEED-SYNCHRONIZED 3-LAYER AUDIO (Idle Hover + Driving Turbine + Cosmic Hum + NOS Afterburner + Air-Brake)
+	local distVol = if h.isLocal then 1.0 else math.clamp(1 - (distToCam / 90), 0, 1)
+	local driverFactor = if h.isLocal then 1.0 else 0.40
+	local spawnMix = if h.spawning then h.spawnAlpha else 1.0
+	local driveAlpha = math.clamp((h.smoothSpeed - 1.5) / 22, 0, 1)
+	local accelSurge = math.clamp(math.max(0, accel) / 60, 0, 0.25)
+
 	if h.idleSound then
-		h.idleSound.PlaybackSpeed = math.clamp(0.48 + speedNorm * 0.62 + (if isBoosting then 0.25 else 0), 0.42, 1.55)
-		h.idleSound.Volume = (0.06 + speedNorm * 0.08) * distVol * driverFactor
+		if not h.idleSound.IsPlaying and distVol > 0.01 then
+			h.idleSound:Play()
+		end
+		h.idleSound.PlaybackSpeed = math.clamp(0.76 + driveAlpha * 0.24 + speedNorm * 0.14, 0.72, 1.25)
+		h.idleSound.Volume = (0.36 * (1 - driveAlpha * 0.45)) * distVol * driverFactor * spawnMix
+	end
+	if h.driveSound then
+		if not h.driveSound.IsPlaying and distVol > 0.01 then
+			h.driveSound:Play()
+		end
+		h.driveSound.PlaybackSpeed = math.clamp(
+			0.68 + speedNorm * 0.68 + accelSurge * 0.45 + (if isBoosting then 0.34 else 0),
+			0.65,
+			1.92
+		)
+		h.driveSound.Volume = (
+			driveAlpha * (0.24 + math.min(1.2, speedNorm) * 0.30)
+			+ accelSurge * 0.16
+			+ (if isBoosting then 0.14 else 0)
+		) * distVol * driverFactor * spawnMix
 	end
 	if h.energyHum then
-		h.energyHum.PlaybackSpeed = math.clamp(0.40 + speedNorm * 0.75 + (if isBoosting then 0.35 else 0), 0.36, 1.65)
-		h.energyHum.Volume = (0.03 + speedNorm * 0.11 + (if isBoosting then 0.08 else 0)) * distVol * driverFactor
+		if not h.energyHum.IsPlaying and distVol > 0.01 then
+			h.energyHum:Play()
+		end
+		h.energyHum.PlaybackSpeed = math.clamp(0.82 + speedNorm * 0.42 + (if isBoosting then 0.30 else 0), 0.78, 1.60)
+		h.energyHum.Volume = (0.14 + speedNorm * 0.14 + (if isBoosting then 0.14 else 0)) * distVol * driverFactor * spawnMix
 	end
-	if accel < -42 and h.prevSpeed > 26 and (now - h.lastBrakeAt) > 0.85 then
-		h.lastBrakeAt = now
-		if h.brakeSound then
-			h.brakeSound.Volume = 0.22 * distVol * driverFactor
+	if h.boostBurnSound then
+		local targetBoostAudio = if isBoosting then 1.0 else 0.0
+		local boostRate = if isBoosting then 14 else 4.5
+		h.boostAudioAlpha += (targetBoostAudio - h.boostAudioAlpha) * math.min(1, dt * boostRate)
+		if h.boostAudioAlpha > 0.015 and distVol > 0.01 then
+			if not h.boostBurnSound.IsPlaying then
+				h.boostBurnSound.TimePosition = 0.05
+				h.boostBurnSound:Play()
+			end
+			h.boostBurnSound.PlaybackSpeed = math.clamp(1.08 + speedNorm * 0.22 + h.boostAudioAlpha * 0.14, 1.0, 1.65)
+			h.boostBurnSound.Volume = (0.64 * h.boostAudioAlpha) * distVol * driverFactor
+		elseif h.boostBurnSound.IsPlaying then
+			h.boostBurnSound.Volume = 0
+			h.boostBurnSound:Stop()
+		end
+	end
+	if h.brakeSound then
+		if h.brakeStopAt > 0 and now >= h.brakeStopAt then
+			h.brakeStopAt = 0
+			if h.brakeSound.IsPlaying then
+				h.brakeSound:Stop()
+			end
+		end
+		if accel < -36 and h.prevSpeed > 22 and (now - h.lastBrakeAt) > 0.85 and distVol > 0.05 then
+			h.lastBrakeAt = now
+			h.brakeStopAt = now + 0.52
+			h.brakeSound.TimePosition = 0.08
+			h.brakeSound.Volume = 0.34 * distVol * driverFactor
 			h.brakeSound:Play()
 		end
 	end
