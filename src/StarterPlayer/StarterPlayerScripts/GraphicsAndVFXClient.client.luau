@@ -105,14 +105,18 @@ type StreamPropEntry = {
 	anchorPart: BasePart?,
 	staticPos: Vector3,
 	parts: { BasePart },
+	isSmallClutter: boolean,
 	hidden: boolean,
 	conn: RBXScriptConnection?,
 }
 
-local LOW_DECOR_RENDER_DIST = 260
-local MEDIUM_DECOR_RENDER_DIST = 420
-local MEDIUM_SKY_RENDER_DIST = 480
-local RENDER_HYSTERESIS = 40
+local LOW_DECOR_RENDER_DIST = 165
+local LOW_CLUTTER_RENDER_DIST = 105
+local MEDIUM_DECOR_RENDER_DIST = 230
+local MEDIUM_CLUTTER_RENDER_DIST = 155
+local HIGH_CLUTTER_RENDER_DIST = 205
+local MEDIUM_SKY_RENDER_DIST = 300
+local RENDER_HYSTERESIS = 32
 
 local streamedSkyProps: { [Instance]: StreamPropEntry } = {}
 local streamedDecorProps: { [Instance]: StreamPropEntry } = {}
@@ -205,11 +209,7 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 		bloom.Size = 14
 		bloom.Threshold = 2.40
 		sunRays.Enabled = false
-		depthOfField.Enabled = dofUserEnabled
-		depthOfField.FocusDistance = 58
-		depthOfField.InFocusRadius = 96
-		depthOfField.NearIntensity = 0
-		depthOfField.FarIntensity = 0.16
+		depthOfField.Enabled = false
 		ambientEmitter.Enabled = false
 	else -- High
 		pcall(function() Lighting.GlobalShadows = true end)
@@ -296,9 +296,15 @@ localPlayer:GetAttributeChangedSignal("LocalOverride_depthOfFieldEnabled"):Conne
 end)
 
 -- One-time shadow/touch pass optimization + streaming-safe render distance & VFX registries
-local function stripDecorPartCost(d: Instance)
+local function stripDecorPartCost(d: Instance, keepLargeShadow: boolean?)
 	if d:IsA("BasePart") then
-		d.CastShadow = false
+		local keepShadow = (keepLargeShadow == true)
+			and d.Transparency == 0
+			and d.Material ~= Enum.Material.Neon
+			and math.max(d.Size.X, d.Size.Y, d.Size.Z) > 8.0
+		if not keepShadow then
+			d.CastShadow = false
+		end
 		d.CanQuery = false
 		d.CanTouch = false
 	end
@@ -408,36 +414,41 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 		return
 	end
 	local parts: { BasePart } = {}
+	local partSet: { [BasePart]: boolean } = {}
 	local anchorPart: BasePart? = nil
 	local staticPos = Vector3.zero
+	local isSmallClutter = false
+	local keepLargeShadow = not stripBigParts
 
 	if inst:IsA("BasePart") then
 		anchorPart = inst
 		staticPos = inst.Position
-		if stripBigParts or inst.Size.Magnitude < 28 then
-			stripDecorPartCost(inst)
-		end
+		isSmallClutter = math.max(inst.Size.X, inst.Size.Y, inst.Size.Z) <= 12.0
+		stripDecorPartCost(inst, keepLargeShadow)
 		table.insert(parts, inst)
+		partSet[inst] = true
 	elseif inst:IsA("Model") then
 		anchorPart = inst.PrimaryPart
-		if not anchorPart then
-			local okBox, cf = pcall(function() return inst:GetBoundingBox() end)
-			if okBox and cf then
+		local okBox, cf, sz = pcall(function() return inst:GetBoundingBox() end)
+		if okBox and cf and sz then
+			if not anchorPart then
 				staticPos = cf.Position
+			else
+				staticPos = anchorPart.Position
 			end
-		else
+			isSmallClutter = math.max(sz.X, sz.Y, sz.Z) <= 12.0
+		elseif anchorPart then
 			staticPos = anchorPart.Position
 		end
 		for _, d in ipairs(inst:GetDescendants()) do
 			if d:IsA("BasePart") then
-				if stripBigParts or d.Size.Magnitude < 28 then
-					stripDecorPartCost(d)
-				end
+				stripDecorPartCost(d, keepLargeShadow)
 				if not anchorPart then
 					anchorPart = d
 					staticPos = d.Position
 				end
 				table.insert(parts, d)
+				partSet[d] = true
 			end
 		end
 	else
@@ -449,9 +460,29 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 		anchorPart = anchorPart,
 		staticPos = staticPos,
 		parts = parts,
+		isSmallClutter = isSmallClutter,
 		hidden = false,
 		conn = nil,
 	}
+
+	-- StreamingEnabled-safe: catch BaseParts inside Default-streaming Models that stream in AFTER ChildAdded!
+	if inst:IsA("Model") then
+		entry.conn = inst.DescendantAdded:Connect(function(d)
+			if d:IsA("BasePart") and not partSet[d] then
+				partSet[d] = true
+				stripDecorPartCost(d, keepLargeShadow)
+				if not entry.anchorPart or not entry.anchorPart.Parent then
+					entry.anchorPart = d
+					entry.staticPos = d.Position
+				end
+				if entry.hidden then
+					d.LocalTransparencyModifier = 1
+				end
+				table.insert(entry.parts, d)
+			end
+		end)
+	end
+
 	bucket[inst] = entry
 end
 
@@ -466,7 +497,12 @@ local function unregisterStreamProp(bucket: { [Instance]: StreamPropEntry }, ins
 	end
 end
 
+local watchedPropFolders: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local function watchStreamPropFolder(folder: Instance, bucket: { [Instance]: StreamPropEntry }, stripBigParts: boolean)
+	if watchedPropFolders[folder] then
+		return
+	end
+	watchedPropFolders[folder] = true
 	for _, ch in ipairs(folder:GetChildren()) do
 		registerStreamProp(bucket, ch, stripBigParts)
 	end
@@ -505,26 +541,46 @@ task.spawn(function()
 		task.spawn(function()
 			sanitizeStaticDecorTouch(biomesFolder, false)
 		end)
+		local biomeCfgById: { [string]: Types.BiomeDefinition } = {}
 		for _, b in ipairs(BiomeConfig) do
-			local bModel = biomesFolder:FindFirstChild(b.id)
-			if bModel and bModel:IsA("Folder") then
-				local decor = bModel:FindFirstChild("CuratedDecor")
-				if not streamingEnabled then
-					biomeCache[b.id] = {
+			biomeCfgById[b.id] = b
+		end
+		local boundBiomeFolders: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+		local function bindBiomeModel(bModel: Instance)
+			if boundBiomeFolders[bModel] or not (bModel:IsA("Folder") or bModel:IsA("Model")) then
+				return
+			end
+			boundBiomeFolders[bModel] = true
+			local bDef = biomeCfgById[bModel.Name]
+			local function onDecorFound(decor: Instance)
+				if not streamingEnabled and bDef and bModel:IsA("Folder") then
+					biomeCache[bDef.id] = {
 						model = bModel,
-						decor = if decor and decor:IsA("Folder") then decor else nil,
-						zStart = b.zStart,
-						zEnd = b.zEnd,
-						centerZ = (b.zStart + b.zEnd) * 0.5,
+						decor = if decor:IsA("Folder") then decor else nil,
+						zStart = bDef.zStart,
+						zEnd = bDef.zEnd,
+						centerZ = (bDef.zStart + bDef.zEnd) * 0.5,
 						visible = true,
 					}
 				end
-				if decor then
-					watchStreamPropFolder(decor, streamedDecorProps, true)
-				end
-				task.wait()
+				-- Keep shadows on big trunks/canopies (>8 studs), strip all small clutter shadows/touch/query!
+				watchStreamPropFolder(decor, streamedDecorProps, false)
 			end
+			local decor = bModel:FindFirstChild("CuratedDecor")
+			if decor then
+				onDecorFound(decor)
+			end
+			bModel.ChildAdded:Connect(function(ch)
+				if ch.Name == "CuratedDecor" then
+					onDecorFound(ch)
+				end
+			end)
 		end
+		for _, ch in ipairs(biomesFolder:GetChildren()) do
+			bindBiomeModel(ch)
+			task.wait()
+		end
+		biomesFolder.ChildAdded:Connect(bindBiomeModel)
 	end
 
 	local skyFolder = gw:FindFirstChild("SkyIslands")
@@ -655,10 +711,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	-- Streaming-Safe Render Distance Visual Culling via LocalTransparencyModifier (preserves Roblox stream-out!)
-	if refPos and (forceRefreshCull or (visualCullAccum >= 0.35 and (currentQuality ~= "High" or hiddenPropCount > 0))) then
+	if refPos and (forceRefreshCull or visualCullAccum >= 0.35) then
 		visualCullAccum = 0
 		local applyAllNow = forceRefreshCull
-		local budget = if applyAllNow then 48 else 12
+		local budget = if applyAllNow then 64 else 18
 		local processedAll = true
 
 		for inst, entry in pairs(streamedSkyProps) do
@@ -690,12 +746,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 
 		if budget > 0 then
-			local baseDist = if currentQuality == "Low" then LOW_DECOR_RENDER_DIST elseif currentQuality == "Medium" then MEDIUM_DECOR_RENDER_DIST else nil
+			local largeDist = if currentQuality == "Low" then LOW_DECOR_RENDER_DIST elseif currentQuality == "Medium" then MEDIUM_DECOR_RENDER_DIST else nil
+			local clutterDist = if currentQuality == "Low" then LOW_CLUTTER_RENDER_DIST elseif currentQuality == "Medium" then MEDIUM_CLUTTER_RENDER_DIST else HIGH_CLUTTER_RENDER_DIST
 			for inst, entry in pairs(streamedDecorProps) do
 				if not inst.Parent then
 					if entry.hidden then hiddenPropCount = math.max(0, hiddenPropCount - 1) end
 					unregisterStreamProp(streamedDecorProps, inst)
 				else
+					local baseDist = if entry.isSmallClutter then clutterDist else largeDist
 					local wantHidden: boolean
 					if baseDist == nil then
 						wantHidden = false
@@ -732,11 +790,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 		for light, info in pairs(trackedWorldLights) do
 			if not light.Parent or not info.host.Parent then
 				trackedWorldLights[light] = nil
-			elseif currentQuality == "Low" then
+			elseif currentQuality == "Low" or info.isSky then
 				light.Enabled = false
 			else
-				local maxLightDist = if currentQuality == "High" then 260 elseif info.isSky then 0 else 160
-				light.Enabled = (maxLightDist > 0) and ((info.host.Position - refPos).Magnitude <= maxLightDist)
+				local maxLightDist = if currentQuality == "High" then 150 else 100
+				light.Enabled = ((info.host.Position - refPos).Magnitude <= maxLightDist)
 			end
 		end
 
@@ -745,9 +803,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 			if not emitter.Parent or not info.host.Parent then
 				trackedWorldEmitters[emitter] = nil
 			elseif lowParticleMode then
-				emitter.Enabled = info.isStandZone and ((info.host.Position - refPos).Magnitude <= 90)
+				emitter.Enabled = info.isStandZone and ((info.host.Position - refPos).Magnitude <= 85)
 			else
-				local maxEmitDist = if currentQuality == "High" then 340 elseif info.isSky then 240 else 180
+				local maxEmitDist = if currentQuality == "High"
+					then (if info.isSky then 220 else 175)
+					else (if info.isSky then 155 else 125)
 				emitter.Enabled = ((info.host.Position - refPos).Magnitude <= maxEmitDist)
 			end
 		end

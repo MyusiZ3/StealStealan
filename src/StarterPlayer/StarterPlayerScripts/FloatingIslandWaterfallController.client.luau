@@ -358,24 +358,29 @@ task.spawn(function()
 	Workspace.ChildAdded:Connect(registerIsland)
 end)
 
-local MICRO_SWAY_MAX_DIST = 165
-local MICRO_SWAY_INTERVAL = 1 / 15
+local MICRO_SWAY_MAX_DIST = 130
+local MICRO_SWAY_INTERVAL = 1 / 12
+local RIPPLE_SIZE_MAX_DIST = 115
+local TWEEN_MAX_DIST = 165
 
 local bulkParts: { BasePart } = {}
 local bulkCFrames: { CFrame } = {}
 
 local animAccum = 0
 local microSwayAccum = 0
+local farTickParity = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	local isLowMode = (currentQuality == "Low") or lowVFXEnabled
-	local maxDist = if isLowMode then 200 elseif currentQuality == "Medium" then 320 else 460
-	local stepInterval = if isLowMode then (1 / 12) elseif currentQuality == "Medium" then (1 / 20) else (1 / 30)
+	local maxDist = if isLowMode then 140 elseif currentQuality == "Medium" then 200 else 280
+	local nearDist = if isLowMode then 80 elseif currentQuality == "Medium" then 115 else 150
+	local stepInterval = if isLowMode then (1 / 10) elseif currentQuality == "Medium" then (1 / 20) else (1 / 24)
 	animAccum += dt
 	microSwayAccum += dt
 	if animAccum < stepInterval then
 		return
 	end
 	animAccum = 0
+	farTickParity = 1 - farTickParity
 	local stepMicroSway = (not isLowMode) and (microSwayAccum >= MICRO_SWAY_INTERVAL)
 	if stepMicroSway then
 		microSwayAccum = 0
@@ -418,21 +423,26 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 		local dist = (anchor.Position - camPos).Magnitude
 		local inRange = (dist <= maxDist)
-		if not inRange or isLowMode then
+		local wantTweens = inRange and (not isLowMode) and (dist <= TWEEN_MAX_DIST)
+		if not wantTweens then
 			if state.tweensPlaying then
 				state.tweensPlaying = false
 				for _, tw in ipairs(state.tweens) do
 					pcall(function() tw:Pause() end)
 				end
 			end
-			if not inRange then
-				continue
-			end
 		elseif not state.tweensPlaying then
 			state.tweensPlaying = true
 			for _, tw in ipairs(state.tweens) do
 				pcall(function() tw:Play() end)
 			end
+		end
+		if not inRange then
+			continue
+		end
+		-- Distant waterfalls (> nearDist) step at half rate (10-12 Hz) to cut CPU/batch churn!
+		if dist > nearDist and farTickParity == 1 then
+			continue
 		end
 
 		if state.dirty and (now - state.dirtyAt) >= 0.35 then
@@ -481,19 +491,25 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 		end
 
-		-- 3. Bottom Water Splash Ripples
-		for _, rp in ipairs(state.ripples) do
-			if rp.part.Parent then
-				local p = (now * rp.speed + rp.phase) % 1
-				local scaleMul = 0.55 + p * 1.25
-				rp.part.Size = Vector3.new(rp.baseSX * scaleMul, rp.baseSY, rp.baseSZ * scaleMul)
-				local baseRot = rp.baseCF - rp.baseCF.Position
-				bulkCount += 1
-				bulkParts[bulkCount] = rp.part
-				bulkCFrames[bulkCount] = originCF * CFrame.new(rp.baseCF.Position * s) * baseRot
-				local nextTrans = math.clamp(0.32 + p * 0.66, 0.2, 1)
-				if math.abs(rp.part.Transparency - nextTrans) >= 0.025 then
-					rp.part.Transparency = nextTrans
+		-- 3. Bottom Water Splash Ripples (avoid cluster-rebuilding Size writes when far or on Low mode!)
+		if not isLowMode and dist <= RIPPLE_SIZE_MAX_DIST then
+			for _, rp in ipairs(state.ripples) do
+				if rp.part.Parent then
+					local p = (now * rp.speed + rp.phase) % 1
+					local scaleMul = 0.55 + p * 1.25
+					local nextSX = rp.baseSX * scaleMul
+					local nextSZ = rp.baseSZ * scaleMul
+					if math.abs(rp.part.Size.X - nextSX) >= 0.08 then
+						rp.part.Size = Vector3.new(nextSX, rp.baseSY, nextSZ)
+					end
+					local baseRot = rp.baseCF - rp.baseCF.Position
+					bulkCount += 1
+					bulkParts[bulkCount] = rp.part
+					bulkCFrames[bulkCount] = originCF * CFrame.new(rp.baseCF.Position * s) * baseRot
+					local nextTrans = math.clamp(0.32 + p * 0.66, 0.2, 1)
+					if math.abs(rp.part.Transparency - nextTrans) >= 0.04 then
+						rp.part.Transparency = nextTrans
+					end
 				end
 			end
 		end
