@@ -83,14 +83,16 @@ local uiState = {
 	megaphoneText = "",
 	megaphoneDuration = 8,
 	megaphoneColorIdx = 1,
-	-- Admin Feature #1 & #3: Owner Tab sub-mode, Speed Ladder, Gear, & Live Promo Codes
-	ownerSubTab = "Passes", -- "Passes" | "Codes"
+	-- Admin Feature #1 & #3: Owner Tab sub-mode, Speed Ladder, Gear, Live Promo Codes, & Remove Pass
+	ownerSubTab = "Passes", -- "Passes" | "Codes" | "RemovePass"
 	gearCategory = "Lasso", -- "Lasso" | "Trail" | "Vehicle"
 	promoCodeInput = "",
 	promoRewardType = "Cash",
 	promoAmountText = "100000",
 	promoHoursText = "0",
 	promoPassKey = "VIP",
+	removePassTargetInput = "",
+	removePassSelectedKey = "ALL",
 	-- Admin Feature #4: Inventory Inspector
 	inspectMode = "Pets", -- "Pets" | "Crates"
 	-- Tab 8: Owner Cosmetics & Custom VFX Color Studio
@@ -1964,20 +1966,205 @@ local function buildGamePassTab()
 		return
 	end
 
-	-- Owner Sub-Tab Switcher: [🎫 Passes, Speed & Gear] vs [🏷️ Live Promo Codes]
+	-- Owner Sub-Tab Switcher: [🎫 Passes & Gear] | [🏷️ Live Promo Code] | [🗑️ Remove Pass]
 	local subBar = Instance.new("Frame")
 	subBar.Size = UDim2.new(1, 0, 0, 30)
 	subBar.BackgroundTransparency = 1
 	subBar.LayoutOrder = nextOrder()
 	subBar.Parent = content
-	mkBtn(subBar, "🎫 Passes, Speed Ladder & Gear", if uiState.ownerSubTab == "Passes" then C.AccentAmber else C.TabIdle, UDim2.new(0.5, -4, 1, 0), function()
+	local subBtnW = UDim2.new(1 / 3, -4, 1, 0)
+	mkBtn(subBar, "🎫 Passes & Gear", if uiState.ownerSubTab == "Passes" then C.AccentAmber else C.TabIdle, subBtnW, function()
 		uiState.ownerSubTab = "Passes"
 		renderAdminPanel(true)
 	end)
-	mkBtn(subBar, "🏷️ Live Promo Code Creator", if uiState.ownerSubTab == "Codes" then C.AccentPurple else C.TabIdle, UDim2.new(0.5, -4, 1, 0), function()
+	mkBtn(subBar, "🏷️ Live Promo Code", if uiState.ownerSubTab == "Codes" then C.AccentPurple else C.TabIdle, subBtnW, function()
 		uiState.ownerSubTab = "Codes"
 		renderAdminPanel(true)
-	end).Position = UDim2.new(0.5, 4, 0, 0)
+	end).Position = UDim2.new(1 / 3, 2, 0, 0)
+	mkBtn(subBar, "🗑️ Remove Pass", if uiState.ownerSubTab == "RemovePass" then C.AccentRed else C.TabIdle, subBtnW, function()
+		uiState.ownerSubTab = "RemovePass"
+		renderAdminPanel(true)
+	end).Position = UDim2.new(2 / 3, 4, 0, 0)
+
+	if uiState.ownerSubTab == "RemovePass" then
+		-- Dedicated Owner-only Remove / Revoke GamePass Manager (Online, Offline DataStore, & Cross-Server)
+		mkSection("1. Remove Game Pass — Online Player (Instant)", content)
+		addTargetPlayerBar(content)
+
+		local targetRec: any = nil
+		for _, p in ipairs(adminState.players or {}) do
+			if p.userId == uiState.selectedTargetUserId then
+				targetRec = p
+				break
+			end
+		end
+		local targetName = if targetRec then targetRec.name else ("UserId #" .. tostring(uiState.selectedTargetUserId) .. " (Offline)")
+		local passStates = if targetRec and type(targetRec.passes) == "table" then targetRec.passes else {}
+
+		local activeCount, revokedCount = 0, 0
+		for _, meta in ipairs(CORE_PASS_META) do
+			local st = passStates[meta.key]
+			if st and st.owned == true then
+				activeCount += 1
+			elseif st and st.source == "Revoked" then
+				revokedCount += 1
+			end
+		end
+
+		local sumCard = mkCard(nil, content)
+		local sv = Instance.new("UIListLayout")
+		sv.Padding = UDim.new(0, 7)
+		sv.SortOrder = Enum.SortOrder.LayoutOrder
+		sv.Parent = sumCard
+
+		local sumLbl = Instance.new("TextLabel")
+		sumLbl.Size = UDim2.new(1, 0, 0, 18)
+		sumLbl.BackgroundTransparency = 1
+		sumLbl.TextXAlignment = Enum.TextXAlignment.Left
+		sumLbl.Text = string.format("Target: %s   •   Active: %d / %d   •   Revoked: %d", targetName, activeCount, #CORE_PASS_META, revokedCount)
+		sumLbl.TextColor3 = Color3.fromRGB(255, 146, 132)
+		sumLbl.Font = Enum.Font.GothamBold
+		sumLbl.TextSize = 12
+		sumLbl.LayoutOrder = 1
+		sumLbl.Parent = sumCard
+
+		local bulkRow = Instance.new("Frame")
+		bulkRow.Size = UDim2.new(1, 0, 0, 30)
+		bulkRow.BackgroundTransparency = 1
+		bulkRow.LayoutOrder = 2
+		bulkRow.Parent = sumCard
+
+		mkBtn(bulkRow, "🗑️ Remove ALL 8 Passes", C.AccentRed, UDim2.new(0.5, -4, 1, 0), function()
+			fireAdmin("RemoveAllGamePasses", { targetUserId = uiState.selectedTargetUserId })
+		end)
+		mkBtn(bulkRow, "♻️ Restore All Revoked", C.AccentCyan, UDim2.new(0.5, -4, 1, 0), function()
+			fireAdmin("RestoreAllGamePasses", { targetUserId = uiState.selectedTargetUserId })
+		end).Position = UDim2.new(0.5, 4, 0, 0)
+
+		for _, meta in ipairs(CORE_PASS_META) do
+			local def = (MonetizationConfig.GAME_PASSES :: any)[meta.key]
+			if def and matchesQuery(meta.key .. " " .. def.name .. " " .. (def.description or "")) then
+				local st = passStates[meta.key]
+				local isOwned = st and st.owned == true
+				local src = if st and type(st.source) == "string" then st.source else "None"
+				local isRevoked = (src == "Revoked")
+
+				local rowCard = mkCard(52, content)
+				local titleLbl = Instance.new("TextLabel")
+				titleLbl.Size = UDim2.new(1, -252, 0, 18)
+				titleLbl.Position = UDim2.fromOffset(0, 2)
+				titleLbl.BackgroundTransparency = 1
+				titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+				titleLbl.Text = string.format("%s %s", meta.icon, def.name)
+				titleLbl.TextColor3 = if isOwned then Color3.fromRGB(255, 224, 128) elseif isRevoked then Color3.fromRGB(255, 132, 132) else C.TextMuted
+				titleLbl.Font = Enum.Font.GothamBold
+				titleLbl.TextSize = 12
+				titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+				titleLbl.Parent = rowCard
+
+				local descLbl = Instance.new("TextLabel")
+				descLbl.Size = UDim2.new(1, -252, 0, 16)
+				descLbl.Position = UDim2.fromOffset(0, 20)
+				descLbl.BackgroundTransparency = 1
+				descLbl.TextXAlignment = Enum.TextXAlignment.Left
+				descLbl.Text = tostring(def.description or "")
+				descLbl.TextColor3 = C.TextMuted
+				descLbl.Font = Enum.Font.Gotham
+				descLbl.TextSize = 10
+				descLbl.TextTruncate = Enum.TextTruncate.AtEnd
+				descLbl.Parent = rowCard
+
+				local pill = Instance.new("TextLabel")
+				pill.Size = UDim2.fromOffset(70, 24)
+				pill.Position = UDim2.new(1, -246, 0.5, -12)
+				pill.Font = Enum.Font.GothamBlack
+				pill.TextSize = 10
+				pill.TextColor3 = Color3.new(1, 1, 1)
+				pill.Parent = rowCard
+				Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 6)
+				if src == "Gifted" then
+					pill.Text = "GIFTED"
+					pill.BackgroundColor3 = C.AccentGreen
+				elseif src == "Bought" then
+					pill.Text = "BOUGHT"
+					pill.BackgroundColor3 = C.AccentCyan
+				elseif isRevoked then
+					pill.Text = "REVOKED"
+					pill.BackgroundColor3 = C.AccentRed
+				else
+					pill.Text = "NONE"
+					pill.BackgroundColor3 = C.TabIdle
+					pill.TextColor3 = C.TextMuted
+				end
+
+				local remBtn = mkBtn(
+					rowCard,
+					if isOwned then "🗑️ Remove" else "Force Revoke",
+					if isOwned then C.AccentRed else Color3.fromRGB(88, 36, 44),
+					UDim2.fromOffset(88, 28),
+					function()
+						fireAdmin("RemoveGamePass", { targetUserId = uiState.selectedTargetUserId, passKey = meta.key })
+					end
+				)
+				remBtn.Position = UDim2.new(1, -170, 0.5, -14)
+
+				local restBtn = mkBtn(
+					rowCard,
+					"♻️ Restore",
+					if isRevoked then C.AccentCyan else C.TabIdle,
+					UDim2.fromOffset(76, 28),
+					function()
+						fireAdmin("RestoreGamePass", { targetUserId = uiState.selectedTargetUserId, passKey = meta.key })
+					end
+				)
+				restBtn.Position = UDim2.new(1, -78, 0.5, -14)
+			end
+		end
+
+		-- Section 2: Remove / Restore Game Pass by Username or UserId (Works Offline & Cross-Server!)
+		mkSection("2. Remove Pass by Username / UserId (Offline & All Servers)", content)
+		local offCard = mkCard(nil, content)
+		local ov = Instance.new("UIListLayout")
+		ov.Padding = UDim.new(0, 7)
+		ov.SortOrder = Enum.SortOrder.LayoutOrder
+		ov.Parent = offCard
+
+		local offInput = mkInput(offCard, uiState.removePassTargetInput, "Username or UserId (Online / Offline / Other Server)", UDim2.new(1, 0, 0, 28))
+		offInput.LayoutOrder = 1
+		offInput:GetPropertyChangedSignal("Text"):Connect(function()
+			uiState.removePassTargetInput = offInput.Text
+		end)
+
+		local remChips: { { id: string, label: string, color: Color3? } } = {
+			{ id = "ALL", label = "🔥 ALL 8 PASSES", color = C.AccentRed },
+		}
+		for _, m in ipairs(CORE_PASS_META) do
+			table.insert(remChips, { id = m.key, label = m.icon .. " " .. m.key, color = C.AccentAmber })
+		end
+		local chipWrap = mkChipRow(offCard, remChips, uiState.removePassSelectedKey, function(id)
+			uiState.removePassSelectedKey = id
+			renderAdminPanel(true)
+		end)
+		chipWrap.LayoutOrder = 2
+
+		local offBtnRow = Instance.new("Frame")
+		offBtnRow.Size = UDim2.new(1, 0, 0, 30)
+		offBtnRow.BackgroundTransparency = 1
+		offBtnRow.LayoutOrder = 3
+		offBtnRow.Parent = offCard
+
+		mkBtn(offBtnRow, "🗑️ Remove Pass (Offline / Global)", C.AccentRed, UDim2.new(0.5, -4, 1, 0), function()
+			local q = string.gsub(uiState.removePassTargetInput, "^%s*(.-)%s*$", "%1")
+			if q == "" then return end
+			fireAdmin("RemoveGamePassGlobal", { targetQuery = q, passKey = uiState.removePassSelectedKey })
+		end)
+		mkBtn(offBtnRow, "♻️ Restore Revoked (Offline / Global)", C.AccentCyan, UDim2.new(0.5, -4, 1, 0), function()
+			local q = string.gsub(uiState.removePassTargetInput, "^%s*(.-)%s*$", "%1")
+			if q == "" then return end
+			fireAdmin("RestoreGamePassGlobal", { targetQuery = q, passKey = uiState.removePassSelectedKey })
+		end).Position = UDim2.new(0.5, 4, 0, 0)
+		return
+	end
 
 	if uiState.ownerSubTab == "Codes" then
 		-- Admin Feature #1: Live Promo Code Creator (DataStore + Cross-Server MessagingService)

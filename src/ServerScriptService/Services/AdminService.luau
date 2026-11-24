@@ -1367,6 +1367,40 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			kind = "Megaphone",
 		})
 		return true, true
+	elseif action == "RemotePassRevokeSync" then
+		if rank < 3 then
+			return false, false
+		end
+		local tUid = tonumber(payload.targetUserId)
+		local passKey = tostring(payload.passKey or "ALL")
+		local revoke = payload.revoke == true
+		if tUid and tUid > 0 then
+			local targetOnline = Players:GetPlayerByUserId(math.floor(tUid))
+			if targetOnline then
+				if revoke then
+					if passKey == "ALL" then
+						PassManager.OwnerRemoveAllPasses(targetOnline)
+						Remotes.Get("NotifyClient"):FireClient(targetOnline, "Owner removed all active Game Passes from your account.", Color3.fromRGB(255, 112, 92))
+					else
+						local ok, info = PassManager.OwnerRemovePass(targetOnline, passKey)
+						if ok then
+							Remotes.Get("NotifyClient"):FireClient(targetOnline, string.format("Owner removed Game Pass: %s from your account.", info), Color3.fromRGB(255, 112, 92))
+						end
+					end
+				else
+					if passKey == "ALL" then
+						PassManager.OwnerRestoreAllPasses(targetOnline)
+						Remotes.Get("NotifyClient"):FireClient(targetOnline, "Owner restored your revoked Game Passes.", Color3.fromRGB(84, 245, 148))
+					else
+						local ok, info = PassManager.OwnerRestorePass(targetOnline, passKey)
+						if ok then
+							Remotes.Get("NotifyClient"):FireClient(targetOnline, string.format("Owner restored Game Pass: %s.", info), Color3.fromRGB(84, 245, 148))
+						end
+					end
+				end
+			end
+		end
+		return true, false
 	end
 	return false, false
 end
@@ -1938,17 +1972,168 @@ function AdminService.Init()
 				crates = cratesSnap,
 			})
 
-		-- SUPERADMIN ONLY: GAME PASS GIFT & REMOVE (Rank 3 / Owner Exclusively)
-		elseif action == "GiftGamePass" or action == "RemoveGamePass" or action == "GiftAllGamePasses" or action == "RemoveAllGamePasses" then
+		-- SUPERADMIN ONLY: GAME PASS GIFT, REMOVE, RESTORE & OFFLINE/CROSS-SERVER REVOKE (Rank 3 / Owner Exclusively)
+		elseif
+			action == "GiftGamePass"
+			or action == "RemoveGamePass"
+			or action == "RestoreGamePass"
+			or action == "GiftAllGamePasses"
+			or action == "RemoveAllGamePasses"
+			or action == "RestoreAllGamePasses"
+			or action == "RemoveGamePassGlobal"
+			or action == "RestoreGamePassGlobal"
+		then
 			if rank < 3 then
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required to manage Game Passes!", Color3.fromRGB(255, 96, 96))
 				return
 			end
+
+			if action == "RemoveGamePassGlobal" or action == "RestoreGamePassGlobal" then
+				local revoke = (action == "RemoveGamePassGlobal")
+				local rawInput = string.gsub(tostring(payload.targetQuery or ""), "^%s*(.-)%s*$", "%1")
+				local passKey = tostring(payload.passKey or "ALL")
+				if rawInput == "" then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Masukkan Username atau UserId player target!", Color3.fromRGB(255, 196, 62))
+					return
+				end
+
+				-- Validate passKey against core pass keys
+				local coreKeys = PassManager.GetCorePassKeys()
+				local targetKeys: { string } = {}
+				if passKey == "ALL" then
+					targetKeys = coreKeys
+				else
+					local validKey = false
+					for _, k in ipairs(coreKeys) do
+						if k == passKey then
+							validKey = true
+							break
+						end
+					end
+					if not validKey then
+						Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Game Pass tidak valid: " .. passKey, Color3.fromRGB(255, 96, 96))
+						return
+					end
+					targetKeys = { passKey }
+				end
+
+				task.spawn(function()
+					local resolvedUid: number? = nil
+					local resolvedName = rawInput
+
+					-- 1. Check online players in this server first (instant match by UserId or Username/DisplayName)
+					local asNum = tonumber(rawInput)
+					if asNum and asNum > 0 then
+						resolvedUid = math.floor(asNum)
+						local pHit = Players:GetPlayerByUserId(resolvedUid)
+						if pHit then
+							resolvedName = pHit.Name
+						end
+					else
+						local lower = string.lower(rawInput)
+						for _, p in ipairs(Players:GetPlayers()) do
+							if string.lower(p.Name) == lower or string.lower(p.DisplayName) == lower then
+								resolvedUid = p.UserId
+								resolvedName = p.Name
+								break
+							end
+						end
+					end
+
+					-- 2. Resolve offline username -> UserId via Players API
+					if not resolvedUid then
+						local okId, fetchedId = pcall(Players.GetUserIdFromNameAsync, Players, rawInput)
+						if okId and type(fetchedId) == "number" and fetchedId > 0 then
+							resolvedUid = math.floor(fetchedId)
+						end
+					end
+					if resolvedUid and resolvedName == rawInput and tonumber(rawInput) ~= nil then
+						local okNm, fetchedName = pcall(Players.GetNameFromUserIdAsync, Players, resolvedUid)
+						if okNm and type(fetchedName) == "string" and fetchedName ~= "" then
+							resolvedName = fetchedName
+						end
+					end
+
+					if not resolvedUid or resolvedUid <= 0 then
+						if adminPlayer.Parent then
+							Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Player tidak ditemukan: " .. rawInput, Color3.fromRGB(255, 96, 96))
+						end
+						return
+					end
+
+					local labelPass = if passKey == "ALL" then "ALL 8 Passes" else passKey
+					local localTarget = Players:GetPlayerByUserId(resolvedUid)
+					if localTarget then
+						-- Player is online in THIS server -> update immediately via PassManager
+						if revoke then
+							if passKey == "ALL" then
+								local ok, count = PassManager.OwnerRemoveAllPasses(localTarget)
+								if ok and adminPlayer.Parent then
+									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed ALL passes (%d active) from %s.", count, localTarget.Name), Color3.fromRGB(255, 142, 92))
+								end
+								if localTarget ~= adminPlayer then
+									Remotes.Get("NotifyClient"):FireClient(localTarget, "Owner removed all active Game Passes from your account.", Color3.fromRGB(255, 112, 92))
+								end
+							else
+								local ok, info = PassManager.OwnerRemovePass(localTarget, passKey)
+								if ok and adminPlayer.Parent then
+									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed [%s] from %s.", info, localTarget.Name), Color3.fromRGB(255, 142, 92))
+								end
+								if ok and localTarget ~= adminPlayer then
+									Remotes.Get("NotifyClient"):FireClient(localTarget, string.format("Owner removed Game Pass: %s from your account.", info), Color3.fromRGB(255, 112, 92))
+								end
+							end
+						else
+							if passKey == "ALL" then
+								local ok, count = PassManager.OwnerRestoreAllPasses(localTarget)
+								if ok and adminPlayer.Parent then
+									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("♻️ Restored %d revoked pass(es) for %s.", count, localTarget.Name), Color3.fromRGB(84, 245, 148))
+								end
+							else
+								local ok, info = PassManager.OwnerRestorePass(localTarget, passKey)
+								if ok and adminPlayer.Parent then
+									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("♻️ Restored [%s] for %s.", info, localTarget.Name), Color3.fromRGB(84, 245, 148))
+								end
+							end
+						end
+						AdminService.SyncAdminState(nil)
+						return
+					end
+
+					-- Player is offline or in another server -> update DataStore + publish MessagingService sync!
+					local okDs, dsMsg = DataService.UpdateOfflinePassRevocation(resolvedUid, targetKeys, revoke)
+					pcall(function()
+						MessagingService:PublishAsync(GLOBAL_ADMIN_TOPIC, {
+							originJobId = game.JobId,
+							action = "RemotePassRevokeSync",
+							payload = {
+								targetUserId = resolvedUid,
+								passKey = passKey,
+								revoke = revoke,
+							},
+						})
+					end)
+					if adminPlayer.Parent then
+						if okDs then
+							local verb = if revoke then "🗑️ Removed" else "♻️ Restored"
+							Remotes.Get("NotifyClient"):FireClient(
+								adminPlayer,
+								string.format("%s [%s] for %s (ID %d) — Offline DataStore + All Servers synced!", verb, labelPass, resolvedName, resolvedUid),
+								if revoke then Color3.fromRGB(255, 142, 92) else Color3.fromRGB(84, 245, 148)
+							)
+						else
+							Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Gagal update DataStore offline: " .. tostring(dsMsg), Color3.fromRGB(255, 96, 96))
+						end
+					end
+				end)
+				return
+			end
+
 			local requestedUid = tonumber(payload.targetUserId)
 			local target = findTargetPlayer(payload)
 			if not target then
 				if requestedUid and requestedUid > 0 then
-					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target player must be online in this server!", Color3.fromRGB(255, 196, 62))
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target player must be online in this server! (Gunakan kotak Offline/UserId di tab Remove Pass untuk player offline)", Color3.fromRGB(255, 196, 62))
 					return
 				end
 				target = adminPlayer
@@ -1976,6 +2161,17 @@ function AdminService.Init()
 				else
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(info), Color3.fromRGB(255, 96, 96))
 				end
+			elseif action == "RestoreGamePass" then
+				local passKey = tostring(payload.passKey or "")
+				local ok, info = PassManager.OwnerRestorePass(target, passKey)
+				if ok then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("♻️ Restored [%s] for %s.", info, target.Name), Color3.fromRGB(84, 245, 148))
+					if target ~= adminPlayer then
+						Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner restored Game Pass: %s.", info), Color3.fromRGB(84, 245, 148))
+					end
+				else
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(info), Color3.fromRGB(255, 96, 96))
+				end
 			elseif action == "GiftAllGamePasses" then
 				local ok, count = PassManager.OwnerGiftAllPasses(target)
 				if ok then
@@ -1990,6 +2186,14 @@ function AdminService.Init()
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed %d active Game Pass(es) from %s.", count, target.Name), Color3.fromRGB(255, 142, 92))
 					if target ~= adminPlayer then
 						Remotes.Get("NotifyClient"):FireClient(target, "Owner removed all active Game Passes from your account.", Color3.fromRGB(255, 112, 92))
+					end
+				end
+			elseif action == "RestoreAllGamePasses" then
+				local ok, count = PassManager.OwnerRestoreAllPasses(target)
+				if ok then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("♻️ Restored %d revoked Game Pass(es) for %s.", count, target.Name), Color3.fromRGB(84, 245, 148))
+					if target ~= adminPlayer and count > 0 then
+						Remotes.Get("NotifyClient"):FireClient(target, "Owner restored your revoked Game Passes.", Color3.fromRGB(84, 245, 148))
 					end
 				end
 			end

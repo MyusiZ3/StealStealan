@@ -647,6 +647,48 @@ function DataService.ResetProfileData(player: Player): Types.PlayerProfileSchema
 	return fresh
 end
 
+-- Owner-only helper: revokes or restores GamePass keys directly in DataStore for an offline (or cross-server) UserId.
+function DataService.UpdateOfflinePassRevocation(userId: number, passKeys: { string }, revoke: boolean): (boolean, string)
+	if type(userId) ~= "number" or userId <= 0 then
+		return false, "Invalid UserId."
+	end
+	userId = math.floor(userId)
+	if profiles[userId] ~= nil then
+		return false, "ONLINE_LOCAL"
+	end
+	if not playerStore then
+		return false, "DataStore unavailable (Studio API Access is OFF)."
+	end
+	local key = "player_" .. tostring(userId)
+	local ok, err = pcall(function()
+		(playerStore :: DataStore):UpdateAsync(key, function(oldData: any)
+			local data = if type(oldData) == "table" then oldData else DataService.CreateDefaultProfile()
+			if type(data.giftedPasses) ~= "table" then
+				data.giftedPasses = {}
+			end
+			if type(data.revokedPasses) ~= "table" then
+				data.revokedPasses = {}
+			end
+			for _, pk in ipairs(passKeys) do
+				if revoke then
+					data.giftedPasses[pk] = nil
+					data.revokedPasses[pk] = true
+				else
+					data.revokedPasses[pk] = nil
+				end
+			end
+			-- Do NOT increment saveVersion here: if the target is currently online in another server,
+			-- bumping cloud saveVersion would trip AntiDupe's stale-save guard on that server before
+			-- MessagingService delivers RemotePassRevokeSync.
+			return data
+		end)
+	end)
+	if not ok then
+		return false, "DataStore error: " .. tostring(err)
+	end
+	return true, "Saved to DataStore"
+end
+
 function DataService.LoadProfile(player: Player): (Types.PlayerProfileSchema?, string?)
 	local userId = player.UserId
 	local key = "player_" .. tostring(userId)

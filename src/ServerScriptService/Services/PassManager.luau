@@ -359,11 +359,30 @@ function PassManager.OwnerRemovePass(target: Player, passKey: string): (boolean,
 	local gifted = profile.giftedPasses :: { [string]: boolean }
 	local revoked = profile.revokedPasses :: { [string]: boolean }
 	gifted[passKey] = nil
-	if ownsMarketplacePass(target, passKey) then
-		-- Explicitly revoke so Remove also works for purchased/creator passes
-		revoked[passKey] = true
-	else
-		revoked[passKey] = nil
+	-- Always mark revoked so Owner removal works reliably for both gifted AND purchased/Roblox-Store passes
+	revoked[passKey] = true
+	refreshTargetPassSideEffects(target)
+	return true, def.name
+end
+
+function PassManager.OwnerRestorePass(target: Player, passKey: string): (boolean, string)
+	if not CORE_PASS_SET[passKey] then
+		return false, "Invalid Game Pass key."
+	end
+	local def = (MonetizationConfig.GAME_PASSES :: any)[passKey]
+	if not def then
+		return false, "Game Pass not found."
+	end
+	local profile = DataService.GetProfile(target)
+	if not profile then
+		return false, "Target player profile is not loaded yet."
+	end
+	if type(profile.revokedPasses) ~= "table" then
+		profile.revokedPasses = {}
+	end
+	(profile.revokedPasses :: { [string]: boolean })[passKey] = nil
+	if ownershipCache[target.UserId] then
+		ownershipCache[target.UserId][passKey] = nil
 	end
 	refreshTargetPassSideEffects(target)
 	return true, def.name
@@ -409,13 +428,32 @@ function PassManager.OwnerRemoveAllPasses(target: Player): (boolean, number)
 	for _, key in ipairs(CORE_PASS_KEYS) do
 		local wasOwned = PassManager.OwnsPass(target, key)
 		gifted[key] = nil
-		if ownsMarketplacePass(target, key) then
-			revoked[key] = true
-		else
-			revoked[key] = nil
-		end
+		revoked[key] = true
 		if wasOwned then
 			count += 1
+		end
+	end
+	refreshTargetPassSideEffects(target)
+	return true, count
+end
+
+function PassManager.OwnerRestoreAllPasses(target: Player): (boolean, number)
+	local profile = DataService.GetProfile(target)
+	if not profile then
+		return false, 0
+	end
+	if type(profile.revokedPasses) ~= "table" then
+		profile.revokedPasses = {}
+	end
+	local revoked = profile.revokedPasses :: { [string]: boolean }
+	local count = 0
+	for _, key in ipairs(CORE_PASS_KEYS) do
+		if revoked[key] == true then
+			revoked[key] = nil
+			count += 1
+		end
+		if ownershipCache[target.UserId] then
+			ownershipCache[target.UserId][key] = nil
 		end
 	end
 	refreshTargetPassSideEffects(target)
