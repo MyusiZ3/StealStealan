@@ -1250,9 +1250,13 @@ function PlotService.Init()
 					local coinsOrCratesChanged = false
 					local boardChanged = false
 
+					local ownsAutoPass = PassManager.OwnsPass(player, "AutoUnboxCollect")
+					local autoCollectOn = ownsAutoPass and (type(profile.settings) ~= "table" or (profile.settings :: any).autoCollectEnabled ~= false)
+					local autoUnboxOn = ownsAutoPass and (type(profile.settings) ~= "table" or (profile.settings :: any).autoUnboxEnabled ~= false)
+
 					if perSec > 0 then
 						local gain = perSec * GameConfig.ECONOMY.INCOME_TICK_SECONDS
-						if PassManager.OwnsPass(player, "AutoUnboxCollect") then
+						if autoCollectOn then
 							profile.coins += math.floor(gain)
 							coinsOrCratesChanged = true
 						else
@@ -1263,7 +1267,7 @@ function PlotService.Init()
 						boardChanged = true
 					end
 
-					if PassManager.OwnsPass(player, "AutoUnboxCollect") then
+					if autoUnboxOn then
 						for uid, crate in pairs(profile.pendingCrates) do
 							if now >= crate.unlockAt then
 								PlotService.OpenCrate(player, uid)

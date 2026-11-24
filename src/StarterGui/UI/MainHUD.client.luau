@@ -1901,6 +1901,103 @@ do
 	makeTextStroke(drawerCloseBtn, 1.8)
 	makeGradient(drawerCloseBtn, Color3.fromRGB(255, 102, 102), Color3.fromRGB(204, 38, 48))
 
+	local cageAutoToggleBar = Instance.new("Frame")
+	cageAutoToggleBar.Name = "CageAutoToggleBar"
+	cageAutoToggleBar.Size = UDim2.new(1, -14, 0, 34)
+	cageAutoToggleBar.Position = UDim2.fromOffset(7, 54)
+	cageAutoToggleBar.BackgroundTransparency = 1
+	cageAutoToggleBar.Visible = false
+	cageAutoToggleBar.Parent = drawerBox
+
+	local autoUnboxDrawerBtn = Instance.new("TextButton")
+	autoUnboxDrawerBtn.Name = "AutoUnboxToggleBtn"
+	autoUnboxDrawerBtn.Size = UDim2.new(0.5, -3, 1, 0)
+	autoUnboxDrawerBtn.Position = UDim2.fromOffset(0, 0)
+	autoUnboxDrawerBtn.BackgroundColor3 = Color3.fromRGB(34, 178, 86)
+	autoUnboxDrawerBtn.Text = "⚡ Auto-Unbox: ON"
+	autoUnboxDrawerBtn.TextColor3 = Color3.new(1, 1, 1)
+	autoUnboxDrawerBtn.Font = Enum.Font.FredokaOne
+	autoUnboxDrawerBtn.TextScaled = true
+	autoUnboxDrawerBtn.Parent = cageAutoToggleBar
+	makeCorner(autoUnboxDrawerBtn, 8)
+	makeStroke(autoUnboxDrawerBtn, 1.8)
+	makeTextStroke(autoUnboxDrawerBtn, 1.5)
+	do
+		local c = Instance.new("UITextSizeConstraint")
+		c.MinTextSize = 8
+		c.MaxTextSize = 12
+		c.Parent = autoUnboxDrawerBtn
+	end
+
+	local autoCollectDrawerBtn = Instance.new("TextButton")
+	autoCollectDrawerBtn.Name = "AutoCollectToggleBtn"
+	autoCollectDrawerBtn.Size = UDim2.new(0.5, -3, 1, 0)
+	autoCollectDrawerBtn.Position = UDim2.new(0.5, 3, 0, 0)
+	autoCollectDrawerBtn.BackgroundColor3 = Color3.fromRGB(34, 178, 86)
+	autoCollectDrawerBtn.Text = "💰 Auto-Collect: ON"
+	autoCollectDrawerBtn.TextColor3 = Color3.new(1, 1, 1)
+	autoCollectDrawerBtn.Font = Enum.Font.FredokaOne
+	autoCollectDrawerBtn.TextScaled = true
+	autoCollectDrawerBtn.Parent = cageAutoToggleBar
+	makeCorner(autoCollectDrawerBtn, 8)
+	makeStroke(autoCollectDrawerBtn, 1.8)
+	makeTextStroke(autoCollectDrawerBtn, 1.5)
+	do
+		local c = Instance.new("UITextSizeConstraint")
+		c.MinTextSize = 8
+		c.MaxTextSize = 12
+		c.Parent = autoCollectDrawerBtn
+	end
+
+	local function refreshCageAutoToggleButtons()
+		local ownsAuto = localPlayer:GetAttribute("OwnsPass_AutoUnboxCollect") == true
+		local s = if profile and type(profile.settings) == "table" then (profile.settings :: any) else nil
+		local unboxOn = not s or s.autoUnboxEnabled ~= false
+		local collectOn = not s or s.autoCollectEnabled ~= false
+
+		if ownsAuto then
+			autoUnboxDrawerBtn.Text = if unboxOn then "⚡ Auto-Unbox: ON" else "⚡ Auto-Unbox: OFF"
+			autoUnboxDrawerBtn.BackgroundColor3 = if unboxOn then Color3.fromRGB(34, 178, 86) else Color3.fromRGB(168, 52, 58)
+			autoCollectDrawerBtn.Text = if collectOn then "💰 Auto-Collect: ON" else "💰 Auto-Collect: OFF"
+			autoCollectDrawerBtn.BackgroundColor3 = if collectOn then Color3.fromRGB(34, 178, 86) else Color3.fromRGB(168, 52, 58)
+		else
+			autoUnboxDrawerBtn.Text = "🔒 Auto-Unbox"
+			autoUnboxDrawerBtn.BackgroundColor3 = Color3.fromRGB(178, 122, 24)
+			autoCollectDrawerBtn.Text = "🔒 Auto-Collect"
+			autoCollectDrawerBtn.BackgroundColor3 = Color3.fromRGB(178, 122, 24)
+		end
+	end
+
+	autoUnboxDrawerBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		if localPlayer:GetAttribute("OwnsPass_AutoUnboxCollect") ~= true then
+			Remotes.Get("PromptGamePass"):FireServer("AutoUnboxCollect")
+			return
+		end
+		if not profile or type(profile.settings) ~= "table" then return end
+		local nextVal = not ((profile.settings :: any).autoUnboxEnabled ~= false)
+		;(profile.settings :: any).autoUnboxEnabled = nextVal
+		Remotes.Get("UpdateSettings"):FireServer({ autoUnboxEnabled = nextVal })
+		refreshCageAutoToggleButtons()
+		toastUI.show(if nextVal then "⚡ Auto-Unbox ENABLED!" else "⚡ Auto-Unbox DISABLED!", if nextVal then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 168, 82))
+	end)
+
+	autoCollectDrawerBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		if localPlayer:GetAttribute("OwnsPass_AutoUnboxCollect") ~= true then
+			Remotes.Get("PromptGamePass"):FireServer("AutoUnboxCollect")
+			return
+		end
+		if not profile or type(profile.settings) ~= "table" then return end
+		local nextVal = not ((profile.settings :: any).autoCollectEnabled ~= false)
+		;(profile.settings :: any).autoCollectEnabled = nextVal
+		Remotes.Get("UpdateSettings"):FireServer({ autoCollectEnabled = nextVal })
+		refreshCageAutoToggleButtons()
+		toastUI.show(if nextVal then "💰 Auto-Collect ENABLED!" else "💰 Auto-Collect DISABLED!", if nextVal then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 168, 82))
+	end)
+
+	localPlayer:GetAttributeChangedSignal("OwnsPass_AutoUnboxCollect"):Connect(refreshCageAutoToggleButtons)
+
 	local drawerScroll = Instance.new("ScrollingFrame")
 	drawerScroll.Size = UDim2.new(1, -14, 1, -126)
 	drawerScroll.Position = UDim2.fromOffset(7, 54)
@@ -2123,6 +2220,8 @@ do
 		drawerTopActionBtn.Text = "+Cap"
 		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(224, 152, 28)
 		drawerFooter.Visible = true
+		cageAutoToggleBar.Visible = false
+		drawerScroll.Position = UDim2.fromOffset(7, 54)
 		drawerScroll.Size = UDim2.new(1, -14, 1, -126)
 
 		-- Remove any non-pet cards (e.g. switching from Crates tab)
@@ -2351,7 +2450,10 @@ do
 		drawerTopActionBtn.Text = "Open All"
 		drawerTopActionBtn.BackgroundColor3 = Color3.fromRGB(202, 138, 24)
 		drawerFooter.Visible = false
-		drawerScroll.Size = UDim2.new(1, -14, 1, -60)
+		cageAutoToggleBar.Visible = true
+		refreshCageAutoToggleButtons()
+		drawerScroll.Position = UDim2.fromOffset(7, 94)
+		drawerScroll.Size = UDim2.new(1, -14, 1, -100)
 
 		local nowUnix = math.floor(Workspace:GetServerTimeNow())
 		local instantNow = (Workspace:GetAttribute("InstantUnboxParty") == true) or (localPlayer:GetAttribute("AdminInstantUnbox") == true)
@@ -2512,7 +2614,15 @@ local function setDrawerCollapsed(collapsed: boolean, mode: string?)
 	rightDrawerWrap.Visible = (not collapsed) and (currentModal == nil)
 	if not collapsed then
 		drawerFooter.Visible = (drawerMode == "Active")
-		drawerScroll.Size = if drawerMode == "Active" then UDim2.new(1, -14, 1, -126) else UDim2.new(1, -14, 1, -60)
+		cageAutoToggleBar.Visible = (drawerMode == "Crates")
+		if drawerMode == "Crates" then
+			refreshCageAutoToggleButtons()
+			drawerScroll.Position = UDim2.fromOffset(7, 94)
+			drawerScroll.Size = UDim2.new(1, -14, 1, -100)
+		else
+			drawerScroll.Position = UDim2.fromOffset(7, 54)
+			drawerScroll.Size = UDim2.new(1, -14, 1, -126)
+		end
 	end
 	if not collapsed and (opening or modeChanged or leftUI.drawerDirty) then
 		renderRightDrawer()
@@ -6825,6 +6935,34 @@ local function renderSettingsModal()
 		renderSettingsModal()
 	end)
 
+	local ownsAutoPass = localPlayer:GetAttribute("OwnsPass_AutoUnboxCollect") == true
+	local autoUnboxOn = ownsAutoPass and ((s :: any).autoUnboxEnabled ~= false)
+	addSwitchRow(if ownsAutoPass then "Auto-Unbox Cages" else "Auto-Unbox Cages (Pass)", autoUnboxOn, function()
+		playClickSFX()
+		if localPlayer:GetAttribute("OwnsPass_AutoUnboxCollect") ~= true then
+			Remotes.Get("PromptGamePass"):FireServer("AutoUnboxCollect")
+			return
+		end
+		if not profile or type(profile.settings) ~= "table" then return end
+		local nextVal = not ((profile.settings :: any).autoUnboxEnabled ~= false)
+		;(profile.settings :: any).autoUnboxEnabled = nextVal
+		Remotes.Get("UpdateSettings"):FireServer({ autoUnboxEnabled = nextVal })
+		renderSettingsModal()
+	end)
+	local autoCollectOn = ownsAutoPass and ((s :: any).autoCollectEnabled ~= false)
+	addSwitchRow(if ownsAutoPass then "Auto-Collect Pen Cash" else "Auto-Collect Cash (Pass)", autoCollectOn, function()
+		playClickSFX()
+		if localPlayer:GetAttribute("OwnsPass_AutoUnboxCollect") ~= true then
+			Remotes.Get("PromptGamePass"):FireServer("AutoUnboxCollect")
+			return
+		end
+		if not profile or type(profile.settings) ~= "table" then return end
+		local nextVal = not ((profile.settings :: any).autoCollectEnabled ~= false)
+		;(profile.settings :: any).autoCollectEnabled = nextVal
+		Remotes.Get("UpdateSettings"):FireServer({ autoCollectEnabled = nextVal })
+		renderSettingsModal()
+	end)
+
 	-- Player Feature #3: Auto-Sell Low Rarity on Unbox Checklist (Mutated & Mythic+ always safe!)
 	local asCard = Instance.new("Frame")
 	asCard.Name = "AutoSellRow"
@@ -6883,6 +7021,202 @@ local function renderSettingsModal()
 			renderSettingsModal()
 		end)
 	end
+end
+
+-- ============================================================================
+-- A11. WELCOME BACK — OFFLINE AFK CASH POPUP (Max 24h Cap + 1x Claim / 2x Robux)
+-- ============================================================================
+do
+	local offlineWindow = Instance.new("Frame")
+	offlineWindow.Name = "OfflineAfkCashPopup"
+	offlineWindow.AnchorPoint = Vector2.new(0.5, 0.5)
+	offlineWindow.Size = UDim2.fromOffset(456, 304)
+	offlineWindow.Position = UDim2.fromScale(0.5, 0.5)
+	offlineWindow.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
+	offlineWindow.Visible = false
+	offlineWindow.ZIndex = 40
+	offlineWindow.Parent = gui
+	makeCorner(offlineWindow, 14)
+	makeStroke(offlineWindow, 3.2, Color3.fromRGB(255, 206, 52))
+
+	local offScale = Instance.new("UIScale")
+	offScale.Name = "ResponsiveScale"
+	offScale.Parent = offlineWindow
+	local function updateOffScale()
+		local vp = gui.AbsoluteSize
+		if vp.X < 100 or vp.Y < 100 then return end
+		offScale.Scale = math.clamp(math.min((vp.X - 24) / 480, (vp.Y - 24) / 330), 0.55, 1.08)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateOffScale)
+	task.defer(updateOffScale)
+
+	local offHeader = Instance.new("Frame")
+	offHeader.Size = UDim2.new(1, 0, 0, 50)
+	offHeader.BackgroundColor3 = Color3.new(1, 1, 1)
+	offHeader.ZIndex = 41
+	offHeader.Parent = offlineWindow
+	makeCorner(offHeader, 12)
+	makeStroke(offHeader, 2.4, Color3.fromRGB(14, 16, 22))
+	makeGradient(offHeader, Color3.fromRGB(255, 224, 78), Color3.fromRGB(228, 134, 18), 90)
+
+	local offTitle = makeOutlinedLabel(offHeader, "🌙 WELCOME BACK! AFK CASH", UDim2.new(1, -56, 1, 0), UDim2.fromOffset(14, 0), Color3.new(1, 1, 1), 2.4)
+	offTitle.TextXAlignment = Enum.TextXAlignment.Left
+	offTitle.TextScaled = false
+	offTitle.TextSize = 20
+	offTitle.ZIndex = 42
+
+	local offClose = Instance.new("TextButton")
+	offClose.Size = UDim2.fromOffset(32, 32)
+	offClose.Position = UDim2.new(1, -40, 0.5, -16)
+	offClose.BackgroundColor3 = Color3.fromRGB(220, 56, 62)
+	offClose.Text = "X"
+	offClose.TextColor3 = Color3.new(1, 1, 1)
+	offClose.Font = Enum.Font.FredokaOne
+	offClose.TextSize = 17
+	offClose.ZIndex = 43
+	offClose.Parent = offHeader
+	makeCorner(offClose, 8)
+	makeStroke(offClose, 2.0)
+	makeTextStroke(offClose, 1.6)
+	offClose.MouseButton1Click:Connect(function()
+		playClickSFX()
+		offlineWindow.Visible = false
+	end)
+
+	local offTimeLbl = makeOutlinedLabel(offlineWindow, "⏱️ Offline: 0m", UDim2.new(1, -28, 0, 24), UDim2.fromOffset(14, 60), Color3.fromRGB(168, 224, 255), 1.6)
+	offTimeLbl.TextScaled = false
+	offTimeLbl.TextSize = 14
+	offTimeLbl.ZIndex = 42
+
+	local offCapNote = makeOutlinedLabel(offlineWindow, "Pen Income: $0/s", UDim2.new(1, -28, 0, 18), UDim2.fromOffset(14, 84), Color3.fromRGB(196, 208, 228), 1.4)
+	offCapNote.TextScaled = false
+	offCapNote.TextSize = 12
+	offCapNote.ZIndex = 42
+
+	local cashCard = Instance.new("Frame")
+	cashCard.Size = UDim2.new(1, -28, 0, 92)
+	cashCard.Position = UDim2.fromOffset(14, 108)
+	cashCard.BackgroundColor3 = Color3.fromRGB(15, 20, 32)
+	cashCard.ZIndex = 41
+	cashCard.Parent = offlineWindow
+	makeCorner(cashCard, 11)
+	makeStroke(cashCard, 2.2, Color3.fromRGB(255, 206, 52))
+
+	local cashTag = makeOutlinedLabel(cashCard, "TOTAL OFFLINE AFK CASH EARNED", UDim2.new(1, -16, 0, 20), UDim2.fromOffset(8, 8), Color3.fromRGB(255, 224, 102), 1.6)
+	cashTag.TextScaled = false
+	cashTag.TextSize = 12
+	cashTag.ZIndex = 42
+
+	local offAmountLbl = makeOutlinedLabel(cashCard, "+$0", UDim2.new(1, -16, 0, 52), UDim2.fromOffset(8, 30), Color3.fromRGB(108, 255, 138), 2.8)
+	offAmountLbl.TextScaled = true
+	offAmountLbl.ZIndex = 42
+
+	local btnRow = Instance.new("Frame")
+	btnRow.Size = UDim2.new(1, -28, 0, 56)
+	btnRow.Position = UDim2.fromOffset(14, 212)
+	btnRow.BackgroundTransparency = 1
+	btnRow.ZIndex = 41
+	btnRow.Parent = offlineWindow
+
+	local claim1xBtn = Instance.new("TextButton")
+	claim1xBtn.Name = "Claim1xBtn"
+	claim1xBtn.Size = UDim2.new(0.47, -4, 1, 0)
+	claim1xBtn.Position = UDim2.fromOffset(0, 0)
+	claim1xBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+	claim1xBtn.Text = "💰 CLAIM\n+$0"
+	claim1xBtn.TextColor3 = Color3.new(1, 1, 1)
+	claim1xBtn.Font = Enum.Font.FredokaOne
+	claim1xBtn.TextScaled = true
+	claim1xBtn.ZIndex = 42
+	claim1xBtn.Parent = btnRow
+	makeCorner(claim1xBtn, 10)
+	makeStroke(claim1xBtn, 2.4)
+	makeTextStroke(claim1xBtn, 1.8)
+	makeGradient(claim1xBtn, Color3.fromRGB(72, 232, 118), Color3.fromRGB(24, 156, 68), 90)
+	do
+		local c = Instance.new("UITextSizeConstraint")
+		c.MinTextSize = 10
+		c.MaxTextSize = 16
+		c.Parent = claim1xBtn
+	end
+
+	local claim2xBtn = Instance.new("TextButton")
+	claim2xBtn.Name = "Claim2xRobuxBtn"
+	claim2xBtn.Size = UDim2.new(0.53, -4, 1, 0)
+	claim2xBtn.Position = UDim2.new(0.47, 4, 0, 0)
+	claim2xBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+	claim2xBtn.Text = "⚡ 2x CLAIM (+$0)\n💎 12 Robux"
+	claim2xBtn.TextColor3 = Color3.new(1, 1, 1)
+	claim2xBtn.Font = Enum.Font.FredokaOne
+	claim2xBtn.TextScaled = true
+	claim2xBtn.ZIndex = 42
+	claim2xBtn.Parent = btnRow
+	makeCorner(claim2xBtn, 10)
+	makeStroke(claim2xBtn, 2.6, Color3.fromRGB(255, 240, 148))
+	makeTextStroke(claim2xBtn, 1.8)
+	makeGradient(claim2xBtn, Color3.fromRGB(255, 206, 48), Color3.fromRGB(232, 102, 18), 90)
+	do
+		local c = Instance.new("UITextSizeConstraint")
+		c.MinTextSize = 10
+		c.MaxTextSize = 16
+		c.Parent = claim2xBtn
+	end
+
+	local footNote = makeOutlinedLabel(offlineWindow, "Max AFK Cash = 24 Jam (1 Hari) • Timer otomatis reset setiap login", UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 276), Color3.fromRGB(172, 186, 210), 1.3)
+	footNote.TextScaled = false
+	footNote.TextSize = 11
+	footNote.ZIndex = 42
+
+	claim1xBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		Remotes.Get("ClaimOfflineCash"):FireServer()
+	end)
+
+	claim2xBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		Remotes.Get("PromptProduct"):FireServer("DoubleOfflineCash")
+	end)
+
+	local function fmtOfflineDuration(sec: number): string
+		local s = math.max(0, math.floor(sec))
+		local d = math.floor(s / 86400)
+		local h = math.floor((s % 86400) / 3600)
+		local m = math.floor((s % 3600) / 60)
+		if d > 0 then
+			return string.format("%dd %dh %dm", d, h, m)
+		elseif h > 0 then
+			return string.format("%dh %dm", h, m)
+		else
+			return string.format("%dm", math.max(1, m))
+		end
+	end
+
+	Remotes.Get("OfflineCashOffer").OnClientEvent:Connect(function(offer)
+		if type(offer) ~= "table" or (tonumber(offer.amount) or 0) <= 0 then
+			offlineWindow.Visible = false
+			return
+		end
+		local amt = math.floor(tonumber(offer.amount) or 0)
+		local dbl = amt * 2
+		local cappedSec = math.floor(tonumber(offer.offlineSeconds) or 0)
+		local rawSec = math.floor(tonumber(offer.rawOfflineSeconds) or cappedSec)
+		local rate = tonumber(offer.ratePerSec) or 0
+		local maxSec = math.floor(tonumber(offer.maxSeconds) or 86400)
+		local rPrice = math.floor(tonumber(offer.doubleRobuxPrice) or 12)
+
+		if rawSec > maxSec then
+			offTimeLbl.Text = string.format("⏱️ Offline: %s  (MAX 24H CAP REACHED!)", fmtOfflineDuration(rawSec))
+			offTimeLbl.TextColor3 = Color3.fromRGB(255, 214, 72)
+		else
+			offTimeLbl.Text = string.format("⏱️ Offline: %s  (counted up to 24h max)", fmtOfflineDuration(cappedSec))
+			offTimeLbl.TextColor3 = Color3.fromRGB(168, 224, 255)
+		end
+		offCapNote.Text = string.format("Pen Income Rate: $%s/s", FormatUtil.Number(math.floor(rate)))
+		offAmountLbl.Text = "+$" .. FormatUtil.Number(amt)
+		claim1xBtn.Text = string.format("💰 CLAIM\n+$%s", FormatUtil.Number(amt))
+		claim2xBtn.Text = string.format("⚡ 2x CLAIM (+$%s)\n💎 %d Robux", FormatUtil.Number(dbl), rPrice)
+		offlineWindow.Visible = true
+	end)
 end
 
 -- ============================================================================

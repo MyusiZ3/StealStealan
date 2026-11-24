@@ -311,6 +311,8 @@ local GameConfig = {
 		graphicsQuality = "Medium",
 		hatchCutsceneEnabled = true,
 		depthOfFieldEnabled = true,
+		autoUnboxEnabled = true,
+		autoCollectEnabled = true,
 	},
 }
 

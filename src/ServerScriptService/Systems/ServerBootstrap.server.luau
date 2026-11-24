@@ -100,6 +100,7 @@ local function onPlayerAdded(player: Player)
 	AnalyticsTracker.LogOnboardingStep(player, 1, "JoinedExperience")
 	PlotService.AssignPlot(player)
 	PoacherAISystem.ResetShieldsForPlayer(player)
+	PassManager.EvaluateOfflineCashOnJoin(player, profile, PlotService.ComputePlayerIncomePerSec(player, profile))
 
 	-- Push profile & plots IMMEDIATELY before Admin/Owner/Leaderboard background tasks (never block inventory sync!)
 	DataService.SyncProfile(player, true)
@@ -191,6 +192,7 @@ Remotes.Get("RequestInitialSync").OnServerEvent:Connect(function(player)
 	if DataService.GetProfile(player) then
 		DataService.SyncProfile(player, true)
 		PlotService.SendAllPlotsToPlayer(player)
+		PassManager.SendOfflineCashOffer(player)
 		Remotes.Get("OwnerBalanceSync"):FireClient(player, OwnerBalanceService.GetSnapshot())
 	else
 		pendingInitialSync[player.UserId] = true
@@ -217,6 +219,8 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 	if type(newSettings.lowVFX) == "boolean" then profile.settings.lowVFX = newSettings.lowVFX end
 	if type(newSettings.hatchCutsceneEnabled) == "boolean" then profile.settings.hatchCutsceneEnabled = newSettings.hatchCutsceneEnabled end
 	if type(newSettings.depthOfFieldEnabled) == "boolean" then profile.settings.depthOfFieldEnabled = newSettings.depthOfFieldEnabled end
+	if type(newSettings.autoUnboxEnabled) == "boolean" then profile.settings.autoUnboxEnabled = newSettings.autoUnboxEnabled end
+	if type(newSettings.autoCollectEnabled) == "boolean" then profile.settings.autoCollectEnabled = newSettings.autoCollectEnabled end
 	if newSettings.graphicsQuality == "Low" or newSettings.graphicsQuality == "Medium" or newSettings.graphicsQuality == "High" then
 		profile.settings.graphicsQuality = newSettings.graphicsQuality
 	end

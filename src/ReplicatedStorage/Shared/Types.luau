@@ -105,6 +105,8 @@ export type PlayerSettings = {
 	graphicsQuality: GraphicsQuality,
 	hatchCutsceneEnabled: boolean?,
 	depthOfFieldEnabled: boolean?,
+	autoUnboxEnabled: boolean?,
+	autoCollectEnabled: boolean?,
 	autoSellRarities: { [string]: boolean }?,
 }
 
@@ -170,6 +172,14 @@ export type PlayerProfileSchema = {
 		dayKey: number,
 		progress: { [string]: number },
 		claimed: { [string]: boolean },
+	}?,
+	lastLogoutAt: number?,
+	pendingOfflineCash: {
+		amount: number,
+		offlineSeconds: number,
+		rawOfflineSeconds: number,
+		ratePerSec: number,
+		calculatedAt: number,
 	}?,
 	sessionLock: {
 		jobId: string,

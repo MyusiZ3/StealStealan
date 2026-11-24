@@ -397,6 +397,8 @@ function DataService.CreateDefaultProfile(): Types.PlayerProfileSchema
 			progress = {},
 			claimed = {},
 		},
+		lastLogoutAt = os.time(),
+		pendingOfflineCash = nil,
 	}
 end
 
@@ -443,6 +445,12 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 	end
 	if raw.ownerCosmetics ~= nil and type(raw.ownerCosmetics) ~= "table" then
 		raw.ownerCosmetics = nil
+	end
+	if type(raw.lastLogoutAt) ~= "number" or raw.lastLogoutAt ~= raw.lastLogoutAt or raw.lastLogoutAt < 0 then
+		raw.lastLogoutAt = os.time()
+	end
+	if raw.pendingOfflineCash ~= nil and type(raw.pendingOfflineCash) ~= "table" then
+		raw.pendingOfflineCash = nil
 	end
 	if type(raw.redeemedCodes) ~= "table" then
 		raw.redeemedCodes = {}
@@ -749,6 +757,7 @@ function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): 
 				end
 				local nextVer = math.max(oldVer, curVer) + 1
 				profile.saveVersion = nextVer
+				profile.lastLogoutAt = now
 				local snapshot = deepCopy(profile)
 				if releaseSessionLock then
 					snapshot.sessionLock = nil

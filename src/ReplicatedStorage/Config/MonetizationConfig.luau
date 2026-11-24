@@ -503,6 +503,12 @@ local MonetizationConfig = {
 			priceTier = "Tier_22",
 			description = "Instantly Rebirth and keep your Cash, Treadmill & Stats!",
 		},
+		DoubleOfflineCash = {
+			id = 3735458917,
+			name = "2x Offline AFK Cash",
+			priceRobux = 12,
+			description = "Doubles your accumulated Offline AFK Cash (up to 24h max cap)!",
+		},
 	},
 
 	-- Plug in your published Developer Product / GamePass IDs for direct Robux Trail purchases!

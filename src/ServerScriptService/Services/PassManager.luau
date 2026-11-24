@@ -619,6 +619,19 @@ local function grantProductByKey(player: Player, profile: Types.PlayerProfileSch
 			Color3.fromRGB(255, 214, 72)
 		)
 		return true
+	elseif prodKey == "DoubleOfflineCash" then
+		local claimed, payout = PassManager.ClaimOfflineCash(player, 2)
+		if not claimed then
+			-- Buyer-protection fallback if player somehow already claimed 1x right before receipt arrived
+			local fallbackGain = MonetizationConfig.ComputeCashPackAmount(35000, profile.rebirths, profile.penUpgradeLevel)
+			profile.coins += fallbackGain
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("💰 2x Offline Cash Bonus! Received +$%s!", FormatUtil.Number(fallbackGain)),
+				Color3.fromRGB(255, 214, 72)
+			)
+		end
+		return true
 	elseif prodKey == "InstantUnbox" or prodKey == "InstantUnboxAll" then
 		local count = def.unboxCount or 1
 		local opened = if rewardCallbacks.instantUnboxCrates then rewardCallbacks.instantUnboxCrates(player, count) else 0
@@ -650,6 +663,100 @@ local function grantProductByKey(player: Player, profile: Types.PlayerProfileSch
 		return true
 	end
 	return false
+end
+
+local MAX_OFFLINE_CASH_SECONDS = 86400 -- 24 Hours (1 Day max cap)
+local MIN_OFFLINE_CASH_SECONDS = 60 -- At least 1 minute offline before showing welcome-back popup
+
+function PassManager.SendOfflineCashOffer(player: Player)
+	local prof = DataService.GetProfile(player)
+	if not prof or type(prof.pendingOfflineCash) ~= "table" then
+		return
+	end
+	local offer = prof.pendingOfflineCash
+	local amt = math.floor(tonumber(offer.amount) or 0)
+	if amt <= 0 then
+		prof.pendingOfflineCash = nil
+		return
+	end
+	local dpDef = (MonetizationConfig.DEVELOPER_PRODUCTS :: any).DoubleOfflineCash
+	Remotes.Get("OfflineCashOffer"):FireClient(player, {
+		amount = amt,
+		offlineSeconds = math.floor(tonumber(offer.offlineSeconds) or 0),
+		rawOfflineSeconds = math.floor(tonumber(offer.rawOfflineSeconds) or 0),
+		ratePerSec = tonumber(offer.ratePerSec) or 0,
+		maxSeconds = MAX_OFFLINE_CASH_SECONDS,
+		doubleRobuxPrice = if dpDef then (dpDef.priceRobux or 12) else 12,
+	})
+end
+
+function PassManager.EvaluateOfflineCashOnJoin(player: Player, profile: Types.PlayerProfileSchema, ratePerSec: number)
+	local now = os.time()
+	local prevLogout = tonumber(profile.lastLogoutAt) or 0
+	-- Always reset the offline accumulation clock upon every login!
+	profile.lastLogoutAt = now
+
+	local cleanRate = math.max(0, tonumber(ratePerSec) or 0)
+	if prevLogout > 0 and now > prevLogout and cleanRate > 0 then
+		local rawOffline = now - prevLogout
+		local cappedOffline = math.min(rawOffline, MAX_OFFLINE_CASH_SECONDS)
+		if cappedOffline >= MIN_OFFLINE_CASH_SECONDS then
+			local newlyEarned = math.floor(cleanRate * cappedOffline)
+			if newlyEarned >= 1 then
+				local max24hCash = math.floor(cleanRate * MAX_OFFLINE_CASH_SECONDS)
+				local prevPending = if type(profile.pendingOfflineCash) == "table"
+					then math.floor(tonumber(profile.pendingOfflineCash.amount) or 0)
+					else 0
+				local totalAmt = math.min(max24hCash, prevPending + newlyEarned)
+				local prevSec = if type(profile.pendingOfflineCash) == "table"
+					then math.floor(tonumber(profile.pendingOfflineCash.offlineSeconds) or 0)
+					else 0
+				profile.pendingOfflineCash = {
+					amount = totalAmt,
+					offlineSeconds = math.min(MAX_OFFLINE_CASH_SECONDS, prevSec + cappedOffline),
+					rawOfflineSeconds = rawOffline,
+					ratePerSec = cleanRate,
+					calculatedAt = now,
+				}
+			end
+		end
+	end
+
+	if type(profile.pendingOfflineCash) == "table" and (tonumber(profile.pendingOfflineCash.amount) or 0) > 0 then
+		PassManager.SendOfflineCashOffer(player)
+	end
+end
+
+function PassManager.ClaimOfflineCash(player: Player, multiplier: number): (boolean, number)
+	local profile = DataService.GetProfile(player)
+	if not profile or type(profile.pendingOfflineCash) ~= "table" then
+		Remotes.Get("OfflineCashOffer"):FireClient(player, nil)
+		return false, 0
+	end
+	local baseAmt = math.floor(tonumber(profile.pendingOfflineCash.amount) or 0)
+	-- Atomically clear pendingOfflineCash BEFORE granting coins (zero double-claim race!)
+	profile.pendingOfflineCash = nil
+	if baseAmt <= 0 then
+		Remotes.Get("OfflineCashOffer"):FireClient(player, nil)
+		return false, 0
+	end
+	local mult = if multiplier == 2 then 2 else 1
+	local payout = baseAmt * mult
+	profile.coins += payout
+	Remotes.Get("OfflineCashOffer"):FireClient(player, nil)
+	if rewardCallbacks.refreshPlotVisuals then
+		rewardCallbacks.refreshPlotVisuals(player)
+	end
+	DataService.SyncProfile(player, true)
+	task.spawn(DataService.SaveProfile, player, false)
+	Remotes.Get("NotifyClient"):FireClient(
+		player,
+		if mult == 2
+			then string.format("⚡ 2x OFFLINE AFK CASH CLAIMED! +$%s!", FormatUtil.Number(payout))
+			else string.format("💰 Claimed Offline AFK Cash: +$%s!", FormatUtil.Number(payout)),
+		if mult == 2 then Color3.fromRGB(255, 214, 72) else Color3.fromRGB(84, 245, 148)
+	)
+	return true, payout
 end
 
 local function ensureAfkState(profile: Types.PlayerProfileSchema): { elapsedSeconds: number, claimedTiers: { [string]: boolean } }
@@ -866,6 +973,17 @@ function PassManager.Init()
 		PassManager.ResetAfkCycle(player)
 	end)
 
+	local lastOfflineClaimAt: { [number]: number } = {}
+	Remotes.Get("ClaimOfflineCash").OnServerEvent:Connect(function(player)
+		local nowClk = os.clock()
+		if nowClk - (lastOfflineClaimAt[player.UserId] or 0) < 0.5 then
+			return
+		end
+		lastOfflineClaimAt[player.UserId] = nowClk
+		-- Server strictly forces multiplier = 1 on free claim remote (2x ONLY via ProcessReceipt!)
+		PassManager.ClaimOfflineCash(player, 1)
+	end)
+
 	-- In-game Cash Potion purchase (F2P sink for 2x Cash & 2x Speed 15m potions)
 	local lastCashBoostAt: { [number]: number } = {}
 	Remotes.Get("BuyCashBoost").OnServerEvent:Connect(function(player, prodKey)
@@ -1039,6 +1157,13 @@ function PassManager.Init()
 		if def.oneTime and prodKey == "StarterPack" and prof then
 			if prof.ownedLassos.TaserTether and prof.ownedVehicles.MudBuggy and prof.ownedTrails.SparkTrail then
 				Remotes.Get("NotifyClient"):FireClient(player, "You already own the Starter Ranger Pack!", Color3.fromRGB(255, 198, 62))
+				return
+			end
+		end
+		if prodKey == "DoubleOfflineCash" then
+			local amt = if prof and type(prof.pendingOfflineCash) == "table" then math.floor(tonumber(prof.pendingOfflineCash.amount) or 0) else 0
+			if amt <= 0 then
+				Remotes.Get("NotifyClient"):FireClient(player, "No Offline AFK Cash available to double right now!", Color3.fromRGB(255, 198, 62))
 				return
 			end
 		end
@@ -1233,6 +1358,7 @@ function PassManager.Init()
 		pendingPurchaseIntent[player.UserId] = nil
 		lastPromptAt[player.UserId] = nil
 		lastCashBoostAt[player.UserId] = nil
+		lastOfflineClaimAt[player.UserId] = nil
 	end)
 end
 

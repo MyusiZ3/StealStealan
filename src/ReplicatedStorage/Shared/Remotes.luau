@@ -61,6 +61,8 @@ local EVENT_NAMES = {
 	"ClaimAfkGift",
 	"ClaimAllAfkGifts",
 	"ResetAfkCycle",
+	"OfflineCashOffer",
+	"ClaimOfflineCash",
 	"ProfileSync",
 	"AllPlotsSync",
 	"RequestInitialSync",
