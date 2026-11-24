@@ -11,6 +11,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local SoundConfig = require(ReplicatedStorage.Config.SoundConfig)
 
+local BlenderDragonBuilder: any = nil
+do
+	local folder = script.Parent:FindFirstChild("DragonBlender")
+	local mod = if folder then folder:FindFirstChild("BlenderDragonBuilder") else nil
+	if mod and mod:IsA("ModuleScript") then
+		local ok, loaded = pcall(require, mod)
+		if ok then
+			BlenderDragonBuilder = loaded
+		end
+	end
+end
+
 local PrimordialVehicleBuilder = {}
 
 -- Exact Color Palette matching Primordial Void Dragon reference sheet
@@ -293,6 +305,14 @@ local function buildRearWing(parent: Instance, name: string, sideSign: number, s
 end
 
 function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions?): Model
+	-- Prefer the Blender-sculpted Slot_04_BlenderVoidDragon asset (auto-falls back to native voxel Part builder if Mesh APIs are unavailable)
+	if BlenderDragonBuilder and type(BlenderDragonBuilder.Build) == "function" then
+		local ok, blenderModel = pcall(BlenderDragonBuilder.Build, scaleFactor, opts)
+		if ok and typeof(blenderModel) == "Instance" and blenderModel:IsA("Model") then
+			return blenderModel
+		end
+	end
+
 	local sc = scaleFactor or 1.0
 	local forViewport = (opts ~= nil and opts.forViewport == true)
 	local lowVFX = (opts ~= nil and opts.lowVFX == true)
@@ -304,6 +324,9 @@ function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions
 	root:SetAttribute("VehicleScale", sc)
 	root:SetAttribute("WheelRadius", WHEEL_RADIUS * sc)
 	root:SetAttribute("SeatHeightOffset", 1.42 * sc)
+	root:SetAttribute("SeatOffsetZ", -0.45)
+	root:SetAttribute("SeatHipBonusR15", 0.06)
+	root:SetAttribute("SeatHipR6", 0.55)
 
 	-- Top-level recommended hierarchy
 	local mChassis = Instance.new("Model")

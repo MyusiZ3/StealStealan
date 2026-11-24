@@ -29,12 +29,15 @@ type AssemblyGroup = {
 	wheelSide: number?,
 	isFront: boolean?,
 	floatIndex: number?,
+	ribbonIndex: number?,
 }
 
 export type VehicleHandle = {
 	subject: Instance,
 	model: Model,
 	isLocal: boolean,
+	isBlenderMesh: boolean,
+	wingHingeBlenderZ: boolean,
 	scale: number,
 	wheelRadius: number,
 	highSpeedThreshold: number,
@@ -48,10 +51,14 @@ export type VehicleHandle = {
 	wingLGroup: AssemblyGroup?,
 	wingRGroup: AssemblyGroup?,
 	floatGroups: { AssemblyGroup },
+	sigilGroup: AssemblyGroup?,
+	boostRibbonGroups: { AssemblyGroup },
 	-- Dynamic visual color groups
 	crystalParts: { BasePart },
 	wheelCoreParts: { BasePart },
 	eyeParts: { BasePart },
+	meshPulseParts: { BasePart },
+	meshWheelCoreParts: { BasePart },
 	-- VFX references
 	sigilOuter: ParticleEmitter?,
 	sigilInner: ParticleEmitter?,
@@ -80,6 +87,9 @@ export type VehicleHandle = {
 	steerAngle: number,
 	haloAngle: number,
 	vortexAngle: number,
+	sigilAngle: number,
+	sigilAlpha: number,
+	ribbonAlpha: number,
 	wingFlare: number,
 	smoothSpeed: number,
 	prevSpeed: number,
@@ -339,6 +349,20 @@ local function setEffectsCulled(h: VehicleHandle, isCulled: boolean)
 		if h.eyeLight then h.eyeLight.Brightness = 0 end
 		if h.idleSound then h.idleSound.Volume = 0 end
 		if h.energyHum then h.energyHum.Volume = 0 end
+		if h.sigilGroup then
+			for _, e in ipairs(h.sigilGroup.entries) do
+				if e.baseTransparency < 0.99 then
+					e.part.Transparency = 1
+				end
+			end
+		end
+		for _, rg in ipairs(h.boostRibbonGroups) do
+			for _, e in ipairs(rg.entries) do
+				if e.baseTransparency < 0.99 then
+					e.part.Transparency = 1
+				end
+			end
+		end
 	end
 end
 
@@ -351,6 +375,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	PrimordialVehicleController.Unregister(subject, false)
 
 	local isLocal = (subject == Players.LocalPlayer)
+	local isBlenderMesh = (model:GetAttribute("IsBlenderMesh") == true)
+	local wingHingeBlenderZ = (tostring(model:GetAttribute("WingHingeMode") or "") == "BlenderZ")
 	local scale = tonumber(model:GetAttribute("VehicleScale")) or 1.0
 	local wheelRadius = tonumber(model:GetAttribute("WheelRadius")) or (1.15 * scale)
 	local cfgFolder = model:FindFirstChild("VehicleConfig")
@@ -359,24 +385,41 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	-- Normalize at origin and compute EXACT worst-case spinning wheel radius (accounts for rotating tread corners!)
 	model:PivotTo(CFrame.new(0, 0, 0))
 	local minWheelY = math.huge
-	local mWheelsBounds = model:FindFirstChild("Wheels")
-	if mWheelsBounds then
-		for _, wMod in ipairs(mWheelsBounds:GetChildren()) do
-			if wMod:IsA("Model") and wMod.PrimaryPart then
-				local hubY = wMod.PrimaryPart.Position.Y
-				local hubCF = wMod.PrimaryPart.CFrame
-				for _, d in ipairs(wMod:GetDescendants()) do
-					if d:IsA("BasePart") and d.Transparency < 0.95 then
-						local localCF = hubCF:ToObjectSpace(d.CFrame)
-						local h = d.Size * 0.5
-						-- True max radial distance in wheel YZ spin plane across all 4 YZ corners
-						for sy = -1, 1, 2 do
-							for sz = -1, 1, 2 do
-								local pt = localCF:PointToWorldSpace(Vector3.new(0, sy * h.Y, sz * h.Z))
-								local r = math.sqrt(pt.Y * pt.Y + pt.Z * pt.Z)
+	local exactMinAttr = tonumber(model:GetAttribute("ExactMinWheelY"))
+	if isBlenderMesh and exactMinAttr ~= nil then
+		-- Vertex-exact spinning wheel bottom computed directly from decoded Blender mesh geometry
+		local mWheelsExact = model:FindFirstChild("Wheels")
+		local refHub = if mWheelsExact then mWheelsExact:FindFirstChild("FrontLeft") else nil
+		local hubY = if refHub and refHub:IsA("Model") and refHub.PrimaryPart then refHub.PrimaryPart.Position.Y else (1.32 * scale)
+		minWheelY = hubY - wheelRadius
+	else
+		local mWheelsBounds = model:FindFirstChild("Wheels")
+		if mWheelsBounds then
+			for _, wMod in ipairs(mWheelsBounds:GetChildren()) do
+				if wMod:IsA("Model") and wMod.PrimaryPart then
+					local hubY = wMod.PrimaryPart.Position.Y
+					local hubCF = wMod.PrimaryPart.CFrame
+					for _, d in ipairs(wMod:GetDescendants()) do
+						if d:IsA("BasePart") and d.Transparency < 0.95 then
+							local localCF = hubCF:ToObjectSpace(d.CFrame)
+							local h = d.Size * 0.5
+							if d:IsA("MeshPart") then
+								local r = math.max(h.Y, h.Z)
 								local bottomY = hubY - r
 								if bottomY < minWheelY then
 									minWheelY = bottomY
+								end
+							else
+								-- True max radial distance in wheel YZ spin plane across all 4 YZ corners
+								for sy = -1, 1, 2 do
+									for sz = -1, 1, 2 do
+										local pt = localCF:PointToWorldSpace(Vector3.new(0, sy * h.Y, sz * h.Z))
+										local r = math.sqrt(pt.Y * pt.Y + pt.Z * pt.Z)
+										local bottomY = hubY - r
+										if bottomY < minWheelY then
+											minWheelY = bottomY
+										end
+									end
 								end
 							end
 						end
@@ -388,12 +431,15 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	if minWheelY == math.huge then
 		minWheelY = 0
 	end
-	-- Add tiny +0.02 clearance so rotating voxel gear teeth always kiss the road surface cleanly without clipping
-	local modelPivot = CFrame.new(0, minWheelY - 0.02 * scale, 0)
+	-- Add tiny clearance so rotating wheel edges kiss the road surface cleanly without clipping
+	local clearance = if isBlenderMesh then 0.01 * scale else 0.02 * scale
+	local modelPivot = CFrame.new(0, minWheelY - clearance, 0)
 
 	local allParts: { BasePart } = {}
 	local wheelGroups: { AssemblyGroup } = {}
 	local floatGroups: { AssemblyGroup } = {}
+	local boostRibbonGroups: { AssemblyGroup } = {}
+	local sigilGroup: AssemblyGroup? = nil
 	local ownedSet: { [BasePart]: boolean } = {}
 
 	local function registerOwned(g: AssemblyGroup)
@@ -445,6 +491,23 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 				end
 			end
 		end
+		local mSigil = mAnim:FindFirstChild("GroundSigil")
+		if mSigil and mSigil:IsA("Model") and mSigil.PrimaryPart then
+			local g = collectAssemblyGroup(mSigil, mSigil.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			sigilGroup = g
+		end
+		local mRibbons = mAnim:FindFirstChild("BoostRibbons")
+		if mRibbons then
+			for _, rSub in ipairs(mRibbons:GetChildren()) do
+				if rSub:IsA("Model") and rSub.PrimaryPart then
+					local g = collectAssemblyGroup(rSub, rSub.PrimaryPart.CFrame, modelPivot, allParts)
+					g.ribbonIndex = tonumber(rSub:GetAttribute("RibbonIndex")) or (#boostRibbonGroups + 1)
+					registerOwned(g)
+					table.insert(boostRibbonGroups, g)
+				end
+			end
+		end
 	end
 
 	-- 3. Rear Wings
@@ -492,6 +555,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local crystalParts: { BasePart } = {}
 	local wheelCoreParts: { BasePart } = {}
 	local eyeParts: { BasePart } = {}
+	local meshPulseParts: { BasePart } = {}
+	local meshWheelCoreParts: { BasePart } = {}
 	local wheelTrails: { Trail } = {}
 	local wingTrails: { Trail } = {}
 	local arcBeams: { Beam } = {}
@@ -525,6 +590,12 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 			end
 			if desc:GetAttribute("DragonEye") == true then
 				table.insert(eyeParts, desc)
+			end
+			if desc:GetAttribute("MeshPulse") == true then
+				table.insert(meshPulseParts, desc)
+			end
+			if desc:GetAttribute("MeshWheelCore") == true then
+				table.insert(meshWheelCoreParts, desc)
 			end
 		elseif desc:IsA("ParticleEmitter") then
 			local n = desc.Name
@@ -567,6 +638,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		subject = subject,
 		model = model,
 		isLocal = isLocal,
+		isBlenderMesh = isBlenderMesh,
+		wingHingeBlenderZ = wingHingeBlenderZ,
 		scale = scale,
 		wheelRadius = wheelRadius,
 		highSpeedThreshold = highSpeedThreshold,
@@ -579,9 +652,13 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		wingLGroup = wingLGroup,
 		wingRGroup = wingRGroup,
 		floatGroups = floatGroups,
+		sigilGroup = sigilGroup,
+		boostRibbonGroups = boostRibbonGroups,
 		crystalParts = crystalParts,
 		wheelCoreParts = wheelCoreParts,
 		eyeParts = eyeParts,
+		meshPulseParts = meshPulseParts,
+		meshWheelCoreParts = meshWheelCoreParts,
 		sigilOuter = sigilOuter,
 		sigilInner = sigilInner,
 		idleMotes = idleMotes,
@@ -607,6 +684,9 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		steerAngle = 0,
 		haloAngle = 0,
 		vortexAngle = 0,
+		sigilAngle = 0,
+		sigilAlpha = 0,
+		ribbonAlpha = 0,
 		wingFlare = 0,
 		smoothSpeed = 0,
 		prevSpeed = 0,
@@ -657,7 +737,7 @@ function PrimordialVehicleController.TriggerBoostVisual(subject: Instance, durat
 
 	local rootPart = h.model.PrimaryPart
 	if rootPart then
-		local baseCF = rootPart.CFrame * CFrame.new(0, -1.25 * h.scale, 0)
+		local baseCF = h.model:GetPivot()
 		spawnBoostShockwave(baseCF, h.scale)
 	end
 	if h.boostBurst then
@@ -854,11 +934,12 @@ function PrimordialVehicleController.StepHandle(
 	-- Chassis body CFrame with subtle spring suspension (wheels remain planted flush on ground!)
 	local chassisBodyCF = groundBaseCF * CFrame.new(0, h.smoothHeave + spawnLift, 0) * CFrame.Angles(h.smoothPitch, 0, h.smoothRoll)
 
-	-- 4. HALO ROTATION, INDEPENDENT VORTEX COUNTER-ROTATION & DYNAMIC REAR WINGS
+	-- 4. HALO ROTATION, INDEPENDENT VORTEX COUNTER-ROTATION, SIGIL ORBIT & DYNAMIC REAR WINGS
 	local haloSpeed = 0.55 + speedNorm * 2.6 + (if isBoosting then 2.6 else 0)
 	local vortexSpeed = 1.25 + speedNorm * 4.4 + (if isBoosting then 3.8 else 0)
 	h.haloAngle = (h.haloAngle + dt * haloSpeed) % (math.pi * 2)
 	h.vortexAngle = (h.vortexAngle + dt * vortexSpeed) % (math.pi * 2)
+	h.sigilAngle = (h.sigilAngle + dt * (0.55 + speedNorm * 0.45)) % (math.pi * 2)
 
 	local isHighSpeed = (h.smoothSpeed >= h.highSpeedThreshold) or isBoosting
 	local isDriving = (h.smoothSpeed >= 3.0) or isBoosting
@@ -872,7 +953,31 @@ function PrimordialVehicleController.StepHandle(
 	end
 	h.wingFlare += (targetWing - h.wingFlare) * math.min(1, dt * 6)
 
-	-- 5. SINGLE-CALL BulkMoveTo ACROSS ALL ~115 PARTS (Zero physics jitter, blazing fast!)
+	local targetSigilAlpha = 0
+	if not isHighSpeed and not isMidLOD then
+		if not isDriving then
+			targetSigilAlpha = if lowVFXMode then 0.55 else 0.94
+		elseif not lowVFXMode then
+			targetSigilAlpha = 0.24
+		end
+	end
+	targetSigilAlpha *= h.spawnAlpha
+	h.sigilAlpha += (targetSigilAlpha - h.sigilAlpha) * math.min(1, dt * 7)
+
+	local targetRibbonAlpha = 0
+	if not (lowVFXMode and isMidLOD) then
+		if isBoosting then
+			targetRibbonAlpha = 1.0
+		elseif isHighSpeed then
+			targetRibbonAlpha = 0.78
+		elseif isDriving then
+			targetRibbonAlpha = math.clamp(0.22 + speedNorm * 0.32, 0.18, 0.55)
+		end
+	end
+	targetRibbonAlpha *= h.spawnAlpha
+	h.ribbonAlpha += (targetRibbonAlpha - h.ribbonAlpha) * math.min(1, dt * 8)
+
+	-- 5. SINGLE-CALL BulkMoveTo ACROSS ALL VEHICLE PARTS (Zero physics jitter, blazing fast!)
 	local idx = 0
 	local targetCFs = h.targetCFrames
 
@@ -913,16 +1018,45 @@ function PrimordialVehicleController.StepHandle(
 		writeGroup(fg, chassisBodyCF * fg.restCF * CFrame.new(0, bobY, 0) * CFrame.Angles(0, spinY, 0))
 	end
 
+	-- 3D Sculpted Ground Magic Circle (planted flush on road, rotates in Idle, fades smoothly at speed)
+	if h.sigilGroup then
+		writeGroup(h.sigilGroup, groundBaseCF * CFrame.new(0, 0.03 * h.scale, 0) * h.sigilGroup.restCF * CFrame.Angles(0, h.sigilAngle, 0))
+		local sigilTr = if h.sigilAlpha < 0.02 then 1 else math.clamp(1 - h.sigilAlpha, 0.04, 1)
+		for _, e in ipairs(h.sigilGroup.entries) do
+			if e.baseTransparency < 0.99 then
+				e.part.Transparency = sigilTr
+			end
+		end
+	end
+
+	-- 3D Sculpted Rear Boost Energy Ribbons (hidden in Idle, stream out dynamically in Driving/High-Speed/Boost)
+	for _, rg in ipairs(h.boostRibbonGroups) do
+		local rIdx = rg.ribbonIndex or 1
+		local shimmer = 0.88 + 0.12 * math.sin(now * 18 + rIdx * 1.15)
+		local vis = h.ribbonAlpha * shimmer
+		local retractZ = -(1 - h.ribbonAlpha) * 2.0 * h.scale
+		local waveZ = if h.ribbonAlpha > 0.05 then math.sin(now * 15 + rIdx * 0.9) * (0.16 * h.scale * h.ribbonAlpha) else 0
+		writeGroup(rg, chassisBodyCF * rg.restCF * CFrame.new(0, 0, retractZ + waveZ))
+		local ribTr = if vis < 0.02 then 1 else math.clamp(1 - vis, 0.02, 1)
+		for _, e in ipairs(rg.entries) do
+			if e.baseTransparency < 0.99 then
+				e.part.Transparency = ribTr
+			end
+		end
+	end
+
 	-- Articulated Rear Wings (mechanically flare outward & lift slightly at high speed / acceleration)
 	if h.wingLGroup then
-		local flareAng = math.rad(14 * h.wingFlare)
-		local sweepAng = math.rad(8 * h.wingFlare)
-		writeGroup(h.wingLGroup, chassisBodyCF * h.wingLGroup.restCF * CFrame.Angles(sweepAng, flareAng, flareAng * 0.7))
+		local rotCF = if h.wingHingeBlenderZ
+			then CFrame.Angles(math.rad(4 * h.wingFlare), math.rad(7 * h.wingFlare), 0.26 * h.wingFlare)
+			else CFrame.Angles(math.rad(8 * h.wingFlare), math.rad(14 * h.wingFlare), math.rad(14 * h.wingFlare) * 0.7)
+		writeGroup(h.wingLGroup, chassisBodyCF * h.wingLGroup.restCF * rotCF)
 	end
 	if h.wingRGroup then
-		local flareAng = math.rad(14 * h.wingFlare)
-		local sweepAng = math.rad(8 * h.wingFlare)
-		writeGroup(h.wingRGroup, chassisBodyCF * h.wingRGroup.restCF * CFrame.Angles(sweepAng, -flareAng, -flareAng * 0.7))
+		local rotCF = if h.wingHingeBlenderZ
+			then CFrame.Angles(math.rad(4 * h.wingFlare), -math.rad(7 * h.wingFlare), -0.26 * h.wingFlare)
+			else CFrame.Angles(math.rad(8 * h.wingFlare), -math.rad(14 * h.wingFlare), -math.rad(14 * h.wingFlare) * 0.7)
+		writeGroup(h.wingRGroup, chassisBodyCF * h.wingRGroup.restCF * rotCF)
 	end
 
 	-- Chassis + rigid body armor + dragon head + seat
@@ -955,6 +1089,21 @@ function PrimordialVehicleController.StepHandle(
 	for _, p in ipairs(h.eyeParts) do
 		if p.Name:find("Core", 1, true) == nil then
 			p.Color = eyeCol
+		end
+	end
+
+	-- Vertex-color-preserving Neon pulse for Blender MeshParts (tints gently around pure white!)
+	if #h.meshPulseParts > 0 then
+		local tintT = math.clamp(0.25 + pulseWave * 0.55 + accelGlow * 0.35, 0, 1)
+		local meshPulseCol = Color3.fromRGB(218, 194, 255):Lerp(Color3.new(1, 1, 1), tintT)
+		for _, p in ipairs(h.meshPulseParts) do
+			p.Color = meshPulseCol
+		end
+	end
+	if #h.meshWheelCoreParts > 0 then
+		local meshWheelCol = Color3.fromRGB(205, 182, 255):Lerp(Color3.new(1, 1, 1), wheelGlowT)
+		for _, p in ipairs(h.meshWheelCoreParts) do
+			p.Color = meshWheelCol
 		end
 	end
 

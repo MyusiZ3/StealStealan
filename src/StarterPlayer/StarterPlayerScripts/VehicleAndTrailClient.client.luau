@@ -474,7 +474,8 @@ local function syncRemoteVehicle(p: Player)
 	local initPos = Vector3.new(root.Position.X, estGroundY - botRel, root.Position.Z)
 	local initCF = CFrame.lookAt(initPos, initPos + flatLook)
 	if isPrim then
-		initCF = initCF * CFrame.new(0, 0, -0.45)
+		local seatOffsetZ = tonumber(m:GetAttribute("SeatOffsetZ")) or -0.45
+		initCF = initCF * CFrame.new(0, 0, seatOffsetZ)
 		PrimordialVehicleController.Register(p, m, initCF)
 	else
 		m:PivotTo(initCF)
@@ -785,7 +786,7 @@ local function rebuildHeldVisual()
 		attachModelToRightHand(m, CFrame.new(0, 0.42, -0.55))
 	elseif hType == "Vehicle" then
 		local vehId = tostring(localPlayer:GetAttribute("HeldItemId") or equippedVehicleId)
-		local m = AnimalVisualBuilder.BuildVehicleModel(findVehicleDef(vehId), 0.30)
+		local m = AnimalVisualBuilder.BuildVehicleModel(findVehicleDef(vehId), 0.30, { forViewport = true })
 		attachModelToRightHand(m, CFrame.new(0, 0.52, -0.45) * CFrame.Angles(0, math.rad(110), 0))
 	elseif hType == "Lasso" then
 		local lassoId = tostring(localPlayer:GetAttribute("HeldItemId") or equippedLassoId)
@@ -851,13 +852,14 @@ local function buildVehicleVisual(): Model
 		local char = localPlayer.Character
 		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local seatOffsetZ = tonumber(m:GetAttribute("SeatOffsetZ")) or -0.45
 		local initCF = CFrame.new(0, 0, 0)
 		if root and root:IsA("BasePart") then
 			local flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 			flatLook = if flatLook.Magnitude > 0.05 then flatLook.Unit else Vector3.new(0, 0, -1)
 			local estY = root.Position.Y - ((if hum then hum.HipHeight else defaultHipHeight) + root.Size.Y * 0.5)
 			local basePos = Vector3.new(root.Position.X, estY, root.Position.Z)
-			initCF = CFrame.lookAt(basePos, basePos + flatLook) * CFrame.new(0, 0, -0.45)
+			initCF = CFrame.lookAt(basePos, basePos + flatLook) * CFrame.new(0, 0, seatOffsetZ)
 		end
 		PrimordialVehicleController.Register(localPlayer, m, initCF)
 	end
@@ -957,13 +959,17 @@ local function setRidingVehicle(state: boolean)
 		clearHeldVisual()
 		local def = findVehicleDef(equippedVehicleId)
 		local isPrim = isPrimordialVehicleDef(def)
-		if hum then
-			hum.HipHeight = if isPrim
-				then (if hum.RigType == Enum.HumanoidRigType.R6 then 0.55 else defaultHipHeight + 0.06)
-				else (defaultHipHeight + 0.35)
-		end
 		setSitAnimation(true)
 		activeVehicleModel = buildVehicleVisual()
+		if hum then
+			if isPrim then
+				local r6Hip = if activeVehicleModel then (tonumber(activeVehicleModel:GetAttribute("SeatHipR6")) or 0.55) else 0.55
+				local r15Bonus = if activeVehicleModel then (tonumber(activeVehicleModel:GetAttribute("SeatHipBonusR15")) or 0.06) else 0.06
+				hum.HipHeight = if hum.RigType == Enum.HumanoidRigType.R6 then r6Hip else (defaultHipHeight + r15Bonus)
+			else
+				hum.HipHeight = defaultHipHeight + 0.35
+			end
+		end
 	elseif wasRiding and tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") == "" then
 		restoreStandingState()
 		rebuildHeldVisual()
@@ -1347,7 +1353,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if isRidingVehicle and activeVehicleModel then
 		-- Multi-point ground raycast keeps all 4 tires planted 0.00 studs flush on roads, curbs & terrain!
-		local groundY, flatLook = resolveGroundAndLook(if activeVehicleIsPrimordial then 2.4 else 1.5)
+		local groundY, flatLook = resolveGroundAndLook(if activeVehicleIsPrimordial then 3.2 else 1.5)
 		local wheelGroundPos = Vector3.new(root.Position.X, groundY - vehicleBotRel, root.Position.Z)
 		local baseCF = CFrame.lookAt(wheelGroundPos, wheelGroundPos + flatLook)
 		if activeVehicleIsPrimordial then
@@ -1356,7 +1362,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 				local vel = root.AssemblyLinearVelocity
 				local horizVel = Vector3.new(vel.X, 0, vel.Z)
 				local moveDir = if hum then hum.MoveDirection else Vector3.zero
-				PrimordialVehicleController.StepHandle(primHandle, dt, baseCF * CFrame.new(0, 0, -0.45), horizVel, moveDir, activeCamPos)
+				local seatOffsetZ = tonumber(activeVehicleModel:GetAttribute("SeatOffsetZ")) or -0.45
+				PrimordialVehicleController.StepHandle(primHandle, dt, baseCF * CFrame.new(0, 0, seatOffsetZ), horizVel, moveDir, activeCamPos)
 			end
 		else
 			activeVehicleModel:PivotTo(baseCF)
@@ -1393,7 +1400,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local rHandle = PrimordialVehicleController.GetHandle(rp)
 			if rHandle then
 				local rVel = rRoot.AssemblyLinearVelocity
-				PrimordialVehicleController.StepHandle(rHandle, dt, rBaseCF * CFrame.new(0, 0, -0.45), Vector3.new(rVel.X, 0, rVel.Z), Vector3.zero, activeCamPos)
+				local rSeatZ = tonumber(rv.model:GetAttribute("SeatOffsetZ")) or -0.45
+				PrimordialVehicleController.StepHandle(rHandle, dt, rBaseCF * CFrame.new(0, 0, rSeatZ), Vector3.new(rVel.X, 0, rVel.Z), Vector3.zero, activeCamPos)
 			end
 		else
 			rv.model:PivotTo(rBaseCF)

@@ -72,6 +72,19 @@ TrainingSystem.Init()
 FuseMergeSystem.Init()
 DataService.StartAutoSaveLoop()
 
+-- Prebuild & replicate the Blender-sculpted Primordial Void Dragon template once on the server
+task.spawn(function()
+	local modules = ReplicatedStorage:FindFirstChild("Modules")
+	local dbFolder = if modules then modules:FindFirstChild("DragonBlender") else nil
+	local builderMod = if dbFolder then dbFolder:FindFirstChild("BlenderDragonBuilder") else nil
+	if builderMod and builderMod:IsA("ModuleScript") then
+		local ok, builder = pcall(require, builderMod)
+		if ok and type(builder) == "table" and type((builder :: any).PrebuildServerTemplate) == "function" then
+			(builder :: any).PrebuildServerTemplate()
+		end
+	end
+end)
+
 -- Player Lifecycle
 local function onPlayerAdded(player: Player)
 	if sessionStartTimes[player.UserId] then
