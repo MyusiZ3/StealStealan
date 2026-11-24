@@ -425,9 +425,11 @@ local function buildRawTemplate(): Model
 	return root
 end
 
--- Server-side startup (or Studio Edit-mode bake): builds once and replicates to all clients via ReplicatedStorage.Prefabs
+-- Server-side live-session startup prebuild: builds fresh session-scoped DataModelContent once and replicates to all clients via ReplicatedStorage.Prefabs.
+-- Note: CreateDataModelContentAsync produces session-scoped Opaque content that does NOT persist from Edit mode into Play mode,
+-- so we always destroy any stale template and rebuild fresh on the live Server!
 function BlenderDragonBuilder.PrebuildServerTemplate(): Model?
-	if RunService:IsRunning() and not RunService:IsServer() then
+	if not (RunService:IsRunning() and RunService:IsServer()) then
 		return nil
 	end
 	local prefabs = ReplicatedStorage:FindFirstChild("Prefabs")
@@ -438,13 +440,17 @@ function BlenderDragonBuilder.PrebuildServerTemplate(): Model?
 	end
 
 	local existing = prefabs:FindFirstChild(TEMPLATE_NAME)
-	if existing and existing:IsA("Model") then
-		ReplicatedStorage:SetAttribute("PrimordialBlenderReady", true)
-		return existing
+	if existing then
+		if existing:IsA("Model") and existing:GetAttribute("BuiltInLiveSession") == true then
+			ReplicatedStorage:SetAttribute("PrimordialBlenderReady", true)
+			return existing
+		end
+		existing:Destroy()
 	end
 
 	local ok, result = pcall(buildRawTemplate)
 	if ok and typeof(result) == "Instance" and result:IsA("Model") then
+		result:SetAttribute("BuiltInLiveSession", true)
 		result.Parent = prefabs
 		localCachedTemplate = result
 		ReplicatedStorage:SetAttribute("PrimordialBlenderReady", true)
@@ -456,23 +462,30 @@ function BlenderDragonBuilder.PrebuildServerTemplate(): Model?
 	end
 end
 
-local function getOrBuildTemplate(): Model?
-	-- 1. Fast path: server-replicated master template in ReplicatedStorage.Prefabs (< 1ms clone!)
+local function findLiveReplicatedTemplate(): Model?
 	local prefabs = ReplicatedStorage:FindFirstChild("Prefabs")
 	local replicated = if prefabs then prefabs:FindFirstChild(TEMPLATE_NAME) else nil
-	if replicated and replicated:IsA("Model") then
+	if replicated and replicated:IsA("Model") and replicated:GetAttribute("BuiltInLiveSession") == true then
 		return replicated
 	end
+	return nil
+end
 
-	-- 2. On live client, wait briefly if the server is still finishing startup prebuild
+local function getOrBuildTemplate(): Model?
+	-- 1. Fast path: live-session server-replicated master template in ReplicatedStorage.Prefabs (< 3ms clone!)
+	local liveTpl = findLiveReplicatedTemplate()
+	if liveTpl then
+		return liveTpl
+	end
+
+	-- 2. On live client, wait cleanly while the server finishes its startup prebuild
 	if RunService:IsRunning() and RunService:IsClient() then
 		local readyAttr = ReplicatedStorage:GetAttribute("PrimordialBlenderReady")
 		if readyAttr == nil then
-			local deadline = os.clock() + 4.0
+			local deadline = os.clock() + 6.0
 			while os.clock() < deadline do
-				local p = ReplicatedStorage:FindFirstChild("Prefabs")
-				local r = if p then p:FindFirstChild(TEMPLATE_NAME) else nil
-				if r and r:IsA("Model") then
+				local r = findLiveReplicatedTemplate()
+				if r then
 					return r
 				end
 				if ReplicatedStorage:GetAttribute("PrimordialBlenderReady") ~= nil then
@@ -480,9 +493,8 @@ local function getOrBuildTemplate(): Model?
 				end
 				task.wait(0.05)
 			end
-			local p2 = ReplicatedStorage:FindFirstChild("Prefabs")
-			local r2 = if p2 then p2:FindFirstChild(TEMPLATE_NAME) else nil
-			if r2 and r2:IsA("Model") then
+			local r2 = findLiveReplicatedTemplate()
+			if r2 then
 				return r2
 			end
 		end
