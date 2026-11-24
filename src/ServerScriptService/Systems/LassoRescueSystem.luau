@@ -703,9 +703,9 @@ function LassoRescueSystem.TryDeliverToPen(player: Player, bypassSafeZone: boole
 	playerTowedCrates[uid] = {}
 	syncPlayerTowAttributes(player)
 
-	-- Velocity / Anti-Teleport envelope check across EVERY carried crate
+	-- Velocity / Anti-Teleport envelope check across EVERY carried crate (accounts for Primordial Void Boost)
 	local profile = DataService.GetProfile(player)
-	local maxAllowedSpeed = GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED * GameConfig.SPEED.ANTI_TELEPORT_TOLERANCE
+	local maxAllowedSpeed = (GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED + 50) * GameConfig.SPEED.ANTI_TELEPORT_TOLERANCE
 	if player:GetAttribute("AdminSuperSpeed") then
 		maxAllowedSpeed = 99999
 	end

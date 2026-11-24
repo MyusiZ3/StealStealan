@@ -62,12 +62,20 @@ local GameConfig = {
 		MAX_Z = 3750,
 	},
 
-	-- Movement & Anti-Cheat
+	-- Movement & Anti-Cheat (Biome Speed Ratio + Tiered WalkSpeed Caps)
 	SPEED = {
 		BASE_WALK_SPEED = 18,
 		SLOW_MODE_MULTIPLIER = 0.40,
-		STAT_TO_WALKSPEED_LOG_SCALE = 9.5,
-		MAX_EFFECTIVE_WALKSPEED = 240,
+		STAT_TO_WALKSPEED_LOG_SCALE = 13.5,
+		MAX_EFFECTIVE_WALKSPEED = 300,
+		FOOT_CAP_RATIO = 0.52, -- On-foot ceiling (~156 at 300 master cap)
+		PET_CAP_MIN_RATIO = 0.55, -- Common Pet ceiling (~165)
+		PET_CAP_MAX_RATIO = 0.90, -- Primordial Pet ceiling (~270)
+		VEHICLE_TIER_CAP_RATIOS = { 0.56, 0.62, 0.68, 0.75, 0.82, 0.90, 1.00 }, -- Tier 1..7 (168..300)
+		BIOME_DRAG_STRENGTH = 0.42, -- Speed resistance per log10 decade below biome recommendedSpeed
+		BIOME_DRAG_MIN_MULT = 0.36, -- Minimum speed floor when far below recommendedSpeed
+		BIOME_OVERDRIVE_PER_DECADE = 0.045, -- Smooth speed bonus per decade above recommendedSpeed
+		BIOME_OVERDRIVE_MAX = 0.18, -- Max +18% overdrive in mastered biomes
 		USE_CHASE_RATIO_CAP = false,
 		GUARD_CHASE_RATIO = 0.72,
 		BOSS_CHASE_RATIO = 0.80,
@@ -467,16 +475,57 @@ function GameConfig.ComputeMergeForecast(
 	return boostedSize, crateScale, list, meta
 end
 
+-- Biome Speed Ratio multiplier (Steal-an-Egg style power-vs-biome resistance):
+-- Under-leveled players feel real Zone Drag (motivating Speed/Trail/Vehicle upgrades),
+-- while matching/exceeding recommendedSpeed unlocks full speed + smooth Overdrive!
+function GameConfig.ComputeBiomeSpeedFactor(effectiveSpeedStat: number, recommendedSpeed: number): number
+	local rec = math.max(1, recommendedSpeed)
+	local eff = math.max(0, effectiveSpeedStat)
+	if eff <= 0 then
+		return GameConfig.SPEED.BIOME_DRAG_MIN_MULT or 0.36
+	end
+	local ratio = eff / rec
+	if ratio < 1.0 then
+		local decadesBelow = -math.log10(math.max(1e-6, ratio))
+		local strength = GameConfig.SPEED.BIOME_DRAG_STRENGTH or 0.42
+		local minMult = GameConfig.SPEED.BIOME_DRAG_MIN_MULT or 0.36
+		return math.clamp(1.0 / (1.0 + decadesBelow * strength), minMult, 1.0)
+	elseif ratio > 1.0 then
+		local decadesAbove = math.log10(ratio)
+		local perDec = GameConfig.SPEED.BIOME_OVERDRIVE_PER_DECADE or 0.045
+		local maxBonus = GameConfig.SPEED.BIOME_OVERDRIVE_MAX or 0.18
+		return 1.0 + math.min(maxBonus, decadesAbove * perDec)
+	end
+	return 1.0
+end
+
+-- Tiered WalkSpeed ceiling so higher Vehicles & Pet Mounts genuinely unlock faster top speeds
+function GameConfig.ComputeTierWalkSpeedCap(mode: "Foot" | "Pet" | "Vehicle", tierOrRarityIdx: number?): number
+	local masterCap = GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED
+	if mode == "Vehicle" then
+		local ratios = GameConfig.SPEED.VEHICLE_TIER_CAP_RATIOS
+		local idx = math.clamp(math.floor(tierOrRarityIdx or 1), 1, #ratios)
+		return math.max(40, math.floor(masterCap * ratios[idx] + 0.5))
+	elseif mode == "Pet" then
+		local rarityIdx = math.clamp(math.floor(tierOrRarityIdx or 1), 1, #GameConfig.RARITY_ORDER)
+		local minR = GameConfig.SPEED.PET_CAP_MIN_RATIO or 0.55
+		local maxR = GameConfig.SPEED.PET_CAP_MAX_RATIO or 0.90
+		local frac = (rarityIdx - 1) / math.max(1, #GameConfig.RARITY_ORDER - 1)
+		return math.max(40, math.floor(masterCap * (minR + (maxR - minR) * frac) + 0.5))
+	end
+	local footR = GameConfig.SPEED.FOOT_CAP_RATIO or 0.52
+	return math.max(36, math.floor(masterCap * footR + 0.5))
+end
+
 -- Canonical WalkSpeed curve shared by TrainingSystem (Player) & PoacherAISystem (Biome Guards/Bosses)
--- Ensures a player at a biome's recommendedSpeed reliably outruns Guards (0.72x) & Boss (0.80x),
--- and higher EffectiveSpeedStat (Trillion/Qa) scales dramatically faster.
 function GameConfig.ComputeStatWalkSpeed(effectiveSpeedStat: number, speedPenalty: number?): number
 	local statBonus = if effectiveSpeedStat > 0
 		then math.log10(1 + effectiveSpeedStat) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
 		else 0
 	local raw = GameConfig.SPEED.BASE_WALK_SPEED + statBonus
 	local pen = math.clamp(speedPenalty or 0, 0, 0.8)
-	return math.clamp(raw * (1 - pen), 6, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED)
+	local footCap = GameConfig.ComputeTierWalkSpeedCap("Foot", 1)
+	return math.clamp(raw * (1 - pen), 6, math.max(footCap, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED * 0.75))
 end
 
 return GameConfig

@@ -55,22 +55,24 @@ local function getVehicleDef(vehicleId: string)
 	return VehicleConfig[1]
 end
 
-local function getMountedPetStats(player: Player, profile: any): (boolean, number, number)
+local function getMountedPetStats(player: Player, profile: any): (boolean, number, number, number)
 	if player:GetAttribute("IsRidingVehicle") == true then
-		return false, 1.0, 0
+		return false, 1.0, 0, 1
 	end
 	local uid = tostring(player:GetAttribute("MountedAnimalUid") or "")
 	if uid == "" then
-		return false, 1.0, 0
+		return false, 1.0, 0, 1
 	end
 	local animal = if profile and profile.inventoryAnimals then profile.inventoryAnimals[uid] else nil
 	if animal then
 		local mult, bonus = AnimalConfig.ComputeMountSpeedStats(animal.speciesId, animal.sizeRatio, animal.mutation)
-		return true, mult, bonus
+		local spec = AnimalConfig.GetById(animal.speciesId)
+		local rarityIdx = if spec then GameConfig.GetRarityTier(spec.rarity) else 1
+		return true, mult, bonus, rarityIdx
 	end
 	-- Anti-dupe ghost mount cleanup: never fall back to stale attributes when pet was sold/merged
 	DataService.ForceDismountIfMatches(player, uid)
-	return false, 1.0, 0
+	return false, 1.0, 0, 1
 end
 
 local function computeBaseAndTotalMultiplier(player: Player, profile: any): (number, number, number, number, number, number, number)
@@ -139,36 +141,60 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	local _, _, _, trailMult, _, _, effectiveRunMult = computeBaseAndTotalMultiplier(player, profile)
 	local vehicleDef = getVehicleDef(profile.equippedVehicle)
 	local ridingVehicle = player:GetAttribute("IsRidingVehicle") == true
-	local ridingPet, _, mountWalkBonus = getMountedPetStats(player, profile)
+	local ridingPet, _, mountWalkBonus, mountRarityIdx = getMountedPetStats(player, profile)
 	local effectiveSpeedStat = profile.speedStat * effectiveRunMult
+
+	-- Steeper log10 stat curve + scaled ride bonuses so higher Speed & higher Vehicle/Pet tiers feel distinctly faster!
 	local statBonus = if effectiveSpeedStat > 0
 		then math.log10(1 + effectiveSpeedStat) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
 		else 0
-	local trailWalkBonus = if trailMult > 1 then math.log10(trailMult) * 14 else 0
-	local vehicleBonus = if ridingVehicle then vehicleDef.baseSpeedBonus else 0
+	local trailWalkBonus = if trailMult > 1 then math.log10(trailMult) * 5.0 else 0
+	local vehicleBonus = if ridingVehicle then (vehicleDef.baseSpeedBonus * 0.35) else 0
 	local boostUntil = tonumber(player:GetAttribute("VehicleBoostUntil")) or 0
 	local isBoosting = ridingVehicle and (vehicleDef.boostSpeedBonus ~= nil) and (os.clock() < boostUntil)
 	local boostBonus = if isBoosting then (vehicleDef.boostSpeedBonus or 0) else 0
-	local mountBonus = if ridingPet then mountWalkBonus else 0
+	local mountBonus = if ridingPet then (mountWalkBonus * 0.45) else 0
 	local total = GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus + boostBonus
 
-	-- Apply biome terrain penalty BEFORE max speed cap so high-tier players (Trillion/Qa) still feel fast!
-	if zPos > GameConfig.WORLD.SAFE_ZONE_Z_MAX and not (ridingVehicle and vehicleDef.ignoresTerrainPenalty) then
+	-- Biome Speed Ratio (Zone Drag if below recommendedSpeed, smooth Overdrive if above) + Terrain Penalty
+	local biomeFactor = 1.0
+	if zPos > GameConfig.WORLD.SAFE_ZONE_Z_MAX then
 		for _, biome in ipairs(BiomeConfig) do
 			if zPos >= biome.zStart and zPos <= biome.zEnd then
-				total *= (1 - biome.speedPenalty)
+				biomeFactor = GameConfig.ComputeBiomeSpeedFactor(effectiveSpeedStat, biome.recommendedSpeed)
+				total *= biomeFactor
+				if not (ridingVehicle and vehicleDef.ignoresTerrainPenalty) then
+					total *= (1 - biome.speedPenalty)
+				end
 				break
 			end
 		end
 	end
 
-	local maxCap = GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED + boostBonus
+	-- Tiered WalkSpeed ceiling: Foot (~156) < Pet Mount (165..270) < Vehicle Tier 1..7 (168..300) + Void Boost (+38)
+	local tierCap = if ridingVehicle
+		then GameConfig.ComputeTierWalkSpeedCap("Vehicle", vehicleDef.tier)
+		elseif ridingPet then GameConfig.ComputeTierWalkSpeedCap("Pet", mountRarityIdx)
+		else GameConfig.ComputeTierWalkSpeedCap("Foot", 1)
+	local maxCap = tierCap + boostBonus
 	total = math.min(maxCap, total)
 
 	if player:GetAttribute("AdminSuperSpeed") == true then
 		total = math.max(total, 180)
 	end
-	return math.max(6, total)
+	local finalSpd = math.max(6, total)
+
+	-- Replicate rounded WalkSpeed & BiomeSpeedFactor only when changed (for crisp HUD feedback, zero spam)
+	local roundedWs = math.floor(finalSpd + 0.5)
+	if player:GetAttribute("ActualWalkSpeed") ~= roundedWs then
+		player:SetAttribute("ActualWalkSpeed", roundedWs)
+	end
+	local roundedFactor = math.floor(biomeFactor * 100 + 0.5) / 100
+	if player:GetAttribute("BiomeSpeedFactor") ~= roundedFactor then
+		player:SetAttribute("BiomeSpeedFactor", roundedFactor)
+	end
+
+	return finalSpd
 end
 
 local lastVehicleBoostAt: { [number]: number } = {}

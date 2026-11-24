@@ -7799,6 +7799,8 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		or attrName == "MountSpeedMult"
 		or attrName == "MountedAnimalSpeedMult"
 		or attrName == "ActiveRideMode"
+		or attrName == "ActualWalkSpeed"
+		or attrName == "BiomeSpeedFactor"
 		or attrName == "EquippedTrail"
 		or attrName == "CashMult"
 		or attrName == "IncomePerSec"
@@ -8105,10 +8107,19 @@ refreshSpeedAndCashDisplay = function()
 
 	currentSpeedMult = effectiveMult
 	local isSlowModeOn = (localPlayer:GetAttribute("SlowMode") == true)
+	local biomeFactor = tonumber(localPlayer:GetAttribute("BiomeSpeedFactor")) or 1.0
+	local actualWs = tonumber(localPlayer:GetAttribute("ActualWalkSpeed"))
 	speedValLbl.Text = FormatUtil.Number(displayedSpeed)
 	if isSlowModeOn then
 		speedMultLbl.Text = "(SLOW x1)"
 		speedMultLbl.TextColor3 = Color3.fromRGB(255, 196, 72)
+	elseif biomeFactor < 0.96 then
+		local dragPct = math.max(1, math.round((1 - biomeFactor) * 100))
+		speedMultLbl.Text = string.format("(x%s • -%d%% Drag)", FormatUtil.Multiplier(effectiveMult), dragPct)
+		speedMultLbl.TextColor3 = Color3.fromRGB(255, 134, 92)
+	elseif actualWs then
+		speedMultLbl.Text = string.format("(x%s • %d WS)", FormatUtil.Multiplier(effectiveMult), actualWs)
+		speedMultLbl.TextColor3 = Color3.fromRGB(96, 248, 108)
 	else
 		speedMultLbl.Text = "(x" .. FormatUtil.Multiplier(effectiveMult) .. ")"
 		speedMultLbl.TextColor3 = Color3.fromRGB(96, 248, 108)
@@ -8782,8 +8793,13 @@ do
 						biomeTitleLbl.Text = string.format("%s %s", disp.title, disp.emoji)
 						biomeTitleLbl.TextColor3 = foundBiome.accentColor:Lerp(Color3.new(1, 1, 1), 0.55)
 						local curEffSpd = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat")) or (if profile then profile.speedStat else 0)
+						local zFactor = GameConfig.ComputeBiomeSpeedFactor(curEffSpd, foundBiome.recommendedSpeed)
 						local recColorHex = if curEffSpd >= foundBiome.recommendedSpeed then "#58F287" else "#FF7868"
-						biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"%s\">%s Speed</font>", recColorHex, FormatUtil.Number(foundBiome.recommendedSpeed))
+						local statusTag = if zFactor < 0.96
+							then string.format(" • <font color=\"#FF8A65\">Zone Drag -%d%%</font>", math.max(1, math.round((1 - zFactor) * 100)))
+							elseif zFactor > 1.02 then string.format(" • <font color=\"#58F287\">+%d%% Overdrive</font>", math.round((zFactor - 1) * 100))
+							else " • <font color=\"#58F287\">Full Speed</font>"
+						biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"%s\">%s Speed</font>%s", recColorHex, FormatUtil.Number(foundBiome.recommendedSpeed), statusTag)
 						biomeBanner.Visible = true
 					elseif os.clock() >= biomeBannerExpiresAt then
 						biomeBanner.Visible = false

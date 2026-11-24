@@ -448,7 +448,7 @@ end
 local function computeLivePreview()
 	local baseW = math.clamp(parseDecimal(globalBoxes.baseWalkSpeed.Text, GameConfig.SPEED.BASE_WALK_SPEED), 10, 60)
 	local logSc = math.clamp(parseDecimal(globalBoxes.logScale.Text, GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE), 2, 25)
-	local maxW = math.clamp(parseDecimal(globalBoxes.maxWalkSpeed.Text, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 60, 400)
+	local maxW = math.clamp(parseDecimal(globalBoxes.maxWalkSpeed.Text, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 60, 450)
 	local gRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.50)
 	local bRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.60)
 
@@ -522,7 +522,7 @@ do
 
 	globalBoxes.baseWalkSpeed = mkField(row1, "Base Walk (10-60)", tostring(GameConfig.SPEED.BASE_WALK_SPEED), 0.333, false, computeLivePreview)
 	globalBoxes.logScale = mkField(row1, "Log10 Scale (2-25)", tostring(GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE), 0.333, false, computeLivePreview)
-	globalBoxes.maxWalkSpeed = mkField(row1, "Max Walk (60-400)", tostring(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 0.333, false, computeLivePreview)
+	globalBoxes.maxWalkSpeed = mkField(row1, "Master Cap (60-450)", tostring(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 0.333, false, computeLivePreview)
 
 	local row2 = Instance.new("Frame")
 	row2.Size = UDim2.new(1, 0, 0, 46)

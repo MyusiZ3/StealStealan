@@ -113,7 +113,7 @@ local function sanitizeSnapshot(raw: any, actorName: string): OwnerBalanceSnapsh
 	local out: OwnerBalanceSnapshot = {
 		baseWalkSpeed = math.floor(clampFinite(src.baseWalkSpeed, 10, 60, currentSnapshot.baseWalkSpeed) * 10 + 0.5) / 10,
 		logScale = math.floor(clampFinite(src.logScale, 2.0, 25.0, currentSnapshot.logScale) * 100 + 0.5) / 100,
-		maxWalkSpeed = math.floor(clampFinite(src.maxWalkSpeed, 60, 400, currentSnapshot.maxWalkSpeed) + 0.5),
+		maxWalkSpeed = math.floor(clampFinite(src.maxWalkSpeed, 60, 450, currentSnapshot.maxWalkSpeed) + 0.5),
 		useChaseRatioCap = useCap,
 		guardChaseRatio = math.floor(clampFinite(src.guardChaseRatio, 0.25, 1.50, currentSnapshot.guardChaseRatio) * 100 + 0.5) / 100,
 		bossChaseRatio = math.floor(clampFinite(src.bossChaseRatio, 0.25, 1.60, currentSnapshot.bossChaseRatio) * 100 + 0.5) / 100,
