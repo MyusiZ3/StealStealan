@@ -48,6 +48,7 @@ local EVENT_NAMES = {
 	"BuyVehicle",
 	"EquipVehicle",
 	"SpawnVehicle",
+	"VehicleBoost",
 	"RequestRebirth",
 	"SetHeldItem",
 	-- Training

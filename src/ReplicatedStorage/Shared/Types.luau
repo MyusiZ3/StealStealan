@@ -245,6 +245,7 @@ export type TrailDefinition = {
 export type VehicleDefinition = {
 	id: string,
 	tier: number,
+	rarity: AnimalRarity?,
 	name: string,
 	cost: number,
 	baseSpeedBonus: number,
@@ -254,6 +255,10 @@ export type VehicleDefinition = {
 	shieldHits: number,
 	primaryColor: Color3,
 	accentColor: Color3,
+	modelStyle: string?,
+	boostCooldown: number?,
+	boostDuration: number?,
+	boostSpeedBonus: number?,
 	description: string,
 }
 

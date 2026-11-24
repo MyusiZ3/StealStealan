@@ -656,28 +656,33 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				local vRef = v
 				local eq = (profile.equippedVehicle == v.id)
 				local isRiding = (localPlayer:GetAttribute("IsRidingVehicle") == true)
+				local vRar = v.rarity or "Vehicle"
+				local vRarCol = if v.rarity then ((GameConfig.RARITY_COLORS :: any)[v.rarity] or v.primaryColor) else v.primaryColor
+				local isPrim = (v.rarity == "Primordial")
 				local desc: ItemDescriptor = {
 					key = "Vehicle:" .. v.id,
 					kind = "Vehicle",
 					uid = v.id,
-					sortTier = 0,
+					sortTier = if isPrim then 15 else 0,
 					sortIncome = v.speedMultiplier,
 					sortTime = 0,
-					rarity = if eq then "Equipped" else "Vehicle",
-					rarityCol = v.primaryColor,
-					searchKey = string.lower(v.name .. " vehicle mount"),
+					rarity = if eq then "Equipped" else vRar,
+					rarityCol = vRarCol,
+					searchKey = string.lower(v.name .. " " .. vRar .. " vehicle mount"),
 					locked = false,
 					inPen = eq and isRiding,
-					isMerged = false,
+					isMerged = isPrim,
 					isEquipped = eq,
 					tooltip = {
 						title = v.name,
-						rarity = if eq then "Equipped Vehicle" else "Owned Vehicle",
-						rarityCol = v.primaryColor,
+						rarity = if isPrim then "Primordial" elseif eq then "Equipped Vehicle" else (vRar .. " Vehicle"),
+						rarityCol = vRarCol,
 						stat1 = string.format("x%s Movement Speed", FormatUtil.Number(v.speedMultiplier)),
 						stat1Col = Color3.fromRGB(255, 212, 74),
 						stat2 = string.format("Tow Capacity: %d Crates • %d Shields", v.towCapacity, v.shieldHits),
-						stat3 = if eq then "Press [2] to Ride / Dismount" else "Click to Equip Vehicle",
+						stat3 = if eq
+							then (if v.boostDuration then "Press [2]/[V] Ride • [Shift] Void Boost" else "Press [2] to Ride / Dismount")
+							else "Click to Equip Vehicle",
 					},
 					builder = function()
 						return AnimalVisualBuilder.BuildVehicleModel(vRef, 1.0)

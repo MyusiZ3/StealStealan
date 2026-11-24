@@ -1,0 +1,1013 @@
+--!strict
+-- PrimordialVehicleController.luau
+-- Centralized, single-loop animation, wheel physics-sync, dynamic 4-state VFX,
+-- Boost shockwave/FOV, Spawn/Despawn summoning, sound, and LOD culling controller
+-- for the Primordial Void Dragon vehicle (supports both local driver & remote players).
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local PrimordialVehicleController = {}
+
+local C_VIOLET = Color3.fromRGB(132, 42, 235)
+local C_MAGENTA = Color3.fromRGB(242, 108, 255)
+local C_CORE_WHITE = Color3.fromRGB(255, 238, 255)
+
+local TEX_SIGIL_OUTER = "rbxassetid://16618677089"
+local TEX_SPARK_STAR = "rbxassetid://14032952906"
+
+type PartOffsetEntry = {
+	part: BasePart,
+	relCF: CFrame,
+	baseTransparency: number,
+}
+
+type AssemblyGroup = {
+	restCF: CFrame, -- relative to model ground pivot (Y=0)
+	entries: { PartOffsetEntry },
+	wheelSide: number?,
+	isFront: boolean?,
+	floatIndex: number?,
+}
+
+export type VehicleHandle = {
+	player: Player,
+	model: Model,
+	isLocal: boolean,
+	scale: number,
+	wheelRadius: number,
+	highSpeedThreshold: number,
+	-- Pre-baked BulkMoveTo buffers (single engine call per frame!)
+	allParts: { BasePart },
+	targetCFrames: { CFrame },
+	chassisGroup: AssemblyGroup,
+	wheels: { AssemblyGroup },
+	haloGroup: AssemblyGroup?,
+	vortexGroup: AssemblyGroup?,
+	wingLGroup: AssemblyGroup?,
+	wingRGroup: AssemblyGroup?,
+	floatGroups: { AssemblyGroup },
+	-- Dynamic visual color groups
+	crystalParts: { BasePart },
+	wheelCoreParts: { BasePart },
+	eyeParts: { BasePart },
+	-- VFX references
+	sigilOuter: ParticleEmitter?,
+	sigilInner: ParticleEmitter?,
+	idleMotes: ParticleEmitter?,
+	vortexSwirl: ParticleEmitter?,
+	haloOrbit: ParticleEmitter?,
+	mouthVfx: ParticleEmitter?,
+	driveSparks: ParticleEmitter?,
+	speedStreaks: ParticleEmitter?,
+	chassisFlow: ParticleEmitter?,
+	boostBurst: ParticleEmitter?,
+	wheelTrails: { Trail },
+	wingTrails: { Trail },
+	arcBeams: { Beam },
+	haloLight: PointLight?,
+	eyeLight: PointLight?,
+	-- Audio references
+	idleSound: Sound?,
+	energyHum: Sound?,
+	brakeSound: Sound?,
+	boostSound: Sound?,
+	summonSound: Sound?,
+	despawnSound: Sound?,
+	-- Kinematic animation state
+	wheelSpin: number,
+	steerAngle: number,
+	haloAngle: number,
+	vortexAngle: number,
+	wingFlare: number,
+	smoothSpeed: number,
+	prevSpeed: number,
+	smoothPitch: number,
+	smoothRoll: number,
+	smoothHeave: number,
+	lastPos: Vector3?,
+	lastFlatLook: Vector3,
+	lastBrakeAt: number,
+	lastBoostSeq: number,
+	boostLocalEnd: number,
+	spawnAlpha: number,
+	spawning: boolean,
+	lodTick: number,
+	culled: boolean,
+	destroyed: boolean,
+}
+
+local activeHandles: { [Player]: VehicleHandle } = {}
+local lowVFXMode = false
+local baseDriverFov: number? = nil
+local activeFovTween: Tween? = nil
+local fovBoostActive = false
+
+local function collectAssemblyGroup(container: Instance, pivotCF: CFrame, modelPivot: CFrame, outParts: { BasePart }): AssemblyGroup
+	local entries: { PartOffsetEntry } = {}
+	for _, desc in ipairs(container:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			local relCF = pivotCF:ToObjectSpace(desc.CFrame)
+			local baseTr = tonumber(desc:GetAttribute("BaseTransparency"))
+			if baseTr == nil then
+				baseTr = desc.Transparency
+			end
+			table.insert(entries, {
+				part = desc,
+				relCF = relCF,
+				baseTransparency = baseTr :: number,
+			})
+			table.insert(outParts, desc)
+		end
+	end
+	return {
+		restCF = modelPivot:ToObjectSpace(pivotCF),
+		entries = entries,
+	}
+end
+
+local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn: boolean, isLow: boolean)
+	local ring = Instance.new("Part")
+	ring.Name = if isDespawn then "PrimordialDespawnRing" else "PrimordialSpawnRing"
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = if isDespawn then C_VIOLET else C_MAGENTA
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Transparency = 0.25
+	local startDia = if isDespawn then 11.5 * scale else 2.2 * scale
+	local endDia = if isDespawn then 1.4 * scale else 12.6 * scale
+	ring.Size = Vector3.new(0.18 * scale, startDia, startDia)
+	ring.CFrame = CFrame.new(worldPos + Vector3.new(0, 0.14 * scale, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Parent = Workspace
+
+	if not isLow then
+		local att = Instance.new("Attachment")
+		att.Parent = ring
+
+		local sigil = Instance.new("ParticleEmitter")
+		sigil.Texture = TEX_SIGIL_OUTER
+		sigil.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+		sigil.EmissionDirection = Enum.NormalId.Right
+		sigil.LockedToPart = true
+		sigil.Speed = NumberRange.new(0.01, 0.01)
+		sigil.Rate = 0
+		sigil.Lifetime = NumberRange.new(0.55, 0.55)
+		sigil.RotSpeed = NumberRange.new(if isDespawn then -160 else 160, if isDespawn then -160 else 160)
+		sigil.LightEmission = 1
+		sigil.LightInfluence = 0
+		sigil.Color = ColorSequence.new(C_MAGENTA, C_VIOLET)
+		sigil.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, if isDespawn then 7.2 * scale else 2.4 * scale),
+			NumberSequenceKeypoint.new(1, if isDespawn then 1.0 * scale else 8.0 * scale),
+		})
+		sigil.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		sigil.Parent = att
+		sigil:Emit(1)
+
+		local motes = Instance.new("ParticleEmitter")
+		motes.Texture = TEX_SPARK_STAR
+		motes.EmissionDirection = Enum.NormalId.Right
+		motes.Shape = Enum.ParticleEmitterShape.Cylinder
+		motes.ShapeInOut = if isDespawn then Enum.ParticleEmitterShapeInOut.Outward else Enum.ParticleEmitterShapeInOut.Inward
+		motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		motes.Rate = 0
+		motes.Lifetime = NumberRange.new(0.35, 0.65)
+		motes.Speed = NumberRange.new(5, 13)
+		motes.SpreadAngle = Vector2.new(45, 45)
+		motes.LightEmission = 1
+		motes.LightInfluence = 0
+		motes.Color = ColorSequence.new(C_CORE_WHITE, C_MAGENTA)
+		motes.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.42 * scale),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		motes.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		motes.Parent = att
+		motes:Emit(18)
+	end
+
+	local tw = TweenService:Create(
+		ring,
+		TweenInfo.new(0.46, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			Size = Vector3.new(0.06 * scale, endDia, endDia),
+			Transparency = 1,
+		}
+	)
+	tw:Play()
+	task.delay(0.75, function()
+		if ring.Parent then
+			ring:Destroy()
+		end
+	end)
+end
+
+local function spawnBoostShockwave(worldCF: CFrame, scale: number)
+	local wave = Instance.new("Part")
+	wave.Name = "PrimordialBoostShockwave"
+	wave.Anchored = true
+	wave.CanCollide = false
+	wave.CanQuery = false
+	wave.CanTouch = false
+	wave.CastShadow = false
+	wave.Material = Enum.Material.Neon
+	wave.Color = C_MAGENTA
+	wave.Shape = Enum.PartType.Cylinder
+	wave.Transparency = 0.12
+	wave.Size = Vector3.new(0.28 * scale, 2.6 * scale, 2.6 * scale)
+	-- Align cylinder axis along vehicle forward/back (-Z) so shockwave ring expands perpendicular to velocity!
+	wave.CFrame = worldCF * CFrame.new(0, 1.8 * scale, 3.4 * scale) * CFrame.Angles(0, math.rad(90), 0)
+	wave.Parent = Workspace
+
+	local tw = TweenService:Create(
+		wave,
+		TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			Size = Vector3.new(0.08 * scale, 15.5 * scale, 15.5 * scale),
+			Transparency = 1,
+		}
+	)
+	tw:Play()
+	task.delay(0.46, function()
+		if wave.Parent then
+			wave:Destroy()
+		end
+	end)
+end
+
+local function restoreDriverFov(immediate: boolean?)
+	if activeFovTween then
+		activeFovTween:Cancel()
+		activeFovTween = nil
+	end
+	if not fovBoostActive then
+		return
+	end
+	fovBoostActive = false
+	local cam = Workspace.CurrentCamera
+	local targetFov = baseDriverFov or 70
+	baseDriverFov = nil
+	if cam then
+		if immediate then
+			cam.FieldOfView = targetFov
+		else
+			activeFovTween = TweenService:Create(cam, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				FieldOfView = targetFov,
+			})
+			activeFovTween:Play()
+		end
+	end
+end
+
+local function triggerDriverBoostFov(duration: number)
+	local cam = Workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	if not fovBoostActive then
+		baseDriverFov = cam.FieldOfView
+	end
+	fovBoostActive = true
+	if activeFovTween then
+		activeFovTween:Cancel()
+	end
+	local origFov = baseDriverFov or 70
+	local punchFov = math.clamp(origFov + 11, 72, 92)
+	activeFovTween = TweenService:Create(cam, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		FieldOfView = punchFov,
+	})
+	activeFovTween:Play()
+
+	task.delay(math.max(0.35, duration - 0.35), function()
+		if fovBoostActive then
+			restoreDriverFov(false)
+		end
+	end)
+end
+
+local function setModelTransparencyScale(h: VehicleHandle, alpha: number)
+	-- alpha = 0 -> invisible; alpha = 1 -> original baseTransparency
+	local inv = 1 - math.clamp(alpha, 0, 1)
+	local function applyGroup(g: AssemblyGroup?)
+		if not g then return end
+		for _, e in ipairs(g.entries) do
+			if e.baseTransparency < 0.99 then
+				e.part.Transparency = e.baseTransparency + (1 - e.baseTransparency) * inv
+			end
+		end
+	end
+	applyGroup(h.chassisGroup)
+	for _, w in ipairs(h.wheels) do applyGroup(w) end
+	applyGroup(h.haloGroup)
+	applyGroup(h.vortexGroup)
+	applyGroup(h.wingLGroup)
+	applyGroup(h.wingRGroup)
+	for _, f in ipairs(h.floatGroups) do applyGroup(f) end
+end
+
+local function setEffectsCulled(h: VehicleHandle, isCulled: boolean)
+	if h.culled == isCulled then
+		return
+	end
+	h.culled = isCulled
+	if isCulled then
+		if h.sigilOuter then h.sigilOuter.Enabled = false end
+		if h.sigilInner then h.sigilInner.Enabled = false end
+		if h.idleMotes then h.idleMotes.Enabled = false end
+		if h.vortexSwirl then h.vortexSwirl.Enabled = false end
+		if h.haloOrbit then h.haloOrbit.Enabled = false end
+		if h.mouthVfx then h.mouthVfx.Enabled = false end
+		if h.driveSparks then h.driveSparks.Enabled = false end
+		if h.speedStreaks then h.speedStreaks.Enabled = false end
+		if h.chassisFlow then h.chassisFlow.Enabled = false end
+		for _, tr in ipairs(h.wheelTrails) do tr.Enabled = false end
+		for _, tr in ipairs(h.wingTrails) do tr.Enabled = false end
+		for _, bm in ipairs(h.arcBeams) do bm.Enabled = false end
+		if h.haloLight then h.haloLight.Brightness = 0 end
+		if h.eyeLight then h.eyeLight.Brightness = 0 end
+		if h.idleSound then h.idleSound.Volume = 0 end
+		if h.energyHum then h.energyHum.Volume = 0 end
+	end
+end
+
+function PrimordialVehicleController.SetLowVFX(enabled: boolean)
+	lowVFXMode = enabled
+end
+
+function PrimordialVehicleController.Register(player: Player, model: Model, initialCF: CFrame): VehicleHandle
+	-- Clean any stale handle for same player first (prevents duplicate controllers after respawn)
+	PrimordialVehicleController.Unregister(player, false)
+
+	local isLocal = (player == Players.LocalPlayer)
+	local scale = tonumber(model:GetAttribute("VehicleScale")) or 1.0
+	local wheelRadius = tonumber(model:GetAttribute("WheelRadius")) or (1.15 * scale)
+	local cfgFolder = model:FindFirstChild("VehicleConfig")
+	local highSpeedThreshold = if cfgFolder then (tonumber(cfgFolder:GetAttribute("HighSpeedThreshold")) or 58) else 58
+
+	-- Temporarily normalize at origin to bake exact local offsets cleanly
+	model:PivotTo(CFrame.new(0, 0, 0))
+	local modelPivot = CFrame.new(0, 0, 0)
+
+	local allParts: { BasePart } = {}
+	local wheelGroups: { AssemblyGroup } = {}
+	local floatGroups: { AssemblyGroup } = {}
+	local ownedSet: { [BasePart]: boolean } = {}
+
+	local function registerOwned(g: AssemblyGroup)
+		for _, e in ipairs(g.entries) do
+			ownedSet[e.part] = true
+		end
+	end
+
+	-- 1. Four Wheels
+	local mWheels = model:FindFirstChild("Wheels")
+	if mWheels then
+		for _, wName in ipairs({ "FrontLeft", "FrontRight", "RearLeft", "RearRight" }) do
+			local wMod = mWheels:FindFirstChild(wName)
+			if wMod and wMod:IsA("Model") and wMod.PrimaryPart then
+				local g = collectAssemblyGroup(wMod, wMod.PrimaryPart.CFrame, modelPivot, allParts)
+				g.wheelSide = tonumber(wMod:GetAttribute("WheelSide")) or 1
+				g.isFront = (wMod:GetAttribute("IsFrontWheel") == true)
+				registerOwned(g)
+				table.insert(wheelGroups, g)
+			end
+		end
+	end
+
+	-- 2. Halo, Vortex, FloatingCrystals
+	local haloGroup: AssemblyGroup? = nil
+	local vortexGroup: AssemblyGroup? = nil
+	local mAnim = model:FindFirstChild("Animations")
+	if mAnim then
+		local mHalo = mAnim:FindFirstChild("Halo")
+		if mHalo and mHalo:IsA("Model") and mHalo.PrimaryPart then
+			local g = collectAssemblyGroup(mHalo, mHalo.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			haloGroup = g
+		end
+		local mVortex = mAnim:FindFirstChild("Vortex")
+		if mVortex and mVortex:IsA("Model") and mVortex.PrimaryPart then
+			local g = collectAssemblyGroup(mVortex, mVortex.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			vortexGroup = g
+		end
+		local mFloat = mAnim:FindFirstChild("FloatingCrystals")
+		if mFloat then
+			for _, fSub in ipairs(mFloat:GetChildren()) do
+				if fSub:IsA("Model") and fSub.PrimaryPart then
+					local g = collectAssemblyGroup(fSub, fSub.PrimaryPart.CFrame, modelPivot, allParts)
+					g.floatIndex = tonumber(fSub:GetAttribute("FloatIndex")) or (#floatGroups + 1)
+					registerOwned(g)
+					table.insert(floatGroups, g)
+				end
+			end
+		end
+	end
+
+	-- 3. Rear Wings
+	local wingLGroup: AssemblyGroup? = nil
+	local wingRGroup: AssemblyGroup? = nil
+	local mBody = model:FindFirstChild("Body")
+	local mWings = if mBody then mBody:FindFirstChild("RearWings") else nil
+	if mWings then
+		local wL = mWings:FindFirstChild("LeftWing")
+		if wL and wL:IsA("Model") and wL.PrimaryPart then
+			local g = collectAssemblyGroup(wL, wL.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			wingLGroup = g
+		end
+		local wR = mWings:FindFirstChild("RightWing")
+		if wR and wR:IsA("Model") and wR.PrimaryPart then
+			local g = collectAssemblyGroup(wR, wR.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			wingRGroup = g
+		end
+	end
+
+	-- 4. Chassis + Remaining Rigid Body Parts (DragonHead, Armor, GoldTrim, Crystals, DriverSeat)
+	local chassisEntries: { PartOffsetEntry } = {}
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") and not ownedSet[desc] then
+			local baseTr = tonumber(desc:GetAttribute("BaseTransparency"))
+			if baseTr == nil then
+				baseTr = desc.Transparency
+			end
+			table.insert(chassisEntries, {
+				part = desc,
+				relCF = modelPivot:ToObjectSpace(desc.CFrame),
+				baseTransparency = baseTr :: number,
+			})
+			table.insert(allParts, desc)
+		end
+	end
+	local chassisGroup: AssemblyGroup = {
+		restCF = CFrame.identity,
+		entries = chassisEntries,
+	}
+
+	-- 5. Collect Dynamic Visual Color Parts & VFX / Sound References
+	local crystalParts: { BasePart } = {}
+	local wheelCoreParts: { BasePart } = {}
+	local eyeParts: { BasePart } = {}
+	local wheelTrails: { Trail } = {}
+	local wingTrails: { Trail } = {}
+	local arcBeams: { Beam } = {}
+
+	local sigilOuter: ParticleEmitter? = nil
+	local sigilInner: ParticleEmitter? = nil
+	local idleMotes: ParticleEmitter? = nil
+	local vortexSwirl: ParticleEmitter? = nil
+	local haloOrbit: ParticleEmitter? = nil
+	local mouthVfx: ParticleEmitter? = nil
+	local driveSparks: ParticleEmitter? = nil
+	local speedStreaks: ParticleEmitter? = nil
+	local chassisFlow: ParticleEmitter? = nil
+	local boostBurst: ParticleEmitter? = nil
+	local haloLight: PointLight? = nil
+	local eyeLight: PointLight? = nil
+	local idleSound: Sound? = nil
+	local energyHum: Sound? = nil
+	local brakeSound: Sound? = nil
+	local boostSound: Sound? = nil
+	local summonSound: Sound? = nil
+	local despawnSound: Sound? = nil
+
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			if desc:GetAttribute("PulseCrystal") == true then
+				table.insert(crystalParts, desc)
+			end
+			if desc:GetAttribute("WheelCore") == true then
+				table.insert(wheelCoreParts, desc)
+			end
+			if desc:GetAttribute("DragonEye") == true then
+				table.insert(eyeParts, desc)
+			end
+		elseif desc:IsA("ParticleEmitter") then
+			local n = desc.Name
+			if n == "IdleMagicCircleOuter" then sigilOuter = desc
+			elseif n == "IdleMagicCircleInner" then sigilInner = desc
+			elseif n == "IdleCosmicMotes" then idleMotes = desc
+			elseif n == "GalaxyVortexSwirl" then vortexSwirl = desc
+			elseif n == "HaloOrbitParticles" then haloOrbit = desc
+			elseif n == "DragonMouthEnergy" then mouthVfx = desc
+			elseif n == "DriveGroundParticles" then driveSparks = desc
+			elseif n == "HighSpeedStreaks" then speedStreaks = desc
+			elseif n == "ChassisFlowEnergy" then chassisFlow = desc
+			elseif n == "BoostEnergyBurst" then boostBurst = desc end
+		elseif desc:IsA("Trail") then
+			if desc.Name == "WheelTrailL" or desc.Name == "WheelTrailR" then
+				table.insert(wheelTrails, desc)
+			elseif desc.Name == "WingTrailL" or desc.Name == "WingTrailR" then
+				table.insert(wingTrails, desc)
+			end
+		elseif desc:IsA("Beam") then
+			if desc.Name == "RearArcL" or desc.Name == "RearArcR" then
+				table.insert(arcBeams, desc)
+			end
+		elseif desc:IsA("PointLight") then
+			if desc.Name == "HaloCosmicLight" then haloLight = desc
+			elseif desc.Name == "DragonEyeLight" then eyeLight = desc end
+		elseif desc:IsA("Sound") then
+			local n = desc.Name
+			if n == "EngineIdle" then idleSound = desc
+			elseif n == "EnergyHum" then energyHum = desc
+			elseif n == "Brake" then brakeSound = desc
+			elseif n == "Boost" then boostSound = desc
+			elseif n == "Summon" then summonSound = desc
+			elseif n == "Despawn" then despawnSound = desc end
+		end
+	end
+
+	local targetCFrames = table.create(#allParts, CFrame.identity)
+	local handle: VehicleHandle = {
+		player = player,
+		model = model,
+		isLocal = isLocal,
+		scale = scale,
+		wheelRadius = wheelRadius,
+		highSpeedThreshold = highSpeedThreshold,
+		allParts = allParts,
+		targetCFrames = targetCFrames,
+		chassisGroup = chassisGroup,
+		wheels = wheelGroups,
+		haloGroup = haloGroup,
+		vortexGroup = vortexGroup,
+		wingLGroup = wingLGroup,
+		wingRGroup = wingRGroup,
+		floatGroups = floatGroups,
+		crystalParts = crystalParts,
+		wheelCoreParts = wheelCoreParts,
+		eyeParts = eyeParts,
+		sigilOuter = sigilOuter,
+		sigilInner = sigilInner,
+		idleMotes = idleMotes,
+		vortexSwirl = vortexSwirl,
+		haloOrbit = haloOrbit,
+		mouthVfx = mouthVfx,
+		driveSparks = driveSparks,
+		speedStreaks = speedStreaks,
+		chassisFlow = chassisFlow,
+		boostBurst = boostBurst,
+		wheelTrails = wheelTrails,
+		wingTrails = wingTrails,
+		arcBeams = arcBeams,
+		haloLight = haloLight,
+		eyeLight = eyeLight,
+		idleSound = idleSound,
+		energyHum = energyHum,
+		brakeSound = brakeSound,
+		boostSound = boostSound,
+		summonSound = summonSound,
+		despawnSound = despawnSound,
+		wheelSpin = 0,
+		steerAngle = 0,
+		haloAngle = 0,
+		vortexAngle = 0,
+		wingFlare = 0,
+		smoothSpeed = 0,
+		prevSpeed = 0,
+		smoothPitch = 0,
+		smoothRoll = 0,
+		smoothHeave = 0,
+		lastPos = initialCF.Position,
+		lastFlatLook = Vector3.new(initialCF.LookVector.X, 0, initialCF.LookVector.Z).Unit,
+		lastBrakeAt = 0,
+		lastBoostSeq = tonumber(player:GetAttribute("VehicleBoostSeq")) or 0,
+		boostLocalEnd = 0,
+		spawnAlpha = 0,
+		spawning = true,
+		lodTick = 0,
+		culled = false,
+		destroyed = false,
+	}
+
+	activeHandles[player] = handle
+
+	-- Position immediately & start smooth Primordial summoning materialization
+	model:PivotTo(initialCF)
+	setModelTransparencyScale(handle, 0.05)
+	spawnGroundMagicBurst(initialCF.Position, scale, false, lowVFXMode)
+
+	if summonSound then
+		summonSound:Play()
+	end
+	if idleSound then
+		idleSound:Play()
+	end
+	if energyHum then
+		energyHum:Play()
+	end
+
+	return handle
+end
+
+function PrimordialVehicleController.TriggerBoostVisual(player: Player, duration: number?)
+	local h = activeHandles[player]
+	if not h or h.destroyed then
+		return
+	end
+	local dur = duration or 1.6
+	local now = os.clock()
+	h.boostLocalEnd = math.max(h.boostLocalEnd, now + dur)
+
+	local rootPart = h.model.PrimaryPart
+	if rootPart then
+		local baseCF = rootPart.CFrame * CFrame.new(0, -1.25 * h.scale, 0)
+		spawnBoostShockwave(baseCF, h.scale)
+	end
+	if h.boostBurst then
+		h.boostBurst:Emit(if lowVFXMode then 10 else 26)
+	end
+	if h.boostSound then
+		h.boostSound:Play()
+	end
+	if h.isLocal then
+		triggerDriverBoostFov(dur)
+	end
+end
+
+function PrimordialVehicleController.Unregister(player: Player, playDespawnEffect: boolean?)
+	local h = activeHandles[player]
+	if not h then
+		return
+	end
+	activeHandles[player] = nil
+	h.destroyed = true
+
+	if h.isLocal then
+		restoreDriverFov(false)
+	end
+
+	if playDespawnEffect and h.model.Parent then
+		local pos = h.lastPos or h.model:GetPivot().Position
+		spawnGroundMagicBurst(pos, h.scale, true, lowVFXMode)
+		if h.despawnSound and h.despawnSound.SoundId ~= "" then
+			-- Play brief despawn SFX on a short-lived world anchor so destroying model doesn't clip audio
+			local sndAnchor = Instance.new("Part")
+			sndAnchor.Name = "PrimordialDespawnSFX"
+			sndAnchor.Anchored = true
+			sndAnchor.CanCollide = false
+			sndAnchor.CanQuery = false
+			sndAnchor.CanTouch = false
+			sndAnchor.Transparency = 1
+			sndAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
+			sndAnchor.Position = pos
+			sndAnchor.Parent = Workspace
+			local sClone = h.despawnSound:Clone()
+			sClone.Parent = sndAnchor
+			sClone:Play()
+			task.delay(1.2, function()
+				if sndAnchor.Parent then
+					sndAnchor:Destroy()
+				end
+			end)
+		end
+	end
+
+	if h.idleSound then h.idleSound:Stop() end
+	if h.energyHum then h.energyHum:Stop() end
+	if h.model.Parent then
+		h.model:Destroy()
+	end
+end
+
+function PrimordialVehicleController.GetHandle(player: Player): VehicleHandle?
+	return activeHandles[player]
+end
+
+-- Steps ONE vehicle handle inside the centralized RenderStepped loop
+function PrimordialVehicleController.StepHandle(
+	h: VehicleHandle,
+	dt: number,
+	groundBaseCF: CFrame,
+	horizVel: Vector3,
+	moveDir: Vector3,
+	camPos: Vector3
+)
+	if h.destroyed or not h.model.Parent then
+		return
+	end
+
+	local now = os.clock()
+	local pos = groundBaseCF.Position
+	local distToCam = (pos - camPos).Magnitude
+
+	-- Distance-based VFX & Animation Culling (critical for multiplayer & mobile!)
+	if distToCam > 220 then
+		setEffectsCulled(h, true)
+		h.model:PivotTo(groundBaseCF)
+		h.lastPos = pos
+		return
+	end
+	local isMidLOD = (distToCam > 110)
+	if isMidLOD then
+		h.lodTick += 1
+		if (h.lodTick % 2) == 1 then
+			return
+		end
+	end
+	setEffectsCulled(h, false)
+
+	-- Detect replicated server boost trigger for BOTH local & remote players
+	local repSeq = tonumber(h.player:GetAttribute("VehicleBoostSeq")) or 0
+	if repSeq ~= h.lastBoostSeq then
+		h.lastBoostSeq = repSeq
+		if repSeq > 0 then
+			PrimordialVehicleController.TriggerBoostVisual(h.player, 1.6)
+		end
+	end
+
+	-- Smooth Primordial materialization fade-in on spawn (0.42s)
+	if h.spawning then
+		h.spawnAlpha = math.min(1, h.spawnAlpha + dt * 2.5)
+		setModelTransparencyScale(h, h.spawnAlpha)
+		if h.spawnAlpha >= 1 then
+			h.spawning = false
+		end
+	end
+
+	local flatLook = Vector3.new(groundBaseCF.LookVector.X, 0, groundBaseCF.LookVector.Z)
+	if flatLook.Magnitude < 0.05 then
+		flatLook = h.lastFlatLook
+	else
+		flatLook = flatLook.Unit
+	end
+	local flatRight = Vector3.new(-flatLook.Z, 0, flatLook.X)
+
+	-- Signed forward/reverse velocity (accurate even on remote players using displacement fallback)
+	local signedFwdSpeed = horizVel:Dot(flatLook)
+	local horizSpeed = horizVel.Magnitude
+	if h.lastPos and horizSpeed < 0.2 and not h.isLocal then
+		local disp = pos - h.lastPos
+		local flatDisp = Vector3.new(disp.X, 0, disp.Z)
+		local estSpeed = flatDisp.Magnitude / math.max(dt, 0.016)
+		if estSpeed > 0.5 then
+			horizSpeed = estSpeed
+			signedFwdSpeed = flatDisp:Dot(flatLook) / math.max(dt, 0.016)
+		end
+	end
+	h.lastPos = pos
+
+	local smoothAlpha = math.min(1, dt * 10)
+	h.prevSpeed = h.smoothSpeed
+	h.smoothSpeed += (horizSpeed - h.smoothSpeed) * smoothAlpha
+	local accel = (h.smoothSpeed - h.prevSpeed) / math.max(dt, 0.016)
+
+	-- 1. EXACT WHEEL ROTATION (forward & reverse, synced to velocity & wheel radius; stops cleanly at standstill!)
+	if math.abs(signedFwdSpeed) > 0.35 then
+		h.wheelSpin -= (signedFwdSpeed * dt) / math.max(0.25, h.wheelRadius)
+		if h.wheelSpin > math.pi * 200 or h.wheelSpin < -math.pi * 200 then
+			h.wheelSpin = h.wheelSpin % (math.pi * 2)
+		end
+	end
+
+	-- 2. SMOOTH FRONT-WHEEL STEERING (blends actual yaw rate + driver lateral input for PC/Mobile/Gamepad!)
+	local crossY = h.lastFlatLook:Cross(flatLook).Y
+	h.lastFlatLook = flatLook
+	local yawRate = crossY / math.max(dt, 0.016)
+	local inputSteer = 0
+	if h.isLocal and moveDir.Magnitude > 0.1 then
+		-- Negative right-dot => turning left (+steerAngle), Positive right-dot => turning right (-steerAngle)
+		inputSteer = -moveDir:Dot(flatRight) * math.rad(24)
+	end
+	local yawSteer = math.clamp(yawRate * 0.22, -math.rad(28), math.rad(28))
+	local targetSteer = math.clamp(yawSteer * 0.72 + inputSteer * 0.45, -math.rad(28), math.rad(28))
+	h.steerAngle += (targetSteer - h.steerAngle) * math.min(1, dt * 11)
+
+	-- 3. SUBTLE SUSPENSION HEAVE, ACCEL SQUAT / BRAKE DIVE & CORNERING ROLL
+	local isBoosting = (now < h.boostLocalEnd)
+	local speedNorm = math.clamp(h.smoothSpeed / math.max(20, h.highSpeedThreshold), 0, 1.4)
+	local targetPitch = math.clamp(accel * 0.0014, -math.rad(3.8), math.rad(4.2))
+	if isBoosting then
+		targetPitch += math.rad(2.4)
+	end
+	local targetRoll = math.clamp(-h.steerAngle * 0.16 * math.min(1, speedNorm), -math.rad(4.5), math.rad(4.5))
+	local roadRipple = if h.smoothSpeed > 2.5 then math.sin(now * (10 + speedNorm * 12)) * (0.045 * h.scale * math.min(1, speedNorm)) else math.sin(now * 2.2) * (0.025 * h.scale)
+	local spawnLift = if h.spawning then (1 - h.spawnAlpha) * (0.75 * h.scale) else 0
+
+	h.smoothPitch += (targetPitch - h.smoothPitch) * math.min(1, dt * 8)
+	h.smoothRoll += (targetRoll - h.smoothRoll) * math.min(1, dt * 8)
+	h.smoothHeave += (roadRipple - h.smoothHeave) * math.min(1, dt * 12)
+
+	-- Chassis body CFrame with subtle spring suspension (wheels remain planted flush on ground!)
+	local chassisBodyCF = groundBaseCF * CFrame.new(0, h.smoothHeave + spawnLift, 0) * CFrame.Angles(h.smoothPitch, 0, h.smoothRoll)
+
+	-- 4. HALO ROTATION, INDEPENDENT VORTEX COUNTER-ROTATION & DYNAMIC REAR WINGS
+	local haloSpeed = 0.55 + speedNorm * 2.6 + (if isBoosting then 2.6 else 0)
+	local vortexSpeed = 1.25 + speedNorm * 4.4 + (if isBoosting then 3.8 else 0)
+	h.haloAngle = (h.haloAngle + dt * haloSpeed) % (math.pi * 2)
+	h.vortexAngle = (h.vortexAngle + dt * vortexSpeed) % (math.pi * 2)
+
+	local isHighSpeed = (h.smoothSpeed >= h.highSpeedThreshold) or isBoosting
+	local isDriving = (h.smoothSpeed >= 3.0) or isBoosting
+	local targetWing = 0
+	if isBoosting then
+		targetWing = 1.0
+	elseif isHighSpeed then
+		targetWing = 0.78
+	elseif isDriving then
+		targetWing = math.clamp(0.18 + math.max(0, accel) * 0.008 + speedNorm * 0.32, 0.12, 0.62)
+	end
+	h.wingFlare += (targetWing - h.wingFlare) * math.min(1, dt * 6)
+
+	-- 5. SINGLE-CALL BulkMoveTo ACROSS ALL ~115 PARTS (Zero physics jitter, blazing fast!)
+	local idx = 0
+	local targetCFs = h.targetCFrames
+
+	local function writeGroup(group: AssemblyGroup, asmCF: CFrame)
+		for _, e in ipairs(group.entries) do
+			idx += 1
+			targetCFs[idx] = asmCF * e.relCF
+		end
+	end
+
+	-- Wheels stay planted on groundBaseCF with subtle per-wheel vertical suspension micro-travel
+	for wIdx, wg in ipairs(h.wheels) do
+		local wSusp = if h.smoothSpeed > 2.5
+			then math.sin(now * 14 + wIdx * 1.9) * (0.04 * h.scale * math.min(1, speedNorm))
+			else 0
+		local wSteer = if wg.isFront then h.steerAngle else 0
+		local wheelCF = groundBaseCF
+			* CFrame.new(0, spawnLift + wSusp, 0)
+			* wg.restCF
+			* CFrame.Angles(0, wSteer, 0)
+			* CFrame.Angles(h.wheelSpin, 0, 0)
+		writeGroup(wg, wheelCF)
+	end
+
+	-- Halo & independent counter-rotating Galaxy Vortex
+	if h.haloGroup then
+		writeGroup(h.haloGroup, chassisBodyCF * h.haloGroup.restCF * CFrame.Angles(0, 0, h.haloAngle))
+	end
+	if h.vortexGroup then
+		writeGroup(h.vortexGroup, chassisBodyCF * h.vortexGroup.restCF * CFrame.Angles(0, 0, -h.vortexAngle))
+	end
+
+	-- Floating decorative crystals (gentle phase-offset vertical float + subtle shimmer rotation)
+	for _, fg in ipairs(h.floatGroups) do
+		local phase = (fg.floatIndex or 1) * 1.65
+		local bobY = math.sin(now * 2.7 + phase) * (0.16 * h.scale)
+		local spinY = if fg.floatIndex == 1 then math.sin(now * 1.4) * 0.14 else (now * 1.2 + phase)
+		writeGroup(fg, chassisBodyCF * fg.restCF * CFrame.new(0, bobY, 0) * CFrame.Angles(0, spinY, 0))
+	end
+
+	-- Articulated Rear Wings (mechanically flare outward & lift slightly at high speed / acceleration)
+	if h.wingLGroup then
+		local flareAng = math.rad(14 * h.wingFlare)
+		local sweepAng = math.rad(8 * h.wingFlare)
+		writeGroup(h.wingLGroup, chassisBodyCF * h.wingLGroup.restCF * CFrame.Angles(sweepAng, flareAng, flareAng * 0.7))
+	end
+	if h.wingRGroup then
+		local flareAng = math.rad(14 * h.wingFlare)
+		local sweepAng = math.rad(8 * h.wingFlare)
+		writeGroup(h.wingRGroup, chassisBodyCF * h.wingRGroup.restCF * CFrame.Angles(sweepAng, -flareAng, -flareAng * 0.7))
+	end
+
+	-- Chassis + rigid body armor + dragon head + seat
+	writeGroup(h.chassisGroup, chassisBodyCF)
+
+	if idx == #h.allParts then
+		Workspace:BulkMoveTo(h.allParts, targetCFs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+
+	-- 6. ENERGY CRYSTAL PULSE, WHEEL CORE BRIGHTNESS & DRAGON EYE ACCELERATION GLOW
+	local pulseWave = 0.5 + 0.5 * math.sin(now * (2.6 + speedNorm * 2.0))
+	local crystalCol = C_VIOLET:Lerp(C_MAGENTA, 0.25 + pulseWave * 0.75)
+	if isBoosting then
+		crystalCol = crystalCol:Lerp(C_CORE_WHITE, 0.35)
+	end
+	for _, p in ipairs(h.crystalParts) do
+		p.Color = crystalCol
+	end
+
+	local wheelGlowT = math.clamp(0.22 + pulseWave * 0.25 + speedNorm * 0.42 + (if isBoosting then 0.30 else 0), 0, 1)
+	local wheelCol = C_VIOLET:Lerp(C_MAGENTA, wheelGlowT):Lerp(C_CORE_WHITE, if isBoosting then 0.32 else (speedNorm * 0.12))
+	for _, p in ipairs(h.wheelCoreParts) do
+		if p.Name ~= "EnergyCoreWhite" then
+			p.Color = wheelCol
+		end
+	end
+
+	local accelGlow = math.clamp(math.max(0, accel) * 0.025 + speedNorm * 0.45 + (if isBoosting then 0.55 else 0), 0, 1)
+	local eyeCol = C_MAGENTA:Lerp(C_CORE_WHITE, accelGlow * 0.65)
+	for _, p in ipairs(h.eyeParts) do
+		if p.Name:find("Core", 1, true) == nil then
+			p.Color = eyeCol
+		end
+	end
+
+	-- 7. DYNAMIC 4-STATE VFX TRANSITIONS (Idle -> Driving -> High-Speed -> Boost)
+	local vfxScale = if lowVFXMode then 0.32 elseif isMidLOD then 0.55 else 1.0
+
+	-- Idle ground magic circle dims smoothly when driving for clear road visibility
+	local showIdleAura = (not isDriving) and not (lowVFXMode and isMidLOD)
+	if h.sigilOuter then
+		h.sigilOuter.Enabled = showIdleAura or (not isHighSpeed and not lowVFXMode)
+		h.sigilOuter.Rate = if not isDriving then 1.25 else 0.45
+	end
+	if h.sigilInner then
+		h.sigilInner.Enabled = showIdleAura
+	end
+	if h.idleMotes then
+		h.idleMotes.Enabled = not isHighSpeed
+		h.idleMotes.Rate = (if not isDriving then 12 else 5) * vfxScale
+	end
+
+	-- Halo & Vortex energy intensity increases on acceleration/speed
+	if h.vortexSwirl then
+		h.vortexSwirl.Enabled = not isMidLOD
+		h.vortexSwirl.RotSpeed = NumberRange.new(-100 - speedNorm * 160, -100 - speedNorm * 160)
+	end
+	if h.haloOrbit then
+		h.haloOrbit.Enabled = not lowVFXMode
+		h.haloOrbit.Rate = (8 + speedNorm * 12 + (if isBoosting then 10 else 0)) * vfxScale
+	end
+	if h.mouthVfx then
+		h.mouthVfx.Enabled = not isMidLOD
+		h.mouthVfx.Rate = (5 + accelGlow * 14) * vfxScale
+	end
+
+	-- Driving & High-Speed Trails
+	local wheelTrailLife = if isBoosting then 0.92 elseif isHighSpeed then 0.76 else 0.48
+	for _, tr in ipairs(h.wheelTrails) do
+		tr.Enabled = isDriving
+		tr.Lifetime = wheelTrailLife
+	end
+	local wingTrailLife = if isBoosting then 0.96 else 0.68
+	for _, tr in ipairs(h.wingTrails) do
+		tr.Enabled = isHighSpeed and (not isMidLOD)
+		tr.Lifetime = wingTrailLife
+	end
+
+	-- Rear Ground Particles, Chassis Flow, High-Speed Streaks & Lightning Arcs
+	if h.driveSparks then
+		h.driveSparks.Enabled = isDriving and (not lowVFXMode)
+		h.driveSparks.Rate = (14 + speedNorm * 14) * vfxScale
+	end
+	if h.chassisFlow then
+		h.chassisFlow.Enabled = isDriving and (not lowVFXMode) and (not isMidLOD)
+		h.chassisFlow.Rate = (10 + speedNorm * 10) * vfxScale
+	end
+	if h.speedStreaks then
+		h.speedStreaks.Enabled = isHighSpeed and (not isMidLOD)
+		h.speedStreaks.Rate = (if isBoosting then 38 else 24) * vfxScale
+	end
+	local showArcs = isHighSpeed and (not lowVFXMode) and (not isMidLOD)
+	for aIdx, bm in ipairs(h.arcBeams) do
+		bm.Enabled = showArcs
+		if showArcs then
+			local jitter = math.sin(now * 28 + aIdx * 3.1) * 0.55 * h.scale
+			bm.CurveSize0 = 0.45 * h.scale + jitter
+			bm.CurveSize1 = -0.35 * h.scale - jitter * 0.7
+			bm.Width0 = (if isBoosting then 0.78 else 0.52) * h.scale
+		end
+	end
+
+	-- Dynamic Lights (disabled on Low VFX)
+	if h.haloLight then
+		h.haloLight.Brightness = if lowVFXMode then 0 else (1.1 + speedNorm * 0.8 + (if isBoosting then 0.9 else 0))
+	end
+	if h.eyeLight then
+		h.eyeLight.Brightness = if lowVFXMode then 0 else (0.55 + accelGlow * 0.95)
+	end
+
+	-- 8. SPEED-SYNCHRONIZED AUDIO (Engine Idle, Cosmic Hum, Braking SFX)
+	local distVol = math.clamp(1 - (distToCam / 85), 0, 1)
+	local driverFactor = if h.isLocal then 1.0 else 0.45
+	if h.idleSound then
+		h.idleSound.PlaybackSpeed = math.clamp(0.48 + speedNorm * 0.62 + (if isBoosting then 0.25 else 0), 0.42, 1.55)
+		h.idleSound.Volume = (0.06 + speedNorm * 0.08) * distVol * driverFactor
+	end
+	if h.energyHum then
+		h.energyHum.PlaybackSpeed = math.clamp(0.40 + speedNorm * 0.75 + (if isBoosting then 0.35 else 0), 0.36, 1.65)
+		h.energyHum.Volume = (0.03 + speedNorm * 0.11 + (if isBoosting then 0.08 else 0)) * distVol * driverFactor
+	end
+	if accel < -42 and h.prevSpeed > 26 and (now - h.lastBrakeAt) > 0.85 then
+		h.lastBrakeAt = now
+		if h.brakeSound then
+			h.brakeSound.Volume = 0.22 * distVol * driverFactor
+			h.brakeSound:Play()
+		end
+	end
+end
+
+function PrimordialVehicleController.CleanupAll()
+	for p in pairs(activeHandles) do
+		PrimordialVehicleController.Unregister(p, false)
+	end
+	restoreDriverFov(true)
+end
+
+return PrimordialVehicleController

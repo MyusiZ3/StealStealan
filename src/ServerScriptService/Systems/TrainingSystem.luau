@@ -146,8 +146,11 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 		else 0
 	local trailWalkBonus = if trailMult > 1 then math.log10(trailMult) * 14 else 0
 	local vehicleBonus = if ridingVehicle then vehicleDef.baseSpeedBonus else 0
+	local boostUntil = tonumber(player:GetAttribute("VehicleBoostUntil")) or 0
+	local isBoosting = ridingVehicle and (vehicleDef.boostSpeedBonus ~= nil) and (os.clock() < boostUntil)
+	local boostBonus = if isBoosting then (vehicleDef.boostSpeedBonus or 0) else 0
 	local mountBonus = if ridingPet then mountWalkBonus else 0
-	local total = GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus
+	local total = GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus + boostBonus
 
 	-- Apply biome terrain penalty BEFORE max speed cap so high-tier players (Trillion/Qa) still feel fast!
 	if zPos > GameConfig.WORLD.SAFE_ZONE_Z_MAX and not (ridingVehicle and vehicleDef.ignoresTerrainPenalty) then
@@ -159,7 +162,8 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 		end
 	end
 
-	total = math.min(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED, total)
+	local maxCap = GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED + boostBonus
+	total = math.min(maxCap, total)
 
 	if player:GetAttribute("AdminSuperSpeed") == true then
 		total = math.max(total, 180)
@@ -167,8 +171,14 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	return math.max(6, total)
 end
 
+local lastVehicleBoostAt: { [number]: number } = {}
+
 function TrainingSystem.Init()
 	DataService.RegisterSpeedMetricsGetter(TrainingSystem.ComputeSpeedMetrics)
+
+	Players.PlayerRemoving:Connect(function(p)
+		lastVehicleBoostAt[p.UserId] = nil
+	end)
 
 	Remotes.Get("SetMovementState").OnServerEvent:Connect(function(player, stateKey, stateVal)
 		if typeof(stateKey) ~= "string" or typeof(stateVal) ~= "boolean" then
@@ -188,12 +198,15 @@ function TrainingSystem.Init()
 					or hum.Health <= 0
 				then
 					player:SetAttribute("IsRidingVehicle", false)
+					player:SetAttribute("VehicleBoostUntil", 0)
 					Remotes.Get("SpawnVehicle"):FireClient(player, false)
 					return
 				end
 			end
 			player:SetAttribute(stateKey, stateVal)
-			if stateKey == "IsRidingVehicle" and stateVal == true then
+			if stateKey == "IsRidingVehicle" and stateVal == false then
+				player:SetAttribute("VehicleBoostUntil", 0)
+			elseif stateKey == "IsRidingVehicle" and stateVal == true then
 				player:SetAttribute("MountedAnimalUid", "")
 				player:SetAttribute("MountedAnimalId", "")
 				player:SetAttribute("MountedAnimalMutation", "None")
@@ -207,6 +220,67 @@ function TrainingSystem.Init()
 				hum.WalkSpeed = TrainingSystem.ComputeEffectiveWalkSpeed(player, root.Position.Z)
 			end
 		end
+	end)
+
+	Remotes.Get("VehicleBoost").OnServerEvent:Connect(function(player)
+		local profile = DataService.GetProfile(player)
+		if not profile then
+			return
+		end
+		if player:GetAttribute("IsRidingVehicle") ~= true then
+			return
+		end
+		local stunnedUntil = tonumber(player:GetAttribute("StunnedUntil")) or 0
+		if
+			player:GetAttribute("OnTreadmill") == true
+			or player:GetAttribute("FrozenByAdmin") == true
+			or os.clock() < stunnedUntil
+		then
+			return
+		end
+		local equippedId = profile.equippedVehicle
+		if not (profile.ownedVehicles and profile.ownedVehicles[equippedId] == true) then
+			return
+		end
+		local def = getVehicleDef(equippedId)
+		local dur = def.boostDuration
+		local cd = def.boostCooldown or 6.0
+		if not dur or dur <= 0 then
+			return
+		end
+		local now = os.clock()
+		local prev = lastVehicleBoostAt[player.UserId] or 0
+		if (now - prev) < math.max(0.5, cd - 0.15) then
+			return
+		end
+		lastVehicleBoostAt[player.UserId] = now
+		local boostEnd = now + dur
+		local nextSeq = (tonumber(player:GetAttribute("VehicleBoostSeq")) or 0) + 1
+		player:SetAttribute("VehicleBoostUntil", boostEnd)
+		player:SetAttribute("VehicleBoostCooldownEnd", now + cd)
+		player:SetAttribute("VehicleBoostSeq", nextSeq)
+
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		if hum and root and root:IsA("BasePart") then
+			hum.WalkSpeed = TrainingSystem.ComputeEffectiveWalkSpeed(player, root.Position.Z)
+		end
+
+		task.delay(dur + 0.05, function()
+			if not player.Parent then
+				return
+			end
+			local curUntil = tonumber(player:GetAttribute("VehicleBoostUntil")) or 0
+			if os.clock() >= curUntil - 0.02 then
+				local c = player.Character
+				local h = if c then c:FindFirstChildOfClass("Humanoid") else nil
+				local r = if c then c:FindFirstChild("HumanoidRootPart") else nil
+				if h and r and r:IsA("BasePart") then
+					h.WalkSpeed = TrainingSystem.ComputeEffectiveWalkSpeed(player, r.Position.Z)
+				end
+			end
+		end)
 	end)
 
 	Remotes.Get("TrainingTapOrb").OnServerEvent:Connect(function(player, mode, token)

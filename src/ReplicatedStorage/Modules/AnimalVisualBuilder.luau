@@ -9,6 +9,7 @@ local GameConfig = require(script.Parent.Parent.Config.GameConfig)
 local AnimalConfig = require(script.Parent.Parent.Config.AnimalConfig)
 local VoxelPets = require(script.Parent.VoxelPets)
 local PrimordialCrateBuilder = require(script.Parent.PrimordialCrateBuilder)
+local PrimordialVehicleBuilder = require(script.Parent.PrimordialVehicleBuilder)
 local VoxelCrateBuilder = require(script.Parent.VoxelCrateBuilder)
 local VoxelLassoBuilder = require(script.Parent.VoxelLassoBuilder)
 
@@ -827,8 +828,20 @@ function AnimalVisualBuilder.BuildBuriedCrate(rarity: Types.AnimalRarity, biomeI
 	})
 end
 
-function AnimalVisualBuilder.BuildVehicleModel(def: Types.VehicleDefinition, scaleFactor: number?): Model
+function AnimalVisualBuilder.BuildVehicleModel(
+	def: Types.VehicleDefinition,
+	scaleFactor: number?,
+	opts: { forViewport: boolean?, lowVFX: boolean? }?
+): Model
 	local sc = scaleFactor or 1.0
+	if def.id == "PrimordialVoidDragon" or def.modelStyle == "PrimordialVoidDragon" then
+		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
+		local lowVfx = if opts and opts.lowVFX == true then true else false
+		return PrimordialVehicleBuilder.Build(sc, {
+			forViewport = forVp,
+			lowVFX = lowVfx,
+		})
+	end
 	local ca = ReplicatedStorage:FindFirstChild("CuratedAssets")
 	local tpl = if ca then ca:FindFirstChild("Hero_SafariATV") else nil
 	if tpl and tpl:IsA("Model") then

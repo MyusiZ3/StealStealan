@@ -24,6 +24,16 @@ local SoundConfig = {
 		ButtonClick = "rbxassetid://6895079853",
 		PoacherCatch = "rbxassetid://12222058",
 	},
+
+	-- Configurable Primordial Void Dragon vehicle audio (uses authorized project SFX; swap IDs freely if custom loops are uploaded)
+	VEHICLE_PRIMORDIAL = {
+		EngineIdle = "rbxassetid://12221967",
+		EnergyHum = "rbxassetid://12222253",
+		Brake = "rbxassetid://12222200",
+		Boost = "rbxassetid://12222253",
+		Summon = "rbxassetid://12222216",
+		Despawn = "rbxassetid://12222200",
+	},
 }
 
 return SoundConfig

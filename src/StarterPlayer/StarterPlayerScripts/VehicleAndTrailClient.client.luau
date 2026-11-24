@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local AnimalConfig = require(ReplicatedStorage.Config.AnimalConfig)
 local AnimalVisualBuilder = require(ReplicatedStorage.Modules.AnimalVisualBuilder)
+local PrimordialVehicleController = require(ReplicatedStorage.Modules.PrimordialVehicleController)
 local VoxelPets = require(ReplicatedStorage.Modules.VoxelPets)
 local LassoConfig = require(ReplicatedStorage.Config.LassoConfig)
 local TrailConfig = require(ReplicatedStorage.Config.TrailConfig)
@@ -49,7 +50,18 @@ local playerConns: { [Player]: { RBXScriptConnection } } = {}
 local trailUpdateAccum = 0
 
 local activeVehicleModel: Model? = nil
+local activeVehicleIsPrimordial = false
 local vehicleBotRel = -2.5
+
+type RemoteVehicleState = {
+	player: Player,
+	vehicleId: string,
+	model: Model,
+	botRel: number,
+	isPrimordial: boolean,
+}
+local remoteVehicleStates: { [Player]: RemoteVehicleState } = {}
+local lastLocalBoostPress = 0
 local activeMountModel: Model? = nil
 local mountBotRel = 0
 local mountIsWinged = false
@@ -409,8 +421,77 @@ local function applyAllTrackedPlayerTrails()
 	end
 end
 
+local function isPrimordialVehicleDef(def: Types.VehicleDefinition): boolean
+	return def.id == "PrimordialVoidDragon" or def.modelStyle == "PrimordialVoidDragon"
+end
+
+local function clearRemoteVehicle(p: Player, playDespawn: boolean?)
+	local rv = remoteVehicleStates[p]
+	if not rv then
+		return
+	end
+	remoteVehicleStates[p] = nil
+	if rv.isPrimordial then
+		PrimordialVehicleController.Unregister(p, playDespawn == true)
+	elseif rv.model.Parent then
+		rv.model:Destroy()
+	end
+end
+
+local function syncRemoteVehicle(p: Player)
+	if p == localPlayer then
+		return
+	end
+	local char = p.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local isRiding = (p:GetAttribute("IsRidingVehicle") == true)
+	if not isRiding or not char or not char.Parent or not root or not root:IsA("BasePart") then
+		clearRemoteVehicle(p, true)
+		return
+	end
+
+	local vehId = tostring(p:GetAttribute("EquippedVehicle") or "StarterATV")
+	local existing = remoteVehicleStates[p]
+	if existing and existing.vehicleId == vehId and existing.model.Parent then
+		return
+	end
+
+	clearRemoteVehicle(p, false)
+	local def = findVehicleDef(vehId)
+	local isPrim = isPrimordialVehicleDef(def)
+	local m = AnimalVisualBuilder.BuildVehicleModel(def, 1.0, {
+		forViewport = false,
+		lowVFX = lowVFXEnabled,
+	})
+	m.Name = "RemoteVehicle_" .. p.Name
+	local botRel = if isPrim then 0 else AnimalVisualBuilder.GetModelVerticalBounds(m)
+	m.Parent = Workspace
+
+	local flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	flatLook = if flatLook.Magnitude > 0.05 then flatLook.Unit else Vector3.new(0, 0, -1)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local estGroundY = root.Position.Y - ((if hum and hum.HipHeight > 0.2 then hum.HipHeight else 2.2) + root.Size.Y * 0.5)
+	local initPos = Vector3.new(root.Position.X, estGroundY - botRel, root.Position.Z)
+	local initCF = CFrame.lookAt(initPos, initPos + flatLook)
+	if isPrim then
+		initCF = initCF * CFrame.new(0, 0, -0.45)
+		PrimordialVehicleController.Register(p, m, initCF)
+	else
+		m:PivotTo(initCF)
+	end
+
+	remoteVehicleStates[p] = {
+		player = p,
+		vehicleId = vehId,
+		model = m,
+		botRel = botRel,
+		isPrimordial = isPrim,
+	}
+end
+
 local function cleanupPlayerTracking(p: Player)
 	clearPlayerTrailFX(p)
+	clearRemoteVehicle(p, false)
 	local conns = playerConns[p]
 	if conns then
 		for _, c in ipairs(conns) do
@@ -431,10 +512,16 @@ local function setupPlayerTracking(p: Player)
 		task.wait(0.15)
 		if p.Parent and p.Character == ch then
 			applyTrailToPlayer(p, ch)
+			if p ~= localPlayer then
+				syncRemoteVehicle(p)
+			end
 		end
 	end))
 	table.insert(conns, p.CharacterRemoving:Connect(function()
 		clearPlayerTrailFX(p)
+		if p ~= localPlayer then
+			clearRemoteVehicle(p, false)
+		end
 	end))
 	if p ~= localPlayer then
 		table.insert(conns, p:GetAttributeChangedSignal("EquippedTrail"):Connect(function()
@@ -442,9 +529,18 @@ local function setupPlayerTracking(p: Player)
 				applyTrailToPlayer(p, p.Character)
 			end
 		end))
+		table.insert(conns, p:GetAttributeChangedSignal("IsRidingVehicle"):Connect(function()
+			syncRemoteVehicle(p)
+		end))
+		table.insert(conns, p:GetAttributeChangedSignal("EquippedVehicle"):Connect(function()
+			syncRemoteVehicle(p)
+		end))
 	end
 	if p.Character then
 		task.spawn(applyTrailToPlayer, p, p.Character)
+		if p ~= localPlayer then
+			task.spawn(syncRemoteVehicle, p)
+		end
 	end
 end
 
@@ -727,13 +823,44 @@ local function restoreStandingState()
 	end
 end
 
+local function destroyLocalVehicleVisual(playDespawn: boolean)
+	if activeVehicleIsPrimordial then
+		PrimordialVehicleController.Unregister(localPlayer, playDespawn)
+		activeVehicleModel = nil
+		activeVehicleIsPrimordial = false
+	elseif activeVehicleModel then
+		activeVehicleModel:Destroy()
+		activeVehicleModel = nil
+		activeVehicleIsPrimordial = false
+	end
+end
+
 local function buildVehicleVisual(): Model
 	local def = findVehicleDef(equippedVehicleId)
-	local m = AnimalVisualBuilder.BuildVehicleModel(def, 1.0)
-	m.Name = "ActiveRangerVehicle"
-	local botRel = AnimalVisualBuilder.GetModelVerticalBounds(m)
-	vehicleBotRel = botRel
+	local isPrim = isPrimordialVehicleDef(def)
+	local m = AnimalVisualBuilder.BuildVehicleModel(def, 1.0, {
+		forViewport = false,
+		lowVFX = lowVFXEnabled,
+	})
+	m.Name = if isPrim then "PrimordialVoidDragon" else "ActiveRangerVehicle"
+	activeVehicleIsPrimordial = isPrim
+	vehicleBotRel = if isPrim then 0 else AnimalVisualBuilder.GetModelVerticalBounds(m)
 	m.Parent = Workspace
+
+	if isPrim then
+		local char = localPlayer.Character
+		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local initCF = CFrame.new(0, 0, 0)
+		if root and root:IsA("BasePart") then
+			local flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+			flatLook = if flatLook.Magnitude > 0.05 then flatLook.Unit else Vector3.new(0, 0, -1)
+			local estY = root.Position.Y - ((if hum then hum.HipHeight else defaultHipHeight) + root.Size.Y * 0.5)
+			local basePos = Vector3.new(root.Position.X, estY, root.Position.Z)
+			initCF = CFrame.lookAt(basePos, basePos + flatLook) * CFrame.new(0, 0, -0.45)
+		end
+		PrimordialVehicleController.Register(localPlayer, m, initCF)
+	end
 	return m
 end
 
@@ -825,14 +952,15 @@ local function setRidingVehicle(state: boolean)
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 
-	if activeVehicleModel then
-		activeVehicleModel:Destroy()
-		activeVehicleModel = nil
-	end
+	destroyLocalVehicleVisual(not state and wasRiding)
 	if state then
 		clearHeldVisual()
+		local def = findVehicleDef(equippedVehicleId)
+		local isPrim = isPrimordialVehicleDef(def)
 		if hum then
-			hum.HipHeight = defaultHipHeight + 0.35
+			hum.HipHeight = if isPrim
+				then (if hum.RigType == Enum.HumanoidRigType.R6 then 0.55 else defaultHipHeight + 0.06)
+				else (defaultHipHeight + 0.35)
 		end
 		setSitAnimation(true)
 		activeVehicleModel = buildVehicleVisual()
@@ -949,9 +1077,10 @@ end
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) ~= "table" then return end
 	if type(profile.settings) == "table" then
-		local nextLow = profile.settings.lowVFX == true
+		local nextLow = (profile.settings.lowVFX == true) or (profile.settings.graphicsQuality == "Low")
 		if nextLow ~= lowVFXEnabled then
 			lowVFXEnabled = nextLow
+			PrimordialVehicleController.SetLowVFX(lowVFXEnabled)
 			applyAllTrackedPlayerTrails()
 			scheduleHeldRebuild()
 		end
@@ -981,11 +1110,29 @@ Remotes.Get("SpawnVehicle").OnClientEvent:Connect(function(forceState)
 	setRidingVehicle(if type(forceState) == "boolean" then forceState else not isRidingVehicle)
 end)
 
+local function tryTriggerVehicleBoost()
+	if not isRidingVehicle then
+		return
+	end
+	local def = findVehicleDef(equippedVehicleId)
+	if not def.boostDuration or def.boostDuration <= 0 then
+		return
+	end
+	local now = os.clock()
+	if (now - lastLocalBoostPress) < 0.35 then
+		return
+	end
+	lastLocalBoostPress = now
+	Remotes.Get("VehicleBoost"):FireServer()
+end
+
 localPlayer.AttributeChanged:Connect(function(attrName)
 	if attrName == "TowedCrateCount" or attrName == "TowedCratesJson" then
 		rebuildTowedCrateVisuals()
 	elseif attrName == "ToggleVehicleRequest" then
 		setRidingVehicle(not isRidingVehicle)
+	elseif attrName == "TriggerVehicleBoostRequest" then
+		tryTriggerVehicleBoost()
 	elseif attrName == "HeldItemType" or attrName == "HeldItemId" or attrName == "HeldItemSpecies" or attrName == "HeldItemMutation" or attrName == "HeldItemBiome" or attrName == "HeldItemRarity" or attrName == "HeldItemScale" or attrName == "HeldItemMerged" or attrName == "OnTreadmill" then
 		scheduleHeldRebuild()
 		if attrName == "OnTreadmill" then
@@ -998,10 +1145,7 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 	elseif attrName == "MountedAnimalUid" or attrName == "MountedAnimalId" or attrName == "MountedAnimalMutation" or attrName == "MountedAnimalSize" then
 		if tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" and isRidingVehicle then
 			isRidingVehicle = false
-			if activeVehicleModel then
-				activeVehicleModel:Destroy()
-				activeVehicleModel = nil
-			end
+			destroyLocalVehicleVisual(false)
 		end
 		rebuildMountVisual()
 	end
@@ -1011,15 +1155,18 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
 	if input.KeyCode == Enum.KeyCode.V then
 		setRidingVehicle(not isRidingVehicle)
+	elseif
+		input.KeyCode == Enum.KeyCode.LeftShift
+		or input.KeyCode == Enum.KeyCode.RightShift
+		or input.KeyCode == Enum.KeyCode.ButtonL2
+	then
+		tryTriggerVehicleBoost()
 	end
 end)
 
 localPlayer.CharacterRemoving:Connect(function()
 	clearHeldVisual()
-	if activeVehicleModel then
-		activeVehicleModel:Destroy()
-		activeVehicleModel = nil
-	end
+	destroyLocalVehicleVisual(false)
 	if activeMountModel then
 		activeMountModel:Destroy()
 		activeMountModel = nil
@@ -1171,11 +1318,51 @@ RunService.RenderStepped:Connect(function(dt: number)
 		activeMountModel:PivotTo(CFrame.new(pivotPos) * mountRot)
 	end
 
+	local camNow = Workspace.CurrentCamera
+	local activeCamPos = if camNow then camNow.CFrame.Position else root.Position
+
 	if isRidingVehicle and activeVehicleModel then
 		-- Raycast directly under character to keep tires planted 0.00 studs flush on the ground!
 		local groundY, flatLook = resolveGroundAndLook()
 		local wheelGroundPos = Vector3.new(root.Position.X, groundY - vehicleBotRel, root.Position.Z)
-		activeVehicleModel:PivotTo(CFrame.lookAt(wheelGroundPos, wheelGroundPos + flatLook))
+		local baseCF = CFrame.lookAt(wheelGroundPos, wheelGroundPos + flatLook)
+		if activeVehicleIsPrimordial then
+			local primHandle = PrimordialVehicleController.GetHandle(localPlayer)
+			if primHandle then
+				local vel = root.AssemblyLinearVelocity
+				local horizVel = Vector3.new(vel.X, 0, vel.Z)
+				local moveDir = if hum then hum.MoveDirection else Vector3.zero
+				PrimordialVehicleController.StepHandle(primHandle, dt, baseCF * CFrame.new(0, 0, -0.45), horizVel, moveDir, activeCamPos)
+			end
+		else
+			activeVehicleModel:PivotTo(baseCF)
+		end
+	end
+
+	-- Centralized multiplayer vehicle visuals & Primordial Void Dragon animations for remote players
+	for rp, rv in pairs(remoteVehicleStates) do
+		local rChar = rp.Character
+		local rRoot = if rChar then rChar:FindFirstChild("HumanoidRootPart") else nil
+		if not rp.Parent or not rChar or not rRoot or not rRoot:IsA("BasePart") or not rv.model.Parent then
+			clearRemoteVehicle(rp, false)
+			continue
+		end
+		local rHum = rChar:FindFirstChildOfClass("Humanoid")
+		local rLook = Vector3.new(rRoot.CFrame.LookVector.X, 0, rRoot.CFrame.LookVector.Z)
+		rLook = if rLook.Magnitude > 0.05 then rLook.Unit else Vector3.new(0, 0, -1)
+		local rHip = if rHum and rHum.HipHeight > 0.2 then rHum.HipHeight else 2.2
+		local rGroundY = rRoot.Position.Y - (rHip + rRoot.Size.Y * 0.5)
+		local rBasePos = Vector3.new(rRoot.Position.X, rGroundY - rv.botRel, rRoot.Position.Z)
+		local rBaseCF = CFrame.lookAt(rBasePos, rBasePos + rLook)
+		if rv.isPrimordial then
+			local rHandle = PrimordialVehicleController.GetHandle(rp)
+			if rHandle then
+				local rVel = rRoot.AssemblyLinearVelocity
+				PrimordialVehicleController.StepHandle(rHandle, dt, rBaseCF * CFrame.new(0, 0, -0.45), Vector3.new(rVel.X, 0, rVel.Z), Vector3.zero, activeCamPos)
+			end
+		else
+			rv.model:PivotTo(rBaseCF)
+		end
 	end
 
 	-- Position grabbed crates OVERHEAD via zero-cost Motor6D.Transform (no 60 FPS Model:PivotTo BVH thrashing!)

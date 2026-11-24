@@ -2859,20 +2859,89 @@ local function syncHeldItemFromHotbar()
 	end
 end
 
-refreshMountButton = function()
-	local carryingCount = tonumber(localPlayer:GetAttribute("TowedCrateCount")) or 0
-	local hideForInventory = (currentModal == "Inventory")
-	local showDrop = carryingCount > 0 and not hideForInventory
-	mountActionBtn.Visible = false
-	dropCrateBtn.Visible = showDrop
-	if showDrop then
-		dropCrateBtn.Size = UDim2.fromOffset(186, 42)
-		dropCrateBtn.Position = UDim2.new(0.5, 0, 0, 1)
+	-- Mobile + PC Void Boost Pill Button (visible exclusively while riding Primordial / boost-capable vehicles)
+	local voidBoostBtn = Instance.new("TextButton")
+	voidBoostBtn.Name = "VoidBoostButton"
+	voidBoostBtn.AnchorPoint = Vector2.new(0.5, 0)
+	voidBoostBtn.Size = UDim2.fromOffset(192, 42)
+	voidBoostBtn.Position = UDim2.new(0.5, 0, 0, 1)
+	voidBoostBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+	voidBoostBtn.Text = "⚡ VOID BOOST [SHIFT]"
+	voidBoostBtn.TextColor3 = Color3.new(1, 1, 1)
+	voidBoostBtn.Font = Enum.Font.FredokaOne
+	voidBoostBtn.TextScaled = true
+	voidBoostBtn.Visible = false
+	voidBoostBtn.ZIndex = 14
+	voidBoostBtn.Parent = bottomCenterHud
+	makeCorner(voidBoostBtn, 10)
+	local voidBoostStroke = makeStroke(voidBoostBtn, 2.2, Color3.fromRGB(255, 198, 56))
+	makeTextStroke(voidBoostBtn, 1.8)
+	local voidBoostGrad = makeGradient(voidBoostBtn, Color3.fromRGB(196, 86, 255), Color3.fromRGB(102, 24, 196), 90)
+	do
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 10)
+		pad.PaddingRight = UDim.new(0, 10)
+		pad.Parent = voidBoostBtn
+		local cap = Instance.new("UITextSizeConstraint")
+		cap.MinTextSize = 11
+		cap.MaxTextSize = 16
+		cap.Parent = voidBoostBtn
 	end
-	if leftUI.refreshRideBest then
-		leftUI.refreshRideBest()
+	voidBoostBtn.MouseButton1Click:Connect(function()
+		playClickSFX()
+		localPlayer:SetAttribute("TriggerVehicleBoostRequest", (tonumber(localPlayer:GetAttribute("TriggerVehicleBoostRequest")) or 0) + 1)
+	end)
+
+	refreshMountButton = function()
+		local carryingCount = tonumber(localPlayer:GetAttribute("TowedCrateCount")) or 0
+		local hideForInventory = (currentModal == "Inventory")
+		local showDrop = carryingCount > 0 and not hideForInventory
+		local isVeh = localPlayer:GetAttribute("IsRidingVehicle") == true
+		local eqVehId = if profile and profile.equippedVehicle then profile.equippedVehicle else tostring(localPlayer:GetAttribute("EquippedVehicle") or "")
+		local eqVehDef = findVehicleDefById(eqVehId)
+		local showBoost = isVeh and (eqVehDef.boostDuration ~= nil and eqVehDef.boostDuration > 0) and not hideForInventory
+
+		mountActionBtn.Visible = false
+		dropCrateBtn.Visible = showDrop
+		voidBoostBtn.Visible = showBoost
+
+		if showDrop and showBoost then
+			dropCrateBtn.Size = UDim2.fromOffset(172, 42)
+			dropCrateBtn.Position = UDim2.new(0.5, -94, 0, 1)
+			voidBoostBtn.Size = UDim2.fromOffset(186, 42)
+			voidBoostBtn.Position = UDim2.new(0.5, 94, 0, 1)
+		elseif showDrop then
+			dropCrateBtn.Size = UDim2.fromOffset(186, 42)
+			dropCrateBtn.Position = UDim2.new(0.5, 0, 0, 1)
+		elseif showBoost then
+			voidBoostBtn.Size = UDim2.fromOffset(204, 42)
+			voidBoostBtn.Position = UDim2.new(0.5, 0, 0, 1)
+		end
+
+		if showBoost then
+			local now = os.clock()
+			local boostEnd = tonumber(localPlayer:GetAttribute("VehicleBoostUntil")) or 0
+			local cdEnd = tonumber(localPlayer:GetAttribute("VehicleBoostCooldownEnd")) or 0
+			if now < boostEnd then
+				voidBoostBtn.Text = "✨ VOID SURGE!"
+				voidBoostStroke.Color = Color3.fromRGB(255, 240, 148)
+				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(255, 134, 255), Color3.fromRGB(168, 48, 255))
+			elseif now < cdEnd then
+				local rem = math.max(1, math.ceil(cdEnd - now))
+				voidBoostBtn.Text = string.format("⚡ BOOST (%ds)", rem)
+				voidBoostStroke.Color = Color3.fromRGB(92, 74, 128)
+				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(64, 48, 92), Color3.fromRGB(36, 26, 56))
+			else
+				voidBoostBtn.Text = if UserInputService.TouchEnabled then "⚡ VOID BOOST" else "⚡ VOID BOOST [SHIFT]"
+				voidBoostStroke.Color = Color3.fromRGB(255, 198, 56)
+				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(196, 86, 255), Color3.fromRGB(102, 24, 196))
+			end
+		end
+
+		if leftUI.refreshRideBest then
+			leftUI.refreshRideBest()
+		end
 	end
-end
 
 mountActionBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
@@ -4893,18 +4962,55 @@ local function renderVehiclesModal()
 		local owned = profile.ownedVehicles[v.id] == true
 		local eq = profile.equippedVehicle == v.id
 		local vRef = v
+		local isPrim = (v.rarity == "Primordial")
+		local accentCol = if isPrim then Color3.fromRGB(198, 86, 255) else v.primaryColor
+		local subLine = if isPrim
+			then "✨ Halo • Wings • Void Boost • 3 Shields"
+			elseif v.shieldHits > 0 then (tostring(v.shieldHits) .. " Tackle Shield(s)")
+			elseif v.ignoresTerrainPenalty then "Ignores Mud/Ice"
+			else "Starter Quadbike"
 		local btn = addShopGridCard(
 			vehiclesScroll,
 			v.name,
-			string.format("🚙 x%s Speed | %d Tow", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
-			if v.shieldHits > 0 then (tostring(v.shieldHits) .. " Tackle Shield(s)") elseif v.ignoresTerrainPenalty then "Ignores Mud/Ice" else "Starter Quadbike",
-			v.primaryColor,
+			string.format("%s x%s Speed | %d Tow", if isPrim then "🐉" else "🚙", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
+			subLine,
+			accentCol,
 			if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost),
-			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) else Color3.fromRGB(64, 198, 98),
+			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) elseif isPrim then Color3.fromRGB(168, 52, 245) else Color3.fromRGB(64, 198, 98),
 			function(previewFrame)
-				setViewportThumbnail(previewFrame, function()
+				local thumbTarget: Frame = previewFrame
+				if isPrim then
+					local RarityEffects = require(ReplicatedStorage.Modules.RarityEffects)
+					RarityEffects.ApplyThumbnailBackdrop(previewFrame, "Primordial", true, "None")
+					local cardParent = previewFrame.Parent
+					if cardParent then
+						for _, ch in ipairs(cardParent:GetChildren()) do
+							if ch:IsA("TextLabel") and ch.Text == vRef.name then
+								RarityEffects.ApplyTextEffect(ch, "Primordial")
+								break
+							end
+						end
+					end
+					local vpWrap = Instance.new("Frame")
+					vpWrap.Name = "PrimordialVpWrap"
+					vpWrap.Size = UDim2.fromScale(1, 1)
+					vpWrap.BackgroundTransparency = 1
+					vpWrap.ZIndex = 3
+					vpWrap.Parent = previewFrame
+					thumbTarget = vpWrap
+
+					local badge = makeOutlinedLabel(previewFrame, "★ PRIMORDIAL", UDim2.fromOffset(92, 17), UDim2.fromOffset(4, 4), Color3.fromRGB(255, 224, 96), 1.4)
+					badge.TextScaled = false
+					badge.TextSize = 10
+					badge.BackgroundTransparency = 0.14
+					badge.BackgroundColor3 = Color3.fromRGB(46, 16, 78)
+					badge.ZIndex = 6
+					makeCorner(badge, 6)
+					makeStroke(badge, 1.4, Color3.fromRGB(255, 196, 52))
+				end
+				setViewportThumbnail(thumbTarget, function()
 					return AnimalVisualBuilder.BuildVehicleModel(vRef, 1.0)
-				end)
+				end, if isPrim then { fov = 30, yawDeg = 34, pitchDeg = 18, fill = 0.94, aspect = 1.75 } else nil)
 			end,
 			function()
 				local isOwned = profile and profile.ownedVehicles[vRef.id] == true
@@ -7653,6 +7759,9 @@ local refreshSpeedAndCashDisplay: () -> ()
 
 localPlayer.AttributeChanged:Connect(function(attrName)
 	if attrName == "IsRidingVehicle"
+		or attrName == "EquippedVehicle"
+		or attrName == "VehicleBoostUntil"
+		or attrName == "VehicleBoostCooldownEnd"
 		or attrName == "MountedAnimalUid"
 		or attrName == "MountedAnimalId"
 		or attrName == "MountedAnimalMutation"
@@ -8691,6 +8800,10 @@ do
 		-- Fast Shop StandZone auto-open & auto-close (cached zone parts + StreamingEnabled safe!)
 		if checkAccum < 0.14 then return end
 		checkAccum = 0
+
+		if localPlayer:GetAttribute("IsRidingVehicle") == true and (tonumber(localPlayer:GetAttribute("VehicleBoostCooldownEnd")) or 0) > os.clock() - 0.5 then
+			refreshMountButton()
+		end
 
 		if root and root:IsA("BasePart") then
 			if not zoneHubBound or not zoneHubBound.Parent then

@@ -1,6 +1,6 @@
 --!strict
 -- VehicleConfig.luau
--- 6 Tiers of Expedition Land Vehicles aligned to the K-Sp economy
+-- 7 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
 
 local Types = require(script.Parent.Parent.Shared.Types)
 
@@ -8,6 +8,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	{
 		id = "StarterATV",
 		tier = 1,
+		rarity = "Common",
 		name = "Safari ATV Quadbike",
 		cost = 0,
 		baseSpeedBonus = 16,
@@ -22,6 +23,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	{
 		id = "TrailScooter",
 		tier = 2,
+		rarity = "Uncommon",
 		name = "Ranger Dirt Bike",
 		cost = 6000,
 		baseSpeedBonus = 28,
@@ -36,6 +38,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	{
 		id = "MudBuggy",
 		tier = 3,
+		rarity = "Rare",
 		name = "Mud-Crawler Buggy",
 		cost = 450000,
 		baseSpeedBonus = 40,
@@ -50,6 +53,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	{
 		id = "ArmoredJeep",
 		tier = 4,
+		rarity = "Epic",
 		name = "Armored Rescue Jeep 4x4",
 		cost = 95000000,
 		baseSpeedBonus = 56,
@@ -64,6 +68,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	{
 		id = "SnowcatHalftrack",
 		tier = 5,
+		rarity = "Legendary",
 		name = "Arctic Snowcat Halftrack",
 		cost = 45000000000,
 		baseSpeedBonus = 74,
@@ -78,6 +83,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	{
 		id = "CyberHovertruck",
 		tier = 6,
+		rarity = "Mythic",
 		name = "Cyber-Ranger Hovertruck",
 		cost = 80000000000000,
 		baseSpeedBonus = 104,
@@ -88,6 +94,25 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		primaryColor = Color3.fromRGB(36, 40, 58),
 		accentColor = Color3.fromRGB(0, 242, 212),
 		description = "Futuristic hover rig! Tows 2 crates by default and absorbs 2 hits.",
+	},
+	{
+		id = "PrimordialVoidDragon",
+		tier = 7,
+		rarity = "Primordial",
+		name = "Primordial Void Dragon",
+		cost = 2500000000000000,
+		baseSpeedBonus = 145,
+		speedMultiplier = 400,
+		towCapacity = 3,
+		ignoresTerrainPenalty = true,
+		shieldHits = 3,
+		primaryColor = Color3.fromRGB(156, 62, 255),
+		accentColor = Color3.fromRGB(255, 196, 52),
+		modelStyle = "PrimordialVoidDragon",
+		boostCooldown = 6.0,
+		boostDuration = 1.6,
+		boostSpeedBonus = 38,
+		description = "Ancient cosmic dragon hypercar! Rotating galaxy halo, dynamic wings, Void Boost [Shift], 3-Crate Tow & 3 Shields.",
 	},
 }
 
