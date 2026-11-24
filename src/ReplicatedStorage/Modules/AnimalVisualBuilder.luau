@@ -563,44 +563,157 @@ end
 function AnimalVisualBuilder.FrameViewportCamera(
 	vp: ViewportFrame,
 	model: Model,
-	opts: { fov: number?, yawDeg: number?, pitchDeg: number?, fill: number? }?
+	opts: { fov: number?, yawDeg: number?, pitchDeg: number?, fill: number?, aspect: number? }?
 ): Camera
-	local size: Vector3
-	local cachedSize = model:GetAttribute("_ViewportBoundsSize")
-	if typeof(cachedSize) == "Vector3" and model:GetAttribute("_ViewportCentered") == true then
-		size = cachedSize
-	else
-		local center: Vector3
-		center, size = AnimalVisualBuilder.ComputeVisibleBounds(model, true)
-		model:PivotTo(model:GetPivot() - center)
-	end
+	local fov = if opts and opts.fov then opts.fov else 30
+	local yaw = math.rad(if opts and opts.yawDeg then opts.yawDeg else 30)
+	local pitch = math.rad(if opts and opts.pitchDeg then opts.pitchDeg else 16)
+	local fill = math.clamp(if opts and opts.fill then opts.fill else 0.94, 0.4, 0.98)
 
-	local fov = if opts and opts.fov then opts.fov else 38
-	local yaw = math.rad(if opts and opts.yawDeg then opts.yawDeg else 32)
-	local pitch = math.rad(if opts and opts.pitchDeg then opts.pitchDeg else 18)
-	local fill = if opts and opts.fill then opts.fill else 0.80
-
-	-- Camera looks toward origin from front-right 3/4 hero angle (-Z is front of all VoxelPets)
+	-- Camera looks toward model from front-right 3/4 hero angle (-Z is front of all VoxelPets)
 	local dir = Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch)).Unit
 	local testCamCF = CFrame.lookAt(dir * 10, Vector3.zero)
 	local rightV = testCamCF.RightVector
 	local upV = testCamCF.UpVector
-	local fwdV = -testCamCF.LookVector
 
-	-- Project tight visible box onto camera axes so wide wings & long dragons fit tightly without excess whitespace
-	local half = size * 0.5
-	local projX = math.abs(rightV.X) * half.X + math.abs(rightV.Y) * half.Y + math.abs(rightV.Z) * half.Z
-	local projY = math.abs(upV.X) * half.X + math.abs(upV.Y) * half.Y + math.abs(upV.Z) * half.Z
-	local projZ = math.abs(fwdV.X) * half.X + math.abs(fwdV.Y) * half.Y + math.abs(fwdV.Z) * half.Z
+	-- Viewport aspect ratio (width / height) for exact perspective fitting
+	local aspect = 1.0
+	if opts and opts.aspect and opts.aspect > 0.2 then
+		aspect = math.clamp(opts.aspect, 0.45, 2.4)
+	else
+		local absSz = vp.AbsoluteSize
+		if absSz.X > 2 and absSz.Y > 2 then
+			aspect = math.clamp(absSz.X / absSz.Y, 0.45, 2.4)
+		else
+			local parentObj = vp.Parent
+			if parentObj and parentObj:IsA("GuiObject") then
+				local pSz = parentObj.AbsoluteSize
+				if pSz.X > 2 and pSz.Y > 2 then
+					aspect = math.clamp(pSz.X / pSz.Y, 0.45, 2.4)
+				end
+			end
+		end
+	end
 
-	local halfFovRad = math.rad(fov * 0.5)
-	local tanHalf = math.tan(halfFovRad)
-	local fitSpan = math.max(projX, projY, 0.5) / math.max(0.4, fill)
-	local dist = (fitSpan / tanHalf) + projZ * 0.85
+	-- Pass 1: collect exact tight camera-space extents across every visible oriented BasePart
+	-- (Eliminates inflated empty AABB corners around winged dragons/pegasus & centers silhouette truly)
+	local partsP: { Vector3 } = {}
+	local partsAx: { Vector3 } = {}
+	local partsAy: { Vector3 } = {}
+	local partsAz: { Vector3 } = {}
+	local partCount = 0
+
+	local minU, maxU = math.huge, -math.huge
+	local minV, maxV = math.huge, -math.huge
+	local minW, maxW = math.huge, -math.huge
+
+	local function collectParts(ignoreFloating: boolean)
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") and desc.Transparency < 0.95 then
+				if not (ignoreFloating and desc:GetAttribute("AllowFloating") == true) then
+					local cf = desc.CFrame
+					local half = desc.Size * 0.5
+					local p = cf.Position
+					local ax = cf.RightVector * half.X
+					local ay = cf.UpVector * half.Y
+					local az = cf.LookVector * half.Z
+
+					local cu = p:Dot(rightV)
+					local cv = p:Dot(upV)
+					local cw = p:Dot(dir)
+					local eu = math.abs(ax:Dot(rightV)) + math.abs(ay:Dot(rightV)) + math.abs(az:Dot(rightV))
+					local ev = math.abs(ax:Dot(upV)) + math.abs(ay:Dot(upV)) + math.abs(az:Dot(upV))
+					local ew = math.abs(ax:Dot(dir)) + math.abs(ay:Dot(dir)) + math.abs(az:Dot(dir))
+
+					if cu - eu < minU then minU = cu - eu end
+					if cu + eu > maxU then maxU = cu + eu end
+					if cv - ev < minV then minV = cv - ev end
+					if cv + ev > maxV then maxV = cv + ev end
+					if cw - ew < minW then minW = cw - ew end
+					if cw + ew > maxW then maxW = cw + ew end
+
+					partCount += 1
+					partsP[partCount] = p
+					partsAx[partCount] = ax
+					partsAy[partCount] = ay
+					partsAz[partCount] = az
+				end
+			end
+		end
+	end
+
+	collectParts(true)
+	if partCount == 0 then
+		collectParts(false)
+	end
+
+	local tanHalfV = math.tan(math.rad(fov * 0.5)) * fill
+	local tanHalfH = tanHalfV * aspect
+	local target = Vector3.zero
+	local dist = 6.0
+
+	if partCount > 0 then
+		local midU = (minU + maxU) * 0.5
+		local midV = (minV + maxV) * 0.5
+		local midW = (minW + maxW) * 0.5
+		target = rightV * midU + upV * midV + dir * midW
+
+		-- Pass 2: exact perspective-tight camera distance over all 8 oriented corners of every visible part
+		-- Guarantees zero edge clipping while maximizing thumbnail silhouette size!
+		local maxDist = 0.6
+		for i = 1, partCount do
+			local rp = partsP[i] - target
+			local ax = partsAx[i]
+			local ay = partsAy[i]
+			local az = partsAz[i]
+
+			local ru = rp:Dot(rightV)
+			local rv = rp:Dot(upV)
+			local rw = rp:Dot(dir)
+			local xu = ax:Dot(rightV)
+			local xv = ax:Dot(upV)
+			local xw = ax:Dot(dir)
+			local yu = ay:Dot(rightV)
+			local yv = ay:Dot(upV)
+			local yw = ay:Dot(dir)
+			local zu = az:Dot(rightV)
+			local zv = az:Dot(upV)
+			local zw = az:Dot(dir)
+
+			for sx = -1, 1, 2 do
+				local ux = ru + sx * xu
+				local vx = rv + sx * xv
+				local wx = rw + sx * xw
+				for sy = -1, 1, 2 do
+					local uxy = ux + sy * yu
+					local vxy = vx + sy * yv
+					local wxy = wx + sy * yw
+					for sz = -1, 1, 2 do
+						local cu = math.abs(uxy + sz * zu)
+						local cv = math.abs(vxy + sz * zv)
+						local cw = wxy + sz * zw
+						local reqD = cw + math.max(cu / tanHalfH, cv / tanHalfV)
+						if reqD > maxDist then
+							maxDist = reqD
+						end
+						if cw + 0.35 > maxDist then
+							maxDist = cw + 0.35
+						end
+					end
+				end
+			end
+		end
+		dist = maxDist
+	else
+		local center, size = AnimalVisualBuilder.ComputeVisibleBounds(model, true)
+		target = center
+		local radius = math.max(size.X, size.Y, size.Z, 0.5) * 0.5
+		dist = radius / math.min(tanHalfH, tanHalfV) + radius * 0.5
+	end
 
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = fov
-	cam.CFrame = CFrame.lookAt(dir * dist, Vector3.zero)
+	cam.CFrame = CFrame.lookAt(target + dir * dist, target)
 	cam.Parent = vp
 	vp.CurrentCamera = cam
 	return cam

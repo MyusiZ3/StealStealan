@@ -348,10 +348,10 @@ local function populateReelCardViewport(holder: Frame, tpl: ReelThumbTemplate?)
 	local clone = tpl.model:Clone()
 	clone.Parent = wm
 	AnimalVisualBuilder.FrameViewportCamera(vp, clone, {
-		fov = 38,
-		yawDeg = 32,
-		pitchDeg = 18,
-		fill = 0.82,
+		fov = 30,
+		yawDeg = 30,
+		pitchDeg = 16,
+		fill = 0.93,
 	})
 end
 

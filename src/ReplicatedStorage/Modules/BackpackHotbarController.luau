@@ -138,10 +138,10 @@ local function populateViewportThumb(holder: Instance, builder: () -> Model?)
 	m.Parent = vp
 
 	AnimalVisualBuilder.FrameViewportCamera(vp, m, {
-		fov = 36,
-		yawDeg = 32,
-		pitchDeg = 18,
-		fill = 0.84,
+		fov = 30,
+		yawDeg = 30,
+		pitchDeg = 16,
+		fill = 0.95,
 	})
 end
 
@@ -154,7 +154,7 @@ local function populateItemThumb(holder: Instance, desc: ItemDescriptor)
 		img.Name = "SpriteThumbIcon"
 		img.AnchorPoint = Vector2.new(0.5, 0.5)
 		img.Position = UDim2.fromScale(0.5, 0.5)
-		img.Size = UDim2.fromScale(0.90, 0.90)
+		img.Size = UDim2.fromScale(0.95, 0.95)
 		img.BackgroundTransparency = 1
 		img.ScaleType = Enum.ScaleType.Fit
 		img.Image = desc.iconAsset
@@ -1066,8 +1066,8 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			makeCorner(gf, 10)
 			makeStroke(gf, 2.4, Color3.new(1, 1, 1))
 			local vpH = Instance.new("Frame")
-			vpH.Size = UDim2.fromScale(0.86, 0.86)
-			vpH.Position = UDim2.fromScale(0.07, 0.07)
+			vpH.Size = UDim2.fromScale(0.96, 0.96)
+			vpH.Position = UDim2.fromScale(0.02, 0.02)
 			vpH.BackgroundTransparency = 1
 			vpH.Parent = gf
 			populateViewportThumb(vpH, activeDrag.desc.builder)
@@ -1197,8 +1197,8 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 
 		local vpHolder = Instance.new("Frame")
 		vpHolder.Name = "ThumbHolder"
-		vpHolder.Size = UDim2.fromScale(0.86, 0.86)
-		vpHolder.Position = UDim2.fromScale(0.07, 0.08)
+		vpHolder.Size = UDim2.fromScale(0.96, 0.96)
+		vpHolder.Position = UDim2.fromScale(0.02, 0.02)
 		vpHolder.BackgroundTransparency = 1
 		vpHolder.Interactable = false
 		vpHolder.ZIndex = 14
@@ -1418,8 +1418,8 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	makeCorner(invScroll, 10)
 
 	local invGrid = Instance.new("UIGridLayout")
-	invGrid.CellSize = UDim2.fromOffset(72, 72)
-	invGrid.CellPadding = UDim2.fromOffset(8, 8)
+	invGrid.CellSize = UDim2.fromOffset(81, 81)
+	invGrid.CellPadding = UDim2.fromOffset(6, 6)
 	invGrid.SortOrder = Enum.SortOrder.LayoutOrder
 	invGrid.Parent = invScroll
 
@@ -1679,8 +1679,8 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				local st = makeStroke(btn, 1.8, Color3.fromRGB(54, 64, 88))
 
 				local vpHolder = Instance.new("Frame")
-				vpHolder.Size = UDim2.fromScale(0.86, 0.86)
-				vpHolder.Position = UDim2.fromScale(0.07, 0.07)
+				vpHolder.Size = UDim2.fromScale(0.98, 0.98)
+				vpHolder.Position = UDim2.fromScale(0.01, 0.01)
 				vpHolder.BackgroundTransparency = 1
 				vpHolder.Interactable = false
 				vpHolder.Parent = btn

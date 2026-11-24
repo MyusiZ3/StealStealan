@@ -321,7 +321,11 @@ local function makeOutlinedLabel(parent: Instance, text: string, size: UDim2, po
 	return lbl
 end
 
-local function setViewportThumbnail(holder: Instance, modelBuilder: () -> Model?)
+local function setViewportThumbnail(
+	holder: Instance,
+	modelBuilder: () -> Model?,
+	camOpts: { fov: number?, yawDeg: number?, pitchDeg: number?, fill: number?, aspect: number? }?
+)
 	for _, ch in ipairs(holder:GetChildren()) do
 		ch:Destroy()
 	end
@@ -346,10 +350,11 @@ local function setViewportThumbnail(holder: Instance, modelBuilder: () -> Model?
 	m.Parent = vp
 
 	AnimalVisualBuilder.FrameViewportCamera(vp, m, {
-		fov = 38,
-		yawDeg = 32,
-		pitchDeg = 18,
-		fill = 0.82,
+		fov = if camOpts and camOpts.fov then camOpts.fov else 30,
+		yawDeg = if camOpts and camOpts.yawDeg then camOpts.yawDeg else 30,
+		pitchDeg = if camOpts and camOpts.pitchDeg then camOpts.pitchDeg else 16,
+		fill = if camOpts and camOpts.fill then camOpts.fill else 0.94,
+		aspect = if camOpts then camOpts.aspect else nil,
 	})
 end
 
@@ -416,8 +421,8 @@ local function makeAnimalIconFrame(parent: Instance, speciesId: string, mutation
 	RarityEffects.ApplyThumbnailBackdrop(box, spec.rarity, not locked, mut)
 
 	local vpHolder = Instance.new("Frame")
-	vpHolder.Size = UDim2.new(1, -6, 1, -6)
-	vpHolder.Position = UDim2.fromOffset(3, 3)
+	vpHolder.Size = UDim2.fromScale(0.98, 0.98)
+	vpHolder.Position = UDim2.fromScale(0.01, 0.01)
 	vpHolder.BackgroundTransparency = 1
 	vpHolder.ZIndex = 3
 	vpHolder.Parent = box
@@ -2272,8 +2277,8 @@ do
 					makeStroke(card, 2.2, Color3.fromRGB(14, 18, 28))
 
 					local iconHolder = Instance.new("Frame")
-					iconHolder.Size = UDim2.fromOffset(54, 54)
-					iconHolder.Position = UDim2.fromOffset(8, 6)
+					iconHolder.Size = UDim2.fromOffset(58, 58)
+					iconHolder.Position = UDim2.fromOffset(6, 6)
 					iconHolder.BackgroundColor3 = Color3.new(1, 1, 1)
 					iconHolder.Parent = card
 					makeCorner(iconHolder, 8)
@@ -2281,8 +2286,8 @@ do
 					makeGradient(iconHolder, rarCol, rarCol:Lerp(Color3.fromRGB(14, 18, 28), 0.55))
 					local vpWrap = Instance.new("Frame")
 					vpWrap.Name = "PetViewportWrap"
-					vpWrap.Size = UDim2.new(1, -4, 1, -4)
-					vpWrap.Position = UDim2.fromOffset(2, 2)
+					vpWrap.Size = UDim2.fromScale(1, 1)
+					vpWrap.Position = UDim2.new()
 					vpWrap.BackgroundTransparency = 1
 					vpWrap.Interactable = false
 					vpWrap.ZIndex = 2
@@ -3197,7 +3202,7 @@ do
 
 		local crateModel = AnimalVisualBuilder.BuildViewportCrateClone(rarity, biomeId, 1)
 		crateModel.Parent = vp
-		AnimalVisualBuilder.FrameViewportCamera(vp, crateModel, { fov = 36, yawDeg = 36, pitchDeg = 22, fill = 0.84 })
+		AnimalVisualBuilder.FrameViewportCamera(vp, crateModel, { fov = 30, yawDeg = 34, pitchDeg = 20, fill = 0.92 })
 		return holder
 	end
 
@@ -5093,8 +5098,8 @@ local function renderFuseModal()
 			makeGradient(card, cardBg:Lerp(Color3.new(1, 1, 1), 0.32), cardBg:Lerp(Color3.fromRGB(20, 24, 34), 0.25), 90)
 
 			local thumb = Instance.new("Frame")
-			thumb.Size = UDim2.fromOffset(88, 66)
-			thumb.Position = UDim2.new(0.5, -44, 0, 4)
+			thumb.Size = UDim2.new(1, -4, 0, 74)
+			thumb.Position = UDim2.fromOffset(2, 2)
 			thumb.BackgroundTransparency = 1
 			thumb.Parent = card
 			setViewportThumbnail(thumb, function()
@@ -5183,8 +5188,8 @@ local function renderFuseModal()
 			local sp = AnimalConfig.GetById(a.speciesId)
 			local mutText = if a.mutation ~= "None" then ("[" .. a.mutation .. "] ") else ""
 			local thumb = Instance.new("Frame")
-			thumb.Size = UDim2.fromOffset(50, 44)
-			thumb.Position = UDim2.new(1, -54, 0, 26)
+			thumb.Size = UDim2.fromOffset(56, 52)
+			thumb.Position = UDim2.new(1, -58, 0, 24)
 			thumb.BackgroundTransparency = 1
 			thumb.ZIndex = 3
 			thumb.Parent = box
@@ -5273,7 +5278,7 @@ local function renderFuseModal()
 		)
 
 		local previewThumb = Instance.new("Frame")
-		previewThumb.Size = UDim2.fromOffset(82, 66)
+		previewThumb.Size = UDim2.fromOffset(104, 72)
 		previewThumb.AnchorPoint = Vector2.new(0.5, 0)
 		previewThumb.Position = UDim2.new(0.5, 0, 0, 2)
 		previewThumb.BackgroundTransparency = 1
@@ -5282,7 +5287,7 @@ local function renderFuseModal()
 		local topMut = (chances[1] and chances[1].mutation or "None") :: Types.AnimalMutation
 		setViewportThumbnail(previewThumb, function()
 			return AnimalVisualBuilder.BuildViewportAnimalClone(activeSpecId, if filledCount == 3 then topMut else "None")
-		end)
+		end, { aspect = 1.44 })
 
 		local chanceParts: { string } = {}
 		for i = 1, math.min(2, #chances) do
@@ -6271,14 +6276,14 @@ do
 		RarityEffects.ApplyThumbnailBackdrop(showcaseCard, selSpec.rarity, selIsDisc, selMut)
 
 		local vpInspect = Instance.new("Frame")
-		vpInspect.Size = UDim2.new(1, -10, 1, -8)
-		vpInspect.Position = UDim2.fromOffset(5, 4)
+		vpInspect.Size = UDim2.new(1, -2, 1, 0)
+		vpInspect.Position = UDim2.fromOffset(1, 0)
 		vpInspect.BackgroundTransparency = 1
 		vpInspect.ZIndex = 3
 		vpInspect.Parent = showcaseCard
 		setViewportThumbnail(vpInspect, function()
 			return AnimalVisualBuilder.BuildViewportAnimalClone(selSpec.id, selMut, not selIsDisc)
-		end)
+		end, { fill = 0.94, aspect = 1.65 })
 
 		local insName = makeOutlinedLabel(inspectPanel, if selIsDisc then selSpec.name else "???", UDim2.new(1, -12, 0, 22), UDim2.fromOffset(6, 114), Color3.new(1, 1, 1), 2.2)
 		if selIsDisc and GameConfig.IsCosmicOrAbove(selSpec.rarity) then
@@ -6421,8 +6426,8 @@ do
 		for _, biome in ipairs(BiomeConfig) do
 			local pool = AnimalConfig.GetByBiome(biome.id)
 			local rows = math.max(1, math.ceil(#pool / 4))
-			local gridH = rows * 74 + math.max(0, rows - 1) * 5
-			local containerH = math.max(158, 10 + gridH + 38)
+			local gridH = rows * 88 + math.max(0, rows - 1) * 5
+			local containerH = math.max(166, 10 + gridH + 38)
 
 			local zCard = Instance.new("Frame")
 			zCard.Size = UDim2.new(1, 0, 0, containerH)
@@ -6473,8 +6478,8 @@ do
 			gridBox.BackgroundTransparency = 1
 			gridBox.Parent = zCard
 			local gl = Instance.new("UIGridLayout")
-			gl.CellSize = UDim2.fromOffset(77, 74)
-			gl.CellPadding = UDim2.fromOffset(5, 5)
+			gl.CellSize = UDim2.fromOffset(79, 88)
+			gl.CellPadding = UDim2.fromOffset(4, 5)
 			gl.Parent = gridBox
 
 			for _, spec in ipairs(pool) do
@@ -6493,13 +6498,13 @@ do
 				indexCardStrokes[spec.id] = cSt
 
 				local vpHolder = Instance.new("Frame")
-				vpHolder.Size = UDim2.new(1, -4, 1, -18)
-				vpHolder.Position = UDim2.fromOffset(2, 16)
+				vpHolder.Size = UDim2.new(1, 0, 1, -10)
+				vpHolder.Position = UDim2.fromOffset(0, 10)
 				vpHolder.BackgroundTransparency = 1
 				vpHolder.ZIndex = 3
 				vpHolder.Parent = cardFrame
 
-				local nameLbl = makeOutlinedLabel(cardFrame, "???", UDim2.new(1, -4, 0, 18), UDim2.fromOffset(2, 2), Color3.new(1, 1, 1), 1.8)
+				local nameLbl = makeOutlinedLabel(cardFrame, "???", UDim2.new(1, -4, 0, 16), UDim2.fromOffset(2, 1), Color3.new(1, 1, 1), 1.8)
 				nameLbl.ZIndex = 4
 
 				local exDot = makeOutlinedLabel(cardFrame, "!", UDim2.fromOffset(18, 18), UDim2.new(1, -20, 1, -20), Color3.new(1, 1, 1), 1.8)
