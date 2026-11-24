@@ -1247,8 +1247,8 @@ function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions
 		addFolderLink(fAttachments, "DragonMouth", mouthAtt)
 	end
 
-	-- Keep pivot cleanly at ground center (0, 0, 0) so FloorY == 0
-	root.WorldPivot = CFrame.new(0, 0, 0)
+	-- Keep pivot cleanly at ground center (0, 0, 0) so wheels rest 0.00 studs flush on FloorY == 0
+	rootPart.PivotOffset = CFrame.new(0, -1.25 * sc, 0)
 	return root
 end
 
