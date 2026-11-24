@@ -1246,23 +1246,47 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	if not char or not root or not root:IsA("BasePart") then return end
 
-	local function resolveGroundAndLook(): (number, Vector3)
+	local function resolveGroundAndLook(sampleWheelSpan: number?): (number, Vector3)
 		table.clear(rayIgnoreList)
 		table.insert(rayIgnoreList, char)
 		if activeVehicleModel then table.insert(rayIgnoreList, activeVehicleModel) end
 		if activeMountModel then table.insert(rayIgnoreList, activeMountModel) end
 		for _, cm in ipairs(towedCrateVisuals) do table.insert(rayIgnoreList, cm) end
+		for _, rv in pairs(remoteVehicleStates) do
+			if rv.model.Parent then table.insert(rayIgnoreList, rv.model) end
+		end
 		groundRayParams.FilterDescendantsInstances = rayIgnoreList
 
-		local res = Workspace:Raycast(root.Position + Vector3.new(0, 2.0, 0), Vector3.new(0, -18, 0), groundRayParams)
-		local fallbackFloorY = root.Position.Y - ((if hum then hum.HipHeight else defaultHipHeight) + root.Size.Y * 0.5)
-		local groundY = if res then res.Position.Y else fallbackFloorY
 		local flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 		if flatLook.Magnitude < 0.05 then
 			flatLook = Vector3.new(0, 0, -1)
 		else
 			flatLook = flatLook.Unit
 		end
+
+		local r6Leg = if hum and hum.RigType == Enum.HumanoidRigType.R6 then 2.0 else 0
+		local feetY = root.Position.Y - ((if hum then hum.HipHeight else defaultHipHeight) + root.Size.Y * 0.5 + r6Leg)
+		local res = Workspace:Raycast(root.Position + Vector3.new(0, 2.0, 0), Vector3.new(0, -18, 0), groundRayParams)
+		local groundY = if res then res.Position.Y else feetY
+
+		-- Multi-point footprint sampling for vehicles so wheels straddling road curbs / trails never sink into higher paving
+		if sampleWheelSpan and sampleWheelSpan > 0 then
+			local flatRight = Vector3.new(-flatLook.Z, 0, flatLook.X)
+			local maxAllowedY = groundY + 0.85
+			for _, side in ipairs({ -1, 1 }) do
+				local sidePos = root.Position + flatRight * (side * sampleWheelSpan)
+				local sRes = Workspace:Raycast(sidePos + Vector3.new(0, 2.0, 0), Vector3.new(0, -18, 0), groundRayParams)
+				if sRes and sRes.Instance.CanCollide and sRes.Position.Y > groundY and sRes.Position.Y <= maxAllowedY then
+					groundY = sRes.Position.Y
+				end
+			end
+		end
+
+		-- If player jumps while riding a vehicle, lift the vehicle with the avatar instead of leaving tires behind
+		if sampleWheelSpan and feetY > groundY + 0.35 then
+			groundY = feetY
+		end
+
 		return groundY, flatLook
 	end
 
@@ -1322,8 +1346,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local activeCamPos = if camNow then camNow.CFrame.Position else root.Position
 
 	if isRidingVehicle and activeVehicleModel then
-		-- Raycast directly under character to keep tires planted 0.00 studs flush on the ground!
-		local groundY, flatLook = resolveGroundAndLook()
+		-- Multi-point ground raycast keeps all 4 tires planted 0.00 studs flush on roads, curbs & terrain!
+		local groundY, flatLook = resolveGroundAndLook(if activeVehicleIsPrimordial then 2.4 else 1.5)
 		local wheelGroundPos = Vector3.new(root.Position.X, groundY - vehicleBotRel, root.Position.Z)
 		local baseCF = CFrame.lookAt(wheelGroundPos, wheelGroundPos + flatLook)
 		if activeVehicleIsPrimordial then
@@ -1350,8 +1374,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local rHum = rChar:FindFirstChildOfClass("Humanoid")
 		local rLook = Vector3.new(rRoot.CFrame.LookVector.X, 0, rRoot.CFrame.LookVector.Z)
 		rLook = if rLook.Magnitude > 0.05 then rLook.Unit else Vector3.new(0, 0, -1)
+		local r6Leg = if rHum and rHum.RigType == Enum.HumanoidRigType.R6 then 2.0 else 0
 		local rHip = if rHum and rHum.HipHeight > 0.2 then rHum.HipHeight else 2.2
-		local rGroundY = rRoot.Position.Y - (rHip + rRoot.Size.Y * 0.5)
+		local rGroundY = rRoot.Position.Y - (rHip + rRoot.Size.Y * 0.5 + r6Leg)
+		if (rRoot.Position - activeCamPos).Magnitude <= 120 then
+			table.clear(rayIgnoreList)
+			table.insert(rayIgnoreList, rChar)
+			table.insert(rayIgnoreList, rv.model)
+			groundRayParams.FilterDescendantsInstances = rayIgnoreList
+			local rRes = Workspace:Raycast(rRoot.Position + Vector3.new(0, 2.0, 0), Vector3.new(0, -16, 0), groundRayParams)
+			if rRes and rRes.Instance.CanCollide then
+				rGroundY = math.max(rRes.Position.Y, rGroundY)
+			end
+		end
 		local rBasePos = Vector3.new(rRoot.Position.X, rGroundY - rv.botRel, rRoot.Position.Z)
 		local rBaseCF = CFrame.lookAt(rBasePos, rBasePos + rLook)
 		if rv.isPrimordial then

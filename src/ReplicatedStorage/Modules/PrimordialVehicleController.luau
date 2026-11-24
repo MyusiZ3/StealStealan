@@ -355,9 +355,40 @@ function PrimordialVehicleController.Register(player: Player, model: Model, init
 	local cfgFolder = model:FindFirstChild("VehicleConfig")
 	local highSpeedThreshold = if cfgFolder then (tonumber(cfgFolder:GetAttribute("HighSpeedThreshold")) or 58) else 58
 
-	-- Temporarily normalize at origin to bake exact local offsets cleanly
+	-- Normalize at origin and compute EXACT worst-case spinning wheel radius (accounts for rotating tread corners!)
 	model:PivotTo(CFrame.new(0, 0, 0))
-	local modelPivot = CFrame.new(0, 0, 0)
+	local minWheelY = math.huge
+	local mWheelsBounds = model:FindFirstChild("Wheels")
+	if mWheelsBounds then
+		for _, wMod in ipairs(mWheelsBounds:GetChildren()) do
+			if wMod:IsA("Model") and wMod.PrimaryPart then
+				local hubY = wMod.PrimaryPart.Position.Y
+				local hubCF = wMod.PrimaryPart.CFrame
+				for _, d in ipairs(wMod:GetDescendants()) do
+					if d:IsA("BasePart") and d.Transparency < 0.95 then
+						local localCF = hubCF:ToObjectSpace(d.CFrame)
+						local h = d.Size * 0.5
+						-- True max radial distance in wheel YZ spin plane across all 4 YZ corners
+						for sy = -1, 1, 2 do
+							for sz = -1, 1, 2 do
+								local pt = localCF:PointToWorldSpace(Vector3.new(0, sy * h.Y, sz * h.Z))
+								local r = math.sqrt(pt.Y * pt.Y + pt.Z * pt.Z)
+								local bottomY = hubY - r
+								if bottomY < minWheelY then
+									minWheelY = bottomY
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	if minWheelY == math.huge then
+		minWheelY = 0
+	end
+	-- Add tiny +0.02 clearance so rotating voxel gear teeth always kiss the road surface cleanly without clipping
+	local modelPivot = CFrame.new(0, minWheelY - 0.02 * scale, 0)
 
 	local allParts: { BasePart } = {}
 	local wheelGroups: { AssemblyGroup } = {}
@@ -833,10 +864,10 @@ function PrimordialVehicleController.StepHandle(
 		end
 	end
 
-	-- Wheels stay planted on groundBaseCF with subtle per-wheel vertical suspension micro-travel
+	-- Wheels stay planted on groundBaseCF with subtle upward-only per-wheel suspension travel (never clips underground!)
 	for wIdx, wg in ipairs(h.wheels) do
 		local wSusp = if h.smoothSpeed > 2.5
-			then math.sin(now * 14 + wIdx * 1.9) * (0.04 * h.scale * math.min(1, speedNorm))
+			then (0.5 + 0.5 * math.sin(now * 14 + wIdx * 1.9)) * (0.045 * h.scale * math.min(1, speedNorm))
 			else 0
 		local wSteer = if wg.isFront then h.steerAngle else 0
 		local wheelCF = groundBaseCF
