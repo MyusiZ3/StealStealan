@@ -32,7 +32,7 @@ type AssemblyGroup = {
 }
 
 export type VehicleHandle = {
-	player: Player,
+	subject: Instance,
 	model: Model,
 	isLocal: boolean,
 	scale: number,
@@ -94,11 +94,12 @@ export type VehicleHandle = {
 	spawnAlpha: number,
 	spawning: boolean,
 	lodTick: number,
+	skippedTime: number,
 	culled: boolean,
 	destroyed: boolean,
 }
 
-local activeHandles: { [Player]: VehicleHandle } = {}
+local activeHandles: { [Instance]: VehicleHandle } = {}
 local lowVFXMode = false
 local baseDriverFov: number? = nil
 local activeFovTween: Tween? = nil
@@ -193,7 +194,7 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 			NumberSequenceKeypoint.new(0, 0.05),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		motes.Parent = att
+		motes.Parent = ring
 		motes:Emit(18)
 	end
 
@@ -345,11 +346,11 @@ function PrimordialVehicleController.SetLowVFX(enabled: boolean)
 	lowVFXMode = enabled
 end
 
-function PrimordialVehicleController.Register(player: Player, model: Model, initialCF: CFrame): VehicleHandle
+function PrimordialVehicleController.Register(subject: Instance, model: Model, initialCF: CFrame): VehicleHandle
 	-- Clean any stale handle for same player first (prevents duplicate controllers after respawn)
-	PrimordialVehicleController.Unregister(player, false)
+	PrimordialVehicleController.Unregister(subject, false)
 
-	local isLocal = (player == Players.LocalPlayer)
+	local isLocal = (subject == Players.LocalPlayer)
 	local scale = tonumber(model:GetAttribute("VehicleScale")) or 1.0
 	local wheelRadius = tonumber(model:GetAttribute("WheelRadius")) or (1.15 * scale)
 	local cfgFolder = model:FindFirstChild("VehicleConfig")
@@ -563,7 +564,7 @@ function PrimordialVehicleController.Register(player: Player, model: Model, init
 
 	local targetCFrames = table.create(#allParts, CFrame.identity)
 	local handle: VehicleHandle = {
-		player = player,
+		subject = subject,
 		model = model,
 		isLocal = isLocal,
 		scale = scale,
@@ -615,16 +616,17 @@ function PrimordialVehicleController.Register(player: Player, model: Model, init
 		lastPos = initialCF.Position,
 		lastFlatLook = Vector3.new(initialCF.LookVector.X, 0, initialCF.LookVector.Z).Unit,
 		lastBrakeAt = 0,
-		lastBoostSeq = tonumber(player:GetAttribute("VehicleBoostSeq")) or 0,
+		lastBoostSeq = tonumber(subject:GetAttribute("VehicleBoostSeq")) or 0,
 		boostLocalEnd = 0,
 		spawnAlpha = 0,
 		spawning = true,
 		lodTick = 0,
+		skippedTime = 0,
 		culled = false,
 		destroyed = false,
 	}
 
-	activeHandles[player] = handle
+	activeHandles[subject] = handle
 
 	-- Position immediately & start smooth Primordial summoning materialization
 	model:PivotTo(initialCF)
@@ -644,8 +646,8 @@ function PrimordialVehicleController.Register(player: Player, model: Model, init
 	return handle
 end
 
-function PrimordialVehicleController.TriggerBoostVisual(player: Player, duration: number?)
-	local h = activeHandles[player]
+function PrimordialVehicleController.TriggerBoostVisual(subject: Instance, duration: number?)
+	local h = activeHandles[subject]
 	if not h or h.destroyed then
 		return
 	end
@@ -669,12 +671,12 @@ function PrimordialVehicleController.TriggerBoostVisual(player: Player, duration
 	end
 end
 
-function PrimordialVehicleController.Unregister(player: Player, playDespawnEffect: boolean?)
-	local h = activeHandles[player]
+function PrimordialVehicleController.Unregister(subject: Instance, playDespawnEffect: boolean?)
+	local h = activeHandles[subject]
 	if not h then
 		return
 	end
-	activeHandles[player] = nil
+	activeHandles[subject] = nil
 	h.destroyed = true
 
 	if h.isLocal then
@@ -709,13 +711,27 @@ function PrimordialVehicleController.Unregister(player: Player, playDespawnEffec
 
 	if h.idleSound then h.idleSound:Stop() end
 	if h.energyHum then h.energyHum:Stop() end
-	if h.model.Parent then
+	if playDespawnEffect and h.model.Parent and not h.culled then
+		setEffectsCulled(h, true)
+		local opacity = Instance.new("NumberValue")
+		opacity.Value = if h.spawning then h.spawnAlpha else 1
+		local changed = opacity.Changed:Connect(function(value)
+			setModelTransparencyScale(h, value)
+		end)
+		local fade = TweenService:Create(opacity, TweenInfo.new(0.32), {Value = 0})
+		fade.Completed:Once(function()
+			changed:Disconnect()
+			opacity:Destroy()
+			h.model:Destroy()
+		end)
+		fade:Play()
+	elseif h.model.Parent then
 		h.model:Destroy()
 	end
 end
 
-function PrimordialVehicleController.GetHandle(player: Player): VehicleHandle?
-	return activeHandles[player]
+function PrimordialVehicleController.GetHandle(subject: Instance): VehicleHandle?
+	return activeHandles[subject]
 end
 
 -- Steps ONE vehicle handle inside the centralized RenderStepped loop
@@ -746,17 +762,20 @@ function PrimordialVehicleController.StepHandle(
 	if isMidLOD then
 		h.lodTick += 1
 		if (h.lodTick % 2) == 1 then
+			h.skippedTime = dt
 			return
 		end
 	end
+	dt += h.skippedTime
+	h.skippedTime = 0
 	setEffectsCulled(h, false)
 
 	-- Detect replicated server boost trigger for BOTH local & remote players
-	local repSeq = tonumber(h.player:GetAttribute("VehicleBoostSeq")) or 0
+	local repSeq = tonumber(h.subject:GetAttribute("VehicleBoostSeq")) or 0
 	if repSeq ~= h.lastBoostSeq then
 		h.lastBoostSeq = repSeq
 		if repSeq > 0 then
-			PrimordialVehicleController.TriggerBoostVisual(h.player, 1.6)
+			PrimordialVehicleController.TriggerBoostVisual(h.subject, 1.6)
 		end
 	end
 

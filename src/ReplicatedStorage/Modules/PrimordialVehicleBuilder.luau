@@ -91,53 +91,28 @@ local function makeAtt(parent: Instance, name: string, pos: Vector3): Attachment
 	return a
 end
 
--- Builds one faceted voxel crystal (2-3 overlapping rotated blocks, low part count)
-local function buildCrystalCluster(
-	parent: Instance,
-	name: string,
-	cf: CFrame,
-	sc: number,
-	sizeScale: number,
-	tagAttr: string?,
-	withCore: boolean?
-)
-	local hs = sc * sizeScale
-	local base = makeBox(
-		parent,
-		name .. "_Base",
-		Vector3.new(0.54 * hs, 0.92 * hs, 0.54 * hs),
-		cf * CFrame.Angles(0, math.rad(45), 0),
-		C_VIOLET,
-		Enum.Material.Neon,
-		0.08
-	)
-	base:SetAttribute("PulseCrystal", true)
-	if tagAttr then base:SetAttribute(tagAttr, true) end
-
-	local tip = makeBox(
-		parent,
-		name .. "_Tip",
-		Vector3.new(0.42 * hs, 0.85 * hs, 0.42 * hs),
-		cf * CFrame.new(0, 0.34 * hs, 0) * CFrame.Angles(math.rad(14), math.rad(45), math.rad(14)),
-		C_MAGENTA,
-		Enum.Material.Neon,
-		0.04
-	)
-	tip:SetAttribute("PulseCrystal", true)
-	if tagAttr then tip:SetAttribute(tagAttr, true) end
-
+-- Four wedges meet along the ridge of a bicolored cut crystal.
+local function buildCrystalCluster(parent: Instance, name: string, cf: CFrame, sc: number,
+	sizeScale: number, tagAttr: string?, withCore: boolean?)
+	local size = sc * sizeScale
+	local cut = cf * CFrame.Angles(0, math.rad(18), math.rad(-7))
+	for half = 0, 1 do
+		local height = (if half == 0 then 0.92 else 0.42) * size
+		local face = cut * CFrame.Angles(0, 0, half * math.pi)
+		for _, side in { -1, 1 } do
+			local facet = makeBox(parent, string.format("%s_Facet_%d_%d", name, half, side),
+				Vector3.new(0.46 * size, height, 0.38 * size),
+				face * CFrame.new(side * 0.19 * size, height * 0.5, 0) * CFrame.Angles(0, -side * math.pi / 2, 0),
+				if side < 0 then C_VIOLET else C_MAGENTA, Enum.Material.Neon, 0.12)
+			facet.Shape = Enum.PartType.Wedge
+			-- Keep the shadow facet saturated while the opposite face pulses.
+			facet:SetAttribute("PulseCrystal", side > 0)
+			if tagAttr then facet:SetAttribute(tagAttr, true) end
+		end
+	end
 	if withCore then
-		local core = makeBox(
-			parent,
-			name .. "_Core",
-			Vector3.new(0.24 * hs, 0.56 * hs, 0.24 * hs),
-			cf * CFrame.new(0, 0.14 * hs, 0) * CFrame.Angles(0, math.rad(22), 0),
-			C_CORE_WHITE,
-			Enum.Material.Neon,
-			0.12
-		)
-		core:SetAttribute("PulseCrystal", true)
-		if tagAttr then core:SetAttribute(tagAttr, true) end
+		makeBox(parent, name .. "_Heart", Vector3.new(0.18, 0.18, 0.50) * size,
+			cut * CFrame.Angles(0, 0, math.pi / 4), C_CORE_WHITE, Enum.Material.Neon)
 	end
 end
 
@@ -190,14 +165,14 @@ local function buildWheelAssembly(
 		Enum.Material.SmoothPlastic
 	)
 
-	-- 4 Crossed Full-Diameter Golden Voxel Gear-Tread Bars (= 8 distinct golden cog teeth around rim, half the parts!)
-	for i = 0, 3 do
+	-- Eight tangential tread plates surround the recessed energy hub.
+	for i = 0, 7 do
 		local ang = math.rad(i * 45)
 		makeBox(
 			wheelModel,
 			"GoldTreadBar_" .. i,
-			Vector3.new(0.92 * sc, 2.28 * sc, 0.48 * sc),
-			hubCF * CFrame.Angles(ang, 0, 0),
+			Vector3.new(0.96 * sc, 0.26 * sc, 0.83 * sc),
+			hubCF * CFrame.Angles(ang, 0, 0) * CFrame.new(0, sc, 0),
 			if i % 2 == 0 then C_GOLD else C_GOLD_DEEP,
 			Enum.Material.Metal
 		)
@@ -277,14 +252,14 @@ local function buildRearWing(parent: Instance, name: string, sideSign: number, s
 
 	-- 3 stepped pearl-white voxel feather blades fanning back behind the golden spar
 	local featherSpecs = {
-		{ x = 1.12, y = 1.52, z = 1.48, len = 2.10, w = 0.28, h = 0.68, col = C_WHITE, pitch = 28, roll = -32 },
-		{ x = 0.92, y = 0.92, z = 1.52, len = 1.85, w = 0.26, h = 0.62, col = C_WHITE_SHADE, pitch = 22, roll = -26 },
-		{ x = 0.72, y = 0.36, z = 1.44, len = 1.50, w = 0.24, h = 0.52, col = C_WHITE, pitch = 14, roll = -20 },
+		{ x = 1.30, y = 1.60, z = 1.65, len = 2.65, w = 0.66, h = 0.78, col = C_WHITE, pitch = -29, roll = -30 },
+		{ x = 1.06, y = 1.02, z = 1.64, len = 2.40, w = 0.64, h = 0.72, col = C_WHITE_SHADE, pitch = -21, roll = -23 },
+		{ x = 0.84, y = 0.48, z = 1.48, len = 2.04, w = 0.54, h = 0.57, col = C_WHITE, pitch = -13, roll = -18 },
 	}
 	for idx, f in ipairs(featherSpecs) do
 		local fCF = pivotCF
 			* CFrame.new(sideSign * f.x * sc, f.y * sc, f.z * sc)
-			* CFrame.Angles(math.rad(f.pitch), math.rad(sideSign * -14), math.rad(sideSign * f.roll))
+			* CFrame.Angles(math.rad(f.pitch), math.rad(sideSign * 23), math.rad(sideSign * f.roll))
 		makeBox(
 			wing,
 			"FeatherBlade_" .. idx,
@@ -301,8 +276,8 @@ local function buildRearWing(parent: Instance, name: string, sideSign: number, s
 		"WingEnergyEdge",
 		Vector3.new(0.20 * sc, 0.42 * sc, 1.55 * sc),
 		pivotCF
-			* CFrame.new(sideSign * 1.18 * sc, 1.98 * sc, 1.62 * sc)
-			* CFrame.Angles(math.rad(34), math.rad(sideSign * -16), math.rad(sideSign * -32)),
+			* CFrame.new(sideSign * 1.56 * sc, 2.11 * sc, 2.02 * sc)
+			* CFrame.Angles(math.rad(-29), math.rad(sideSign * 23), math.rad(sideSign * -30)),
 		C_MAGENTA,
 		Enum.Material.Neon,
 		0.08
@@ -498,11 +473,15 @@ function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions
 		)
 
 		-- Glowing Magenta Dragon Eyes + inner hot core
+		local eyeCF = CFrame.new(s * 1.33 * sc, 1.62 * sc, -4.43 * sc)
+			* CFrame.Angles(math.rad(14), math.rad(s * -24), 0)
+		makeBox(mDragonHead, "EyeSocket_" .. tag, Vector3.new(0.20, 0.39, 0.87) * sc,
+			eyeCF, C_CHASSIS_DARK)
 		local eyeGlow = makeBox(
 			mDragonHead,
 			"DragonEye_" .. tag,
 			Vector3.new(0.24 * sc, 0.28 * sc, 0.66 * sc),
-			CFrame.new(s * 1.00 * sc, 1.56 * sc, -4.32 * sc) * CFrame.Angles(math.rad(10), math.rad(s * -14), 0),
+			eyeCF * CFrame.new(s * 0.025 * sc, 0, 0),
 			C_MAGENTA,
 			Enum.Material.Neon
 		)
@@ -511,7 +490,7 @@ function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions
 			mDragonHead,
 			"DragonEyeCore_" .. tag,
 			Vector3.new(0.26 * sc, 0.14 * sc, 0.34 * sc),
-			CFrame.new(s * 1.02 * sc, 1.56 * sc, -4.38 * sc) * CFrame.Angles(math.rad(10), math.rad(s * -14), 0),
+			eyeCF * CFrame.new(s * 0.035 * sc, 0, -0.05 * sc),
 			C_CORE_WHITE,
 			Enum.Material.Neon
 		)
@@ -672,7 +651,7 @@ function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions
 	local haloCenter = Vector3.new(0, 3.68, 3.18) * sc
 	local haloPivotCF = CFrame.new(haloCenter)
 
-	-- 9A. Rotating Golden Halo Ring (12 chunky notched golden voxel segments)
+	-- Rotating octagonal halo with four inset runes.
 	local mHalo = Instance.new("Model")
 	mHalo.Name = "Halo"
 	mHalo.Parent = mAnimations
@@ -718,18 +697,17 @@ function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions
 	mVortex.PrimaryPart = vortexPivot
 
 	-- Glowing translucent galaxy core disk (readable in both ViewportFrame & World!)
-	local vortexDisk = makeCyl(
+	makeCyl(
 		mVortex,
 		"GalaxyDisc",
 		Vector3.new(0.14 * sc, 2.72 * sc, 2.72 * sc),
 		haloPivotCF * CFrame.Angles(0, math.rad(90), 0),
-		C_VIOLET,
-		Enum.Material.Neon,
-		0.46
+		C_CHASSIS,
+		Enum.Material.Glass,
+		0.36
 	)
-	vortexDisk:SetAttribute("PulseCrystal", true)
 
-	local vortexCore = makeBox(
+	makeBox(
 		mVortex,
 		"GalaxyCore",
 		Vector3.new(0.56 * sc, 0.56 * sc, 0.28 * sc),
@@ -738,21 +716,21 @@ function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions
 		Enum.Material.Neon,
 		0.05
 	)
-	vortexCore:SetAttribute("PulseCrystal", true)
-
-	-- 4 curved cosmic voxel spiral arms spinning inside the vortex
-	for i = 0, 3 do
-		local baseAng = math.rad(i * 90)
-		local arm = makeBox(
-			mVortex,
-			"SpiralArm_" .. i,
-			Vector3.new(0.24 * sc, 1.24 * sc, 0.18 * sc),
-			haloPivotCF * CFrame.Angles(0, 0, baseAng) * CFrame.new(0.46 * sc, 0.64 * sc, 0) * CFrame.Angles(0, 0, math.rad(-48)),
-			if i % 2 == 0 then C_MAGENTA else C_VIOLET,
-			Enum.Material.Neon,
-			0.14
-		)
-		arm:SetAttribute("PulseCrystal", true)
+	-- Tapering pinwheel on both faces. Each chord follows the spiral's tangent.
+	for arm = 0, 2 do
+		local previous = Vector3.zero
+		for step = 1, 6 do
+			local t = step / 6
+			local angle = arm * math.pi * 2 / 3 + t * 2.65
+			local point = Vector3.new(math.cos(angle), math.sin(angle), 0) * (1.27 * sc * t)
+			local delta = point - previous
+			local cf = haloPivotCF * CFrame.new((point + previous) / 2)
+				* CFrame.Angles(0, 0, math.atan2(delta.Y, delta.X))
+			makeBox(mVortex, string.format("Spiral_%d_%d", arm, step),
+				Vector3.new(delta.Magnitude + 0.04 * sc, (0.20 - 0.11 * t) * sc, 0.21 * sc),
+				cf, C_CORE_WHITE:Lerp(C_VIOLET, t), Enum.Material.Neon)
+			previous = point
+		end
 	end
 
 	-- 9C. Floating Cosmic Crystals (Apex Crown Gem + Flanking Orbit Shards)
