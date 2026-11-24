@@ -2859,17 +2859,17 @@ local function syncHeldItemFromHotbar()
 	end
 end
 
-	-- Mobile + PC Void Boost Pill Button (right-aligned in HUD, visible exclusively while riding Primordial / boost-capable vehicles)
+	-- Mobile + PC Void Boost Pill Button (centered in BottomCenterHUD, visible exclusively while riding Primordial / boost-capable vehicles)
 	local voidBoostBtn = Instance.new("TextButton")
 	voidBoostBtn.Name = "VoidBoostButton"
-	voidBoostBtn.AnchorPoint = Vector2.new(1, 1)
-	voidBoostBtn.Size = UDim2.fromOffset(204, 46)
-	voidBoostBtn.Position = UDim2.new(1, -14, 1, -64)
+	voidBoostBtn.AnchorPoint = Vector2.new(0.5, 0)
+	voidBoostBtn.Size = UDim2.fromOffset(204, 42)
+	voidBoostBtn.Position = UDim2.new(0.5, 0, 0, 1)
 	voidBoostBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 	voidBoostBtn.Text = ""
 	voidBoostBtn.Visible = false
 	voidBoostBtn.ZIndex = 14
-	voidBoostBtn.Parent = gui
+	voidBoostBtn.Parent = bottomCenterHud
 	makeCorner(voidBoostBtn, 11)
 	local voidBoostStroke = makeStroke(voidBoostBtn, 2.6, Color3.fromRGB(255, 206, 68))
 	local voidBoostGrad = makeGradient(voidBoostBtn, Color3.fromRGB(142, 46, 224), Color3.fromRGB(72, 16, 148), 90)
@@ -2890,8 +2890,8 @@ end
 		local pad = Instance.new("UIPadding")
 		pad.PaddingLeft = UDim.new(0, 12)
 		pad.PaddingRight = UDim.new(0, 12)
-		pad.PaddingTop = UDim.new(0, 6)
-		pad.PaddingBottom = UDim.new(0, 6)
+		pad.PaddingTop = UDim.new(0, 5)
+		pad.PaddingBottom = UDim.new(0, 5)
 		pad.Parent = lbl
 		local cap = Instance.new("UITextSizeConstraint")
 		cap.MinTextSize = 12
@@ -2916,9 +2916,17 @@ end
 		dropCrateBtn.Visible = showDrop
 		voidBoostBtn.Visible = showBoost
 
-		if showDrop then
+		if showDrop and showBoost then
+			dropCrateBtn.Size = UDim2.fromOffset(162, 42)
+			dropCrateBtn.Position = UDim2.new(0.5, -94, 0, 1)
+			voidBoostBtn.Size = UDim2.fromOffset(196, 42)
+			voidBoostBtn.Position = UDim2.new(0.5, 94, 0, 1)
+		elseif showDrop then
 			dropCrateBtn.Size = UDim2.fromOffset(186, 42)
 			dropCrateBtn.Position = UDim2.new(0.5, 0, 0, 1)
+		elseif showBoost then
+			voidBoostBtn.Size = UDim2.fromOffset(212, 42)
+			voidBoostBtn.Position = UDim2.new(0.5, 0, 0, 1)
 		end
 
 		if showBoost then
@@ -9181,16 +9189,11 @@ do
 		end
 	end
 
-	-- ZONE 5: Bottom-Right Event Countdown + Vehicle Void Boost Button
+	-- ZONE 5: Bottom-Right Event Countdown
 	clearLegacyScale(eventTimerBox)
 	eventTimerBox.AnchorPoint = Vector2.new(1, 1)
 	eventTimerBox.Size = UDim2.fromOffset(164, 40)
 	eventTimerBox.Parent = hudRoot
-
-	clearLegacyScale(voidBoostBtn)
-	voidBoostBtn.AnchorPoint = Vector2.new(1, 1)
-	voidBoostBtn.Size = UDim2.fromOffset(204, 46)
-	voidBoostBtn.Parent = hudRoot
 
 	local modalScaleTargets: { GuiObject } = {
 		shopWindow,
@@ -9273,8 +9276,6 @@ do
 			if timerStroke then timerStroke.Thickness = 1.8 end
 			if iconStroke then iconStroke.Thickness = 1.5 end
 			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -math.round(86 / hudScale))
-			voidBoostBtn.Size = UDim2.fromOffset(152, 46)
-			voidBoostBtn.Position = UDim2.new(1, -rightEdgePad, 1, -math.round(124 / hudScale))
 		else
 			eventTimerBox.Size = UDim2.fromOffset(164, 40)
 			eventTimerIcon.Size = UDim2.fromOffset(36, 36)
@@ -9284,8 +9285,6 @@ do
 			if timerStroke then timerStroke.Thickness = 2.5 end
 			if iconStroke then iconStroke.Thickness = 2 end
 			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -12)
-			voidBoostBtn.Size = UDim2.fromOffset(204, 46)
-			voidBoostBtn.Position = UDim2.new(1, -rightEdgePad, 1, -64)
 		end
 
 		-- Bottom-Center HUD clears custom BottomHotbar (62px at -8px = 70px) cleanly on all devices
