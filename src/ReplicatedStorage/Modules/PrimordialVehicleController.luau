@@ -70,6 +70,8 @@ export type VehicleHandle = {
 	speedStreaks: ParticleEmitter?,
 	chassisFlow: ParticleEmitter?,
 	boostBurst: ParticleEmitter?,
+	nosFlameEmitters: { ParticleEmitter },
+	nosSmokeEmitters: { ParticleEmitter },
 	wheelTrails: { Trail },
 	wingTrails: { Trail },
 	arcBeams: { Beam },
@@ -346,6 +348,8 @@ local function setEffectsCulled(h: VehicleHandle, isCulled: boolean)
 		if h.driveSparks then h.driveSparks.Enabled = false end
 		if h.speedStreaks then h.speedStreaks.Enabled = false end
 		if h.chassisFlow then h.chassisFlow.Enabled = false end
+		for _, em in ipairs(h.nosFlameEmitters) do em.Enabled = false end
+		for _, em in ipairs(h.nosSmokeEmitters) do em.Enabled = false end
 		for _, tr in ipairs(h.wheelTrails) do tr.Enabled = false end
 		for _, tr in ipairs(h.wingTrails) do tr.Enabled = false end
 		for _, bm in ipairs(h.arcBeams) do bm.Enabled = false end
@@ -569,6 +573,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local eyeParts: { BasePart } = {}
 	local meshPulseParts: { BasePart } = {}
 	local meshWheelCoreParts: { BasePart } = {}
+	local nosFlameEmitters: { ParticleEmitter } = {}
+	local nosSmokeEmitters: { ParticleEmitter } = {}
 	local wheelTrails: { Trail } = {}
 	local wingTrails: { Trail } = {}
 	local arcBeams: { Beam } = {}
@@ -622,7 +628,9 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 			elseif n == "DriveGroundParticles" then driveSparks = desc
 			elseif n == "HighSpeedStreaks" then speedStreaks = desc
 			elseif n == "ChassisFlowEnergy" then chassisFlow = desc
-			elseif n == "BoostEnergyBurst" then boostBurst = desc end
+			elseif n == "BoostEnergyBurst" then boostBurst = desc
+			elseif n == "NOSBoostFlame" then table.insert(nosFlameEmitters, desc)
+			elseif n == "NOSBoostSmoke" then table.insert(nosSmokeEmitters, desc) end
 		elseif desc:IsA("Trail") then
 			if desc.Name == "WheelTrailL" or desc.Name == "WheelTrailR" then
 				table.insert(wheelTrails, desc)
@@ -685,6 +693,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		speedStreaks = speedStreaks,
 		chassisFlow = chassisFlow,
 		boostBurst = boostBurst,
+		nosFlameEmitters = nosFlameEmitters,
+		nosSmokeEmitters = nosSmokeEmitters,
 		wheelTrails = wheelTrails,
 		wingTrails = wingTrails,
 		arcBeams = arcBeams,
@@ -766,6 +776,19 @@ function PrimordialVehicleController.TriggerBoostVisual(subject: Instance, durat
 	end
 	if h.boostBurst then
 		h.boostBurst:Emit(if lowVFXMode then 10 else 26)
+	end
+	if not h.culled then
+		local flameKick = if lowVFXMode then 4 else 8
+		for _, em in ipairs(h.nosFlameEmitters) do
+			em.Enabled = true
+			em:Emit(flameKick)
+		end
+		if not lowVFXMode then
+			for _, em in ipairs(h.nosSmokeEmitters) do
+				em.Enabled = true
+				em:Emit(5)
+			end
+		end
 	end
 	if h.boostSound then
 		h.boostSound.Volume = if h.isLocal then 0.72 else 0.32
@@ -1199,6 +1222,19 @@ function PrimordialVehicleController.StepHandle(
 	if h.speedStreaks then
 		h.speedStreaks.Enabled = isHighSpeed and (not isMidLOD)
 		h.speedStreaks.Rate = (if isBoosting then 38 else 24) * vfxScale
+	end
+	for _, em in ipairs(h.nosFlameEmitters) do
+		em.Enabled = isBoosting
+		if isBoosting then
+			em.Rate = 40 * vfxScale
+		end
+	end
+	local showNosSmoke = isBoosting and (not lowVFXMode) and (not isMidLOD)
+	for _, em in ipairs(h.nosSmokeEmitters) do
+		em.Enabled = showNosSmoke
+		if showNosSmoke then
+			em.Rate = 30 * vfxScale
+		end
 	end
 	local showArcs = isHighSpeed and (not lowVFXMode) and (not isMidLOD)
 	for aIdx, bm in ipairs(h.arcBeams) do

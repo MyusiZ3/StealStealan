@@ -47,6 +47,8 @@ local TEX_CORE_GLOW = "rbxassetid://1360388830"
 local TEX_SPARK_STAR = "rbxassetid://14032952906"
 local TEX_LIGHTNING_BEAM = "rbxassetid://136218893343214"
 local TEX_ENERGY_TRAIL = "rbxassetid://80274190343663"
+local TEX_NOS_FLAME_FLIP = "rbxassetid://12782553831"
+local TEX_NOS_SMOKE = "rbxassetid://17087884204"
 
 export type BuildOptions = {
 	forViewport: boolean?,
@@ -1177,6 +1179,76 @@ function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions
 			NumberSequenceKeypoint.new(1, 1),
 		})
 		boostBurst.Parent = rearAtt
+
+		-- 10E2. Twin NOS Afterburner Flame Jets + Turbulent Exhaust Smoke (active strictly during NOS Boost!)
+		for _, s in ipairs({ -1, 1 }) do
+			local tag = if s < 0 then "L" else "R"
+			local nosAtt = makeAtt(rootPart, "NOSExhaust_" .. tag, Vector3.new(s * 0.92 * sc, -0.01 * sc, 4.38 * sc))
+
+			local flame = Instance.new("ParticleEmitter")
+			flame.Name = "NOSBoostFlame"
+			flame.Texture = TEX_NOS_FLAME_FLIP
+			flame.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+			flame.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+			flame.FlipbookFramerate = NumberRange.new(1, 1)
+			flame.EmissionDirection = Enum.NormalId.Back
+			flame.Orientation = Enum.ParticleOrientation.VelocityParallel
+			flame.Rotation = NumberRange.new(-90, -90)
+			flame.LockedToPart = true
+			flame.Rate = if lowVFX then 18 else 40
+			flame.Lifetime = NumberRange.new(0.52, 0.66)
+			flame.Speed = NumberRange.new(8 * sc, 11 * sc)
+			flame.SpreadAngle = Vector2.new(10, 10)
+			flame.LightEmission = 0.90
+			flame.LightInfluence = 0
+			flame.Brightness = 1.2
+			flame.ZOffset = 1.0
+			flame.Color = ColorSequence.new(Color3.new(1, 1, 1))
+			flame.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(1, 2.45 * sc),
+			})
+			flame.Squash = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(1, 3.0),
+			})
+			flame.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.80, 0),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			flame.Enabled = false
+			flame.Parent = nosAtt
+
+			local smoke = Instance.new("ParticleEmitter")
+			smoke.Name = "NOSBoostSmoke"
+			smoke.Texture = TEX_NOS_SMOKE
+			smoke.EmissionDirection = Enum.NormalId.Back
+			smoke.Orientation = Enum.ParticleOrientation.FacingCamera
+			smoke.Rotation = NumberRange.new(-360, 360)
+			smoke.LockedToPart = false
+			smoke.Rate = if lowVFX then 10 else 30
+			smoke.Lifetime = NumberRange.new(0.55, 0.80)
+			smoke.Speed = NumberRange.new(15 * sc, 20 * sc)
+			smoke.SpreadAngle = Vector2.new(12, 12)
+			smoke.Drag = 1.4
+			smoke.LightEmission = 0
+			smoke.LightInfluence = 0
+			smoke.ZOffset = 0
+			smoke.Color = ColorSequence.new(Color3.fromRGB(122, 122, 122))
+			smoke.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1.25 * sc),
+				NumberSequenceKeypoint.new(1, 1.95 * sc),
+			})
+			smoke.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.10, 0.12),
+				NumberSequenceKeypoint.new(0.50, 0.18),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			smoke.Enabled = false
+			smoke.Parent = nosAtt
+		end
 
 		-- 10F. Lighting (Minimal: 2 non-shadow PointLights modulated dynamically & disabled in Low VFX)
 		local haloLight = Instance.new("PointLight")
