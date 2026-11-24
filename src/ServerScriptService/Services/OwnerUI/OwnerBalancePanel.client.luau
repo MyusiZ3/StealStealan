@@ -364,11 +364,15 @@ type BiomeInputRefs = {
 	penBox: TextBox,
 	guardBox: TextBox,
 	bossBox: TextBox,
+	patrolBox: TextBox,
+	returnBox: TextBox,
 	previewLbl: TextLabel,
 }
 
 local globalBoxes: { [string]: TextBox } = {}
 local biomeBoxes: { [string]: BiomeInputRefs } = {}
+local useChaseRatioCap = GameConfig.SPEED.USE_CHASE_RATIO_CAP == true
+local capToggleBtn: TextButton? = nil
 
 local function mkField(parent: Instance, labelText: string, defaultText: string, widthScale: number, isPureDots: boolean, onEdit: () -> ()): TextBox
 	local wrap = Instance.new("Frame")
@@ -428,12 +432,25 @@ local function parseDecimal(raw: string, fallback: number): number
 	return n
 end
 
+local function refreshCapToggleVisual()
+	if capToggleBtn then
+		capToggleBtn.BackgroundColor3 = if useChaseRatioCap then C.GoldDark else Color3.fromRGB(36, 44, 68)
+		capToggleBtn.Text = if useChaseRatioCap then "🔒 Auto-Cap Chase by %Rec: ON" else "⚡ Direct Chase Speed: ON (No Cap)"
+	end
+	if globalBoxes.guardChasePct then
+		globalBoxes.guardChasePct.TextTransparency = if useChaseRatioCap then 0 else 0.5
+	end
+	if globalBoxes.bossChasePct then
+		globalBoxes.bossChasePct.TextTransparency = if useChaseRatioCap then 0 else 0.5
+	end
+end
+
 local function computeLivePreview()
 	local baseW = math.clamp(parseDecimal(globalBoxes.baseWalkSpeed.Text, GameConfig.SPEED.BASE_WALK_SPEED), 10, 60)
 	local logSc = math.clamp(parseDecimal(globalBoxes.logScale.Text, GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE), 2, 25)
 	local maxW = math.clamp(parseDecimal(globalBoxes.maxWalkSpeed.Text, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 60, 400)
-	local gRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.25)
-	local bRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.35)
+	local gRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.50)
+	local bRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.60)
 
 	local function calcWalk(statVal: number, penFrac: number): number
 		local sb = if statVal > 0 then math.log10(1 + statVal) * logSc else 0
@@ -445,20 +462,28 @@ local function computeLivePreview()
 		if refs then
 			local rec = math.max(1, FormatUtil.ParsePureInteger(refs.recBox.Text) or b.recommendedSpeed)
 			local penFrac = math.clamp(parseDecimal(refs.penBox.Text, b.speedPenalty * 100) / 100, 0, 0.75)
-			local gMax = math.clamp(parseDecimal(refs.guardBox.Text, b.poacherSpeed), 6, 300)
-			local bMax = math.clamp(parseDecimal(refs.bossBox.Text, b.bossSpeed), 6, 320)
+			local gRaw = math.clamp(parseDecimal(refs.guardBox.Text, b.poacherSpeed), 6, 350)
+			local bRaw = math.clamp(parseDecimal(refs.bossBox.Text, b.bossSpeed), 6, 380)
+			local pSpd = math.clamp(parseDecimal(refs.patrolBox.Text, tonumber(b.patrolSpeed) or math.floor(b.poacherSpeed * 0.65 + 0.5)), 4, 250)
+			local rSpd = math.clamp(parseDecimal(refs.returnBox.Text, tonumber(b.returnSpeed) or math.floor(b.bossSpeed * 1.55 + 0.5)), 8, 450)
 
 			local wRec = calcWalk(rec, penFrac)
-			local gChase = math.min(gMax, wRec * gRatio)
-			local bChase = math.min(bMax, wRec * bRatio)
-			local w1Qa = calcWalk(1e15, penFrac)
+			local gChase = if useChaseRatioCap then math.min(gRaw, wRec * gRatio) else gRaw
+			local bChase = if useChaseRatioCap then math.min(bRaw, wRec * bRatio) else bRaw
+			local warnTag = if gChase >= wRec then " ⚠️ Guard ≥ Player!" elseif bChase >= wRec then " ⚠️ Boss ≥ Player!" else ""
+			refs.previewLbl.TextColor3 = if gChase >= wRec
+				then Color3.fromRGB(255, 108, 108)
+				elseif bChase >= wRec then Color3.fromRGB(255, 206, 72)
+				else Color3.fromRGB(132, 244, 164)
 			refs.previewLbl.Text = string.format(
-				"Live Sim → Player @Rec (%s): %.1f | Guard: %.1f | Boss: %.1f | @1Qa: %.1f stud/s",
+				"Sim → Player @Rec (%s): %.1f | Guard Chase: %.1f | Boss Chase: %.1f | Patrol: %.0f | Base: %.0f%s",
 				FormatUtil.Number(rec),
 				wRec,
 				gChase,
 				bChase,
-				w1Qa
+				pSpd,
+				rSpd,
+				warnTag
 			)
 		end
 	end
@@ -470,7 +495,7 @@ do
 	sec.LayoutOrder = 1
 	sec.Size = UDim2.new(1, 0, 0, 20)
 	sec.BackgroundTransparency = 1
-	sec.Text = "GLOBAL SPEED CURVE & POACHER CHASE RATIO"
+	sec.Text = "GLOBAL PLAYER SPEED CURVE & ENEMY CHASE MODE"
 	sec.TextColor3 = C.Gold
 	sec.Font = Enum.Font.GothamBlack
 	sec.TextSize = 11
@@ -479,27 +504,69 @@ do
 
 	local card = Instance.new("Frame")
 	card.LayoutOrder = 2
-	card.Size = UDim2.new(1, 0, 0, 62)
+	card.Size = UDim2.new(1, 0, 0, 114)
 	card.BackgroundColor3 = C.CardBg
 	card.Parent = body
 	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 	addStroke(card, 1.2, C.CardStroke)
 	addPad(card, 8, 8)
 
-	local row = Instance.new("Frame")
-	row.Size = UDim2.fromScale(1, 1)
-	row.BackgroundTransparency = 1
-	row.Parent = card
-	local rl = Instance.new("UIListLayout")
-	rl.FillDirection = Enum.FillDirection.Horizontal
-	rl.Padding = UDim.new(0, 5)
-	rl.Parent = row
+	local row1 = Instance.new("Frame")
+	row1.Size = UDim2.new(1, 0, 0, 44)
+	row1.BackgroundTransparency = 1
+	row1.Parent = card
+	local rl1 = Instance.new("UIListLayout")
+	rl1.FillDirection = Enum.FillDirection.Horizontal
+	rl1.Padding = UDim.new(0, 6)
+	rl1.Parent = row1
 
-	globalBoxes.baseWalkSpeed = mkField(row, "Base Walk (10-60)", tostring(GameConfig.SPEED.BASE_WALK_SPEED), 0.20, false, computeLivePreview)
-	globalBoxes.logScale = mkField(row, "Log10 Scale (2-25)", tostring(GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE), 0.20, false, computeLivePreview)
-	globalBoxes.maxWalkSpeed = mkField(row, "Max Walk (60-400)", tostring(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 0.20, false, computeLivePreview)
-	globalBoxes.guardChasePct = mkField(row, "Guard % of Rec", tostring(math.floor(((tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72) * 100) + 0.5)), 0.20, false, computeLivePreview)
-	globalBoxes.bossChasePct = mkField(row, "Boss % of Rec", tostring(math.floor(((tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80) * 100) + 0.5)), 0.20, false, computeLivePreview)
+	globalBoxes.baseWalkSpeed = mkField(row1, "Base Walk (10-60)", tostring(GameConfig.SPEED.BASE_WALK_SPEED), 0.333, false, computeLivePreview)
+	globalBoxes.logScale = mkField(row1, "Log10 Scale (2-25)", tostring(GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE), 0.333, false, computeLivePreview)
+	globalBoxes.maxWalkSpeed = mkField(row1, "Max Walk (60-400)", tostring(GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED), 0.333, false, computeLivePreview)
+
+	local row2 = Instance.new("Frame")
+	row2.Size = UDim2.new(1, 0, 0, 46)
+	row2.Position = UDim2.fromOffset(0, 50)
+	row2.BackgroundTransparency = 1
+	row2.Parent = card
+	local rl2 = Instance.new("UIListLayout")
+	rl2.FillDirection = Enum.FillDirection.Horizontal
+	rl2.Padding = UDim.new(0, 6)
+	rl2.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	rl2.Parent = row2
+
+	local toggleWrap = Instance.new("Frame")
+	toggleWrap.Size = UDim2.new(0.52, -4, 0, 44)
+	toggleWrap.BackgroundTransparency = 1
+	toggleWrap.Parent = row2
+	local tLbl = Instance.new("TextLabel")
+	tLbl.Size = UDim2.new(1, 0, 0, 16)
+	tLbl.BackgroundTransparency = 1
+	tLbl.Text = "Mode Kecepatan Ngejar Enemy"
+	tLbl.TextColor3 = C.TextMuted
+	tLbl.Font = Enum.Font.GothamBold
+	tLbl.TextSize = 10
+	tLbl.TextXAlignment = Enum.TextXAlignment.Left
+	tLbl.Parent = toggleWrap
+	local tBtn = Instance.new("TextButton")
+	tBtn.Size = UDim2.new(1, 0, 0, 26)
+	tBtn.Position = UDim2.fromOffset(0, 18)
+	tBtn.TextColor3 = Color3.new(1, 1, 1)
+	tBtn.Font = Enum.Font.GothamBold
+	tBtn.TextSize = 11
+	tBtn.Parent = toggleWrap
+	Instance.new("UICorner", tBtn).CornerRadius = UDim.new(0, 6)
+	addStroke(tBtn, 1.1, C.Gold)
+	capToggleBtn = tBtn
+	tBtn.MouseButton1Click:Connect(function()
+		useChaseRatioCap = not useChaseRatioCap
+		refreshCapToggleVisual()
+		computeLivePreview()
+	end)
+
+	globalBoxes.guardChasePct = mkField(row2, "Cap Guard %Rec", tostring(math.floor(((tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72) * 100) + 0.5)), 0.24, false, computeLivePreview)
+	globalBoxes.bossChasePct = mkField(row2, "Cap Boss %Rec", tostring(math.floor(((tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80) * 100) + 0.5)), 0.24, false, computeLivePreview)
+	refreshCapToggleVisual()
 end
 
 -- Build Section 2: Per-Biome Cards
@@ -508,7 +575,7 @@ do
 	sec.LayoutOrder = 3
 	sec.Size = UDim2.new(1, 0, 0, 20)
 	sec.BackgroundTransparency = 1
-	sec.Text = "PER-BIOME RECOMMENDED SPEED, TERRAIN SLOW & GUARD/BOSS MAX"
+	sec.Text = "PER-BIOME: CHASE (NGEJAR CRATE), PATROL (JALAN), & BACK TO BASE (STUD/S)"
 	sec.TextColor3 = C.Cyan
 	sec.Font = Enum.Font.GothamBlack
 	sec.TextSize = 11
@@ -518,7 +585,7 @@ do
 	for idx, b in ipairs(BiomeConfig) do
 		local card = Instance.new("Frame")
 		card.LayoutOrder = 3 + idx
-		card.Size = UDim2.new(1, 0, 0, 92)
+		card.Size = UDim2.new(1, 0, 0, 140)
 		card.BackgroundColor3 = C.CardBg
 		card.Parent = body
 		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
@@ -535,24 +602,39 @@ do
 		header.TextXAlignment = Enum.TextXAlignment.Left
 		header.Parent = card
 
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, 0, 0, 44)
-		row.Position = UDim2.fromOffset(0, 20)
-		row.BackgroundTransparency = 1
-		row.Parent = card
-		local rl = Instance.new("UIListLayout")
-		rl.FillDirection = Enum.FillDirection.Horizontal
-		rl.Padding = UDim.new(0, 5)
-		rl.Parent = row
+		local rowA = Instance.new("Frame")
+		rowA.Size = UDim2.new(1, 0, 0, 44)
+		rowA.Position = UDim2.fromOffset(0, 20)
+		rowA.BackgroundTransparency = 1
+		rowA.Parent = card
+		local rlA = Instance.new("UIListLayout")
+		rlA.FillDirection = Enum.FillDirection.Horizontal
+		rlA.Padding = UDim.new(0, 6)
+		rlA.Parent = rowA
 
-		local recBox = mkField(row, "Recommended Speed (Angka Murni)", FormatUtil.WithThousandDots(b.recommendedSpeed), 0.44, true, computeLivePreview)
-		local penBox = mkField(row, "Terrain Slow %", tostring(math.floor(b.speedPenalty * 100 + 0.5)), 0.18, false, computeLivePreview)
-		local guardBox = mkField(row, "Guard Max", tostring(b.poacherSpeed), 0.19, false, computeLivePreview)
-		local bossBox = mkField(row, "Boss Max", tostring(b.bossSpeed), 0.19, false, computeLivePreview)
+		local recBox = mkField(rowA, "Recommended Speed (Angka Murni)", FormatUtil.WithThousandDots(b.recommendedSpeed), 0.68, true, computeLivePreview)
+		local penBox = mkField(rowA, "Terrain Slow % (0-75)", tostring(math.floor(b.speedPenalty * 100 + 0.5)), 0.32, false, computeLivePreview)
+
+		local rowB = Instance.new("Frame")
+		rowB.Size = UDim2.new(1, 0, 0, 44)
+		rowB.Position = UDim2.fromOffset(0, 68)
+		rowB.BackgroundTransparency = 1
+		rowB.Parent = card
+		local rlB = Instance.new("UIListLayout")
+		rlB.FillDirection = Enum.FillDirection.Horizontal
+		rlB.Padding = UDim.new(0, 5)
+		rlB.Parent = rowB
+
+		local defPatrol = tonumber(b.patrolSpeed) or math.max(6, math.floor(b.poacherSpeed * 0.65 + 0.5))
+		local defReturn = tonumber(b.returnSpeed) or math.max(10, math.floor(b.bossSpeed * 1.55 + 0.5))
+		local guardBox = mkField(rowB, "🏃 Guard Chase (Crate)", tostring(b.poacherSpeed), 0.25, false, computeLivePreview)
+		local bossBox = mkField(rowB, "👹 Boss Chase (Crate)", tostring(b.bossSpeed), 0.25, false, computeLivePreview)
+		local patrolBox = mkField(rowB, "🚶 Patrol (Jalan)", tostring(defPatrol), 0.25, false, computeLivePreview)
+		local returnBox = mkField(rowB, "🏠 Back to Base", tostring(defReturn), 0.25, false, computeLivePreview)
 
 		local prevLbl = Instance.new("TextLabel")
 		prevLbl.Size = UDim2.new(1, 0, 0, 16)
-		prevLbl.Position = UDim2.fromOffset(0, 66)
+		prevLbl.Position = UDim2.fromOffset(0, 114)
 		prevLbl.BackgroundTransparency = 1
 		prevLbl.Text = ""
 		prevLbl.TextColor3 = Color3.fromRGB(132, 244, 164)
@@ -567,6 +649,8 @@ do
 			penBox = penBox,
 			guardBox = guardBox,
 			bossBox = bossBox,
+			patrolBox = patrolBox,
+			returnBox = returnBox,
 			previewLbl = prevLbl,
 		}
 	end
@@ -577,6 +661,8 @@ local function loadSnapshotIntoInputs(snap: any)
 	if type(snap.baseWalkSpeed) == "number" then globalBoxes.baseWalkSpeed.Text = tostring(snap.baseWalkSpeed) end
 	if type(snap.logScale) == "number" then globalBoxes.logScale.Text = tostring(snap.logScale) end
 	if type(snap.maxWalkSpeed) == "number" then globalBoxes.maxWalkSpeed.Text = tostring(snap.maxWalkSpeed) end
+	if type(snap.useChaseRatioCap) == "boolean" then useChaseRatioCap = snap.useChaseRatioCap end
+	refreshCapToggleVisual()
 	if type(snap.guardChaseRatio) == "number" then globalBoxes.guardChasePct.Text = tostring(math.floor(snap.guardChaseRatio * 100 + 0.5)) end
 	if type(snap.bossChaseRatio) == "number" then globalBoxes.bossChasePct.Text = tostring(math.floor(snap.bossChaseRatio * 100 + 0.5)) end
 	if type(snap.biomes) == "table" then
@@ -595,6 +681,12 @@ local function loadSnapshotIntoInputs(snap: any)
 				end
 				if type(entry.bossSpeed) == "number" then
 					refs.bossBox.Text = tostring(entry.bossSpeed)
+				end
+				if type(entry.patrolSpeed) == "number" then
+					refs.patrolBox.Text = tostring(entry.patrolSpeed)
+				end
+				if type(entry.returnSpeed) == "number" then
+					refs.returnBox.Text = tostring(entry.returnSpeed)
 				end
 			end
 		end
@@ -615,6 +707,8 @@ saveBtn.MouseButton1Click:Connect(function()
 				speedPenalty = math.clamp(parseDecimal(refs.penBox.Text, b.speedPenalty * 100) / 100, 0, 0.75),
 				poacherSpeed = parseDecimal(refs.guardBox.Text, b.poacherSpeed),
 				bossSpeed = parseDecimal(refs.bossBox.Text, b.bossSpeed),
+				patrolSpeed = parseDecimal(refs.patrolBox.Text, tonumber(b.patrolSpeed) or 16),
+				returnSpeed = parseDecimal(refs.returnBox.Text, tonumber(b.returnSpeed) or 42),
 			}
 		end
 	end
@@ -622,8 +716,9 @@ saveBtn.MouseButton1Click:Connect(function()
 		baseWalkSpeed = parseDecimal(globalBoxes.baseWalkSpeed.Text, GameConfig.SPEED.BASE_WALK_SPEED),
 		logScale = parseDecimal(globalBoxes.logScale.Text, GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE),
 		maxWalkSpeed = parseDecimal(globalBoxes.maxWalkSpeed.Text, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED),
-		guardChaseRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.25),
-		bossChaseRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.35),
+		useChaseRatioCap = useChaseRatioCap,
+		guardChaseRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.50),
+		bossChaseRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.60),
 		biomes = biomesPayload,
 	})
 end)

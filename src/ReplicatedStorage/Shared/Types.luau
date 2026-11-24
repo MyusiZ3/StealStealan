@@ -193,6 +193,8 @@ export type BiomeDefinition = {
 	bossName: string,
 	bossSpeed: number,
 	poacherSpeed: number,
+	patrolSpeed: number?,
+	returnSpeed: number?,
 	crateBaseResistance: number,
 	recommendedSpeed: number,
 	indexCount: number,

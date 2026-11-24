@@ -25,6 +25,8 @@ type PoacherAgent = {
 	biomeId: string,
 	isBoss: boolean,
 	baseSpeed: number,
+	patrolSpeed: number,
+	returnSpeed: number,
 	recommendedSpeed: number,
 	speedPenalty: number,
 	zMin: number,
@@ -381,11 +383,15 @@ function PoacherAISystem.Init()
 			initY,
 			activeFolder
 		)
+		local defaultPatrol = tonumber(biome.patrolSpeed) or math.max(6, math.floor(baseSpeed * (tonumber(GameConfig.SPEED.PATROL_SPEED_RATIO) or 0.65) + 0.5))
+		local defaultReturn = tonumber(biome.returnSpeed) or math.max(10, math.floor(baseSpeed * (tonumber(GameConfig.SPEED.RETURN_BASE_RATIO) or 1.55) + 0.5))
 		local ag: PoacherAgent = {
 			id = id,
 			biomeId = biome.id,
 			isBoss = isBoss,
 			baseSpeed = baseSpeed,
+			patrolSpeed = defaultPatrol,
+			returnSpeed = defaultReturn,
 			recommendedSpeed = biome.recommendedSpeed,
 			speedPenalty = biome.speedPenalty,
 			zMin = biome.zStart + 8,
@@ -489,22 +495,28 @@ function PoacherAISystem.Init()
 			local delta = Vector3.new(targetPos.X - currPos.X, 0, targetPos.Z - currPos.Z)
 			local dist = delta.Magnitude
 			local isReturningHome = (not chasingPlayer) and (currPos.Z < ag.zMin - 4 or currPos.Z > ag.zMax + 4)
-			-- Directly synced to the exact same WalkSpeed curve as TrainingSystem at this biome's recommendedSpeed!
 			local recEffectiveWalk = GameConfig.ComputeStatWalkSpeed(math.max(10, ag.recommendedSpeed), ag.speedPenalty)
-			local guardRatio = tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72
-			local bossRatio = tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80
-			local alertChaseSpeed = math.min(
-				ag.baseSpeed,
-				recEffectiveWalk * (if ag.isBoss then bossRatio else guardRatio)
-			)
+			local alertChaseSpeed = ag.baseSpeed
+			if GameConfig.SPEED.USE_CHASE_RATIO_CAP == true then
+				local guardRatio = tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72
+				local bossRatio = tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80
+				alertChaseSpeed = math.min(
+					ag.baseSpeed,
+					recEffectiveWalk * (if ag.isBoss then bossRatio else guardRatio)
+				)
+			end
 			local moveSpeed = if chasingPlayer
 				then (alertChaseSpeed * speedMult)
-				else (ag.baseSpeed * speedMult * (if isReturningHome then 1.55 else 0.65))
+				elseif isReturningHome then (ag.returnSpeed * speedMult)
+				else (ag.patrolSpeed * speedMult)
 			if chasingPlayer and dist < 10 then
 				-- Small lunge only when chased player is below this biome's recommended speed
 				local chasedEffSpd = tonumber(chasingPlayer:GetAttribute("EffectiveSpeedStat")) or 0
 				if chasedEffSpd < ag.recommendedSpeed then
-					moveSpeed = math.min(moveSpeed * 1.05, recEffectiveWalk * 0.88 * speedMult)
+					local lungeMax = if GameConfig.SPEED.USE_CHASE_RATIO_CAP == true
+						then (recEffectiveWalk * 0.88 * speedMult)
+						else (alertChaseSpeed * 1.08 * speedMult)
+					moveSpeed = math.min(moveSpeed * 1.05, lungeMax)
 				end
 			end
 
@@ -602,6 +614,8 @@ function PoacherAISystem.RefreshBiomeBalance()
 			else
 				ag.baseSpeed = b.poacherSpeed
 			end
+			ag.patrolSpeed = tonumber(b.patrolSpeed) or math.max(6, math.floor(ag.baseSpeed * 0.65 + 0.5))
+			ag.returnSpeed = tonumber(b.returnSpeed) or math.max(10, math.floor(ag.baseSpeed * 1.55 + 0.5))
 		end
 	end
 end

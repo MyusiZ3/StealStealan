@@ -33,12 +33,15 @@ export type BiomeBalanceEntry = {
 	speedPenalty: number,
 	poacherSpeed: number,
 	bossSpeed: number,
+	patrolSpeed: number,
+	returnSpeed: number,
 }
 
 export type OwnerBalanceSnapshot = {
 	baseWalkSpeed: number,
 	logScale: number,
 	maxWalkSpeed: number,
+	useChaseRatioCap: boolean,
 	guardChaseRatio: number,
 	bossChaseRatio: number,
 	biomes: { [string]: BiomeBalanceEntry },
@@ -51,6 +54,7 @@ local DEFAULT_CONFIG: OwnerBalanceSnapshot = {
 	baseWalkSpeed = GameConfig.SPEED.BASE_WALK_SPEED,
 	logScale = GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE,
 	maxWalkSpeed = GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED,
+	useChaseRatioCap = GameConfig.SPEED.USE_CHASE_RATIO_CAP == true,
 	guardChaseRatio = tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72,
 	bossChaseRatio = tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80,
 	biomes = {},
@@ -63,6 +67,8 @@ for _, b in ipairs(BiomeConfig) do
 		speedPenalty = b.speedPenalty,
 		poacherSpeed = b.poacherSpeed,
 		bossSpeed = b.bossSpeed,
+		patrolSpeed = tonumber(b.patrolSpeed) or math.max(6, math.floor(b.poacherSpeed * 0.65 + 0.5)),
+		returnSpeed = tonumber(b.returnSpeed) or math.max(10, math.floor(b.bossSpeed * 1.55 + 0.5)),
 	}
 end
 
@@ -70,6 +76,7 @@ local currentSnapshot: OwnerBalanceSnapshot = {
 	baseWalkSpeed = DEFAULT_CONFIG.baseWalkSpeed,
 	logScale = DEFAULT_CONFIG.logScale,
 	maxWalkSpeed = DEFAULT_CONFIG.maxWalkSpeed,
+	useChaseRatioCap = DEFAULT_CONFIG.useChaseRatioCap,
 	guardChaseRatio = DEFAULT_CONFIG.guardChaseRatio,
 	bossChaseRatio = DEFAULT_CONFIG.bossChaseRatio,
 	biomes = {},
@@ -102,12 +109,14 @@ end
 
 local function sanitizeSnapshot(raw: any, actorName: string): OwnerBalanceSnapshot
 	local src = if type(raw) == "table" then raw else {}
+	local useCap = if type(src.useChaseRatioCap) == "boolean" then src.useChaseRatioCap else currentSnapshot.useChaseRatioCap
 	local out: OwnerBalanceSnapshot = {
 		baseWalkSpeed = math.floor(clampFinite(src.baseWalkSpeed, 10, 60, currentSnapshot.baseWalkSpeed) * 10 + 0.5) / 10,
 		logScale = math.floor(clampFinite(src.logScale, 2.0, 25.0, currentSnapshot.logScale) * 100 + 0.5) / 100,
 		maxWalkSpeed = math.floor(clampFinite(src.maxWalkSpeed, 60, 400, currentSnapshot.maxWalkSpeed) + 0.5),
-		guardChaseRatio = math.floor(clampFinite(src.guardChaseRatio, 0.25, 1.25, currentSnapshot.guardChaseRatio) * 100 + 0.5) / 100,
-		bossChaseRatio = math.floor(clampFinite(src.bossChaseRatio, 0.25, 1.35, currentSnapshot.bossChaseRatio) * 100 + 0.5) / 100,
+		useChaseRatioCap = useCap,
+		guardChaseRatio = math.floor(clampFinite(src.guardChaseRatio, 0.25, 1.50, currentSnapshot.guardChaseRatio) * 100 + 0.5) / 100,
+		bossChaseRatio = math.floor(clampFinite(src.bossChaseRatio, 0.25, 1.60, currentSnapshot.bossChaseRatio) * 100 + 0.5) / 100,
 		biomes = {},
 		updatedAt = os.time(),
 		updatedBy = actorName,
@@ -118,11 +127,17 @@ local function sanitizeSnapshot(raw: any, actorName: string): OwnerBalanceSnapsh
 		local def = DEFAULT_CONFIG.biomes[b.id]
 		local cur = currentSnapshot.biomes[b.id] or def
 		local rb = if type(rawBiomes[b.id]) == "table" then rawBiomes[b.id] else {}
+		local poacherSpd = math.floor(clampFinite(rb.poacherSpeed, 6, 350, cur.poacherSpeed) + 0.5)
+		local bossSpd = math.floor(clampFinite(rb.bossSpeed, 6, 380, cur.bossSpeed) + 0.5)
+		local patrolFallback = cur.patrolSpeed or def.patrolSpeed
+		local returnFallback = cur.returnSpeed or def.returnSpeed
 		out.biomes[b.id] = {
 			recommendedSpeed = math.floor(clampFinite(rb.recommendedSpeed, 1, 1e30, cur.recommendedSpeed) + 0.5),
 			speedPenalty = math.floor(clampFinite(rb.speedPenalty, 0, 0.75, cur.speedPenalty) * 100 + 0.5) / 100,
-			poacherSpeed = math.floor(clampFinite(rb.poacherSpeed, 6, 300, cur.poacherSpeed) + 0.5),
-			bossSpeed = math.floor(clampFinite(rb.bossSpeed, 6, 320, cur.bossSpeed) + 0.5),
+			poacherSpeed = poacherSpd,
+			bossSpeed = bossSpd,
+			patrolSpeed = math.floor(clampFinite(rb.patrolSpeed, 4, 250, patrolFallback) + 0.5),
+			returnSpeed = math.floor(clampFinite(rb.returnSpeed, 8, 450, returnFallback) + 0.5),
 		}
 	end
 	return out
@@ -133,6 +148,7 @@ local function applySnapshotToRuntime(snap: OwnerBalanceSnapshot)
 	GameConfig.SPEED.BASE_WALK_SPEED = snap.baseWalkSpeed
 	GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE = snap.logScale
 	GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED = snap.maxWalkSpeed
+	GameConfig.SPEED.USE_CHASE_RATIO_CAP = snap.useChaseRatioCap == true
 	GameConfig.SPEED.GUARD_CHASE_RATIO = snap.guardChaseRatio
 	GameConfig.SPEED.BOSS_CHASE_RATIO = snap.bossChaseRatio
 
@@ -143,6 +159,8 @@ local function applySnapshotToRuntime(snap: OwnerBalanceSnapshot)
 			b.speedPenalty = entry.speedPenalty
 			b.poacherSpeed = entry.poacherSpeed
 			b.bossSpeed = entry.bossSpeed
+			b.patrolSpeed = entry.patrolSpeed
+			b.returnSpeed = entry.returnSpeed
 		end
 	end
 
