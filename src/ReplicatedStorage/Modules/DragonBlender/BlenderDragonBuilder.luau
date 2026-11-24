@@ -425,9 +425,9 @@ local function buildRawTemplate(): Model
 	return root
 end
 
--- Server-side startup prebuild: builds once and replicates to all clients via ReplicatedStorage.Prefabs
+-- Server-side startup (or Studio Edit-mode bake): builds once and replicates to all clients via ReplicatedStorage.Prefabs
 function BlenderDragonBuilder.PrebuildServerTemplate(): Model?
-	if not RunService:IsServer() then
+	if RunService:IsRunning() and not RunService:IsServer() then
 		return nil
 	end
 	local prefabs = ReplicatedStorage:FindFirstChild("Prefabs")

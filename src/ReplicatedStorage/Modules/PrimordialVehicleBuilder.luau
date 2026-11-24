@@ -12,15 +12,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundConfig = require(ReplicatedStorage.Config.SoundConfig)
 
 local BlenderDragonBuilder: any = nil
-do
+local function getBlenderBuilder(): any
+	if BlenderDragonBuilder then
+		return BlenderDragonBuilder
+	end
 	local folder = script.Parent:FindFirstChild("DragonBlender")
 	local mod = if folder then folder:FindFirstChild("BlenderDragonBuilder") else nil
 	if mod and mod:IsA("ModuleScript") then
 		local ok, loaded = pcall(require, mod)
-		if ok then
+		if ok and type(loaded) == "table" then
 			BlenderDragonBuilder = loaded
 		end
 	end
+	return BlenderDragonBuilder
 end
 
 local PrimordialVehicleBuilder = {}
@@ -305,9 +309,10 @@ local function buildRearWing(parent: Instance, name: string, sideSign: number, s
 end
 
 function PrimordialVehicleBuilder.Build(scaleFactor: number?, opts: BuildOptions?): Model
-	-- Prefer the Blender-sculpted Slot_04_BlenderVoidDragon asset (auto-falls back to native voxel Part builder if Mesh APIs are unavailable)
-	if BlenderDragonBuilder and type(BlenderDragonBuilder.Build) == "function" then
-		local ok, blenderModel = pcall(BlenderDragonBuilder.Build, scaleFactor, opts)
+	-- Prefer the Blender-sculpted Slot_04_BlenderVoidDragon asset (auto-falls back to native voxel Part builder if unavailable)
+	local blender = getBlenderBuilder()
+	if blender and type(blender.Build) == "function" then
+		local ok, blenderModel = pcall(blender.Build, scaleFactor, opts)
 		if ok and typeof(blenderModel) == "Instance" and blenderModel:IsA("Model") then
 			return blenderModel
 		end
