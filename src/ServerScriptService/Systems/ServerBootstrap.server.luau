@@ -61,6 +61,16 @@ task.spawn(function()
 	end
 end)
 
+task.spawn(function()
+	local ok, err = pcall(function()
+		local CyberSpeedsterBuilder = require(ReplicatedStorage.Modules.CyberSpeedsterBuilder)
+		CyberSpeedsterBuilder.PrebuildServerTemplate()
+	end)
+	if not ok then
+		warn("[ServerBootstrap] CyberSpeedsterBuilder prebuild skipped:", err)
+	end
+end)
+
 local Services = script.Parent.Parent.Services
 local Systems = script.Parent
 

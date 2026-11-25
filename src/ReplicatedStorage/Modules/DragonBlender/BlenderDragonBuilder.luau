@@ -272,12 +272,15 @@ local function buildRawTemplate(source: ModuleScript?): Model
 
 		if string.find(groupName, "Runic wheel", 1, true) then
 			local isFront = piv.Z < 0
+			local isCenterWheel = math.abs(piv.X) < 0.25
 			local isLeft = piv.X < 0
-			local wheelName = (if isFront then "Front" else "Rear") .. (if isLeft then "Left" else "Right")
+			local wheelName = if isCenterWheel
+				then (if isFront then "FrontWheel" else "RearWheel")
+				else ((if isFront then "Front" else "Rear") .. (if isLeft then "Left" else "Right"))
 			local wMod = Instance.new("Model")
 			wMod.Name = wheelName
 			wMod:SetAttribute("IsFrontWheel", isFront)
-			wMod:SetAttribute("WheelSide", if isLeft then -1 else 1)
+			wMod:SetAttribute("WheelSide", if isCenterWheel then 0 elseif isLeft then -1 else 1)
 			wMod.Parent = mWheels
 
 			local wPivot = makePivotPart(wMod, "WheelHub", piv, Vector3.new(0.4, 0.4, 0.4))
@@ -405,14 +408,33 @@ local function buildRawTemplate(source: ModuleScript?): Model
 					part.Parent = spMod
 				end
 			end
+		elseif groupName == "LEDVisor" then
+			local vMod = Instance.new("Model")
+			vMod.Name = "LEDVisor"
+			vMod.Parent = mAnimations
+
+			local vPiv = makePivotPart(vMod, "VisorPivot", piv, Vector3.new(0.28, 0.28, 0.28))
+			vMod.PrimaryPart = vPiv
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = "LEDVisor_" .. bucketKey
+					part:SetAttribute("VisorNeon", true)
+					part.Parent = vMod
+				end
+			end
 		elseif string.find(groupName, "Suspension", 1, true) then
 			local isFront = piv.Z < 0
+			local isCenterSusp = math.abs(piv.X) < 0.25
 			local isLeft = piv.X < 0
-			local sName = (if isFront then "Front" else "Rear") .. (if isLeft then "Left" else "Right")
+			local sName = if isCenterSusp
+				then (if isFront then "FrontSuspension" else "RearSuspension")
+				else ((if isFront then "Front" else "Rear") .. (if isLeft then "Left" else "Right"))
 			local sMod = Instance.new("Model")
 			sMod.Name = sName
 			sMod:SetAttribute("IsFrontWheel", isFront)
-			sMod:SetAttribute("WheelSide", if isLeft then -1 else 1)
+			sMod:SetAttribute("WheelSide", if isCenterSusp then 0 elseif isLeft then -1 else 1)
 			sMod.Parent = mSuspension
 
 			local sPivot = makePivotPart(sMod, "ShockPivot", piv, Vector3.new(0.32, 0.32, 0.32))

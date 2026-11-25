@@ -433,6 +433,7 @@ local function isPrimordialVehicleDef(def: Types.VehicleDefinition): boolean
 		or def.modelStyle == "CosmicNebula"
 		or def.modelStyle == "InfernoBeast"
 		or def.modelStyle == "ThunderRacer"
+		or def.modelStyle == "CyberSpeedster"
 end
 
 local function clearRemoteVehicle(p: Player, playDespawn: boolean?)
@@ -1322,11 +1323,16 @@ local POSE_HOLD_RSH = CFrame.Angles(math.rad(72), 0, math.rad(-6))
 local POSE_HOLD_RELB = CFrame.Angles(math.rad(22), 0, 0)
 
 local cachedJointChar: Model? = nil
+local cachedRootJoint: any = nil
 local cachedRSh: any = nil
 local cachedLSh: any = nil
 local cachedRElb: any = nil
 local cachedLElb: any = nil
 local cachedWaist: any = nil
+local cachedRHip: any = nil
+local cachedLHip: any = nil
+local cachedRKnee: any = nil
+local cachedLKnee: any = nil
 
 local function findJoint(char: Model, r15Name: string, r6Name: string): any
 	for _, d in ipairs(char:GetDescendants()) do
@@ -1339,11 +1345,16 @@ end
 
 local function refreshJointCache(char: Model)
 	cachedJointChar = char
+	cachedRootJoint = findJoint(char, "Root", "RootJoint")
 	cachedRSh = findJoint(char, "RightShoulder", "Right Shoulder")
 	cachedLSh = findJoint(char, "LeftShoulder", "Left Shoulder")
 	cachedRElb = findJoint(char, "RightElbow", "RightElbow")
 	cachedLElb = findJoint(char, "LeftElbow", "LeftElbow")
 	cachedWaist = findJoint(char, "Waist", "Waist")
+	cachedRHip = findJoint(char, "RightHip", "Right Hip")
+	cachedLHip = findJoint(char, "LeftHip", "Left Hip")
+	cachedRKnee = findJoint(char, "RightKnee", "RightKnee")
+	cachedLKnee = findJoint(char, "LeftKnee", "LeftKnee")
 end
 
 RunService.RenderStepped:Connect(function(dt: number)
@@ -1629,7 +1640,10 @@ RunService.Stepped:Connect(function()
 
 	local isPulling = localPlayer:GetAttribute("ClientPullingCrate") == true
 	local carryingOverhead = (#towedCrateVisuals > 0)
-	if not isPulling and not carryingOverhead and not activeHeldModel then
+	local isMotorcycleRide = isRidingVehicle
+		and activeVehicleModel ~= nil
+		and activeVehicleModel:GetAttribute("IsMotorcycle") == true
+	if not isPulling and not carryingOverhead and not activeHeldModel and not isMotorcycleRide then
 		return
 	end
 
@@ -1638,11 +1652,62 @@ RunService.Stepped:Connect(function()
 	end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local isR6 = (hum ~= nil and hum.RigType == Enum.HumanoidRigType.R6)
+	local rootJoint = cachedRootJoint
 	local rSh = cachedRSh
 	local lSh = cachedLSh
 	local rElb = cachedRElb
 	local lElb = cachedLElb
 	local waist = cachedWaist
+	local rHip = cachedRHip
+	local lHip = cachedLHip
+	local rKnee = cachedRKnee
+	local lKnee = cachedLKnee
+
+	-- Non-destructive motorcycle rider pose (.Transform only -> 100% auto-restored on dismount!)
+	-- Seats hips cleanly on saddle, aligns hands with handlebars, tucks feet onto footrests, and leans with the bike!
+	if isMotorcycleRide then
+		local h = PrimordialVehicleController.GetHandle(localPlayer)
+		local bikeLean = if h then (h.bikeLeanAngle or 0) else 0
+		local bikePitch = if h then (h.smoothPitch or 0) else 0
+		local bikeSteer = if h then (h.steerAngle or 0) else 0
+		local speedNorm = if h then math.clamp(h.smoothSpeed / 44, 0, 1.2) else 0
+		-- Subtle forward aero tuck during acceleration, slight lean back when braking
+		local bodyTuck = -math.rad(14) - speedNorm * math.rad(7) - math.clamp(bikePitch * 1.4, -math.rad(10), math.rad(8))
+
+		if isR6 then
+			if rootJoint then
+				rootJoint.Transform = CFrame.Angles(bodyTuck * 0.45, 0, bikeLean * 0.85)
+			end
+			-- Straddle legs cleanly onto side footrests
+			if rHip then rHip.Transform = CFrame.Angles(math.rad(-14), math.rad(18), math.rad(-26)) end
+			if lHip then lHip.Transform = CFrame.Angles(math.rad(-14), math.rad(-18), math.rad(26)) end
+		else
+			if rootJoint then
+				rootJoint.Transform = CFrame.Angles(bodyTuck * 0.35, 0, bikeLean * 0.85)
+			end
+			if waist and not isPulling then
+				waist.Transform = CFrame.Angles(bodyTuck * 0.65, -bikeSteer * 0.22, bikeLean * 0.14)
+			end
+			-- Straddle hips & bend knees onto side footrest pegs without clipping fairing
+			if rHip then rHip.Transform = CFrame.Angles(math.rad(24), math.rad(-12), math.rad(16)) end
+			if lHip then lHip.Transform = CFrame.Angles(math.rad(24), math.rad(12), math.rad(-16)) end
+			if rKnee then rKnee.Transform = CFrame.Angles(math.rad(-68), 0, 0) end
+			if lKnee then lKnee.Transform = CFrame.Angles(math.rad(-68), 0, 0) end
+		end
+
+		-- Hands grip handlebars cleanly whenever player is not pulling a Lasso or carrying crates overhead!
+		if not isPulling and not carryingOverhead then
+			if isR6 then
+				if rSh then rSh.Transform = CFrame.Angles(0, math.rad(16) - bikeSteer * 0.25, math.rad(68)) end
+				if lSh then lSh.Transform = CFrame.Angles(0, math.rad(-16) - bikeSteer * 0.25, math.rad(-68)) end
+			else
+				if rSh then rSh.Transform = CFrame.Angles(math.rad(66) - bikeSteer * 0.18, math.rad(-12), math.rad(16)) end
+				if lSh then lSh.Transform = CFrame.Angles(math.rad(66) + bikeSteer * 0.18, math.rad(12), math.rad(-16)) end
+				if rElb then rElb.Transform = CFrame.Angles(math.rad(28), 0, 0) end
+				if lElb then lElb.Transform = CFrame.Angles(math.rad(28), 0, 0) end
+			end
+		end
+	end
 
 	if isPulling then
 		local now = os.clock()
