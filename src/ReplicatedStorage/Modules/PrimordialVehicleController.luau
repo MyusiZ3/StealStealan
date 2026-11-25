@@ -35,6 +35,7 @@ type PartOffsetEntry = {
 	part: BasePart,
 	relCF: CFrame,
 	baseTransparency: number,
+	slotIndex: number,
 }
 
 type AssemblyGroup = {
@@ -240,12 +241,13 @@ local function collectAssemblyGroup(container: Instance, pivotCF: CFrame, modelP
 			if baseTr == nil then
 				baseTr = desc.Transparency
 			end
+			table.insert(outParts, desc)
 			table.insert(entries, {
 				part = desc,
 				relCF = relCF,
 				baseTransparency = baseTr :: number,
+				slotIndex = #outParts,
 			})
-			table.insert(outParts, desc)
 		end
 	end
 	return {
@@ -904,12 +906,13 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 			if baseTr == nil then
 				baseTr = desc.Transparency
 			end
+			table.insert(allParts, desc)
 			table.insert(chassisEntries, {
 				part = desc,
 				relCF = modelPivot:ToObjectSpace(desc.CFrame),
 				baseTransparency = baseTr :: number,
+				slotIndex = #allParts,
 			})
-			table.insert(allParts, desc)
 		end
 	end
 	local chassisGroup: AssemblyGroup = {
@@ -1529,14 +1532,14 @@ function PrimordialVehicleController.StepHandle(
 	targetRibbonAlpha *= h.spawnAlpha
 	h.ribbonAlpha += (targetRibbonAlpha - h.ribbonAlpha) * math.min(1, dt * 8)
 
-	-- 5. SINGLE-CALL BulkMoveTo ACROSS ALL VEHICLE PARTS (Zero physics jitter, blazing fast!)
-	local idx = 0
+	-- 5. SINGLE-CALL BulkMoveTo ACROSS ALL VEHICLE PARTS (Indexed strictly by e.slotIndex -> immune to group-order mismatch!)
+	local written = 0
 	local targetCFs = h.targetCFrames
 
 	local function writeGroup(group: AssemblyGroup, asmCF: CFrame)
 		for _, e in ipairs(group.entries) do
-			idx += 1
-			targetCFs[idx] = asmCF * e.relCF
+			written += 1
+			targetCFs[e.slotIndex] = asmCF * e.relCF
 		end
 	end
 
@@ -1692,7 +1695,7 @@ function PrimordialVehicleController.StepHandle(
 	-- Chassis + rigid body armor + dragon head + seat
 	writeGroup(h.chassisGroup, chassisBodyCF)
 
-	if idx == #h.allParts then
+	if written == #h.allParts then
 		Workspace:BulkMoveTo(h.allParts, targetCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 
