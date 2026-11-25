@@ -21,6 +21,16 @@ task.spawn(function()
 	end
 end)
 
+task.spawn(function()
+	local ok, err = pcall(function()
+		local DivineSeraphBuilder = require(ReplicatedStorage.Modules.DivineSeraphBuilder)
+		DivineSeraphBuilder.PrebuildServerTemplate()
+	end)
+	if not ok then
+		warn("[ServerBootstrap] DivineSeraphBuilder prebuild skipped:", err)
+	end
+end)
+
 local Services = script.Parent.Parent.Services
 local Systems = script.Parent
 

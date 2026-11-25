@@ -10,6 +10,8 @@ local Workspace = game:GetService("Workspace")
 
 local PrimordialVehicleController = {}
 
+local DIVINE_GOLD = Color3.fromRGB(255, 207, 109)
+local DIVINE_ICE = Color3.fromRGB(158, 237, 255)
 local C_VIOLET = Color3.fromRGB(132, 42, 235)
 local C_MAGENTA = Color3.fromRGB(242, 108, 255)
 local C_CORE_WHITE = Color3.fromRGB(255, 238, 255)
@@ -36,6 +38,7 @@ export type VehicleHandle = {
 	subject: Instance,
 	model: Model,
 	isLocal: boolean,
+	isDivine: boolean,
 	isBlenderMesh: boolean,
 	wingHingeBlenderZ: boolean,
 	scale: number,
@@ -146,7 +149,7 @@ local function collectAssemblyGroup(container: Instance, pivotCF: CFrame, modelP
 	}
 end
 
-local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn: boolean, isLow: boolean)
+local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn: boolean, isLow: boolean, divine: boolean?)
 	local ring = Instance.new("Part")
 	ring.Name = if isDespawn then "PrimordialDespawnRing" else "PrimordialSpawnRing"
 	ring.Anchored = true
@@ -155,7 +158,7 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 	ring.CanTouch = false
 	ring.CastShadow = false
 	ring.Material = Enum.Material.Neon
-	ring.Color = if isDespawn then C_VIOLET else C_MAGENTA
+	ring.Color = if divine then DIVINE_GOLD elseif isDespawn then C_VIOLET else C_MAGENTA
 	ring.Shape = Enum.PartType.Cylinder
 	ring.Transparency = 0.25
 	local startDia = if isDespawn then 11.5 * scale else 2.2 * scale
@@ -163,6 +166,20 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 	ring.Size = Vector3.new(0.18 * scale, startDia, startDia)
 	ring.CFrame = CFrame.new(worldPos + Vector3.new(0, 0.14 * scale, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Parent = Workspace
+
+	if divine and not isDespawn and not isLow then
+		local pillar = Instance.new("Part")
+		pillar.Name = "SeraphSummonLight"
+		pillar.Anchored, pillar.CanCollide, pillar.CanTouch, pillar.CanQuery = true, false, false, false
+		pillar.Shape = Enum.PartType.Cylinder
+		pillar.Material, pillar.Color = Enum.Material.Neon, C_CORE_WHITE
+		pillar.Transparency = .75
+		pillar.Size = Vector3.new(7,2,2)*scale
+		pillar.CFrame = CFrame.new(worldPos+Vector3.new(0,3.5*scale,0))*CFrame.Angles(0,0,math.pi/2)
+		pillar.Parent = Workspace
+		TweenService:Create(pillar,TweenInfo.new(.42),{Transparency=1,Size=Vector3.new(7,.1,.1)*scale}):Play()
+		game:GetService("Debris"):AddItem(pillar,.5)
+	end
 
 	if not isLow then
 		local att = Instance.new("Attachment")
@@ -179,7 +196,7 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 		sigil.RotSpeed = NumberRange.new(if isDespawn then -160 else 160, if isDespawn then -160 else 160)
 		sigil.LightEmission = 1
 		sigil.LightInfluence = 0
-		sigil.Color = ColorSequence.new(C_MAGENTA, C_VIOLET)
+		sigil.Color = if divine then ColorSequence.new(DIVINE_GOLD, C_CORE_WHITE) else ColorSequence.new(C_MAGENTA, C_VIOLET)
 		sigil.Size = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, if isDespawn then 7.2 * scale else 2.4 * scale),
 			NumberSequenceKeypoint.new(1, if isDespawn then 1.0 * scale else 8.0 * scale),
@@ -203,7 +220,7 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 		motes.SpreadAngle = Vector2.new(45, 45)
 		motes.LightEmission = 1
 		motes.LightInfluence = 0
-		motes.Color = ColorSequence.new(C_CORE_WHITE, C_MAGENTA)
+		motes.Color = ColorSequence.new(C_CORE_WHITE, if divine then DIVINE_GOLD else C_MAGENTA)
 		motes.Size = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0.42 * scale),
 			NumberSequenceKeypoint.new(1, 0),
@@ -232,7 +249,7 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 	end)
 end
 
-local function spawnBoostShockwave(worldCF: CFrame, scale: number)
+local function spawnBoostShockwave(worldCF: CFrame, scale: number, divine: boolean?)
 	local wave = Instance.new("Part")
 	wave.Name = "PrimordialBoostShockwave"
 	wave.Anchored = true
@@ -241,7 +258,7 @@ local function spawnBoostShockwave(worldCF: CFrame, scale: number)
 	wave.CanTouch = false
 	wave.CastShadow = false
 	wave.Material = Enum.Material.Neon
-	wave.Color = C_MAGENTA
+	wave.Color = if divine then DIVINE_GOLD else C_MAGENTA
 	wave.Shape = Enum.PartType.Cylinder
 	wave.Transparency = 0.12
 	wave.Size = Vector3.new(0.28 * scale, 2.6 * scale, 2.6 * scale)
@@ -670,6 +687,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		subject = subject,
 		model = model,
 		isLocal = isLocal,
+		isDivine = model:GetAttribute("VehicleStyle") == "DivineSeraph",
 		isBlenderMesh = isBlenderMesh,
 		wingHingeBlenderZ = wingHingeBlenderZ,
 		scale = scale,
@@ -751,7 +769,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	-- Position immediately & start smooth Primordial summoning materialization
 	model:PivotTo(initialCF)
 	setModelTransparencyScale(handle, 0.05)
-	spawnGroundMagicBurst(initialCF.Position, scale, false, lowVFXMode)
+	spawnGroundMagicBurst(initialCF.Position, scale, false, lowVFXMode, handle.isDivine)
 
 	if summonSound then
 		summonSound.Volume = if isLocal then 0.58 else 0.26
@@ -782,7 +800,7 @@ function PrimordialVehicleController.TriggerBoostVisual(subject: Instance, durat
 	local rootPart = h.model.PrimaryPart
 	if rootPart then
 		local baseCF = h.model:GetPivot()
-		spawnBoostShockwave(baseCF, h.scale)
+		spawnBoostShockwave(baseCF, h.scale, h.isDivine)
 	end
 	if h.boostBurst then
 		h.boostBurst:Emit(if lowVFXMode then 10 else 26)
@@ -832,7 +850,7 @@ function PrimordialVehicleController.Unregister(subject: Instance, playDespawnEf
 
 	if playDespawnEffect and h.model.Parent then
 		local pos = h.lastPos or h.model:GetPivot().Position
-		spawnGroundMagicBurst(pos, h.scale, true, lowVFXMode)
+		spawnGroundMagicBurst(pos, h.scale, true, lowVFXMode, h.isDivine)
 		if h.despawnSound and h.despawnSound.SoundId ~= "" then
 			-- Play brief despawn SFX on a short-lived world anchor so destroying model doesn't clip audio
 			local sndAnchor = Instance.new("Part")
@@ -865,7 +883,26 @@ function PrimordialVehicleController.Unregister(subject: Instance, playDespawnEf
 		setEffectsCulled(h, true)
 		local opacity = Instance.new("NumberValue")
 		opacity.Value = if h.spawning then h.spawnAlpha else 1
+		local folds = {}
+		if h.isDivine then
+			local mBody = h.model:FindFirstChild("Body")
+			local mWings = if mBody then mBody:FindFirstChild("RearWings") else nil
+			if mWings then
+				for _, wing in ipairs(mWings:GetChildren()) do
+					if wing:IsA("Model") then
+						table.insert(folds, {
+							wing = wing,
+							base = wing:GetPivot(),
+							side = tonumber(wing:GetAttribute("WingSide")) or 0,
+						})
+					end
+				end
+			end
+		end
 		local changed = opacity.Changed:Connect(function(value)
+			for _, fold in folds do
+				fold.wing:PivotTo(fold.base*CFrame.Angles(0,0,fold.side*(1-value)*.47))
+			end
 			setModelTransparencyScale(h, value)
 		end)
 		local fade = TweenService:Create(opacity, TweenInfo.new(0.32), {Value = 0})
@@ -925,7 +962,7 @@ function PrimordialVehicleController.StepHandle(
 	if repSeq ~= h.lastBoostSeq then
 		h.lastBoostSeq = repSeq
 		if repSeq > 0 then
-			PrimordialVehicleController.TriggerBoostVisual(h.subject, 1.6)
+			PrimordialVehicleController.TriggerBoostVisual(h.subject, tonumber(h.model:GetAttribute("BoostDuration")) or 1.6)
 		end
 	end
 
@@ -1074,10 +1111,10 @@ function PrimordialVehicleController.StepHandle(
 
 	-- Halo & independent counter-rotating Galaxy Vortex
 	if h.haloGroup then
-		writeGroup(h.haloGroup, chassisBodyCF * h.haloGroup.restCF * CFrame.Angles(0, 0, h.haloAngle))
+		writeGroup(h.haloGroup, chassisBodyCF * h.haloGroup.restCF * (if h.isDivine then CFrame.Angles(0, h.haloAngle, 0) else CFrame.Angles(0, 0, h.haloAngle)))
 	end
 	if h.vortexGroup then
-		writeGroup(h.vortexGroup, chassisBodyCF * h.vortexGroup.restCF * CFrame.Angles(0, 0, -h.vortexAngle))
+		writeGroup(h.vortexGroup, chassisBodyCF * h.vortexGroup.restCF * (if h.isDivine then CFrame.Angles(0, -h.vortexAngle, 0) else CFrame.Angles(0, 0, -h.vortexAngle)))
 	end
 
 	-- Floating decorative crystals (gentle phase-offset vertical float + subtle shimmer rotation)
@@ -1117,13 +1154,13 @@ function PrimordialVehicleController.StepHandle(
 
 	-- Articulated Rear Wings (mechanically flare outward & lift slightly at high speed / acceleration)
 	if h.wingLGroup then
-		local rotCF = if h.wingHingeBlenderZ
+		local rotCF = if h.isDivine then CFrame.Angles(0, 0, .52*h.wingFlare + .028*math.sin(now*1.8)) elseif h.wingHingeBlenderZ
 			then CFrame.Angles(math.rad(4 * h.wingFlare), math.rad(7 * h.wingFlare), 0.26 * h.wingFlare)
 			else CFrame.Angles(math.rad(8 * h.wingFlare), math.rad(14 * h.wingFlare), math.rad(14 * h.wingFlare) * 0.7)
 		writeGroup(h.wingLGroup, chassisBodyCF * h.wingLGroup.restCF * rotCF)
 	end
 	if h.wingRGroup then
-		local rotCF = if h.wingHingeBlenderZ
+		local rotCF = if h.isDivine then CFrame.Angles(0, 0, -.52*h.wingFlare - .028*math.sin(now*1.8)) elseif h.wingHingeBlenderZ
 			then CFrame.Angles(math.rad(4 * h.wingFlare), -math.rad(7 * h.wingFlare), -0.26 * h.wingFlare)
 			else CFrame.Angles(math.rad(8 * h.wingFlare), -math.rad(14 * h.wingFlare), -math.rad(14 * h.wingFlare) * 0.7)
 		writeGroup(h.wingRGroup, chassisBodyCF * h.wingRGroup.restCF * rotCF)
@@ -1165,13 +1202,13 @@ function PrimordialVehicleController.StepHandle(
 	-- Vertex-color-preserving Neon pulse for Blender MeshParts (tints gently around pure white!)
 	if #h.meshPulseParts > 0 then
 		local tintT = math.clamp(0.25 + pulseWave * 0.55 + accelGlow * 0.35, 0, 1)
-		local meshPulseCol = Color3.fromRGB(218, 194, 255):Lerp(Color3.new(1, 1, 1), tintT)
+		local meshPulseCol = (if h.isDivine then DIVINE_ICE:Lerp(DIVINE_GOLD, pulseWave*.6) else Color3.fromRGB(218, 194, 255)):Lerp(Color3.new(1, 1, 1), tintT)
 		for _, p in ipairs(h.meshPulseParts) do
 			p.Color = meshPulseCol
 		end
 	end
 	if #h.meshWheelCoreParts > 0 then
-		local meshWheelCol = Color3.fromRGB(205, 182, 255):Lerp(Color3.new(1, 1, 1), wheelGlowT)
+		local meshWheelCol = (if h.isDivine then DIVINE_ICE else Color3.fromRGB(205, 182, 255)):Lerp(Color3.new(1, 1, 1), wheelGlowT)
 		for _, p in ipairs(h.meshWheelCoreParts) do
 			p.Color = meshWheelCol
 		end
@@ -1223,7 +1260,7 @@ function PrimordialVehicleController.StepHandle(
 	-- Rear Ground Particles, Chassis Flow, High-Speed Streaks & Lightning Arcs
 	if h.driveSparks then
 		h.driveSparks.Enabled = isDriving and (not lowVFXMode)
-		h.driveSparks.Rate = (14 + speedNorm * 14) * vfxScale
+		h.driveSparks.Rate = (if h.isDivine then 5 + math.clamp(-accel*.18,0,15) else 14 + speedNorm*14) * vfxScale
 	end
 	if h.chassisFlow then
 		h.chassisFlow.Enabled = isDriving and (not lowVFXMode) and (not isMidLOD)
@@ -1262,7 +1299,7 @@ function PrimordialVehicleController.StepHandle(
 			local jitter = math.sin(now * 28 + aIdx * 3.1) * 0.55 * h.scale
 			bm.CurveSize0 = 0.45 * h.scale + jitter
 			bm.CurveSize1 = -0.35 * h.scale - jitter * 0.7
-			bm.Width0 = (if isBoosting then 0.78 else 0.52) * h.scale
+			bm.Width0 = (if h.isDivine then (if isBoosting then 0.22 else 0.10) elseif isBoosting then 0.78 else 0.52) * h.scale
 		end
 	end
 
@@ -1270,7 +1307,7 @@ function PrimordialVehicleController.StepHandle(
 	if h.haloLight then
 		h.haloLight.Brightness = if lowVFXMode then 0 else (2.0 + speedNorm * 0.9 + (if isBoosting then 1.0 else 0))
 	end
-	local eyeBright = if lowVFXMode then 0 else (2.8 + accelGlow * 1.4 + (if isBoosting then 0.8 else 0))
+	local eyeBright = if lowVFXMode then 0 elseif h.isDivine then (1.8 + accelGlow * 1.0 + (if isBoosting then 0.6 else 0)) else (2.8 + accelGlow * 1.4 + (if isBoosting then 0.8 else 0))
 	for _, lt in ipairs(h.eyeLights) do
 		lt.Brightness = eyeBright
 	end

@@ -2979,28 +2979,37 @@ end
 			local boostEnd = tonumber(localPlayer:GetAttribute("VehicleBoostUntil")) or 0
 			local cdEnd = tonumber(localPlayer:GetAttribute("VehicleBoostCooldownEnd")) or 0
 			local lbl = voidBoostBtn:FindFirstChild("Label")
+			local isDivineVeh = (eqVehDef.modelStyle == "DivineSeraph" or eqVehDef.id == "DivineSeraph")
 			if now < boostEnd then
 				if lbl and lbl:IsA("TextLabel") then
-					lbl.Text = "VOID SURGE!"
+					lbl.Text = if isDivineVeh then "SERAPH SURGE!" else "VOID SURGE!"
 					lbl.TextColor3 = Color3.fromRGB(255, 248, 186)
 				end
-				voidBoostStroke.Color = Color3.fromRGB(255, 244, 156)
-				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(204, 52, 236), Color3.fromRGB(116, 18, 198))
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(168, 246, 255) else Color3.fromRGB(255, 244, 156)
+				voidBoostGrad.Color = if isDivineVeh
+					then ColorSequence.new(Color3.fromRGB(255, 220, 102), Color3.fromRGB(224, 152, 32))
+					else ColorSequence.new(Color3.fromRGB(204, 52, 236), Color3.fromRGB(116, 18, 198))
 			elseif now < cdEnd then
 				local rem = math.max(1, math.ceil(cdEnd - now))
 				if lbl and lbl:IsA("TextLabel") then
 					lbl.Text = string.format("BOOST (%ds)", rem)
 					lbl.TextColor3 = Color3.fromRGB(224, 218, 238)
 				end
-				voidBoostStroke.Color = Color3.fromRGB(122, 102, 162)
-				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(64, 50, 92), Color3.fromRGB(34, 24, 54))
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(148, 134, 106) else Color3.fromRGB(122, 102, 162)
+				voidBoostGrad.Color = if isDivineVeh
+					then ColorSequence.new(Color3.fromRGB(86, 76, 56), Color3.fromRGB(48, 42, 32))
+					else ColorSequence.new(Color3.fromRGB(64, 50, 92), Color3.fromRGB(34, 24, 54))
 			else
 				if lbl and lbl:IsA("TextLabel") then
-					lbl.Text = if UserInputService.TouchEnabled then "VOID BOOST" else "VOID BOOST [SHIFT]"
+					lbl.Text = if isDivineVeh
+						then (if UserInputService.TouchEnabled then "DIVINE BOOST" else "DIVINE BOOST [SHIFT]")
+						else (if UserInputService.TouchEnabled then "VOID BOOST" else "VOID BOOST [SHIFT]")
 					lbl.TextColor3 = Color3.new(1, 1, 1)
 				end
-				voidBoostStroke.Color = Color3.fromRGB(255, 206, 68)
-				voidBoostGrad.Color = ColorSequence.new(Color3.fromRGB(142, 46, 224), Color3.fromRGB(72, 16, 148))
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(154, 242, 255) else Color3.fromRGB(255, 206, 68)
+				voidBoostGrad.Color = if isDivineVeh
+					then ColorSequence.new(Color3.fromRGB(244, 188, 66), Color3.fromRGB(178, 114, 24))
+					else ColorSequence.new(Color3.fromRGB(142, 46, 224), Color3.fromRGB(72, 16, 148))
 			end
 		end
 
@@ -5018,11 +5027,13 @@ local function renderVehiclesModal()
 				local owned = profile.ownedVehicles[v.id] == true
 				local eq = profile.equippedVehicle == v.id
 				local isPrim = (v.rarity == "Primordial")
+				local isDiv = (v.rarity == "Divine")
 				btn.Text = if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost)
 				btn.BackgroundColor3 = if eq
 					then Color3.fromRGB(82, 92, 112)
 					elseif owned then Color3.fromRGB(58, 168, 232)
 					elseif isPrim then Color3.fromRGB(168, 52, 245)
+					elseif isDiv then Color3.fromRGB(228, 166, 42)
 					else Color3.fromRGB(64, 198, 98)
 			end
 		end
@@ -5034,54 +5045,65 @@ local function renderVehiclesModal()
 		local eq = profile.equippedVehicle == v.id
 		local vRef = v
 		local isPrim = (v.rarity == "Primordial")
-		local accentCol = if isPrim then Color3.fromRGB(198, 86, 255) else v.primaryColor
+		local isDiv = (v.rarity == "Divine")
+		local isSpecial = isPrim or isDiv
+		local accentCol = if isPrim then Color3.fromRGB(198, 86, 255) elseif isDiv then Color3.fromRGB(255, 206, 86) else v.primaryColor
 		local subLine = if isPrim
 			then "✨ Halo • Wings • Void Boost • 3 Shields"
+			elseif isDiv then "✨ Twin Halos • Wings • Divine Boost • 2 Shields"
 			elseif v.shieldHits > 0 then (tostring(v.shieldHits) .. " Tackle Shield(s)")
 			elseif v.ignoresTerrainPenalty then "Ignores Mud/Ice"
 			else "Starter Quadbike"
 		local btn = addShopGridCard(
 			vehiclesScroll,
 			v.name,
-			string.format("%s x%s Speed | %d Tow", if isPrim then "🐉" else "🚙", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
+			string.format("%s x%s Speed | %d Tow", if isPrim then "🐉" elseif isDiv then "🪽" else "🚙", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
 			subLine,
 			accentCol,
 			if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost),
-			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) elseif isPrim then Color3.fromRGB(168, 52, 245) else Color3.fromRGB(64, 198, 98),
+			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) elseif isPrim then Color3.fromRGB(168, 52, 245) elseif isDiv then Color3.fromRGB(228, 166, 42) else Color3.fromRGB(64, 198, 98),
 			function(previewFrame)
 				local thumbTarget: Frame = previewFrame
-				if isPrim then
+				if isSpecial then
 					local RarityEffects = require(ReplicatedStorage.Modules.RarityEffects)
-					RarityEffects.ApplyThumbnailBackdrop(previewFrame, "Primordial", true, "None")
+					local specialRarity = if isPrim then "Primordial" else "Divine"
+					RarityEffects.ApplyThumbnailBackdrop(previewFrame, specialRarity, true, "None")
 					local cardParent = previewFrame.Parent
 					if cardParent then
 						for _, ch in ipairs(cardParent:GetChildren()) do
 							if ch:IsA("TextLabel") and ch.Text == vRef.name then
-								RarityEffects.ApplyTextEffect(ch, "Primordial")
+								RarityEffects.ApplyTextEffect(ch, specialRarity)
 								break
 							end
 						end
 					end
 					local vpWrap = Instance.new("Frame")
-					vpWrap.Name = "PrimordialVpWrap"
+					vpWrap.Name = if isPrim then "PrimordialVpWrap" else "DivineVpWrap"
 					vpWrap.Size = UDim2.fromScale(1, 1)
 					vpWrap.BackgroundTransparency = 1
 					vpWrap.ZIndex = 3
 					vpWrap.Parent = previewFrame
 					thumbTarget = vpWrap
 
-					local badge = makeOutlinedLabel(previewFrame, "★ PRIMORDIAL", UDim2.fromOffset(92, 17), UDim2.fromOffset(4, 4), Color3.fromRGB(255, 224, 96), 1.4)
+					local badge = makeOutlinedLabel(
+						previewFrame,
+						if isPrim then "★ PRIMORDIAL" else "✦ DIVINE",
+						UDim2.fromOffset(if isPrim then 92 else 74, 17),
+						UDim2.fromOffset(4, 4),
+						if isPrim then Color3.fromRGB(255, 224, 96) else Color3.fromRGB(255, 248, 212),
+						1.4
+					)
 					badge.TextScaled = false
 					badge.TextSize = 10
 					badge.BackgroundTransparency = 0.14
-					badge.BackgroundColor3 = Color3.fromRGB(46, 16, 78)
+					badge.BackgroundColor3 = if isPrim then Color3.fromRGB(46, 16, 78) else Color3.fromRGB(92, 62, 16)
 					badge.ZIndex = 6
 					makeCorner(badge, 6)
-					makeStroke(badge, 1.4, Color3.fromRGB(255, 196, 52))
+					makeStroke(badge, 1.4, if isPrim then Color3.fromRGB(255, 196, 52) else Color3.fromRGB(154, 240, 255))
 				end
 				setViewportThumbnail(thumbTarget, function()
 					return AnimalVisualBuilder.BuildVehicleModel(vRef, 1.0)
-				end, if isPrim then { fov = 30, yawDeg = 34, pitchDeg = 18, fill = 0.94, aspect = 1.75 } else nil)
+				end, if isSpecial then { fov = 30, yawDeg = 34, pitchDeg = 18, fill = 0.94, aspect = 1.75 } else nil)
 			end,
 			function()
 				local nowClk = os.clock()

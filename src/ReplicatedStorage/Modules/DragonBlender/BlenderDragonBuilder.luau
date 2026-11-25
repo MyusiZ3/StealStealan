@@ -204,8 +204,8 @@ local function buildMeshPart(
 	return meshPart, maxWheelR
 end
 
-local function buildRawTemplate(): Model
-	local geomModule = script.Parent:WaitForChild("DragonBlenderGeometry")
+local function buildRawTemplate(source: ModuleScript?): Model
+	local geomModule = source or script.Parent:WaitForChild("DragonBlenderGeometry")
 	local rawJson = require(geomModule) :: string
 	local data = HttpService:JSONDecode(rawJson) :: { [string]: { p: { number }, b: { [string]: string } } }
 
@@ -334,7 +334,7 @@ local function buildRawTemplate(): Model
 			mVortex.Parent = mAnimations
 
 			-- Center X=0 so Living Nebula rotates cleanly concentric inside the Golden Astrolabe
-			local vPiv = makePivotPart(mVortex, "VortexPivot", Vector3.new(0, 4.26, piv.Z))
+			local vPiv = makePivotPart(mVortex, "VortexPivot", Vector3.new(0, if source then piv.Y else 4.26, piv.Z))
 			mVortex.PrimaryPart = vPiv
 
 			for bucketKey, payload in pairs(group.b) do
@@ -344,6 +344,15 @@ local function buildRawTemplate(): Model
 					part:SetAttribute("MeshPulse", true)
 					part.Parent = mVortex
 				end
+			end
+		elseif groupName == "GroundSigil" then
+			local circle = Instance.new("Model")
+			circle.Name = "GroundSigil"
+			circle.PrimaryPart = makePivotPart(circle, "CirclePivot", piv)
+			circle.Parent = mAnimations
+			for key, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, key, payload, nil)
+				if part then part.Parent = circle end
 			end
 		elseif string.find(groupName, "Apex", 1, true) then
 			local fSub = Instance.new("Model")
@@ -1171,5 +1180,7 @@ function BlenderDragonBuilder.Build(scaleFactor: number?, opts: BuildOptions?): 
 
 	return model
 end
+
+BlenderDragonBuilder.BuildSeraphTemplate = buildRawTemplate
 
 return BlenderDragonBuilder

@@ -1,6 +1,6 @@
 --!strict
 -- VehicleConfig.luau
--- 7 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
+-- 8 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
 
 local Types = require(script.Parent.Parent.Shared.Types)
 
@@ -96,8 +96,27 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		description = "Futuristic hover rig! Tows 2 crates by default and absorbs 2 hits.",
 	},
 	{
-		id = "PrimordialVoidDragon",
+		id = "DivineSeraph",
 		tier = 7,
+		rarity = "Divine",
+		name = "Divine Seraph",
+		cost = 600000000000000,
+		baseSpeedBonus = 124,
+		speedMultiplier = 260,
+		towCapacity = 2,
+		ignoresTerrainPenalty = true,
+		shieldHits = 2,
+		primaryColor = Color3.fromRGB(248, 244, 232),
+		accentColor = Color3.fromRGB(255, 200, 85),
+		modelStyle = "DivineSeraph",
+		boostCooldown = 9,
+		boostDuration = 1.35,
+		boostSpeedBonus = 29,
+		description = "An ivory seraph roadster with articulated feather wings, twin halos and a golden impulse boost.",
+	},
+	{
+		id = "PrimordialVoidDragon",
+		tier = 8,
 		rarity = "Primordial",
 		name = "Primordial Void Dragon",
 		cost = 2500000000000000,
