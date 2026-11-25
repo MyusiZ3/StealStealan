@@ -31,6 +31,16 @@ task.spawn(function()
 	end
 end)
 
+task.spawn(function()
+	local ok, err = pcall(function()
+		local CosmicNebulaBuilder = require(ReplicatedStorage.Modules.CosmicNebulaBuilder)
+		CosmicNebulaBuilder.PrebuildServerTemplate()
+	end)
+	if not ok then
+		warn("[ServerBootstrap] CosmicNebulaBuilder prebuild skipped:", err)
+	end
+end)
+
 local Services = script.Parent.Parent.Services
 local Systems = script.Parent
 

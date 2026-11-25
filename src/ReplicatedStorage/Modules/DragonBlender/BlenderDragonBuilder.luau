@@ -241,6 +241,10 @@ local function buildRawTemplate(source: ModuleScript?): Model
 	mBoostRibbons.Name = "BoostRibbons"
 	mBoostRibbons.Parent = mAnimations
 
+	local mWheelCores = Instance.new("Model")
+	mWheelCores.Name = "WheelCores"
+	mWheelCores.Parent = mAnimations
+
 	-- Invisible primary root part at chassis center (Y = 1.32), with PivotOffset to ground Y = 0
 	local rootPart = makePivotPart(mChassis, "RootPart", Vector3.new(0, 1.32, 0), Vector3.new(3.8, 1.4, 9.0))
 	mChassis.PrimaryPart = rootPart
@@ -287,6 +291,29 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local bottomY = piv.Y - thisWheelR
 			if bottomY < exactMinWheelY then
 				exactMinWheelY = bottomY
+			end
+		elseif string.find(groupName, "WheelCore", 1, true) then
+			local isFront = piv.Z < 0
+			local isLeft = piv.X < 0
+			local coreName = (if isFront then "Front" else "Rear") .. (if isLeft then "Left" else "Right")
+			local cMod = Instance.new("Model")
+			cMod.Name = coreName
+			cMod:SetAttribute("IsFrontWheel", isFront)
+			cMod:SetAttribute("WheelSide", if isLeft then -1 else 1)
+			cMod.Parent = mWheelCores
+
+			local cPivot = makePivotPart(cMod, "CoreHub", piv, Vector3.new(0.32, 0.32, 0.32))
+			cMod.PrimaryPart = cPivot
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = coreName .. "_Core_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("MeshWheelCore", true)
+					end
+					part.Parent = cMod
+				end
 			end
 		elseif string.find(groupName, "Wing", 1, true) then
 			local isLeft = piv.X < 0
@@ -1182,5 +1209,6 @@ function BlenderDragonBuilder.Build(scaleFactor: number?, opts: BuildOptions?): 
 end
 
 BlenderDragonBuilder.BuildSeraphTemplate = buildRawTemplate
+BlenderDragonBuilder.BuildFromGeometry = buildRawTemplate
 
 return BlenderDragonBuilder

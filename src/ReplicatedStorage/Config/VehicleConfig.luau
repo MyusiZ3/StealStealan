@@ -1,6 +1,6 @@
 --!strict
 -- VehicleConfig.luau
--- 8 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
+-- 9 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
 
 local Types = require(script.Parent.Parent.Shared.Types)
 
@@ -96,8 +96,27 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		description = "Futuristic hover rig! Tows 2 crates by default and absorbs 2 hits.",
 	},
 	{
-		id = "DivineSeraph",
+		id = "CosmicNebula",
 		tier = 7,
+		rarity = "Cosmic",
+		name = "Cosmic Nebula",
+		cost = 240000000000000,
+		baseSpeedBonus = 114,
+		speedMultiplier = 200,
+		towCapacity = 2,
+		ignoresTerrainPenalty = true,
+		shieldHits = 2,
+		primaryColor = Color3.fromRGB(24, 54, 118),
+		accentColor = Color3.fromRGB(48, 242, 255),
+		modelStyle = "CosmicNebula",
+		boostCooldown = 10,
+		boostDuration = 1.2,
+		boostSpeedBonus = 24,
+		description = "Futuristic voxel space hypercar with a rotating Nebula Reactor, stabilizer fins & Warp Boost [Shift].",
+	},
+	{
+		id = "DivineSeraph",
+		tier = 8,
 		rarity = "Divine",
 		name = "Divine Seraph",
 		cost = 600000000000000,
@@ -116,7 +135,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "PrimordialVoidDragon",
-		tier = 8,
+		tier = 9,
 		rarity = "Primordial",
 		name = "Primordial Void Dragon",
 		cost = 2500000000000000,

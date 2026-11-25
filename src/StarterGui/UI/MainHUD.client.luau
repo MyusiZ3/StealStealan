@@ -2980,14 +2980,16 @@ end
 			local cdEnd = tonumber(localPlayer:GetAttribute("VehicleBoostCooldownEnd")) or 0
 			local lbl = voidBoostBtn:FindFirstChild("Label")
 			local isDivineVeh = (eqVehDef.modelStyle == "DivineSeraph" or eqVehDef.id == "DivineSeraph")
+			local isCosmicVeh = (eqVehDef.modelStyle == "CosmicNebula" or eqVehDef.id == "CosmicNebula")
 			if now < boostEnd then
 				if lbl and lbl:IsA("TextLabel") then
-					lbl.Text = if isDivineVeh then "SERAPH SURGE!" else "VOID SURGE!"
-					lbl.TextColor3 = Color3.fromRGB(255, 248, 186)
+					lbl.Text = if isDivineVeh then "SERAPH SURGE!" elseif isCosmicVeh then "WARP SURGE!" else "VOID SURGE!"
+					lbl.TextColor3 = if isCosmicVeh then Color3.fromRGB(220, 252, 255) else Color3.fromRGB(255, 248, 186)
 				end
-				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(168, 246, 255) else Color3.fromRGB(255, 244, 156)
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(168, 246, 255) elseif isCosmicVeh then Color3.fromRGB(78, 248, 255) else Color3.fromRGB(255, 244, 156)
 				voidBoostGrad.Color = if isDivineVeh
 					then ColorSequence.new(Color3.fromRGB(255, 220, 102), Color3.fromRGB(224, 152, 32))
+					elseif isCosmicVeh then ColorSequence.new(Color3.fromRGB(48, 212, 255), Color3.fromRGB(142, 48, 245))
 					else ColorSequence.new(Color3.fromRGB(204, 52, 236), Color3.fromRGB(116, 18, 198))
 			elseif now < cdEnd then
 				local rem = math.max(1, math.ceil(cdEnd - now))
@@ -2995,20 +2997,23 @@ end
 					lbl.Text = string.format("BOOST (%ds)", rem)
 					lbl.TextColor3 = Color3.fromRGB(224, 218, 238)
 				end
-				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(148, 134, 106) else Color3.fromRGB(122, 102, 162)
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(148, 134, 106) elseif isCosmicVeh then Color3.fromRGB(78, 118, 156) else Color3.fromRGB(122, 102, 162)
 				voidBoostGrad.Color = if isDivineVeh
 					then ColorSequence.new(Color3.fromRGB(86, 76, 56), Color3.fromRGB(48, 42, 32))
+					elseif isCosmicVeh then ColorSequence.new(Color3.fromRGB(34, 52, 88), Color3.fromRGB(22, 28, 56))
 					else ColorSequence.new(Color3.fromRGB(64, 50, 92), Color3.fromRGB(34, 24, 54))
 			else
 				if lbl and lbl:IsA("TextLabel") then
 					lbl.Text = if isDivineVeh
 						then (if UserInputService.TouchEnabled then "DIVINE BOOST" else "DIVINE BOOST [SHIFT]")
+						elseif isCosmicVeh then (if UserInputService.TouchEnabled then "WARP BOOST" else "WARP BOOST [SHIFT]")
 						else (if UserInputService.TouchEnabled then "VOID BOOST" else "VOID BOOST [SHIFT]")
 					lbl.TextColor3 = Color3.new(1, 1, 1)
 				end
-				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(154, 242, 255) else Color3.fromRGB(255, 206, 68)
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(154, 242, 255) elseif isCosmicVeh then Color3.fromRGB(48, 242, 255) else Color3.fromRGB(255, 206, 68)
 				voidBoostGrad.Color = if isDivineVeh
 					then ColorSequence.new(Color3.fromRGB(244, 188, 66), Color3.fromRGB(178, 114, 24))
+					elseif isCosmicVeh then ColorSequence.new(Color3.fromRGB(34, 126, 232), Color3.fromRGB(112, 42, 224))
 					else ColorSequence.new(Color3.fromRGB(142, 46, 224), Color3.fromRGB(72, 16, 148))
 			end
 		end
@@ -5028,12 +5033,14 @@ local function renderVehiclesModal()
 				local eq = profile.equippedVehicle == v.id
 				local isPrim = (v.rarity == "Primordial")
 				local isDiv = (v.rarity == "Divine")
+				local isCos = (v.rarity == "Cosmic")
 				btn.Text = if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost)
 				btn.BackgroundColor3 = if eq
 					then Color3.fromRGB(82, 92, 112)
 					elseif owned then Color3.fromRGB(58, 168, 232)
 					elseif isPrim then Color3.fromRGB(168, 52, 245)
 					elseif isDiv then Color3.fromRGB(228, 166, 42)
+					elseif isCos then Color3.fromRGB(54, 156, 248)
 					else Color3.fromRGB(64, 198, 98)
 			end
 		end
@@ -5046,27 +5053,29 @@ local function renderVehiclesModal()
 		local vRef = v
 		local isPrim = (v.rarity == "Primordial")
 		local isDiv = (v.rarity == "Divine")
-		local isSpecial = isPrim or isDiv
-		local accentCol = if isPrim then Color3.fromRGB(198, 86, 255) elseif isDiv then Color3.fromRGB(255, 206, 86) else v.primaryColor
+		local isCos = (v.rarity == "Cosmic")
+		local isSpecial = isPrim or isDiv or isCos
+		local accentCol = if isPrim then Color3.fromRGB(198, 86, 255) elseif isDiv then Color3.fromRGB(255, 206, 86) elseif isCos then Color3.fromRGB(56, 224, 255) else v.primaryColor
 		local subLine = if isPrim
 			then "✨ Halo • Wings • Void Boost • 3 Shields"
 			elseif isDiv then "✨ Twin Halos • Wings • Divine Boost • 2 Shields"
+			elseif isCos then "✨ Nebula Reactor • Fins • Warp Boost • 2 Shields"
 			elseif v.shieldHits > 0 then (tostring(v.shieldHits) .. " Tackle Shield(s)")
 			elseif v.ignoresTerrainPenalty then "Ignores Mud/Ice"
 			else "Starter Quadbike"
 		local btn = addShopGridCard(
 			vehiclesScroll,
 			v.name,
-			string.format("%s x%s Speed | %d Tow", if isPrim then "🐉" elseif isDiv then "🪽" else "🚙", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
+			string.format("%s x%s Speed | %d Tow", if isPrim then "🐉" elseif isDiv then "🪽" elseif isCos then "🌌" else "🚙", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
 			subLine,
 			accentCol,
 			if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost),
-			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) elseif isPrim then Color3.fromRGB(168, 52, 245) elseif isDiv then Color3.fromRGB(228, 166, 42) else Color3.fromRGB(64, 198, 98),
+			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) elseif isPrim then Color3.fromRGB(168, 52, 245) elseif isDiv then Color3.fromRGB(228, 166, 42) elseif isCos then Color3.fromRGB(54, 156, 248) else Color3.fromRGB(64, 198, 98),
 			function(previewFrame)
 				local thumbTarget: Frame = previewFrame
 				if isSpecial then
 					local RarityEffects = require(ReplicatedStorage.Modules.RarityEffects)
-					local specialRarity = if isPrim then "Primordial" else "Divine"
+					local specialRarity = if isPrim then "Primordial" elseif isDiv then "Divine" else "Cosmic"
 					RarityEffects.ApplyThumbnailBackdrop(previewFrame, specialRarity, true, "None")
 					local cardParent = previewFrame.Parent
 					if cardParent then
@@ -5078,7 +5087,7 @@ local function renderVehiclesModal()
 						end
 					end
 					local vpWrap = Instance.new("Frame")
-					vpWrap.Name = if isPrim then "PrimordialVpWrap" else "DivineVpWrap"
+					vpWrap.Name = if isPrim then "PrimordialVpWrap" elseif isDiv then "DivineVpWrap" else "CosmicVpWrap"
 					vpWrap.Size = UDim2.fromScale(1, 1)
 					vpWrap.BackgroundTransparency = 1
 					vpWrap.ZIndex = 3
@@ -5087,19 +5096,19 @@ local function renderVehiclesModal()
 
 					local badge = makeOutlinedLabel(
 						previewFrame,
-						if isPrim then "★ PRIMORDIAL" else "✦ DIVINE",
+						if isPrim then "★ PRIMORDIAL" elseif isDiv then "✦ DIVINE" else "✦ COSMIC",
 						UDim2.fromOffset(if isPrim then 92 else 74, 17),
 						UDim2.fromOffset(4, 4),
-						if isPrim then Color3.fromRGB(255, 224, 96) else Color3.fromRGB(255, 248, 212),
+						if isPrim then Color3.fromRGB(255, 224, 96) elseif isDiv then Color3.fromRGB(255, 248, 212) else Color3.fromRGB(168, 248, 255),
 						1.4
 					)
 					badge.TextScaled = false
 					badge.TextSize = 10
 					badge.BackgroundTransparency = 0.14
-					badge.BackgroundColor3 = if isPrim then Color3.fromRGB(46, 16, 78) else Color3.fromRGB(92, 62, 16)
+					badge.BackgroundColor3 = if isPrim then Color3.fromRGB(46, 16, 78) elseif isDiv then Color3.fromRGB(92, 62, 16) else Color3.fromRGB(22, 34, 82)
 					badge.ZIndex = 6
 					makeCorner(badge, 6)
-					makeStroke(badge, 1.4, if isPrim then Color3.fromRGB(255, 196, 52) else Color3.fromRGB(154, 240, 255))
+					makeStroke(badge, 1.4, if isPrim then Color3.fromRGB(255, 196, 52) elseif isDiv then Color3.fromRGB(154, 240, 255) else Color3.fromRGB(48, 242, 255))
 				end
 				setViewportThumbnail(thumbTarget, function()
 					return AnimalVisualBuilder.BuildVehicleModel(vRef, 1.0)

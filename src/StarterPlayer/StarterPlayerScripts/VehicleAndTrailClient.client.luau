@@ -427,7 +427,10 @@ local function applyAllTrackedPlayerTrails()
 end
 
 local function isPrimordialVehicleDef(def: Types.VehicleDefinition): boolean
-	return def.id == "PrimordialVoidDragon" or def.modelStyle == "PrimordialVoidDragon" or def.modelStyle == "DivineSeraph"
+	return def.id == "PrimordialVoidDragon"
+		or def.modelStyle == "PrimordialVoidDragon"
+		or def.modelStyle == "DivineSeraph"
+		or def.modelStyle == "CosmicNebula"
 end
 
 local function clearRemoteVehicle(p: Player, playDespawn: boolean?)
