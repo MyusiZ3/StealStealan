@@ -62,20 +62,24 @@ local GameConfig = {
 		MAX_Z = 3750,
 	},
 
-	-- Movement & Anti-Cheat (Biome Speed Ratio + Tiered WalkSpeed Caps)
+	-- Movement & Anti-Cheat (Stretched Sx-Sp Log Curve, Biome Safe-Speed Scaling, & Crate Tow Weight)
 	SPEED = {
 		BASE_WALK_SPEED = 18,
 		SLOW_MODE_MULTIPLIER = 0.40,
-		STAT_TO_WALKSPEED_LOG_SCALE = 13.5,
-		MAX_EFFECTIVE_WALKSPEED = 300,
-		FOOT_CAP_RATIO = 0.52, -- On-foot ceiling (~156 at 300 master cap)
-		PET_CAP_MIN_RATIO = 0.55, -- Common Pet ceiling (~165)
-		PET_CAP_MAX_RATIO = 0.90, -- Primordial Pet ceiling (~270)
-		VEHICLE_TIER_CAP_RATIOS = { 0.56, 0.62, 0.68, 0.75, 0.82, 0.90, 1.00 }, -- Tier 1..7 (168..300)
-		BIOME_DRAG_STRENGTH = 0.42, -- Speed resistance per log10 decade below biome recommendedSpeed
-		BIOME_DRAG_MIN_MULT = 0.36, -- Minimum speed floor when far below recommendedSpeed
-		BIOME_OVERDRIVE_PER_DECADE = 0.045, -- Smooth speed bonus per decade above recommendedSpeed
-		BIOME_OVERDRIVE_MAX = 0.18, -- Max +18% overdrive in mastered biomes
+		-- Stretched log10 curve across 10^1 .. 10^24 (Sp) so 500B (~107 WS) and 20 Sx (~188 WS foot / 320 WS car) feel distinctly different!
+		STAT_TO_WALKSPEED_LOG_SCALE = 7.6,
+		MAX_EFFECTIVE_WALKSPEED = 320,
+		FOOT_CAP_RATIO = 0.62, -- On-foot ceiling (~198 at 320 master cap, reached smoothly at Sx-Sp)
+		PET_CAP_MIN_RATIO = 0.65, -- Common Pet ceiling (~208)
+		PET_CAP_MAX_RATIO = 0.90, -- Primordial Pet ceiling (~288)
+		VEHICLE_TIER_CAP_RATIOS = { 0.66, 0.71, 0.76, 0.82, 0.88, 0.94, 1.00 }, -- Tier 1..7 (211..320)
+		BIOME_DRAG_STRENGTH = 0.35, -- Zone drag per log10 decade below biome recommendedSpeed
+		BIOME_DRAG_MIN_MULT = 0.42, -- Minimum drag floor when far below recommendedSpeed
+		BIOME_OVERDRIVE_PER_DECADE = 0.035, -- Smooth speed bonus per decade above recommendedSpeed
+		BIOME_OVERDRIVE_MAX = 0.12, -- Max +12% overdrive in mastered biomes
+		-- Crate tow weight penalty (based on physical crate sizeScale + contained pet weightKg)
+		MAX_TOW_WEIGHT_PENALTY = 0.45, -- Max -45% combined carry slow across stacked crates
+		VEHICLE_TOW_RELIEF_PER_TIER = 0.07, -- Higher vehicle tiers relieve up to 42% of carried crate weight
 		USE_CHASE_RATIO_CAP = false,
 		GUARD_CHASE_RATIO = 0.72,
 		BOSS_CHASE_RATIO = 0.80,
@@ -515,6 +519,16 @@ function GameConfig.ComputeTierWalkSpeedCap(mode: "Foot" | "Pet" | "Vehicle", ti
 	end
 	local footR = GameConfig.SPEED.FOOT_CAP_RATIO or 0.52
 	return math.max(36, math.floor(masterCap * footR + 0.5))
+end
+
+-- Per-crate carry slowdown driven by physical crate sizeScale (0.68..3.05) + contained pet weightKg.
+-- Small Micro crate (~4 kg, 0.72x) -> ~4-5% slow; Colossal Primordial (~4,000 kg, 3.0x) -> ~30% slow.
+function GameConfig.ComputeCrateTowWeightPenalty(sizeScale: number, petWeightKg: number): number
+	local sc = math.max(0.5, tonumber(sizeScale) or 1.0)
+	local kg = math.max(0, tonumber(petWeightKg) or 10)
+	local sizeTerm = math.clamp((sc - 0.65) * 0.085, 0.02, 0.22)
+	local kgTerm = math.clamp(math.log10(1 + kg) * 0.030, 0.01, 0.12)
+	return math.clamp(sizeTerm + kgTerm, 0.04, 0.30)
 end
 
 -- Canonical WalkSpeed curve shared by TrainingSystem (Player) & PoacherAISystem (Biome Guards/Bosses)

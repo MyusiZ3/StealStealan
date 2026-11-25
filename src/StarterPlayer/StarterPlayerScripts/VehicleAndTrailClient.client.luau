@@ -1010,7 +1010,7 @@ local function rebuildTowedCrateVisuals()
 	end
 	table.clear(towedCrateVisuals)
 
-	local parsed: { { b: string?, r: string?, s: number? } } = {}
+	local parsed: { { b: string?, r: string?, s: number?, v: number? } } = {}
 	local ok, decoded = pcall(function()
 		return HttpService:JSONDecode(rawJson)
 	end)
@@ -1023,17 +1023,21 @@ local function rebuildTowedCrateVisuals()
 	local attachRoot: BasePart? = if root and root:IsA("BasePart") then root else nil
 
 	local targetCount = if count <= 0 then 0 else math.max(#parsed, count)
+	-- Track running vertical stack height above raised hands so FULL-SIZE crates (tiny Micro up to huge Colossal!) never shrink or clip into head/each other
+	local stackBottomY = 3.05
 	for i = 1, targetCount do
 		local entry = parsed[i]
 		local biomeId = if entry and entry.b then tostring(entry.b) else "PineWoods"
 		local rarity = (if entry and entry.r then tostring(entry.r) else "Common") :: any
 		local scale = if entry and type(entry.s) == "number" then entry.s else 1.0
+		local variantIdx = if entry and type(entry.v) == "number" then entry.v else nil
 
-		-- Use lowDetail + no shadows + no moving PointLight + Motor6D weld to avoid 60 FPS PivotTo BVH thrashing!
-		local m = AnimalVisualBuilder.BuildCrateModel(rarity, biomeId, math.clamp(scale * 0.52, 0.38, 0.88), {
+		-- Preserve true 1:1 world crate size (no artificial 0.52x shrink!), lowDetail + Motor6D weld for zero 60 FPS BVH cost
+		local m = AnimalVisualBuilder.BuildCrateModel(rarity, biomeId, math.clamp(scale, 0.55, 3.25), {
 			isBuried = false,
 			canCollide = false,
 			showBeacon = false,
+			variant = variantIdx,
 			lowDetail = true,
 		})
 		local primary = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
@@ -1054,7 +1058,14 @@ local function rebuildTowedCrateVisuals()
 		m.Name = "ClientCarriedCrate_" .. i
 
 		if attachRoot and char and primary then
-			local baseOffset = CFrame.new(0, 3.65 + (i - 1) * 2.15, -0.25)
+			-- Measure exact crate vertical bounds so its bottom rests cleanly at stackBottomY above hands/previous crate
+			local bbCF, bbSize = m:GetBoundingBox()
+			local pivY = m:GetPivot().Position.Y
+			local botRel = (bbCF.Position.Y - bbSize.Y * 0.5) - pivY
+			local targetPivotY = stackBottomY - botRel
+			stackBottomY += bbSize.Y + 0.16
+
+			local baseOffset = CFrame.new(0, targetPivotY, -0.20)
 			m:PivotTo(attachRoot.CFrame * baseOffset)
 			local relC1 = primary.CFrame:ToObjectSpace(m:GetPivot())
 			for _, d in ipairs(m:GetDescendants()) do

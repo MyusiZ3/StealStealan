@@ -7903,6 +7903,8 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		or attrName == "ActiveRideMode"
 		or attrName == "ActualWalkSpeed"
 		or attrName == "BiomeSpeedFactor"
+		or attrName == "AppliedCrateWeightPct"
+		or attrName == "TowedCrateWeightKg"
 		or attrName == "EquippedTrail"
 		or attrName == "CashMult"
 		or attrName == "IncomePerSec"
@@ -8216,11 +8218,17 @@ refreshSpeedAndCashDisplay = function()
 	currentSpeedMult = effectiveMult
 	local isSlowModeOn = (localPlayer:GetAttribute("SlowMode") == true)
 	local biomeFactor = tonumber(localPlayer:GetAttribute("BiomeSpeedFactor")) or 1.0
+	local weightPct = tonumber(localPlayer:GetAttribute("AppliedCrateWeightPct")) or 0
+	local weightKg = tonumber(localPlayer:GetAttribute("TowedCrateWeightKg")) or 0
 	local actualWs = tonumber(localPlayer:GetAttribute("ActualWalkSpeed"))
 	speedValLbl.Text = FormatUtil.Number(displayedSpeed)
 	if isSlowModeOn then
 		speedMultLbl.Text = "(SLOW x1)"
 		speedMultLbl.TextColor3 = Color3.fromRGB(255, 196, 72)
+	elseif weightPct > 0 then
+		local kgTag = if weightKg >= 1000 then FormatUtil.Number(weightKg) .. "kg" else string.format("%.0fkg", weightKg)
+		speedMultLbl.Text = string.format("(%d WS • -%d%% Heavy %s)", actualWs or 0, weightPct, kgTag)
+		speedMultLbl.TextColor3 = Color3.fromRGB(255, 178, 82)
 	elseif biomeFactor < 0.96 then
 		local dragPct = math.max(1, math.round((1 - biomeFactor) * 100))
 		speedMultLbl.Text = string.format("(x%s • -%d%% Drag)", FormatUtil.Multiplier(effectiveMult), dragPct)

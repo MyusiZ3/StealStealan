@@ -157,22 +157,38 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	local mountBonus = if ridingPet then (mountWalkBonus * 0.45) else 0
 	local total = GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus + boostBonus
 
-	-- Biome Speed Ratio (Zone Drag if below recommendedSpeed, smooth Overdrive if above) + Terrain Penalty
+	-- Biome Speed Scaling (NO artificial slow once player meets/exceeds biome recommendedSpeed!
+	-- Under-leveled players feel Zone Drag + scaled terrain resistance; mastered players get full speed + overdrive.)
 	local biomeFactor = 1.0
 	if zPos > GameConfig.WORLD.SAFE_ZONE_Z_MAX then
 		for _, biome in ipairs(BiomeConfig) do
 			if zPos >= biome.zStart and zPos <= biome.zEnd then
 				biomeFactor = GameConfig.ComputeBiomeSpeedFactor(effectiveSpeedStat, biome.recommendedSpeed)
 				total *= biomeFactor
-				if not (ridingVehicle and vehicleDef.ignoresTerrainPenalty) then
-					total *= (1 - biome.speedPenalty)
+				if effectiveSpeedStat < biome.recommendedSpeed and not (ridingVehicle and vehicleDef.ignoresTerrainPenalty) then
+					-- Smoothly fades terrain penalty from full (1 decade below) to 0% as player approaches recommendedSpeed
+					local ratio = math.max(1e-6, effectiveSpeedStat / math.max(1, biome.recommendedSpeed))
+					local underFrac = math.clamp(-math.log10(ratio), 0, 1)
+					total *= (1 - biome.speedPenalty * underFrac)
 				end
 				break
 			end
 		end
 	end
 
-	-- Tiered WalkSpeed ceiling: Foot (~156) < Pet Mount (165..270) < Vehicle Tier 1..7 (168..300) + Void Boost (+38)
+	-- Dynamic Crate Carry Weight Penalty (scales with physical crate size + contained pet KG; higher-tier vehicles relieve weight!)
+	local rawWeightPen = tonumber(player:GetAttribute("TowedCrateWeightPenalty")) or 0
+	local appliedWeightPen = 0
+	if rawWeightPen > 0 then
+		local relief = if ridingVehicle
+			then math.clamp((vehicleDef.tier - 1) * (GameConfig.SPEED.VEHICLE_TOW_RELIEF_PER_TIER or 0.07), 0, 0.42)
+			elseif ridingPet then math.clamp((mountRarityIdx - 1) * 0.025, 0, 0.30)
+			else 0
+		appliedWeightPen = math.clamp(rawWeightPen * (1 - relief), 0, GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY or 0.45)
+		total *= (1 - appliedWeightPen)
+	end
+
+	-- Tiered WalkSpeed ceiling: Foot (~198) < Pet Mount (208..288) < Vehicle Tier 1..7 (211..320) + Void Boost (+38)
 	local tierCap = if ridingVehicle
 		then GameConfig.ComputeTierWalkSpeedCap("Vehicle", vehicleDef.tier)
 		elseif ridingPet then GameConfig.ComputeTierWalkSpeedCap("Pet", mountRarityIdx)
@@ -185,7 +201,7 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	end
 	local finalSpd = math.max(6, total)
 
-	-- Replicate rounded WalkSpeed & BiomeSpeedFactor only when changed (for crisp HUD feedback, zero spam)
+	-- Replicate rounded WalkSpeed, BiomeSpeedFactor, & AppliedCrateWeightPenalty only when changed (zero spam)
 	local roundedWs = math.floor(finalSpd + 0.5)
 	if player:GetAttribute("ActualWalkSpeed") ~= roundedWs then
 		player:SetAttribute("ActualWalkSpeed", roundedWs)
@@ -193,6 +209,10 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	local roundedFactor = math.floor(biomeFactor * 100 + 0.5) / 100
 	if player:GetAttribute("BiomeSpeedFactor") ~= roundedFactor then
 		player:SetAttribute("BiomeSpeedFactor", roundedFactor)
+	end
+	local roundedWeightPct = math.floor(appliedWeightPen * 100 + 0.5)
+	if player:GetAttribute("AppliedCrateWeightPct") ~= roundedWeightPct then
+		player:SetAttribute("AppliedCrateWeightPct", roundedWeightPct)
 	end
 
 	return finalSpd

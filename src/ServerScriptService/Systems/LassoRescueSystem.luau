@@ -216,13 +216,25 @@ local function syncPlayerTowAttributes(player: Player)
 	local list = playerTowedCrates[player.UserId] or {}
 	player:SetAttribute("TowedCrateCount", #list)
 	local visualList = {}
+	local totalWeightPenalty = 0
+	local totalWeightKg = 0
 	for _, rec in ipairs(list) do
+		local spec = AnimalConfig.GetById(rec.speciesId)
+		local baseKg = if spec then spec.baseWeightKg else 12
+		local petKg = math.floor(baseKg * math.pow(math.max(0.45, rec.customSizeRatio), 2.2) * 10 + 0.5) / 10
+		totalWeightKg += petKg
+		totalWeightPenalty += GameConfig.ComputeCrateTowWeightPenalty(rec.sizeScale, petKg)
 		table.insert(visualList, {
 			b = rec.biomeId,
 			r = rec.rarity,
 			s = rec.sizeScale,
+			v = rec.variantIdx,
 		})
 	end
+	local maxPen = GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY or 0.45
+	local clampedPen = math.floor(math.clamp(totalWeightPenalty, 0, maxPen) * 1000 + 0.5) / 1000
+	player:SetAttribute("TowedCrateWeightPenalty", clampedPen)
+	player:SetAttribute("TowedCrateWeightKg", math.floor(totalWeightKg * 10 + 0.5) / 10)
 	player:SetAttribute("TowedCratesJson", HttpService:JSONEncode(visualList))
 end
 
