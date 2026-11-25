@@ -71,6 +71,16 @@ task.spawn(function()
 	end
 end)
 
+task.spawn(function()
+	local ok, err = pcall(function()
+		local RallySportBuilder = require(ReplicatedStorage.Modules.RallySportBuilder)
+		RallySportBuilder.PrebuildServerTemplate()
+	end)
+	if not ok then
+		warn("[ServerBootstrap] RallySportBuilder prebuild skipped:", err)
+	end
+end)
+
 local Services = script.Parent.Parent.Services
 local Systems = script.Parent
 

@@ -834,6 +834,14 @@ function AnimalVisualBuilder.BuildVehicleModel(
 	opts: { forViewport: boolean?, lowVFX: boolean? }?
 ): Model
 	local sc = scaleFactor or 1.0
+	if def.id == "RallySport" or def.modelStyle == "RallySport" then
+		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
+		local lowVfx = if opts and opts.lowVFX == true then true else false
+		return require(script.Parent.RallySportBuilder).Build(def, sc, {
+			forViewport = forVp,
+			lowVFX = lowVfx,
+		})
+	end
 	if def.id == "CyberSpeedster" or def.modelStyle == "CyberSpeedster" then
 		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
 		local lowVfx = if opts and opts.lowVFX == true then true else false

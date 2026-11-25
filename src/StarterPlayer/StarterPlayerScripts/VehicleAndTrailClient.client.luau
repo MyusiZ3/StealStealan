@@ -434,6 +434,7 @@ local function isPrimordialVehicleDef(def: Types.VehicleDefinition): boolean
 		or def.modelStyle == "InfernoBeast"
 		or def.modelStyle == "ThunderRacer"
 		or def.modelStyle == "CyberSpeedster"
+		or def.modelStyle == "RallySport"
 end
 
 local function clearRemoteVehicle(p: Player, playDespawn: boolean?)

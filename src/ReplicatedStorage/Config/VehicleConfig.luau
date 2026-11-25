@@ -1,6 +1,6 @@
 --!strict
 -- VehicleConfig.luau
--- 12 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
+-- 13 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
 
 local Types = require(script.Parent.Parent.Shared.Types)
 
@@ -51,8 +51,27 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		description = "Studded tires ignore Mangrove mud & Alpine ice slowdowns!",
 	},
 	{
-		id = "ArmoredJeep",
+		id = "RallySport",
 		tier = 4,
+		rarity = "Rare",
+		name = "Rally Sport",
+		cost = 6500000,
+		baseSpeedBonus = 48,
+		speedMultiplier = 18,
+		towCapacity = 1,
+		ignoresTerrainPenalty = true,
+		shieldHits = 0,
+		primaryColor = Color3.fromRGB(24, 112, 248),
+		accentColor = Color3.fromRGB(242, 246, 255),
+		modelStyle = "RallySport",
+		boostCooldown = 14,
+		boostDuration = 0.65,
+		boostSpeedBonus = 9,
+		description = "Agile off-road rally hatchback with active shocks, rally light bar, brake/reverse lights & Rally Boost [Shift].",
+	},
+	{
+		id = "ArmoredJeep",
+		tier = 5,
 		rarity = "Epic",
 		name = "Armored Rescue Jeep 4x4",
 		cost = 95000000,
@@ -67,7 +86,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "CyberSpeedster",
-		tier = 5,
+		tier = 6,
 		rarity = "Epic",
 		name = "Cyber Speedster",
 		cost = 1200000000,
@@ -86,7 +105,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "SnowcatHalftrack",
-		tier = 6,
+		tier = 7,
 		rarity = "Legendary",
 		name = "Arctic Snowcat Halftrack",
 		cost = 45000000000,
@@ -101,7 +120,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "ThunderRacer",
-		tier = 7,
+		tier = 8,
 		rarity = "Legendary",
 		name = "Thunder Racer",
 		cost = 2500000000000,
@@ -120,7 +139,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "CyberHovertruck",
-		tier = 8,
+		tier = 9,
 		rarity = "Mythic",
 		name = "Cyber-Ranger Hovertruck",
 		cost = 80000000000000,
@@ -135,7 +154,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "InfernoBeast",
-		tier = 9,
+		tier = 10,
 		rarity = "Mythic",
 		name = "Inferno Beast",
 		cost = 140000000000000,
@@ -154,7 +173,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "CosmicNebula",
-		tier = 10,
+		tier = 11,
 		rarity = "Cosmic",
 		name = "Cosmic Nebula",
 		cost = 240000000000000,
@@ -173,7 +192,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "DivineSeraph",
-		tier = 11,
+		tier = 12,
 		rarity = "Divine",
 		name = "Divine Seraph",
 		cost = 600000000000000,
@@ -192,7 +211,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "PrimordialVoidDragon",
-		tier = 12,
+		tier = 13,
 		rarity = "Primordial",
 		name = "Primordial Void Dragon",
 		cost = 2500000000000000,

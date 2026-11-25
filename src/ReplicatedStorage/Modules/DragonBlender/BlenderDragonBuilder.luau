@@ -420,8 +420,42 @@ local function buildRawTemplate(source: ModuleScript?): Model
 				local part = buildMeshPart(groupName, bucketKey, payload, nil)
 				if part then
 					part.Name = "LEDVisor_" .. bucketKey
-					part:SetAttribute("VisorNeon", true)
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("VisorNeon", true)
+					end
 					part.Parent = vMod
+				end
+			end
+		elseif groupName == "BrakeLights" then
+			local bMod = Instance.new("Model")
+			bMod.Name = "BrakeLights"
+			bMod.Parent = mAnimations
+
+			local bPiv = makePivotPart(bMod, "BrakePivot", piv, Vector3.new(0.24, 0.24, 0.24))
+			bMod.PrimaryPart = bPiv
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = "BrakeLights_" .. bucketKey
+					part:SetAttribute("BrakeLightPart", true)
+					part.Parent = bMod
+				end
+			end
+		elseif groupName == "ReverseLights" then
+			local revMod = Instance.new("Model")
+			revMod.Name = "ReverseLights"
+			revMod.Parent = mAnimations
+
+			local revPiv = makePivotPart(revMod, "ReversePivot", piv, Vector3.new(0.24, 0.24, 0.24))
+			revMod.PrimaryPart = revPiv
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = "ReverseLights_" .. bucketKey
+					part:SetAttribute("ReverseLightPart", true)
+					part.Parent = revMod
 				end
 			end
 		elseif string.find(groupName, "Suspension", 1, true) then

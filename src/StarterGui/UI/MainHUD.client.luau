@@ -2984,18 +2984,20 @@ end
 			local isInfernoVeh = (eqVehDef.modelStyle == "InfernoBeast" or eqVehDef.id == "InfernoBeast")
 			local isThunderVeh = (eqVehDef.modelStyle == "ThunderRacer" or eqVehDef.id == "ThunderRacer")
 			local isCyberVeh = (eqVehDef.modelStyle == "CyberSpeedster" or eqVehDef.id == "CyberSpeedster")
+			local isRallyVeh = (eqVehDef.modelStyle == "RallySport" or eqVehDef.id == "RallySport")
 			if now < boostEnd then
 				if lbl and lbl:IsA("TextLabel") then
-					lbl.Text = if isDivineVeh then "SERAPH SURGE!" elseif isCosmicVeh then "WARP SURGE!" elseif isInfernoVeh then "INFERNAL OVERDRIVE!" elseif isThunderVeh then "THUNDER OVERDRIVE!" elseif isCyberVeh then "CYBER OVERDRIVE!" else "VOID SURGE!"
-					lbl.TextColor3 = if isCosmicVeh or isThunderVeh or isCyberVeh then Color3.fromRGB(220, 252, 255) else Color3.fromRGB(255, 248, 186)
+					lbl.Text = if isDivineVeh then "SERAPH SURGE!" elseif isCosmicVeh then "WARP SURGE!" elseif isInfernoVeh then "INFERNAL OVERDRIVE!" elseif isThunderVeh then "THUNDER OVERDRIVE!" elseif isCyberVeh then "CYBER OVERDRIVE!" elseif isRallyVeh then "RALLY BOOST!" else "VOID SURGE!"
+					lbl.TextColor3 = if isCosmicVeh or isThunderVeh or isCyberVeh or isRallyVeh then Color3.fromRGB(220, 252, 255) else Color3.fromRGB(255, 248, 186)
 				end
-				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(168, 246, 255) elseif isCosmicVeh then Color3.fromRGB(78, 248, 255) elseif isInfernoVeh then Color3.fromRGB(255, 224, 92) elseif isThunderVeh then Color3.fromRGB(255, 228, 64) elseif isCyberVeh then Color3.fromRGB(38, 242, 255) else Color3.fromRGB(255, 244, 156)
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(168, 246, 255) elseif isCosmicVeh then Color3.fromRGB(78, 248, 255) elseif isInfernoVeh then Color3.fromRGB(255, 224, 92) elseif isThunderVeh then Color3.fromRGB(255, 228, 64) elseif isCyberVeh then Color3.fromRGB(38, 242, 255) elseif isRallyVeh then Color3.fromRGB(242, 246, 255) else Color3.fromRGB(255, 244, 156)
 				voidBoostGrad.Color = if isDivineVeh
 					then ColorSequence.new(Color3.fromRGB(255, 220, 102), Color3.fromRGB(224, 152, 32))
 					elseif isCosmicVeh then ColorSequence.new(Color3.fromRGB(48, 212, 255), Color3.fromRGB(142, 48, 245))
 					elseif isInfernoVeh then ColorSequence.new(Color3.fromRGB(255, 148, 28), Color3.fromRGB(214, 28, 22))
 					elseif isThunderVeh then ColorSequence.new(Color3.fromRGB(42, 218, 255), Color3.fromRGB(248, 188, 24))
 					elseif isCyberVeh then ColorSequence.new(Color3.fromRGB(38, 226, 255), Color3.fromRGB(224, 52, 248))
+					elseif isRallyVeh then ColorSequence.new(Color3.fromRGB(58, 178, 255), Color3.fromRGB(24, 92, 224))
 					else ColorSequence.new(Color3.fromRGB(204, 52, 236), Color3.fromRGB(116, 18, 198))
 			elseif now < cdEnd then
 				local rem = math.max(1, math.ceil(cdEnd - now))
@@ -3003,13 +3005,14 @@ end
 					lbl.Text = string.format("BOOST (%ds)", rem)
 					lbl.TextColor3 = Color3.fromRGB(224, 218, 238)
 				end
-				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(148, 134, 106) elseif isCosmicVeh then Color3.fromRGB(78, 118, 156) elseif isInfernoVeh then Color3.fromRGB(154, 86, 62) elseif isThunderVeh then Color3.fromRGB(92, 134, 158) elseif isCyberVeh then Color3.fromRGB(112, 86, 148) else Color3.fromRGB(122, 102, 162)
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(148, 134, 106) elseif isCosmicVeh then Color3.fromRGB(78, 118, 156) elseif isInfernoVeh then Color3.fromRGB(154, 86, 62) elseif isThunderVeh then Color3.fromRGB(92, 134, 158) elseif isCyberVeh then Color3.fromRGB(112, 86, 148) elseif isRallyVeh then Color3.fromRGB(82, 116, 162) else Color3.fromRGB(122, 102, 162)
 				voidBoostGrad.Color = if isDivineVeh
 					then ColorSequence.new(Color3.fromRGB(86, 76, 56), Color3.fromRGB(48, 42, 32))
 					elseif isCosmicVeh then ColorSequence.new(Color3.fromRGB(34, 52, 88), Color3.fromRGB(22, 28, 56))
 					elseif isInfernoVeh then ColorSequence.new(Color3.fromRGB(82, 38, 28), Color3.fromRGB(44, 20, 18))
 					elseif isThunderVeh then ColorSequence.new(Color3.fromRGB(36, 54, 72), Color3.fromRGB(24, 30, 44))
 					elseif isCyberVeh then ColorSequence.new(Color3.fromRGB(46, 36, 74), Color3.fromRGB(24, 22, 46))
+					elseif isRallyVeh then ColorSequence.new(Color3.fromRGB(36, 54, 82), Color3.fromRGB(24, 34, 54))
 					else ColorSequence.new(Color3.fromRGB(64, 50, 92), Color3.fromRGB(34, 24, 54))
 			else
 				if lbl and lbl:IsA("TextLabel") then
@@ -3019,16 +3022,18 @@ end
 						elseif isInfernoVeh then (if UserInputService.TouchEnabled then "OVERDRIVE" else "OVERDRIVE [SHIFT]")
 						elseif isThunderVeh then (if UserInputService.TouchEnabled then "THUNDER" else "THUNDER [SHIFT]")
 						elseif isCyberVeh then (if UserInputService.TouchEnabled then "CYBER BOOST" else "CYBER [SHIFT]")
+						elseif isRallyVeh then (if UserInputService.TouchEnabled then "RALLY BOOST" else "RALLY [SHIFT]")
 						else (if UserInputService.TouchEnabled then "VOID BOOST" else "VOID BOOST [SHIFT]")
 					lbl.TextColor3 = Color3.new(1, 1, 1)
 				end
-				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(154, 242, 255) elseif isCosmicVeh then Color3.fromRGB(48, 242, 255) elseif isInfernoVeh then Color3.fromRGB(255, 206, 56) elseif isThunderVeh then Color3.fromRGB(48, 238, 255) elseif isCyberVeh then Color3.fromRGB(238, 78, 255) else Color3.fromRGB(255, 206, 68)
+				voidBoostStroke.Color = if isDivineVeh then Color3.fromRGB(154, 242, 255) elseif isCosmicVeh then Color3.fromRGB(48, 242, 255) elseif isInfernoVeh then Color3.fromRGB(255, 206, 56) elseif isThunderVeh then Color3.fromRGB(48, 238, 255) elseif isCyberVeh then Color3.fromRGB(238, 78, 255) elseif isRallyVeh then Color3.fromRGB(168, 224, 255) else Color3.fromRGB(255, 206, 68)
 				voidBoostGrad.Color = if isDivineVeh
 					then ColorSequence.new(Color3.fromRGB(244, 188, 66), Color3.fromRGB(178, 114, 24))
 					elseif isCosmicVeh then ColorSequence.new(Color3.fromRGB(34, 126, 232), Color3.fromRGB(112, 42, 224))
 					elseif isInfernoVeh then ColorSequence.new(Color3.fromRGB(234, 78, 24), Color3.fromRGB(154, 18, 22))
 					elseif isThunderVeh then ColorSequence.new(Color3.fromRGB(32, 148, 238), Color3.fromRGB(232, 168, 22))
 					elseif isCyberVeh then ColorSequence.new(Color3.fromRGB(48, 172, 236), Color3.fromRGB(162, 44, 228))
+					elseif isRallyVeh then ColorSequence.new(Color3.fromRGB(36, 134, 244), Color3.fromRGB(18, 76, 186))
 					else ColorSequence.new(Color3.fromRGB(142, 46, 224), Color3.fromRGB(72, 16, 148))
 			end
 		end
@@ -5052,6 +5057,7 @@ local function renderVehiclesModal()
 				local isInf = (v.modelStyle == "InfernoBeast")
 				local isThu = (v.modelStyle == "ThunderRacer")
 				local isCyb = (v.modelStyle == "CyberSpeedster")
+				local isRal = (v.modelStyle == "RallySport")
 				btn.Text = if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost)
 				btn.BackgroundColor3 = if eq
 					then Color3.fromRGB(82, 92, 112)
@@ -5062,6 +5068,7 @@ local function renderVehiclesModal()
 					elseif isInf then Color3.fromRGB(228, 68, 26)
 					elseif isThu then Color3.fromRGB(232, 178, 22)
 					elseif isCyb then Color3.fromRGB(168, 52, 238)
+					elseif isRal then Color3.fromRGB(36, 134, 244)
 					else Color3.fromRGB(64, 198, 98)
 			end
 		end
@@ -5078,8 +5085,9 @@ local function renderVehiclesModal()
 		local isInf = (v.modelStyle == "InfernoBeast")
 		local isThu = (v.modelStyle == "ThunderRacer")
 		local isCyb = (v.modelStyle == "CyberSpeedster")
-		local isSpecial = isPrim or isDiv or isCos or isInf or isThu or isCyb
-		local accentCol = if isPrim then Color3.fromRGB(198, 86, 255) elseif isDiv then Color3.fromRGB(255, 206, 86) elseif isCos then Color3.fromRGB(56, 224, 255) elseif isInf then Color3.fromRGB(255, 118, 24) elseif isThu then Color3.fromRGB(255, 212, 28) elseif isCyb then Color3.fromRGB(178, 56, 255) else v.primaryColor
+		local isRal = (v.modelStyle == "RallySport")
+		local isSpecial = isPrim or isDiv or isCos or isInf or isThu or isCyb or isRal
+		local accentCol = if isPrim then Color3.fromRGB(198, 86, 255) elseif isDiv then Color3.fromRGB(255, 206, 86) elseif isCos then Color3.fromRGB(56, 224, 255) elseif isInf then Color3.fromRGB(255, 118, 24) elseif isThu then Color3.fromRGB(255, 212, 28) elseif isCyb then Color3.fromRGB(178, 56, 255) elseif isRal then Color3.fromRGB(48, 148, 255) else v.primaryColor
 		local subLine = if isPrim
 			then "✨ Halo • Wings • Void Boost • 3 Shields"
 			elseif isDiv then "✨ Twin Halos • Wings • Divine Boost • 2 Shields"
@@ -5087,22 +5095,23 @@ local function renderVehiclesModal()
 			elseif isInf then "🔥 Twin Engines • Shocks • Overdrive • 2 Shields"
 			elseif isThu then "⚡ Hood Coils • Active Spoiler • Thunder Boost"
 			elseif isCyb then "🏍️ Cyber Lean • Hex Reactor • Cyber Boost"
+			elseif isRal then "🏁 Off-Road Shocks • Rally Lights • Rally Boost"
 			elseif v.shieldHits > 0 then (tostring(v.shieldHits) .. " Tackle Shield(s)")
 			elseif v.ignoresTerrainPenalty then "Ignores Mud/Ice"
 			else "Starter Quadbike"
 		local btn = addShopGridCard(
 			vehiclesScroll,
 			v.name,
-			string.format("%s x%s Speed | %d Tow", if isPrim then "🐉" elseif isDiv then "🪽" elseif isCos then "🌌" elseif isInf then "🔥" elseif isThu then "⚡" elseif isCyb then "🏍️" else "🚙", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
+			string.format("%s x%s Speed | %d Tow", if isPrim then "🐉" elseif isDiv then "🪽" elseif isCos then "🌌" elseif isInf then "🔥" elseif isThu then "⚡" elseif isCyb then "🏍️" elseif isRal then "🏁" else "🚙", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
 			subLine,
 			accentCol,
 			if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost),
-			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) elseif isPrim then Color3.fromRGB(168, 52, 245) elseif isDiv then Color3.fromRGB(228, 166, 42) elseif isCos then Color3.fromRGB(54, 156, 248) elseif isInf then Color3.fromRGB(228, 68, 26) elseif isThu then Color3.fromRGB(232, 178, 22) elseif isCyb then Color3.fromRGB(168, 52, 238) else Color3.fromRGB(64, 198, 98),
+			if eq then Color3.fromRGB(82, 92, 112) elseif owned then Color3.fromRGB(58, 168, 232) elseif isPrim then Color3.fromRGB(168, 52, 245) elseif isDiv then Color3.fromRGB(228, 166, 42) elseif isCos then Color3.fromRGB(54, 156, 248) elseif isInf then Color3.fromRGB(228, 68, 26) elseif isThu then Color3.fromRGB(232, 178, 22) elseif isCyb then Color3.fromRGB(168, 52, 238) elseif isRal then Color3.fromRGB(36, 134, 244) else Color3.fromRGB(64, 198, 98),
 			function(previewFrame)
 				local thumbTarget: Frame = previewFrame
 				if isSpecial then
 					local RarityEffects = require(ReplicatedStorage.Modules.RarityEffects)
-					local specialRarity = if isPrim then "Primordial" elseif isDiv then "Divine" elseif isCos then "Cosmic" elseif isInf then "Mythic" elseif isThu then "Legendary" else "Epic"
+					local specialRarity = if isPrim then "Primordial" elseif isDiv then "Divine" elseif isCos then "Cosmic" elseif isInf then "Mythic" elseif isThu then "Legendary" elseif isCyb then "Epic" else "Rare"
 					RarityEffects.ApplyThumbnailBackdrop(previewFrame, specialRarity, true, "None")
 					local cardParent = previewFrame.Parent
 					if cardParent then
@@ -5114,7 +5123,7 @@ local function renderVehiclesModal()
 						end
 					end
 					local vpWrap = Instance.new("Frame")
-					vpWrap.Name = if isPrim then "PrimordialVpWrap" elseif isDiv then "DivineVpWrap" elseif isCos then "CosmicVpWrap" elseif isInf then "InfernoVpWrap" elseif isThu then "ThunderVpWrap" else "CyberVpWrap"
+					vpWrap.Name = if isPrim then "PrimordialVpWrap" elseif isDiv then "DivineVpWrap" elseif isCos then "CosmicVpWrap" elseif isInf then "InfernoVpWrap" elseif isThu then "ThunderVpWrap" elseif isCyb then "CyberVpWrap" else "RallyVpWrap"
 					vpWrap.Size = UDim2.fromScale(1, 1)
 					vpWrap.BackgroundTransparency = 1
 					vpWrap.ZIndex = 3
@@ -5123,19 +5132,19 @@ local function renderVehiclesModal()
 
 					local badge = makeOutlinedLabel(
 						previewFrame,
-						if isPrim then "★ PRIMORDIAL" elseif isDiv then "✦ DIVINE" elseif isCos then "✦ COSMIC" elseif isInf then "🔥 MYTHIC" elseif isThu then "⚡ LEGENDARY" else "🏍️ EPIC",
-						UDim2.fromOffset(if isPrim or isThu then 92 elseif isCyb then 68 else 74, 17),
+						if isPrim then "★ PRIMORDIAL" elseif isDiv then "✦ DIVINE" elseif isCos then "✦ COSMIC" elseif isInf then "🔥 MYTHIC" elseif isThu then "⚡ LEGENDARY" elseif isCyb then "🏍️ EPIC" else "🏁 RARE",
+						UDim2.fromOffset(if isPrim or isThu then 92 elseif isCyb or isRal then 68 else 74, 17),
 						UDim2.fromOffset(4, 4),
-						if isPrim then Color3.fromRGB(255, 224, 96) elseif isDiv then Color3.fromRGB(255, 248, 212) elseif isCos then Color3.fromRGB(168, 248, 255) elseif isInf then Color3.fromRGB(255, 226, 128) else Color3.fromRGB(220, 252, 255),
+						if isPrim then Color3.fromRGB(255, 224, 96) elseif isDiv then Color3.fromRGB(255, 248, 212) elseif isCos then Color3.fromRGB(168, 248, 255) elseif isInf then Color3.fromRGB(255, 226, 128) else Color3.fromRGB(228, 248, 255),
 						1.4
 					)
 					badge.TextScaled = false
 					badge.TextSize = 10
 					badge.BackgroundTransparency = 0.14
-					badge.BackgroundColor3 = if isPrim then Color3.fromRGB(46, 16, 78) elseif isDiv then Color3.fromRGB(92, 62, 16) elseif isCos then Color3.fromRGB(22, 34, 82) elseif isInf then Color3.fromRGB(92, 20, 18) elseif isThu then Color3.fromRGB(26, 44, 72) else Color3.fromRGB(42, 18, 68)
+					badge.BackgroundColor3 = if isPrim then Color3.fromRGB(46, 16, 78) elseif isDiv then Color3.fromRGB(92, 62, 16) elseif isCos then Color3.fromRGB(22, 34, 82) elseif isInf then Color3.fromRGB(92, 20, 18) elseif isThu then Color3.fromRGB(26, 44, 72) elseif isCyb then Color3.fromRGB(42, 18, 68) else Color3.fromRGB(22, 46, 86)
 					badge.ZIndex = 6
 					makeCorner(badge, 6)
-					makeStroke(badge, 1.4, if isPrim then Color3.fromRGB(255, 196, 52) elseif isDiv then Color3.fromRGB(154, 240, 255) elseif isCos then Color3.fromRGB(48, 242, 255) elseif isInf then Color3.fromRGB(255, 134, 32) elseif isThu then Color3.fromRGB(255, 214, 28) else Color3.fromRGB(38, 242, 255))
+					makeStroke(badge, 1.4, if isPrim then Color3.fromRGB(255, 196, 52) elseif isDiv then Color3.fromRGB(154, 240, 255) elseif isCos then Color3.fromRGB(48, 242, 255) elseif isInf then Color3.fromRGB(255, 134, 32) elseif isThu then Color3.fromRGB(255, 214, 28) elseif isCyb then Color3.fromRGB(38, 242, 255) else Color3.fromRGB(128, 204, 255))
 				end
 				setViewportThumbnail(thumbTarget, function()
 					return AnimalVisualBuilder.BuildVehicleModel(vRef, 1.0)

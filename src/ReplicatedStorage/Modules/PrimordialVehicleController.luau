@@ -23,6 +23,7 @@ local THUNDER_YELLOW = Color3.fromRGB(255, 220, 26)
 local CYBER_CYAN = Color3.fromRGB(38, 242, 255)
 local CYBER_MAGENTA = Color3.fromRGB(246, 58, 255)
 local CYBER_PURPLE = Color3.fromRGB(168, 52, 255)
+local RALLY_BLUE = Color3.fromRGB(48, 156, 255)
 local C_VIOLET = Color3.fromRGB(132, 42, 235)
 local C_MAGENTA = Color3.fromRGB(242, 108, 255)
 local C_CORE_WHITE = Color3.fromRGB(255, 238, 255)
@@ -54,6 +55,7 @@ export type VehicleHandle = {
 	isInferno: boolean,
 	isThunder: boolean,
 	isCyber: boolean,
+	isRally: boolean,
 	isMotorcycle: boolean,
 	isBlenderMesh: boolean,
 	wingHingeBlenderZ: boolean,
@@ -71,6 +73,8 @@ export type VehicleHandle = {
 	engineRotorGroup: AssemblyGroup?,
 	rearSpoilerGroup: AssemblyGroup?,
 	visorGroup: AssemblyGroup?,
+	brakeLightsGroup: AssemblyGroup?,
+	reverseLightsGroup: AssemblyGroup?,
 	suspensionShocks: { AssemblyGroup },
 	haloGroup: AssemblyGroup?,
 	vortexGroup: AssemblyGroup?,
@@ -87,6 +91,14 @@ export type VehicleHandle = {
 	meshWheelCoreParts: { BasePart },
 	engineCoilNeonParts: { { part: BasePart, idx: number } },
 	visorNeonParts: { BasePart },
+	brakeLightParts: { BasePart },
+	reverseLightParts: { BasePart },
+	-- Bounded skid-mark ring buffer (RallySport only, max 12 parts, auto-fades & destroyed on despawn!)
+	skidPool: { { part: BasePart, bornAt: number } },
+	skidCursor: number,
+	lastSkidAt: number,
+	lastGroundCheckAt: number,
+	cachedGroundMat: Enum.Material?,
 	-- VFX references
 	sigilOuter: ParticleEmitter?,
 	sigilInner: ParticleEmitter?,
@@ -159,6 +171,65 @@ local lowVFXMode = false
 local baseDriverFov: number? = nil
 local activeFovTween: Tween? = nil
 local fovBoostActive = false
+local groundRayParams = RaycastParams.new()
+groundRayParams.FilterType = Enum.RaycastFilterType.Exclude
+groundRayParams.IgnoreWater = true
+
+local MAX_SKID_PARTS = 12
+local SKID_LIFETIME = 1.8
+
+local function cleanupSkidPool(h: VehicleHandle)
+	for _, entry in ipairs(h.skidPool) do
+		if entry.part and entry.part.Parent then
+			entry.part:Destroy()
+		end
+	end
+	table.clear(h.skidPool)
+	h.skidCursor = 0
+end
+
+local function spawnSkidPair(h: VehicleHandle, groundCF: CFrame, now: number)
+	local sc = h.scale
+	for _, side in { -1, 1 } do
+		h.skidCursor = (h.skidCursor % MAX_SKID_PARTS) + 1
+		local slot = h.skidPool[h.skidCursor]
+		local p: BasePart
+		if slot and slot.part and slot.part.Parent then
+			p = slot.part
+			slot.bornAt = now
+		else
+			local np = Instance.new("Part")
+			np.Name = "RallySkidMark"
+			np.Anchored = true
+			np.CanCollide = false
+			np.CanQuery = false
+			np.CanTouch = false
+			np.CastShadow = false
+			np.Massless = true
+			np.Material = Enum.Material.SmoothPlastic
+			np.Color = Color3.fromRGB(28, 30, 36)
+			np.Size = Vector3.new(0.76 * sc, 0.04 * sc, 1.85 * sc)
+			np.Parent = Workspace
+			p = np
+			h.skidPool[h.skidCursor] = { part = p, bornAt = now }
+		end
+		p.CFrame = groundCF * CFrame.new(side * 2.08 * sc, 0.03 * sc, 2.78 * sc)
+		p.Transparency = 0.42
+	end
+end
+
+local function updateSkidFades(h: VehicleHandle, now: number)
+	for _, entry in ipairs(h.skidPool) do
+		if entry.part and entry.part.Parent and entry.part.Transparency < 1 then
+			local age = now - entry.bornAt
+			if age >= SKID_LIFETIME then
+				entry.part.Transparency = 1
+			else
+				entry.part.Transparency = 0.42 + 0.58 * (age / SKID_LIFETIME)
+			end
+		end
+	end
+end
 
 local function collectAssemblyGroup(container: Instance, pivotCF: CFrame, modelPivot: CFrame, outParts: { BasePart }): AssemblyGroup
 	local entries: { PartOffsetEntry } = {}
@@ -183,7 +254,55 @@ local function collectAssemblyGroup(container: Instance, pivotCF: CFrame, modelP
 	}
 end
 
-local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn: boolean, isLow: boolean, divine: boolean?, cosmic: boolean?, inferno: boolean?, thunder: boolean?, cyber: boolean?)
+local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn: boolean, isLow: boolean, divine: boolean?, cosmic: boolean?, inferno: boolean?, thunder: boolean?, cyber: boolean?, rally: boolean?)
+	-- Rally Sport uses a short, clean digital blue outline + minimal pixel particles (no magical rune circles!)
+	if rally then
+		if not isLow then
+			local outline = Instance.new("Part")
+			outline.Name = if isDespawn then "RallyDespawnOutline" else "RallySpawnOutline"
+			outline.Anchored, outline.CanCollide, outline.CanTouch, outline.CanQuery = true, false, false, false
+			outline.CastShadow = false
+			outline.Shape = Enum.PartType.Cylinder
+			outline.Material = Enum.Material.Neon
+			outline.Color = RALLY_BLUE
+			outline.Transparency = 0.72
+			outline.Size = Vector3.new(if isDespawn then 2.8 * scale else 3.4 * scale, 5.8 * scale, 5.8 * scale)
+			outline.CFrame = CFrame.new(worldPos + Vector3.new(0, 1.6 * scale, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			outline.Parent = Workspace
+
+			local motes = Instance.new("ParticleEmitter")
+			motes.Texture = TEX_SPARK_STAR
+			motes.EmissionDirection = Enum.NormalId.Right
+			motes.Shape = Enum.ParticleEmitterShape.Cylinder
+			motes.ShapeInOut = if isDespawn then Enum.ParticleEmitterShapeInOut.Outward else Enum.ParticleEmitterShapeInOut.Inward
+			motes.Rate = 0
+			motes.Lifetime = NumberRange.new(0.20, 0.38)
+			motes.Speed = NumberRange.new(3.5, 8.5)
+			motes.SpreadAngle = Vector2.new(35, 35)
+			motes.LightEmission = 0.92
+			motes.LightInfluence = 0
+			motes.Color = ColorSequence.new(Color3.fromRGB(228, 246, 255), RALLY_BLUE)
+			motes.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.20 * scale),
+				NumberSequenceKeypoint.new(1, 0),
+			})
+			motes.Transparency = NumberSequence.new(0.15, 1)
+			motes.Parent = outline
+			motes:Emit(6)
+
+			TweenService:Create(outline, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Transparency = 1,
+				Size = Vector3.new(3.8 * scale, 6.4 * scale, 6.4 * scale),
+			}):Play()
+			task.delay(0.45, function()
+				if outline.Parent then
+					outline:Destroy()
+				end
+			end)
+		end
+		return
+	end
+
 	local ring = Instance.new("Part")
 	ring.Name = if isDespawn then "PrimordialDespawnRing" else "PrimordialSpawnRing"
 	ring.Anchored = true
@@ -324,7 +443,11 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 	end)
 end
 
-local function spawnBoostShockwave(worldCF: CFrame, scale: number, divine: boolean?, cosmic: boolean?, inferno: boolean?, thunder: boolean?, cyber: boolean?)
+local function spawnBoostShockwave(worldCF: CFrame, scale: number, divine: boolean?, cosmic: boolean?, inferno: boolean?, thunder: boolean?, cyber: boolean?, rally: boolean?)
+	-- Rally Sport skips large magical boost shockwaves (uses brief exhaust flame + blue speed streaks instead!)
+	if rally then
+		return
+	end
 	local wave = Instance.new("Part")
 	wave.Name = "PrimordialBoostShockwave"
 	wave.Anchored = true
@@ -460,6 +583,8 @@ local function setModelTransparencyScale(h: VehicleHandle, alpha: number)
 	applyGroup(h.engineRotorGroup)
 	applyGroup(h.rearSpoilerGroup)
 	applyGroup(h.visorGroup)
+	applyGroup(h.brakeLightsGroup)
+	applyGroup(h.reverseLightsGroup)
 	for _, sh in ipairs(h.suspensionShocks) do applyGroup(sh) end
 	applyGroup(h.haloGroup)
 	applyGroup(h.vortexGroup)
@@ -596,6 +721,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local engineRotorGroup: AssemblyGroup? = nil
 	local rearSpoilerGroup: AssemblyGroup? = nil
 	local visorGroup: AssemblyGroup? = nil
+	local brakeLightsGroup: AssemblyGroup? = nil
+	local reverseLightsGroup: AssemblyGroup? = nil
 	local suspensionGroups: { AssemblyGroup } = {}
 	local floatGroups: { AssemblyGroup } = {}
 	local boostRibbonGroups: { AssemblyGroup } = {}
@@ -712,6 +839,18 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 			registerOwned(g)
 			visorGroup = g
 		end
+		local mBrake = mAnim:FindFirstChild("BrakeLights")
+		if mBrake and mBrake:IsA("Model") and mBrake.PrimaryPart then
+			local g = collectAssemblyGroup(mBrake, mBrake.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			brakeLightsGroup = g
+		end
+		local mRev = mAnim:FindFirstChild("ReverseLights")
+		if mRev and mRev:IsA("Model") and mRev.PrimaryPart then
+			local g = collectAssemblyGroup(mRev, mRev.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			reverseLightsGroup = g
+		end
 		local mCoils = mAnim:FindFirstChild("EngineCoils")
 		if mCoils then
 			for _, cSub in ipairs(mCoils:GetChildren()) do
@@ -786,6 +925,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local meshWheelCoreParts: { BasePart } = {}
 	local engineCoilNeonParts: { { part: BasePart, idx: number } } = {}
 	local visorNeonParts: { BasePart } = {}
+	local brakeLightParts: { BasePart } = {}
+	local reverseLightParts: { BasePart } = {}
 	local nosFlameEmitters: { ParticleEmitter } = {}
 	local nosSmokeEmitters: { ParticleEmitter } = {}
 	local eyeEmberEmitters: { ParticleEmitter } = {}
@@ -841,6 +982,12 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 			if desc:GetAttribute("VisorNeon") == true then
 				table.insert(visorNeonParts, desc)
 			end
+			if desc:GetAttribute("BrakeLightPart") == true then
+				table.insert(brakeLightParts, desc)
+			end
+			if desc:GetAttribute("ReverseLightPart") == true then
+				table.insert(reverseLightParts, desc)
+			end
 		elseif desc:IsA("ParticleEmitter") then
 			local n = desc.Name
 			if n == "IdleMagicCircleOuter" then sigilOuter = desc
@@ -893,6 +1040,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		isInferno = model:GetAttribute("VehicleStyle") == "InfernoBeast",
 		isThunder = model:GetAttribute("VehicleStyle") == "ThunderRacer",
 		isCyber = model:GetAttribute("VehicleStyle") == "CyberSpeedster",
+		isRally = model:GetAttribute("VehicleStyle") == "RallySport",
 		isMotorcycle = model:GetAttribute("IsMotorcycle") == true,
 		isBlenderMesh = isBlenderMesh,
 		wingHingeBlenderZ = wingHingeBlenderZ,
@@ -909,6 +1057,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		engineRotorGroup = engineRotorGroup,
 		rearSpoilerGroup = rearSpoilerGroup,
 		visorGroup = visorGroup,
+		brakeLightsGroup = brakeLightsGroup,
+		reverseLightsGroup = reverseLightsGroup,
 		suspensionShocks = suspensionGroups,
 		haloGroup = haloGroup,
 		vortexGroup = vortexGroup,
@@ -924,6 +1074,13 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		meshWheelCoreParts = meshWheelCoreParts,
 		engineCoilNeonParts = engineCoilNeonParts,
 		visorNeonParts = visorNeonParts,
+		brakeLightParts = brakeLightParts,
+		reverseLightParts = reverseLightParts,
+		skidPool = {},
+		skidCursor = 0,
+		lastSkidAt = 0,
+		lastGroundCheckAt = 0,
+		cachedGroundMat = nil,
 		sigilOuter = sigilOuter,
 		sigilInner = sigilInner,
 		idleMotes = idleMotes,
@@ -993,7 +1150,13 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	-- Position immediately & start smooth summoning materialization
 	model:PivotTo(initialCF)
 	setModelTransparencyScale(handle, 0.05)
-	spawnGroundMagicBurst(initialCF.Position, scale, false, lowVFXMode, handle.isDivine, handle.isCosmic, handle.isInferno, handle.isThunder, handle.isCyber)
+	spawnGroundMagicBurst(initialCF.Position, scale, false, lowVFXMode, handle.isDivine, handle.isCosmic, handle.isInferno, handle.isThunder, handle.isCyber, handle.isRally)
+	if handle.isRally and not lowVFXMode then
+		-- Small startup exhaust smoke burst when Rally Sport spawns!
+		for _, em in ipairs(handle.nosSmokeEmitters) do
+			em:Emit(6)
+		end
+	end
 
 	if summonSound then
 		summonSound.Volume = if isLocal then 0.58 else 0.26
@@ -1024,7 +1187,7 @@ function PrimordialVehicleController.TriggerBoostVisual(subject: Instance, durat
 	local rootPart = h.model.PrimaryPart
 	if rootPart then
 		local baseCF = h.model:GetPivot()
-		spawnBoostShockwave(baseCF, h.scale, h.isDivine, h.isCosmic, h.isInferno, h.isThunder, h.isCyber)
+		spawnBoostShockwave(baseCF, h.scale, h.isDivine, h.isCosmic, h.isInferno, h.isThunder, h.isCyber, h.isRally)
 	end
 	if h.boostBurst then
 		h.boostBurst:Emit(if lowVFXMode then 10 else 26)
@@ -1074,7 +1237,22 @@ function PrimordialVehicleController.Unregister(subject: Instance, playDespawnEf
 
 	if playDespawnEffect and h.model.Parent then
 		local pos = h.lastPos or h.model:GetPivot().Position
-		spawnGroundMagicBurst(pos, h.scale, true, lowVFXMode, h.isDivine, h.isCosmic, h.isInferno, h.isThunder, h.isCyber)
+		spawnGroundMagicBurst(pos, h.scale, true, lowVFXMode, h.isDivine, h.isCosmic, h.isInferno, h.isThunder, h.isCyber, h.isRally)
+		if h.isRally then
+			-- Turn off rally lights cleanly on despawn!
+			for _, vp in ipairs(h.visorNeonParts) do
+				vp.Material = Enum.Material.SmoothPlastic
+				vp.Color = Color3.fromRGB(48, 54, 66)
+			end
+			for _, bp in ipairs(h.brakeLightParts) do
+				bp.Material = Enum.Material.SmoothPlastic
+				bp.Color = Color3.fromRGB(64, 34, 38)
+			end
+			for _, rp in ipairs(h.reverseLightParts) do
+				rp.Material = Enum.Material.SmoothPlastic
+				rp.Color = Color3.fromRGB(58, 62, 72)
+			end
+		end
 		if h.despawnSound and h.despawnSound.SoundId ~= "" then
 			-- Play brief despawn SFX on a short-lived world anchor so destroying model doesn't clip audio
 			local sndAnchor = Instance.new("Part")
@@ -1103,6 +1281,7 @@ function PrimordialVehicleController.Unregister(subject: Instance, playDespawnEf
 	if h.energyHum then h.energyHum:Stop() end
 	if h.boostBurnSound then h.boostBurnSound:Stop() end
 	if h.brakeSound then h.brakeSound:Stop() end
+	cleanupSkidPool(h)
 	if playDespawnEffect and h.model.Parent and not h.culled then
 		setEffectsCulled(h, true)
 		local opacity = Instance.new("NumberValue")
@@ -1250,21 +1429,22 @@ function PrimordialVehicleController.StepHandle(
 	-- 3. SUBTLE SUSPENSION HEAVE, ACCEL SQUAT / BRAKE DIVE & CORNERING ROLL
 	local isBoosting = (now < h.boostLocalEnd)
 	local speedNorm = math.clamp(h.smoothSpeed / math.max(20, h.highSpeedThreshold), 0, 1.4)
-	local targetPitch = math.clamp(accel * (if h.isInferno then 0.0020 elseif h.isThunder then 0.0016 else 0.0014), -math.rad(4.6), math.rad(5.2))
+	local targetPitch = math.clamp(accel * (if h.isInferno then 0.0020 elseif h.isRally then 0.0018 elseif h.isThunder then 0.0016 else 0.0014), -math.rad(4.6), math.rad(5.2))
 	if isBoosting then
-		targetPitch += math.rad(if h.isInferno then 3.2 elseif h.isThunder then 2.6 else 2.4)
+		targetPitch += math.rad(if h.isInferno then 3.2 elseif h.isThunder then 2.6 elseif h.isRally then 2.0 else 2.4)
 	end
 	local targetRoll = if h.isMotorcycle
 		then 0
-		else math.clamp(-h.steerAngle * (if h.isInferno then 0.22 elseif h.isThunder then 0.14 else 0.16) * math.min(1, speedNorm), -math.rad(5.5), math.rad(5.5))
+		else math.clamp(-h.steerAngle * (if h.isInferno then 0.22 elseif h.isRally then 0.18 elseif h.isThunder then 0.14 else 0.16) * math.min(1, speedNorm), -math.rad(5.5), math.rad(5.5))
 	local engineRumble = if h.isInferno
 		then math.sin(now * 34) * (0.014 * h.scale)
 		elseif h.isThunder then math.sin(now * 44) * (0.008 * h.scale * (0.35 + speedNorm * 0.65))
+		elseif h.isRally then math.sin(now * 32) * (0.007 * h.scale * (0.45 + math.clamp(math.max(0, accel) / 45, 0, 0.75)))
 		else 0
 	local roadRipple = (if h.smoothSpeed > 2.5
-		then math.sin(now * (10 + speedNorm * 12)) * ((if h.isInferno then 0.068 elseif h.isThunder or h.isCyber then 0.038 else 0.045) * h.scale * math.min(1, speedNorm))
-		else math.sin(now * 2.2) * ((if h.isThunder or h.isCyber then 0.014 else 0.025) * h.scale)) + engineRumble
-	local spawnLift = if h.spawning then (1 - h.spawnAlpha) * (if h.isCyber then 0.45 * h.scale else 0.75 * h.scale) else 0
+		then math.sin(now * (10 + speedNorm * 12)) * ((if h.isInferno then 0.068 elseif h.isRally then 0.056 elseif h.isThunder or h.isCyber then 0.038 else 0.045) * h.scale * math.min(1, speedNorm))
+		else math.sin(now * 2.2) * ((if h.isRally then 0.008 elseif h.isThunder or h.isCyber then 0.014 else 0.025) * h.scale)) + engineRumble
+	local spawnLift = if h.spawning then (1 - h.spawnAlpha) * (if h.isCyber or h.isRally then 0.42 * h.scale else 0.75 * h.scale) else 0
 
 	local suspResp = if h.isInferno then 6.5 elseif h.isThunder or h.isCyber then 9.5 else 8
 	h.smoothPitch += (targetPitch - h.smoothPitch) * math.min(1, dt * suspResp)
@@ -1375,7 +1555,7 @@ function PrimordialVehicleController.StepHandle(
 	end
 
 	-- Independent Rotating Inner Wheel Nebula / Molten Lava Cores (tracks suspension + steering!)
-	local suspAmp = if h.isInferno then 0.068 else 0.045
+	local suspAmp = if h.isInferno then 0.068 elseif h.isRally then 0.058 else 0.045
 	for cIdx, cg in ipairs(h.wheelCores) do
 		local wSusp = if h.smoothSpeed > 2.5
 			then (0.5 + 0.5 * math.sin(now * 14 + cIdx * 1.9)) * (suspAmp * h.scale * math.min(1, speedNorm))
@@ -1413,9 +1593,15 @@ function PrimordialVehicleController.StepHandle(
 			chassisBodyCF * h.rearSpoilerGroup.restCF * CFrame.new(0, h.spoilerLift, 0) * CFrame.Angles(h.spoilerPitch, 0, 0)
 		)
 	end
-	-- Cyber Speedster Front LED Visor
+	-- Cyber Speedster Front LED Visor / Rally Sport Lights (Headlights + Rally Lights, Brake Lights, Reverse Lights)
 	if h.visorGroup then
 		writeGroup(h.visorGroup, chassisBodyCF * h.visorGroup.restCF)
+	end
+	if h.brakeLightsGroup then
+		writeGroup(h.brakeLightsGroup, chassisBodyCF * h.brakeLightsGroup.restCF)
+	end
+	if h.reverseLightsGroup then
+		writeGroup(h.reverseLightsGroup, chassisBodyCF * h.reverseLightsGroup.restCF)
 	end
 
 	-- Visible Animated Suspension Shocks / Motorcycle Front Forks & Rear Mono-Shock!
@@ -1572,12 +1758,35 @@ function PrimordialVehicleController.StepHandle(
 			end
 		end
 	end
-	-- Front LED Visor smooth glow (activates on spawn, soft cyan idle, brightens smoothly on accel/boost!)
+	-- Front LED Visor / Rally Headlights + Working Brake & Reverse Lights!
 	if #h.visorNeonParts > 0 then
-		local visT = math.clamp((0.20 + accelGlow * 0.55 + (if isBoosting then 0.35 else 0)) * h.spawnAlpha, 0, 1)
-		local visCol = CYBER_CYAN:Lerp(Color3.new(1, 1, 1), visT)
-		for _, vp in ipairs(h.visorNeonParts) do
-			vp.Color = visCol
+		if h.isRally then
+			-- Keep Rally headlights + 3 front + 4 roof rally lamps crisp & consistent (preserve cyan-white & warm-yellow colors!)
+			local rallyOn = h.spawnAlpha >= 0.35
+			for _, vp in ipairs(h.visorNeonParts) do
+				vp.Material = if rallyOn then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				vp.Color = if rallyOn then Color3.new(1, 1, 1) else Color3.fromRGB(90, 96, 110)
+			end
+		else
+			local visT = math.clamp((0.20 + accelGlow * 0.55 + (if isBoosting then 0.35 else 0)) * h.spawnAlpha, 0, 1)
+			local visCol = CYBER_CYAN:Lerp(Color3.new(1, 1, 1), visT)
+			for _, vp in ipairs(h.visorNeonParts) do
+				vp.Color = visCol
+			end
+		end
+	end
+	if #h.brakeLightParts > 0 then
+		local brakeActive = (h.brakeGlowAlpha > 0.15)
+		for _, bp in ipairs(h.brakeLightParts) do
+			bp.Material = if brakeActive then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			bp.Color = if brakeActive then Color3.new(1, 1, 1) else Color3.fromRGB(165, 58, 58)
+		end
+	end
+	if #h.reverseLightParts > 0 then
+		local revActive = (signedFwdSpeed < -1.2)
+		for _, rp in ipairs(h.reverseLightParts) do
+			rp.Material = if revActive then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			rp.Color = if revActive then Color3.new(1, 1, 1) else Color3.fromRGB(92, 98, 112)
 		end
 	end
 	if #h.meshWheelCoreParts > 0 then
@@ -1639,10 +1848,57 @@ function PrimordialVehicleController.StepHandle(
 		tr.Lifetime = wingTrailLife
 	end
 
-	-- Rear Ground Particles (with zero-cost cosmetic Biome/Terrain Interaction for Inferno Beast & Thunder Racer!), Chassis Flow, High-Speed Streaks & Exhaust
+	-- Rear Ground Particles (Terrain-Based Wheel Dust for Rally Sport + Biome-Reactive Sparks for Inferno/Thunder!)
 	if h.driveSparks then
 		local terrainMult = 1.0
-		if h.isInferno or h.isThunder then
+		if h.isRally then
+			-- Detect real Roblox ground Material (throttled 5 Hz on local driver) + biome Z fallback across 7 terrain types!
+			if h.isLocal and (now - h.lastGroundCheckAt) >= 0.20 then
+				h.lastGroundCheckAt = now
+				groundRayParams.FilterDescendantsInstances = { h.model }
+				local ray = Workspace:Raycast(pos + Vector3.new(0, 2.0, 0), Vector3.new(0, -6.5, 0), groundRayParams)
+				h.cachedGroundMat = if ray then ray.Material else nil
+			end
+			local mat = h.cachedGroundMat
+			local z = pos.Z
+			local tKey: string
+			if mat == Enum.Material.Concrete or mat == Enum.Material.Asphalt or mat == Enum.Material.Pavement or mat == Enum.Material.SmoothPlastic then
+				tKey = if z <= 165 then "Road" else (if z > 2900 then "Lava" elseif z > 2100 then "Snow" elseif z > 1350 then "Desert" elseif z > 650 then "Mud" else "Jungle")
+			elseif mat == Enum.Material.Snow or mat == Enum.Material.Ice or mat == Enum.Material.Glacier then
+				tKey = "Snow"
+			elseif mat == Enum.Material.Sand or mat == Enum.Material.Sandstone then
+				tKey = "Desert"
+			elseif mat == Enum.Material.Mud or mat == Enum.Material.Ground then
+				tKey = "Mud"
+			elseif mat == Enum.Material.Rock or mat == Enum.Material.Slate or mat == Enum.Material.Cobblestone or mat == Enum.Material.Basalt or mat == Enum.Material.Limestone then
+				tKey = "Rocky"
+			elseif mat == Enum.Material.CrackedLava then
+				tKey = "Lava"
+			elseif mat == Enum.Material.Grass or mat == Enum.Material.LeafyGrass then
+				tKey = "Jungle"
+			else
+				tKey = if z > 2900 then "Lava" elseif z > 2100 then "Snow" elseif z > 1350 then "Desert" elseif z > 650 then "Mud" elseif z > 165 then "Jungle" else "Road"
+			end
+			if tKey ~= h.lastTerrainBiome then
+				h.lastTerrainBiome = tKey
+				if tKey == "Road" then
+					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(192, 194, 198), Color3.fromRGB(142, 146, 154))
+				elseif tKey == "Jungle" then
+					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(154, 112, 70), Color3.fromRGB(102, 74, 46))
+				elseif tKey == "Desert" then
+					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(242, 212, 144), Color3.fromRGB(196, 152, 92))
+				elseif tKey == "Snow" then
+					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(244, 250, 255), Color3.fromRGB(194, 224, 248))
+				elseif tKey == "Mud" then
+					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(104, 76, 48), Color3.fromRGB(58, 42, 28))
+				elseif tKey == "Rocky" then
+					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(176, 180, 188), Color3.fromRGB(118, 122, 132))
+				else -- Lava
+					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(132, 102, 92), Color3.fromRGB(72, 58, 56))
+				end
+			end
+			terrainMult = if tKey == "Road" then 0.35 elseif tKey == "Mud" or tKey == "Desert" then 1.15 else 0.85
+		elseif h.isInferno or h.isThunder then
 			local z = pos.Z
 			local bKey = if z > 2900 then "Lava" elseif z > 2100 then "Snow" elseif z > 1350 then "Savanna" elseif z > 650 then "Mud" elseif z > 160 then "Jungle" else "Normal"
 			if bKey ~= h.lastTerrainBiome then
@@ -1669,8 +1925,19 @@ function PrimordialVehicleController.StepHandle(
 		end
 		h.driveSparks.Enabled = if h.isCyber
 			then (h.brakeGlowAlpha > 0.15 and not lowVFXMode)
-			else ((isDriving or ((h.isInferno or h.isThunder) and h.brakeGlowAlpha > 0.15)) and (not lowVFXMode))
-		h.driveSparks.Rate = (if h.isDivine then 5 + math.clamp(-accel * 0.18, 0, 15) elseif h.isCyber then 14 * h.brakeGlowAlpha else (14 + speedNorm * 14) * terrainMult) * vfxScale
+			else ((isDriving or ((h.isInferno or h.isThunder or h.isRally) and h.brakeGlowAlpha > 0.15)) and (not lowVFXMode))
+		h.driveSparks.Rate = (if h.isDivine then 5 + math.clamp(-accel * 0.18, 0, 15) elseif h.isCyber then 14 * h.brakeGlowAlpha elseif h.isRally then (8 + speedNorm * 10 + h.brakeGlowAlpha * 6) * terrainMult else (14 + speedNorm * 14) * terrainMult) * vfxScale
+	end
+	-- Bounded Self-Cleaning Rally Skid Marks on Hard Braking / Lateral Slip!
+	if h.isRally then
+		if #h.skidPool > 0 then
+			updateSkidFades(h, now)
+		end
+		local slipping = ((h.brakeGlowAlpha > 0.35 and h.smoothSpeed > 12) or (math.abs(h.steerAngle) > math.rad(16) and h.smoothSpeed > 30))
+		if slipping and (now - h.lastSkidAt) >= 0.09 and not lowVFXMode and not isMidLOD then
+			h.lastSkidAt = now
+			spawnSkidPair(h, groundBaseCF, now)
+		end
 	end
 	if h.chassisFlow then
 		h.chassisFlow.Enabled = isDriving and (not lowVFXMode) and (not isMidLOD)
@@ -1678,7 +1945,7 @@ function PrimordialVehicleController.StepHandle(
 	end
 	if h.speedStreaks then
 		h.speedStreaks.Enabled = isHighSpeed and (not isMidLOD)
-		h.speedStreaks.Rate = (if h.isCyber then (if isBoosting then 20 else 10) elseif h.isThunder then (if isBoosting then 28 else 16) elseif isBoosting then 38 else 24) * vfxScale
+		h.speedStreaks.Rate = (if h.isRally then (if isBoosting then 16 else 8) elseif h.isCyber then (if isBoosting then 20 else 10) elseif h.isThunder then (if isBoosting then 28 else 16) elseif isBoosting then 38 else 24) * vfxScale
 	end
 	for _, em in ipairs(h.nosFlameEmitters) do
 		if h.isInferno then
@@ -1709,12 +1976,18 @@ function PrimordialVehicleController.StepHandle(
 			end
 		end
 	end
-	local showNosSmoke = (isBoosting or (h.isInferno and h.brakeGlowAlpha > 0.15)) and (not lowVFXMode) and (not isMidLOD)
+	local showNosSmoke = (if h.isRally then true else (isBoosting or (h.isInferno and h.brakeGlowAlpha > 0.15))) and (not lowVFXMode) and (not isMidLOD)
 	for _, em in ipairs(h.nosSmokeEmitters) do
 		em.Enabled = showNosSmoke
 		if showNosSmoke then
 			local baseRate = tonumber(em:GetAttribute("BoostRate")) or 30
-			em.Rate = baseRate * (if isBoosting then 1.0 else 0.55) * vfxScale
+			if h.isRally then
+				local smokeLvl = if isBoosting then 0.90 elseif isHighSpeed then 0.72 elseif isDriving then (0.42 + accelGlow * 0.30) else 0.24
+				smokeLvl *= (1 - h.brakeGlowAlpha * 0.55)
+				em.Rate = math.max(3, baseRate * smokeLvl * vfxScale)
+			else
+				em.Rate = baseRate * (if isBoosting then 1.0 else 0.55) * vfxScale
+			end
 		end
 	end
 	local showEyeEmbers = (not lowVFXMode) and (not isMidLOD)
@@ -1751,7 +2024,7 @@ function PrimordialVehicleController.StepHandle(
 	if h.haloLight then
 		h.haloLight.Brightness = if lowVFXMode then 0 else (2.0 + speedNorm * 0.9 + (if isBoosting then 1.0 else 0))
 	end
-	local eyeBright = if lowVFXMode then 0 elseif h.isDivine or h.isCosmic or h.isThunder or h.isCyber then ((if h.isCyber then 1.35 else 1.7) + accelGlow * 0.85 + (if isBoosting then 0.55 else 0)) * h.spawnAlpha else (2.8 + accelGlow * 1.4 + (if isBoosting then 0.8 else 0))
+	local eyeBright = if lowVFXMode then 0 elseif h.isRally then (1.45 * h.spawnAlpha) elseif h.isDivine or h.isCosmic or h.isThunder or h.isCyber then ((if h.isCyber then 1.35 else 1.7) + accelGlow * 0.85 + (if isBoosting then 0.55 else 0)) * h.spawnAlpha else (2.8 + accelGlow * 1.4 + (if isBoosting then 0.8 else 0))
 	for _, lt in ipairs(h.eyeLights) do
 		lt.Brightness = eyeBright
 	end
@@ -1784,8 +2057,10 @@ function PrimordialVehicleController.StepHandle(
 		if not h.driveSound.IsPlaying and distVol > 0.01 then
 			h.driveSound:Play()
 		end
+		-- Sporty rally gear-shift sawtooth RPM modulation for Rally Sport
+		local gearMod = if h.isRally then ((speedNorm * 3.0) % 1.0) * 0.22 - 0.10 else 0
 		h.driveSound.PlaybackSpeed = math.clamp(
-			0.68 + speedNorm * 0.68 + accelSurge * 0.45 + (if isBoosting then 0.34 else 0),
+			0.68 + speedNorm * 0.68 + gearMod + accelSurge * 0.45 + (if isBoosting then 0.34 else 0),
 			0.65,
 			1.92
 		)
