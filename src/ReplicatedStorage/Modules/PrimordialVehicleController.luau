@@ -72,11 +72,13 @@ export type VehicleHandle = {
 	boostBurst: ParticleEmitter?,
 	nosFlameEmitters: { ParticleEmitter },
 	nosSmokeEmitters: { ParticleEmitter },
+	eyeEmberEmitters: { ParticleEmitter },
 	wheelTrails: { Trail },
 	wingTrails: { Trail },
 	arcBeams: { Beam },
 	haloLight: PointLight?,
-	eyeLight: PointLight?,
+	eyeLights: { PointLight },
+	boostLight: PointLight?,
 	-- Audio references
 	idleSound: Sound?,
 	driveSound: Sound?,
@@ -350,11 +352,13 @@ local function setEffectsCulled(h: VehicleHandle, isCulled: boolean)
 		if h.chassisFlow then h.chassisFlow.Enabled = false end
 		for _, em in ipairs(h.nosFlameEmitters) do em.Enabled = false end
 		for _, em in ipairs(h.nosSmokeEmitters) do em.Enabled = false end
+		for _, em in ipairs(h.eyeEmberEmitters) do em.Enabled = false end
 		for _, tr in ipairs(h.wheelTrails) do tr.Enabled = false end
 		for _, tr in ipairs(h.wingTrails) do tr.Enabled = false end
 		for _, bm in ipairs(h.arcBeams) do bm.Enabled = false end
 		if h.haloLight then h.haloLight.Brightness = 0 end
-		if h.eyeLight then h.eyeLight.Brightness = 0 end
+		for _, lt in ipairs(h.eyeLights) do lt.Brightness = 0 end
+		if h.boostLight then h.boostLight.Brightness = 0 end
 		if h.idleSound then h.idleSound.Volume = 0 end
 		if h.driveSound then h.driveSound.Volume = 0 end
 		if h.energyHum then h.energyHum.Volume = 0 end
@@ -575,6 +579,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local meshWheelCoreParts: { BasePart } = {}
 	local nosFlameEmitters: { ParticleEmitter } = {}
 	local nosSmokeEmitters: { ParticleEmitter } = {}
+	local eyeEmberEmitters: { ParticleEmitter } = {}
 	local wheelTrails: { Trail } = {}
 	local wingTrails: { Trail } = {}
 	local arcBeams: { Beam } = {}
@@ -590,7 +595,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local chassisFlow: ParticleEmitter? = nil
 	local boostBurst: ParticleEmitter? = nil
 	local haloLight: PointLight? = nil
-	local eyeLight: PointLight? = nil
+	local eyeLights: { PointLight } = {}
+	local boostLight: PointLight? = nil
 	local idleSound: Sound? = nil
 	local driveSound: Sound? = nil
 	local energyHum: Sound? = nil
@@ -630,7 +636,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 			elseif n == "ChassisFlowEnergy" then chassisFlow = desc
 			elseif n == "BoostEnergyBurst" then boostBurst = desc
 			elseif n == "NOSBoostFlame" then table.insert(nosFlameEmitters, desc)
-			elseif n == "NOSBoostSmoke" then table.insert(nosSmokeEmitters, desc) end
+			elseif n == "NOSBoostSmoke" then table.insert(nosSmokeEmitters, desc)
+			elseif n == "EyeEmberVFX" then table.insert(eyeEmberEmitters, desc) end
 		elseif desc:IsA("Trail") then
 			if desc.Name == "WheelTrailL" or desc.Name == "WheelTrailR" then
 				table.insert(wheelTrails, desc)
@@ -643,7 +650,8 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 			end
 		elseif desc:IsA("PointLight") then
 			if desc.Name == "HaloCosmicLight" then haloLight = desc
-			elseif desc.Name == "DragonEyeLight" then eyeLight = desc end
+			elseif desc.Name == "DragonEyeLight" then table.insert(eyeLights, desc)
+			elseif desc.Name == "BoostExhaustLight" then boostLight = desc end
 		elseif desc:IsA("Sound") then
 			local n = desc.Name
 			if n == "EngineIdle" then idleSound = desc
@@ -695,11 +703,13 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		boostBurst = boostBurst,
 		nosFlameEmitters = nosFlameEmitters,
 		nosSmokeEmitters = nosSmokeEmitters,
+		eyeEmberEmitters = eyeEmberEmitters,
 		wheelTrails = wheelTrails,
 		wingTrails = wingTrails,
 		arcBeams = arcBeams,
 		haloLight = haloLight,
-		eyeLight = eyeLight,
+		eyeLights = eyeLights,
+		boostLight = boostLight,
 		idleSound = idleSound,
 		driveSound = driveSound,
 		energyHum = energyHum,
@@ -1226,14 +1236,23 @@ function PrimordialVehicleController.StepHandle(
 	for _, em in ipairs(h.nosFlameEmitters) do
 		em.Enabled = isBoosting
 		if isBoosting then
-			em.Rate = 40 * vfxScale
+			local baseRate = tonumber(em:GetAttribute("BoostRate")) or 40
+			em.Rate = baseRate * vfxScale
 		end
 	end
 	local showNosSmoke = isBoosting and (not lowVFXMode) and (not isMidLOD)
 	for _, em in ipairs(h.nosSmokeEmitters) do
 		em.Enabled = showNosSmoke
 		if showNosSmoke then
-			em.Rate = 30 * vfxScale
+			local baseRate = tonumber(em:GetAttribute("BoostRate")) or 30
+			em.Rate = baseRate * vfxScale
+		end
+	end
+	local showEyeEmbers = (not lowVFXMode) and (not isMidLOD)
+	for _, em in ipairs(h.eyeEmberEmitters) do
+		em.Enabled = showEyeEmbers
+		if showEyeEmbers then
+			em.Rate = (8 + (if isBoosting then 6 else 0)) * vfxScale
 		end
 	end
 	local showArcs = isHighSpeed and (not lowVFXMode) and (not isMidLOD)
@@ -1249,10 +1268,14 @@ function PrimordialVehicleController.StepHandle(
 
 	-- Dynamic Lights (disabled on Low VFX)
 	if h.haloLight then
-		h.haloLight.Brightness = if lowVFXMode then 0 else (1.1 + speedNorm * 0.8 + (if isBoosting then 0.9 else 0))
+		h.haloLight.Brightness = if lowVFXMode then 0 else (2.0 + speedNorm * 0.9 + (if isBoosting then 1.0 else 0))
 	end
-	if h.eyeLight then
-		h.eyeLight.Brightness = if lowVFXMode then 0 else (0.55 + accelGlow * 0.95)
+	local eyeBright = if lowVFXMode then 0 else (2.8 + accelGlow * 1.4 + (if isBoosting then 0.8 else 0))
+	for _, lt in ipairs(h.eyeLights) do
+		lt.Brightness = eyeBright
+	end
+	if h.boostLight then
+		h.boostLight.Brightness = if (isBoosting and not lowVFXMode) then 3.4 else 0
 	end
 
 	-- 8. SPEED-SYNCHRONIZED 3-LAYER AUDIO (Idle Hover + Driving Turbine + Cosmic Hum + NOS Afterburner + Air-Brake)

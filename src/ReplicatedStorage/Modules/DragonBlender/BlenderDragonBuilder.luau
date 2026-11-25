@@ -21,7 +21,6 @@ export type BuildOptions = {
 }
 
 local TEMPLATE_NAME = "PrimordialBlenderTemplate"
-local PEDESTAL_MIN_Y = 0.15
 
 -- Authorized project VFX texture IDs (reused from PrimordialVehicleBuilder / VFXPresets)
 local TEX_CORE_GLOW = "rbxassetid://1360388830"
@@ -33,9 +32,19 @@ local TEX_NOS_SMOKE = "rbxassetid://17087884204"
 
 local C_GOLD = Color3.fromRGB(255, 194, 48)
 local C_CHASSIS = Color3.fromRGB(38, 20, 58)
-local C_VIOLET = Color3.fromRGB(132, 42, 235)
-local C_MAGENTA = Color3.fromRGB(242, 108, 255)
-local C_CORE_WHITE = Color3.fromRGB(255, 238, 255)
+local C_VIOLET = Color3.fromRGB(165, 36, 255)
+local C_MAGENTA = Color3.fromRGB(255, 68, 240)
+local C_CORE_WHITE = Color3.fromRGB(255, 234, 255)
+
+local function resolvePartMaterial(groupName: string, bucketKey: string): (Enum.Material, boolean)
+	-- Crisp flat-shaded blocky SmoothPlastic for body/gold/wings/throne/wheel rims,
+	-- true Neon emission for all crystals (eyes, Apex diamond, Celestial engine gems,
+	-- Astrolabe seals, Living nebula, wing crystals, wheel runes, exhaust throat, & sparks).
+	if string.find(groupName, "drifting spark", 1, true) or string.sub(bucketKey, 1, 4) == "Neon" then
+		return Enum.Material.Neon, true
+	end
+	return Enum.Material.SmoothPlastic, false
+end
 
 local localCachedTemplate: Model? = nil
 local localBuildFailed = false
@@ -68,12 +77,12 @@ local function makeAtt(parent: Instance, name: string, pos: Vector3): Attachment
 	return a
 end
 
--- Decodes one base64 binary mesh payload into a centered MeshPart flipped 180 deg around Y (-Z = Front).
--- Returns the MeshPart and its optional max radial distance in the YZ spin plane around wheelPivotY/Z.
+-- Decodes one base64 binary mesh payload into a crisp flat-shaded blocky MeshPart flipped 180 deg around Y (-Z = Front).
+-- Returns the MeshPart and its optional max radial distance in the YZ spin plane around wheelPivot.
 local function buildMeshPart(
-	materialName: string,
+	groupName: string,
+	bucketKey: string,
 	payload: string,
-	stripPedestal: boolean,
 	wheelPivot: Vector3?
 ): (MeshPart?, number)
 	local buf = EncodingService:Base64Decode(buffer.fromstring(payload))
@@ -82,47 +91,22 @@ local function buildMeshPart(
 		return nil, 0
 	end
 
-	-- Decode vertices with proper 180 deg Y-rotation: (x, y, z) -> (-x, y, -z) (det = +1, preserves winding)
+	-- Decode vertices with proper 180 deg Y-rotation: (x, y, z) -> (-x, y, -z) (det = +1, preserves CCW winding)
 	local vx = table.create(vertCount, 0)
 	local vy = table.create(vertCount, 0)
 	local vz = table.create(vertCount, 0)
-	for i = 0, vertCount - 1 do
-		local at = 4 + 6 * i
-		vx[i + 1] = -buffer.readi16(buf, at) / 1000
-		vy[i + 1] = buffer.readi16(buf, at + 2) / 1000
-		vz[i + 1] = -buffer.readi16(buf, at + 4) / 1000
-	end
-
-	-- Filter triangles (strips the disjoint showroom pedestal on Coachwork cleanly with zero mixed tris)
-	local triStart = 4 + 6 * vertCount
-	local bufLen = buffer.len(buf)
-	local keptTris: { number } = {}
-	local usedVert: { [number]: boolean } = {}
 	local loX, loY, loZ = math.huge, math.huge, math.huge
 	local hiX, hiY, hiZ = -math.huge, -math.huge, -math.huge
 	local maxWheelR = 0
 
-	for at = triStart, bufLen - 9, 9 do
-		local i0 = buffer.readu16(buf, at) + 1
-		local i1 = buffer.readu16(buf, at + 2) + 1
-		local i2 = buffer.readu16(buf, at + 4) + 1
-		if stripPedestal then
-			if vy[i0] < PEDESTAL_MIN_Y or vy[i1] < PEDESTAL_MIN_Y or vy[i2] < PEDESTAL_MIN_Y then
-				continue
-			end
-		end
-		table.insert(keptTris, at)
-		usedVert[i0] = true
-		usedVert[i1] = true
-		usedVert[i2] = true
-	end
-
-	if #keptTris == 0 then
-		return nil, 0
-	end
-
-	for idx in pairs(usedVert) do
-		local x, y, z = vx[idx], vy[idx], vz[idx]
+	for i = 0, vertCount - 1 do
+		local at = 4 + 6 * i
+		local x = -buffer.readi16(buf, at) / 1000
+		local y = buffer.readi16(buf, at + 2) / 1000
+		local z = -buffer.readi16(buf, at + 4) / 1000
+		vx[i + 1] = x
+		vy[i + 1] = y
+		vz[i + 1] = z
 		if x < loX then loX = x end
 		if y < loY then loY = y end
 		if z < loZ then loZ = z end
@@ -139,23 +123,46 @@ local function buildMeshPart(
 		end
 	end
 
+	local triStart = 4 + 6 * vertCount
+	local bufLen = buffer.len(buf)
+	if bufLen < triStart + 9 then
+		return nil, 0
+	end
+
 	local center = Vector3.new((loX + hiX) * 0.5, (loY + hiY) * 0.5, (loZ + hiZ) * 0.5)
 	local edit = AssetService:CreateEditableMesh()
 	if not edit then
 		error("AssetService:CreateEditableMesh() returned nil")
 	end
 
-	local vidMap: { [number]: number } = {}
-	for idx in pairs(usedVert) do
-		vidMap[idx] = edit:AddVertex(Vector3.new(vx[idx] - center.X, vy[idx] - center.Y, vz[idx] - center.Z))
+	local vidMap = table.create(vertCount, 0)
+	for i = 1, vertCount do
+		vidMap[i] = edit:AddVertex(Vector3.new(vx[i] - center.X, vy[i] - center.Y, vz[i] - center.Z))
 	end
 
 	local colors: { [number]: number } = {}
-	for _, at in ipairs(keptTris) do
+	local normals: { [string]: number } = {}
+	for at = triStart, bufLen - 9, 9 do
 		local i0 = buffer.readu16(buf, at) + 1
 		local i1 = buffer.readu16(buf, at + 2) + 1
 		local i2 = buffer.readu16(buf, at + 4) + 1
 		local face = edit:AddTriangle(vidMap[i0], vidMap[i1], vidMap[i2])
+
+		-- Exact per-triangle flat normal keeps every 90-deg blocky voxel edge razor-sharp
+		local ax, ay, az = vx[i1] - vx[i0], vy[i1] - vy[i0], vz[i1] - vz[i0]
+		local bx, by, bz = vx[i2] - vx[i0], vy[i2] - vy[i0], vz[i2] - vz[i0]
+		local fn = Vector3.new(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx)
+		if fn.Magnitude > 1e-6 then
+			fn = fn.Unit
+			local nKey = string.format("%d,%d,%d", math.round(fn.X * 100), math.round(fn.Y * 100), math.round(fn.Z * 100))
+			local nid = normals[nKey]
+			if not nid then
+				nid = edit:AddNormal(fn)
+				normals[nKey] = nid
+			end
+			edit:SetFaceNormals(face, { nid, nid, nid })
+		end
+
 		local r = buffer.readu8(buf, at + 6)
 		local g = buffer.readu8(buf, at + 7)
 		local b = buffer.readu8(buf, at + 8)
@@ -179,17 +186,18 @@ local function buildMeshPart(
 	})
 	edit:Destroy()
 
-	local matEnum = (Enum.Material :: any)[materialName] or Enum.Material.SmoothPlastic
-	meshPart.Name = materialName
+	local matEnum, isNeon = resolvePartMaterial(groupName, bucketKey)
+	meshPart.Name = bucketKey
 	meshPart.Color = Color3.new(1, 1, 1)
 	meshPart.Material = matEnum
+	meshPart.Reflectance = 0
 	meshPart.Anchored = true
 	meshPart.DoubleSided = true
 	meshPart.CanCollide = false
 	meshPart.CanQuery = false
 	meshPart.CanTouch = false
 	meshPart.Massless = true
-	meshPart.CastShadow = (materialName ~= "Neon")
+	meshPart.CastShadow = not isNeon
 	meshPart.CFrame = CFrame.new(center)
 	meshPart:SetAttribute("BaseTransparency", 0)
 
@@ -246,18 +254,7 @@ local function buildRawTemplate(): Model
 		local rawP = group.p
 		local piv = Vector3.new(-rawP[1], rawP[2], -rawP[3])
 
-		if groupName == "Coachwork" then
-			for matName, payload in pairs(group.b) do
-				local part = buildMeshPart(matName, payload, true, nil)
-				if part then
-					part.Name = "Coachwork_" .. matName
-					if matName == "Neon" then
-						part:SetAttribute("MeshPulse", true)
-					end
-					part.Parent = mChassis
-				end
-			end
-		elseif string.sub(groupName, 1, 4) == "Axle" then
+		if string.find(groupName, "Runic wheel", 1, true) then
 			local isFront = piv.Z < 0
 			local isLeft = piv.X < 0
 			local wheelName = (if isFront then "Front" else "Rear") .. (if isLeft then "Left" else "Right")
@@ -271,11 +268,11 @@ local function buildRawTemplate(): Model
 			wMod.PrimaryPart = wPivot
 
 			local thisWheelR = 0
-			for matName, payload in pairs(group.b) do
-				local part, r = buildMeshPart(matName, payload, false, piv)
+			for bucketKey, payload in pairs(group.b) do
+				local part, r = buildMeshPart(groupName, bucketKey, payload, piv)
 				if part then
-					part.Name = wheelName .. "_" .. matName
-					if matName == "Neon" then
+					part.Name = wheelName .. "_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
 						part:SetAttribute("MeshWheelCore", true)
 					end
 					part.Parent = wMod
@@ -291,7 +288,7 @@ local function buildRawTemplate(): Model
 			if bottomY < exactMinWheelY then
 				exactMinWheelY = bottomY
 			end
-		elseif string.sub(groupName, 1, 4) == "Wing" then
+		elseif string.find(groupName, "Wing", 1, true) then
 			local isLeft = piv.X < 0
 			local sideSign = if isLeft then -1 else 1
 			local wName = if isLeft then "LeftWing" else "RightWing"
@@ -303,85 +300,69 @@ local function buildRawTemplate(): Model
 			local wingPiv = makePivotPart(wingMod, "WingPivot", piv)
 			wingMod.PrimaryPart = wingPiv
 
-			for matName, payload in pairs(group.b) do
-				local part = buildMeshPart(matName, payload, false, nil)
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
 				if part then
-					part.Name = wName .. "_" .. matName
-					if matName == "Neon" then
+					part.Name = wName .. "_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
 						part:SetAttribute("MeshPulse", true)
 					end
 					part.Parent = wingMod
 				end
 			end
-		elseif string.sub(groupName, 1, 4) == "Halo" then
+		elseif string.find(groupName, "Golden astrolabe", 1, true) then
 			local mHalo = Instance.new("Model")
 			mHalo.Name = "Halo"
 			mHalo.Parent = mAnimations
 
-			local hPiv = makePivotPart(mHalo, "HaloPivot", piv)
+			local hPiv = makePivotPart(mHalo, "HaloPivot", Vector3.new(0, piv.Y, piv.Z))
 			mHalo.PrimaryPart = hPiv
 
-			for matName, payload in pairs(group.b) do
-				local part = buildMeshPart(matName, payload, false, nil)
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
 				if part then
-					part.Name = "Halo_" .. matName
-					if matName == "Neon" then
+					part.Name = "Halo_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
 						part:SetAttribute("MeshPulse", true)
 					end
 					part.Parent = mHalo
 				end
 			end
-		elseif string.sub(groupName, 1, 6) == "Galaxy" then
+		elseif string.find(groupName, "Living nebula", 1, true) then
 			local mVortex = Instance.new("Model")
 			mVortex.Name = "Vortex"
 			mVortex.Parent = mAnimations
 
-			local vPiv = makePivotPart(mVortex, "VortexPivot", piv)
+			-- Center X=0 so Living Nebula rotates cleanly concentric inside the Golden Astrolabe
+			local vPiv = makePivotPart(mVortex, "VortexPivot", Vector3.new(0, 4.26, piv.Z))
 			mVortex.PrimaryPart = vPiv
 
-			for matName, payload in pairs(group.b) do
-				local part = buildMeshPart(matName, payload, false, nil)
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
 				if part then
-					part.Name = "Vortex_" .. matName
+					part.Name = "Vortex_" .. bucketKey
+					part:SetAttribute("MeshPulse", true)
 					part.Parent = mVortex
 				end
 			end
-		elseif string.sub(groupName, 1, 5) == "Crown" then
+		elseif string.find(groupName, "Apex", 1, true) then
 			local fSub = Instance.new("Model")
 			fSub.Name = "FloatCrystal_Crown"
 			fSub:SetAttribute("FloatIndex", 1)
 			fSub.Parent = mFloating
 
-			local fPiv = makePivotPart(fSub, "FloatPivot", piv)
+			local fPiv = makePivotPart(fSub, "FloatPivot", Vector3.new(0, piv.Y, piv.Z))
 			fSub.PrimaryPart = fPiv
 
-			for matName, payload in pairs(group.b) do
-				local part = buildMeshPart(matName, payload, false, nil)
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
 				if part then
-					part.Name = "Crown_" .. matName
-					if matName == "Neon" then
-						part:SetAttribute("MeshPulse", true)
-					end
+					part.Name = "Crown_" .. bucketKey
+					part:SetAttribute("MeshPulse", true)
 					part.Parent = fSub
 				end
 			end
-		elseif string.sub(groupName, 1, 5) == "Sigil" then
-			local mSigil = Instance.new("Model")
-			mSigil.Name = "GroundSigil"
-			mSigil.Parent = mAnimations
-
-			local sPiv = makePivotPart(mSigil, "SigilPivot", piv)
-			mSigil.PrimaryPart = sPiv
-
-			for matName, payload in pairs(group.b) do
-				local part = buildMeshPart(matName, payload, false, nil)
-				if part then
-					part.Name = "Sigil_" .. matName
-					part.CastShadow = false
-					part.Parent = mSigil
-				end
-			end
-		elseif string.sub(groupName, 1, 5) == "Boost" then
+		elseif string.find(groupName, "drifting spark", 1, true) then
 			boostIdx += 1
 			local bSub = Instance.new("Model")
 			bSub.Name = "BoostRibbon_" .. tostring(boostIdx)
@@ -391,24 +372,37 @@ local function buildRawTemplate(): Model
 			local bPiv = makePivotPart(bSub, "RibbonPivot", piv)
 			bSub.PrimaryPart = bPiv
 
-			for matName, payload in pairs(group.b) do
-				local part = buildMeshPart(matName, payload, false, nil)
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
 				if part then
-					part.Name = "Ribbon_" .. matName
+					part.Name = "Ribbon_" .. bucketKey
 					part.CastShadow = false
 					part.Transparency = 1
 					part:SetAttribute("BaseTransparency", 0)
 					part.Parent = bSub
 				end
 			end
+		else
+			-- Static chassis assemblies: Obsidian coachwork, Open throne, Celestial engine, Single slot nozzle
+			local cleanTag = string.gsub(groupName, "[^A-Za-z0-9]+", "_")
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = cleanTag .. "_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("MeshPulse", true)
+					end
+					part.Parent = mChassis
+				end
+			end
 		end
 	end
 
 	if maxWheelRadius <= 0 then
-		maxWheelRadius = 1.34
+		maxWheelRadius = 1.365
 	end
 	if exactMinWheelY == math.huge then
-		exactMinWheelY = -0.02
+		exactMinWheelY = 0
 	end
 
 	-- Align ground pivot strictly at exactMinWheelY so tires sit 0.00 studs flush on Y=0
@@ -419,7 +413,7 @@ local function buildRawTemplate(): Model
 	root:SetAttribute("BaseWheelRadius", maxWheelRadius)
 	root:SetAttribute("ExactMinWheelY", exactMinWheelY)
 	root:SetAttribute("SeatHeightOffset", 1.72)
-	root:SetAttribute("SeatOffsetZ", -0.20)
+	root:SetAttribute("SeatOffsetZ", 0.05)
 	root:SetAttribute("SeatHipBonusR15", 0.28)
 	root:SetAttribute("SeatHipR6", 0.78)
 	root:SetAttribute("WingHingeMode", "BlenderZ")
@@ -553,8 +547,9 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 	fSounds.Name = "Sounds"
 	fSounds.Parent = root
 
-	local seatAtt = makeAtt(rootPart, "SeatAnchor", Vector3.new(0, 0.45 * sc, 0.25 * sc))
-	local mouthAtt = makeAtt(rootPart, "DragonMouthAttachment", Vector3.new(0, -0.18 * sc, -6.25 * sc))
+	local mChassis = root:FindFirstChild("Chassis") or root
+	local seatAtt = makeAtt(rootPart, "SeatAnchor", Vector3.new(0, 0.45 * sc, 0.05 * sc))
+	local mouthAtt = makeAtt(rootPart, "DragonMouthAttachment", Vector3.new(0, -0.17 * sc, -6.72 * sc))
 	local groundAtt = makeAtt(rootPart, "IdleAuraAttachment", Vector3.new(0, -1.26 * sc, 0))
 	groundAtt:SetAttribute("VFXGroup", "IdleAura")
 
@@ -600,8 +595,8 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 
 	local haloOrbit: ParticleEmitter? = nil
 	if haloPivot then
-		makeAtt(haloPivot, "HaloArcL", Vector3.new(-2.05 * sc, -0.35 * sc, 0))
-		makeAtt(haloPivot, "HaloArcR", Vector3.new(2.05 * sc, -0.35 * sc, 0))
+		makeAtt(haloPivot, "HaloArcL", Vector3.new(-2.20 * sc, -0.35 * sc, 0))
+		makeAtt(haloPivot, "HaloArcR", Vector3.new(2.20 * sc, -0.35 * sc, 0))
 
 		local ho = Instance.new("ParticleEmitter")
 		ho.Name = "HaloOrbitParticles"
@@ -692,15 +687,15 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 		return tr
 	end
 
-	-- Rear Wheel Trails attached cleanly behind RearLeft/RearRight wheels (X = +-2.60, Z = +4.15)
-	local rwLA0 = makeAtt(rootPart, "RearWheelTrailL0", Vector3.new(-2.60 * sc, -0.90 * sc, 4.15 * sc))
-	local rwLA1 = makeAtt(rootPart, "RearWheelTrailL1", Vector3.new(-2.60 * sc, -0.12 * sc, 4.15 * sc))
-	local rwRA0 = makeAtt(rootPart, "RearWheelTrailR0", Vector3.new(2.60 * sc, -0.90 * sc, 4.15 * sc))
-	local rwRA1 = makeAtt(rootPart, "RearWheelTrailR1", Vector3.new(2.60 * sc, -0.12 * sc, 4.15 * sc))
+	-- Rear Wheel Trails attached cleanly behind RearLeft/RearRight wheels (X = +-2.83, Z = +4.85)
+	local rwLA0 = makeAtt(rootPart, "RearWheelTrailL0", Vector3.new(-2.83 * sc, -0.95 * sc, 4.85 * sc))
+	local rwLA1 = makeAtt(rootPart, "RearWheelTrailL1", Vector3.new(-2.83 * sc, -0.15 * sc, 4.85 * sc))
+	local rwRA0 = makeAtt(rootPart, "RearWheelTrailR0", Vector3.new(2.83 * sc, -0.95 * sc, 4.85 * sc))
+	local rwRA1 = makeAtt(rootPart, "RearWheelTrailR1", Vector3.new(2.83 * sc, -0.15 * sc, 4.85 * sc))
 	makeRearTrail("WheelTrailL", rwLA0, rwLA1, 0.52)
 	makeRearTrail("WheelTrailR", rwRA0, rwRA1, 0.52)
 
-	-- Wingtip Trails + High-Speed Lightning Arcs between Halo and articulated RearWings
+	-- Wingtip Trails + High-Speed Lightning Arcs between Halo (Astrolabe) and articulated RearWings
 	local mBody = root:FindFirstChild("Body")
 	local mRearWings = if mBody then mBody:FindFirstChild("RearWings") else nil
 	local leftWing = if mRearWings then mRearWings:FindFirstChild("LeftWing") else nil
@@ -709,18 +704,18 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 	local rwPiv = if rightWing and rightWing:IsA("Model") then rightWing.PrimaryPart else nil
 
 	if lwPiv and rwPiv then
-		local l0 = makeAtt(lwPiv, "WingTipTrailA0", Vector3.new(-1.45 * sc, 1.85 * sc, 1.75 * sc))
-		local l1 = makeAtt(lwPiv, "WingTipTrailA1", Vector3.new(-1.30 * sc, 1.05 * sc, 1.75 * sc))
-		local r0 = makeAtt(rwPiv, "WingTipTrailA0", Vector3.new(1.45 * sc, 1.85 * sc, 1.75 * sc))
-		local r1 = makeAtt(rwPiv, "WingTipTrailA1", Vector3.new(1.30 * sc, 1.05 * sc, 1.75 * sc))
+		local l0 = makeAtt(lwPiv, "WingTipTrailA0", Vector3.new(-2.45 * sc, 1.35 * sc, 2.10 * sc))
+		local l1 = makeAtt(lwPiv, "WingTipTrailA1", Vector3.new(-2.30 * sc, 0.55 * sc, 2.10 * sc))
+		local r0 = makeAtt(rwPiv, "WingTipTrailA0", Vector3.new(2.45 * sc, 1.35 * sc, 2.10 * sc))
+		local r1 = makeAtt(rwPiv, "WingTipTrailA1", Vector3.new(2.30 * sc, 0.55 * sc, 2.10 * sc))
 		makeRearTrail("WingTrailL", l0, l1, 0.62)
 		makeRearTrail("WingTrailR", r0, r1, 0.62)
 
 		if haloPivot then
 			local hArcL = haloPivot:FindFirstChild("HaloArcL")
 			local hArcR = haloPivot:FindFirstChild("HaloArcR")
-			local wArcL = makeAtt(lwPiv, "WingArcAttachment", Vector3.new(-1.35 * sc, 1.45 * sc, 1.55 * sc))
-			local wArcR = makeAtt(rwPiv, "WingArcAttachment", Vector3.new(1.35 * sc, 1.45 * sc, 1.55 * sc))
+			local wArcL = makeAtt(lwPiv, "WingArcAttachment", Vector3.new(-2.20 * sc, 1.00 * sc, 1.85 * sc))
+			local wArcR = makeAtt(rwPiv, "WingArcAttachment", Vector3.new(2.20 * sc, 1.00 * sc, 1.85 * sc))
 
 			local function makeArcBeam(bName: string, a0: Attachment, a1: Attachment)
 				local bm = Instance.new("Beam")
@@ -759,8 +754,91 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 		end
 	end
 
-	-- Rear Exhaust Driving Sparks, High-Speed Streaks & Boost Burst
-	local rearAtt = makeAtt(rootPart, "RearExhaustAttachment", Vector3.new(0, 0.12 * sc, 4.85 * sc))
+	-- Fierce Glowing Dragon Eyes (mounted inside Chassis so PrimordialVehicleController moves them rigidly with BulkMoveTo)
+	for _, s in ipairs({ -1, 1 }) do
+		local tag = if s < 0 then "L" else "R"
+		local eyeNode = makePivotPart(
+			mChassis,
+			"EyeGlow_" .. tag,
+			Vector3.new(s * 0.944 * sc, 2.307 * sc, -5.96 * sc),
+			Vector3.new(0.18 * sc, 0.14 * sc, 0.14 * sc)
+		)
+		eyeNode.CFrame = rootPart.CFrame * CFrame.new(s * 0.944 * sc, (2.307 - 1.32) * sc, -5.96 * sc)
+
+		local eyeLight = Instance.new("PointLight")
+		eyeLight.Name = "DragonEyeLight"
+		eyeLight.Color = C_MAGENTA
+		eyeLight.Range = 7.5 * sc
+		eyeLight.Brightness = if lowVFX then 0 else 3.2
+		eyeLight.Shadows = false
+		eyeLight.Parent = eyeNode
+
+		local glareGui = Instance.new("BillboardGui")
+		glareGui.Name = "EyeGlare"
+		glareGui.Size = UDim2.fromScale(1.42 * sc, 0.70 * sc)
+		glareGui.AlwaysOnTop = false
+		glareGui.MaxDistance = 120
+		glareGui.LightInfluence = 0
+		glareGui.Brightness = 2.4
+		glareGui.Parent = eyeNode
+
+		local glareImg = Instance.new("ImageLabel")
+		glareImg.Size = UDim2.fromScale(1, 1)
+		glareImg.BackgroundTransparency = 1
+		glareImg.Image = TEX_CORE_GLOW
+		glareImg.ImageColor3 = C_MAGENTA
+		glareImg.ImageTransparency = 0.20
+		glareImg.Parent = glareGui
+
+		local coreImg = Instance.new("ImageLabel")
+		coreImg.Size = UDim2.fromScale(0.55, 0.42)
+		coreImg.AnchorPoint = Vector2.new(0.5, 0.5)
+		coreImg.Position = UDim2.fromScale(0.5, 0.5)
+		coreImg.BackgroundTransparency = 1
+		coreImg.Image = TEX_CORE_GLOW
+		coreImg.ImageColor3 = C_CORE_WHITE
+		coreImg.ImageTransparency = 0.12
+		coreImg.Parent = glareGui
+
+		local eyeEmbers = Instance.new("ParticleEmitter")
+		eyeEmbers.Name = "EyeEmberVFX"
+		eyeEmbers.Texture = TEX_SPARK_STAR
+		eyeEmbers.EmissionDirection = Enum.NormalId.Back
+		eyeEmbers.Rate = if lowVFX then 0 else 8
+		eyeEmbers.Lifetime = NumberRange.new(0.24, 0.44)
+		eyeEmbers.Speed = NumberRange.new(1.2 * sc, 2.8 * sc)
+		eyeEmbers.SpreadAngle = Vector2.new(24, 18)
+		eyeEmbers.Acceleration = Vector3.new(0, 2.0 * sc, 0)
+		eyeEmbers.LightEmission = 1
+		eyeEmbers.LightInfluence = 0
+		eyeEmbers.Brightness = 2.0
+		eyeEmbers.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, C_CORE_WHITE),
+			ColorSequenceKeypoint.new(0.4, C_MAGENTA),
+			ColorSequenceKeypoint.new(1, C_VIOLET),
+		})
+		eyeEmbers.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.22 * sc),
+			NumberSequenceKeypoint.new(0.6, 0.12 * sc),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		eyeEmbers.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.05),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		eyeEmbers.Enabled = not lowVFX
+		eyeEmbers.Parent = eyeNode
+	end
+
+	-- Single Wide Rear Exhaust Rig tucked seamlessly inside the single wide nozzle slot (Z = +5.75)
+	-- Mounted inside Chassis so PrimordialVehicleController moves it rigidly with the car!
+	local boostRig = makePivotPart(
+		mChassis,
+		"BoostExhaustVFX",
+		Vector3.new(0, 1.60 * sc, 5.75 * sc),
+		Vector3.new(2.75 * sc, 0.68 * sc, 0.35 * sc)
+	)
+	boostRig.CFrame = rootPart.CFrame * CFrame.new(0, (1.60 - 1.32) * sc, 5.75 * sc)
 
 	local driveSparks = Instance.new("ParticleEmitter")
 	driveSparks.Name = "DriveGroundParticles"
@@ -769,7 +847,7 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 	driveSparks.Rate = 18
 	driveSparks.Lifetime = NumberRange.new(0.32, 0.58)
 	driveSparks.Speed = NumberRange.new(5, 11)
-	driveSparks.SpreadAngle = Vector2.new(32, 18)
+	driveSparks.SpreadAngle = Vector2.new(30, 16)
 	driveSparks.Drag = 2.0
 	driveSparks.LightEmission = 0.92
 	driveSparks.LightInfluence = 0
@@ -783,7 +861,7 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	driveSparks.Enabled = false
-	driveSparks.Parent = rearAtt
+	driveSparks.Parent = boostRig
 
 	local speedStreaks = Instance.new("ParticleEmitter")
 	speedStreaks.Name = "HighSpeedStreaks"
@@ -791,10 +869,10 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 	speedStreaks.Orientation = Enum.ParticleOrientation.VelocityParallel
 	speedStreaks.Squash = NumberSequence.new(1.15)
 	speedStreaks.EmissionDirection = Enum.NormalId.Back
-	speedStreaks.Rate = 24
-	speedStreaks.Lifetime = NumberRange.new(0.22, 0.42)
-	speedStreaks.Speed = NumberRange.new(14, 26)
-	speedStreaks.SpreadAngle = Vector2.new(22, 14)
+	speedStreaks.Rate = 28
+	speedStreaks.Lifetime = NumberRange.new(0.24, 0.44)
+	speedStreaks.Speed = NumberRange.new(15, 28)
+	speedStreaks.SpreadAngle = Vector2.new(16, 10)
 	speedStreaks.LightEmission = 1
 	speedStreaks.LightInfluence = 0
 	speedStreaks.Color = ColorSequence.new({
@@ -803,7 +881,7 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 		ColorSequenceKeypoint.new(1, C_VIOLET),
 	})
 	speedStreaks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.34 * sc),
+		NumberSequenceKeypoint.new(0, 0.40 * sc),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	speedStreaks.Transparency = NumberSequence.new({
@@ -811,7 +889,7 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	speedStreaks.Enabled = false
-	speedStreaks.Parent = rearAtt
+	speedStreaks.Parent = boostRig
 
 	local flowAtt = makeAtt(rootPart, "ChassisFlowAttachment", Vector3.new(0, 0.45 * sc, -2.20 * sc))
 	local chassisFlow = Instance.new("ParticleEmitter")
@@ -843,7 +921,7 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 	boostBurst.Rate = 0
 	boostBurst.Lifetime = NumberRange.new(0.32, 0.62)
 	boostBurst.Speed = NumberRange.new(16, 34)
-	boostBurst.SpreadAngle = Vector2.new(55, 45)
+	boostBurst.SpreadAngle = Vector2.new(45, 35)
 	boostBurst.Drag = 2.8
 	boostBurst.LightEmission = 1
 	boostBurst.LightInfluence = 0
@@ -853,104 +931,102 @@ local function attachRuntimeVFXAndSounds(root: Model, sc: number, lowVFX: boolea
 		ColorSequenceKeypoint.new(1, C_VIOLET),
 	})
 	boostBurst.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.85 * sc),
-		NumberSequenceKeypoint.new(0.5, 0.55 * sc),
+		NumberSequenceKeypoint.new(0, 1.05 * sc),
+		NumberSequenceKeypoint.new(0.5, 0.65 * sc),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	boostBurst.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.05),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	boostBurst.Parent = rearAtt
+	boostBurst.Parent = boostRig
 
-	-- 10E2. Twin NOS Afterburner Flame Jets + Turbulent Exhaust Smoke (from VFX1.Anime.Flamethrower-01, active strictly during NOS Boost!)
-	for _, s in ipairs({ -1, 1 }) do
-		local tag = if s < 0 then "L" else "R"
-		local nosAtt = makeAtt(rootPart, "NOSExhaust_" .. tag, Vector3.new(s * 1.62 * sc, -0.06 * sc, 4.48 * sc))
+	-- 10E2. Single Wide NOS Afterburner Flame Jet + Wide Smoke Plume (Flamethrower-01, tucked inside nozzle, active strictly during NOS Boost!)
+	local flame = Instance.new("ParticleEmitter")
+	flame.Name = "NOSBoostFlame"
+	flame.Texture = TEX_NOS_FLAME_FLIP
+	flame.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+	flame.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+	flame.FlipbookFramerate = NumberRange.new(1, 1)
+	flame.EmissionDirection = Enum.NormalId.Back
+	flame.Orientation = Enum.ParticleOrientation.VelocityParallel
+	flame.Rotation = NumberRange.new(-90, -90)
+	flame.LockedToPart = true
+	flame.Rate = if lowVFX then 22 else 55
+	flame:SetAttribute("BoostRate", 55)
+	flame.Lifetime = NumberRange.new(0.50, 0.65)
+	flame.Speed = NumberRange.new(10 * sc, 14 * sc)
+	flame.SpreadAngle = Vector2.new(8, 6)
+	flame.LightEmission = 0.92
+	flame.LightInfluence = 0
+	flame.Brightness = 1.25
+	flame.ZOffset = 1.0
+	flame.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	flame.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.05 * sc),
+		NumberSequenceKeypoint.new(0.35, 2.75 * sc),
+		NumberSequenceKeypoint.new(1, 3.85 * sc),
+	})
+	flame.Squash = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 2.35),
+	})
+	flame.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.78, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	flame.Enabled = false
+	flame.Parent = boostRig
 
-		local flame = Instance.new("ParticleEmitter")
-		flame.Name = "NOSBoostFlame"
-		flame.Texture = TEX_NOS_FLAME_FLIP
-		flame.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
-		flame.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
-		flame.FlipbookFramerate = NumberRange.new(1, 1)
-		flame.EmissionDirection = Enum.NormalId.Back
-		flame.Orientation = Enum.ParticleOrientation.VelocityParallel
-		flame.Rotation = NumberRange.new(-90, -90)
-		flame.LockedToPart = true
-		flame.Rate = if lowVFX then 18 else 40
-		flame.Lifetime = NumberRange.new(0.52, 0.66)
-		flame.Speed = NumberRange.new(8 * sc, 11 * sc)
-		flame.SpreadAngle = Vector2.new(10, 10)
-		flame.LightEmission = 0.90
-		flame.LightInfluence = 0
-		flame.Brightness = 1.2
-		flame.ZOffset = 1.0
-		flame.Color = ColorSequence.new(Color3.new(1, 1, 1))
-		flame.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(1, 2.45 * sc),
-		})
-		flame.Squash = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(1, 3.0),
-		})
-		flame.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(0.80, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		flame.Enabled = false
-		flame.Parent = nosAtt
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "NOSBoostSmoke"
+	smoke.Texture = TEX_NOS_SMOKE
+	smoke.EmissionDirection = Enum.NormalId.Back
+	smoke.Orientation = Enum.ParticleOrientation.FacingCamera
+	smoke.Rotation = NumberRange.new(-360, 360)
+	smoke.LockedToPart = false
+	smoke.Rate = if lowVFX then 12 else 34
+	smoke:SetAttribute("BoostRate", 34)
+	smoke.Lifetime = NumberRange.new(0.55, 0.82)
+	smoke.Speed = NumberRange.new(16 * sc, 22 * sc)
+	smoke.SpreadAngle = Vector2.new(12, 10)
+	smoke.Drag = 1.4
+	smoke.LightEmission = 0
+	smoke.LightInfluence = 0
+	smoke.ZOffset = 0
+	smoke.Color = ColorSequence.new(Color3.fromRGB(122, 122, 122))
+	smoke.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.75 * sc),
+		NumberSequenceKeypoint.new(1, 2.65 * sc),
+	})
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.65),
+		NumberSequenceKeypoint.new(0.12, 0.14),
+		NumberSequenceKeypoint.new(0.55, 0.20),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Enabled = false
+	smoke.Parent = boostRig
 
-		local smoke = Instance.new("ParticleEmitter")
-		smoke.Name = "NOSBoostSmoke"
-		smoke.Texture = TEX_NOS_SMOKE
-		smoke.EmissionDirection = Enum.NormalId.Back
-		smoke.Orientation = Enum.ParticleOrientation.FacingCamera
-		smoke.Rotation = NumberRange.new(-360, 360)
-		smoke.LockedToPart = false
-		smoke.Rate = if lowVFX then 10 else 30
-		smoke.Lifetime = NumberRange.new(0.55, 0.80)
-		smoke.Speed = NumberRange.new(15 * sc, 20 * sc)
-		smoke.SpreadAngle = Vector2.new(12, 12)
-		smoke.Drag = 1.4
-		smoke.LightEmission = 0
-		smoke.LightInfluence = 0
-		smoke.ZOffset = 0
-		smoke.Color = ColorSequence.new(Color3.fromRGB(122, 122, 122))
-		smoke.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1.25 * sc),
-			NumberSequenceKeypoint.new(1, 1.95 * sc),
-		})
-		smoke.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.10, 0.12),
-			NumberSequenceKeypoint.new(0.50, 0.18),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		smoke.Enabled = false
-		smoke.Parent = nosAtt
-	end
+	local boostLight = Instance.new("PointLight")
+	boostLight.Name = "BoostExhaustLight"
+	boostLight.Color = Color3.fromRGB(255, 145, 72)
+	boostLight.Range = 15 * sc
+	boostLight.Brightness = 0
+	boostLight.Shadows = false
+	boostLight.Parent = boostRig
 
-	-- Minimal Dynamic Lighting (2 non-shadow PointLights)
+	-- Crystal Core Dynamic Emission Light (casts violet glow from Apex diamond / Astrolabe / Engine crystals)
 	if vortexPivot then
 		local haloLight = Instance.new("PointLight")
 		haloLight.Name = "HaloCosmicLight"
-		haloLight.Color = C_MAGENTA
+		haloLight.Color = Color3.fromRGB(190, 68, 255)
 		haloLight.Range = 15 * sc
-		haloLight.Brightness = if lowVFX then 0 else 1.25
+		haloLight.Brightness = if lowVFX then 0 else 2.2
 		haloLight.Shadows = false
 		haloLight.Parent = vortexPivot
 	end
-
-	local eyeLight = Instance.new("PointLight")
-	eyeLight.Name = "DragonEyeLight"
-	eyeLight.Color = C_VIOLET
-	eyeLight.Range = 10 * sc
-	eyeLight.Brightness = if lowVFX then 0 else 0.75
-	eyeLight.Shadows = false
-	eyeLight.Parent = mouthAtt
 
 	-- Configurable Sound Instances (always routed to SFXGroup so Settings Volume & Mute apply reliably)
 	local sfxGroup = SoundService:FindFirstChild(SoundConfig.GROUPS.SFX)
