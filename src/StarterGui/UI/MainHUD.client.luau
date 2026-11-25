@@ -126,8 +126,49 @@ Remotes.Get("ServerChatAnnounce").OnClientEvent:Connect(function(payload)
 	end
 end)
 
--- Smooth client-side overhead animations: VIP Gold Shimmer + Exclusive Owner Sliced-Image Flipbook & Imperial Aura (zero server cost)
+-- Smooth client-side overhead animations: VIP Gold Shimmer + Exclusive Owner Sliced-Image Flipbook & Imperial Aura
+-- Event-driven CollectionService cache avoids 5x GetTagged() array allocations + FindFirstChildOfClass() at 25 Hz.
 do
+	local vipGrads: { [UIGradient]: boolean } = {}
+	local flipLabels: { [ImageLabel]: boolean } = {}
+	local ownerGrads: { [UIGradient]: boolean } = {}
+	local pulseLabels: { [TextLabel]: UIStroke? } = {}
+	local rainbowVfx: { [Instance]: boolean } = {}
+
+	local function bindTag(tag: string, onAdd: (Instance) -> (), onRemove: (Instance) -> ())
+		for _, inst in ipairs(CollectionService:GetTagged(tag)) do
+			onAdd(inst)
+		end
+		CollectionService:GetInstanceAddedSignal(tag):Connect(onAdd)
+		CollectionService:GetInstanceRemovedSignal(tag):Connect(onRemove)
+	end
+
+	bindTag("VipGoldShimmer", function(inst)
+		if inst:IsA("UIGradient") then vipGrads[inst] = true end
+	end, function(inst)
+		if inst:IsA("UIGradient") then vipGrads[inst] = nil end
+	end)
+	bindTag("OwnerFlipbook", function(inst)
+		if inst:IsA("ImageLabel") then flipLabels[inst] = true end
+	end, function(inst)
+		if inst:IsA("ImageLabel") then flipLabels[inst] = nil end
+	end)
+	bindTag("OwnerImperialShimmer", function(inst)
+		if inst:IsA("UIGradient") then ownerGrads[inst] = true end
+	end, function(inst)
+		if inst:IsA("UIGradient") then ownerGrads[inst] = nil end
+	end)
+	bindTag("OwnerTitlePulse", function(inst)
+		if inst:IsA("TextLabel") then pulseLabels[inst] = inst:FindFirstChildOfClass("UIStroke") end
+	end, function(inst)
+		if inst:IsA("TextLabel") then pulseLabels[inst] = nil end
+	end)
+	bindTag("OwnerVfxRainbow", function(inst)
+		if inst:IsA("ParticleEmitter") or inst:IsA("Beam") then rainbowVfx[inst] = true end
+	end, function(inst)
+		rainbowVfx[inst] = nil
+	end)
+
 	local shimmerAcc = 0
 	RunService.Heartbeat:Connect(function(dt)
 		shimmerAcc += dt
@@ -137,22 +178,22 @@ do
 		shimmerAcc = 0
 		local now = os.clock()
 
-		local vipTagged = CollectionService:GetTagged("VipGoldShimmer")
-		if #vipTagged > 0 then
+		if next(vipGrads) ~= nil then
 			local cycle = now % 2.8
 			local offsetX = if cycle < 1.2 then (-0.85 + (cycle / 1.2) * 1.7) else -0.85
 			local vec = Vector2.new(offsetX, 0)
-			for _, inst in ipairs(vipTagged) do
-				if inst:IsA("UIGradient") then
+			for inst in pairs(vipGrads) do
+				if inst.Parent then
 					inst.Offset = vec
+				else
+					vipGrads[inst] = nil
 				end
 			end
 		end
 
-		local flipTagged = CollectionService:GetTagged("OwnerFlipbook")
-		if #flipTagged > 0 then
-			for _, inst in ipairs(flipTagged) do
-				if inst:IsA("ImageLabel") then
+		if next(flipLabels) ~= nil then
+			for inst in pairs(flipLabels) do
+				if inst.Parent then
 					local cols = math.max(1, tonumber(inst:GetAttribute("FlipCols")) or 4)
 					local total = math.max(1, tonumber(inst:GetAttribute("FlipFrames")) or 16)
 					local cell = math.max(16, tonumber(inst:GetAttribute("FlipCell")) or 256)
@@ -161,51 +202,55 @@ do
 					local col = idx % cols
 					local row = math.floor(idx / cols)
 					inst.ImageRectOffset = Vector2.new(col * cell, row * cell)
+				else
+					flipLabels[inst] = nil
 				end
 			end
 		end
 
-		local ownerGradTagged = CollectionService:GetTagged("OwnerImperialShimmer")
-		if #ownerGradTagged > 0 then
+		if next(ownerGrads) ~= nil then
 			local cycle = now % 2.0
 			local offsetX = -0.9 + (cycle / 2.0) * 1.8
 			local rot = 16 + math.sin(now * 2.4) * 7
 			local vec = Vector2.new(offsetX, 0)
-			for _, inst in ipairs(ownerGradTagged) do
-				if inst:IsA("UIGradient") then
+			for inst in pairs(ownerGrads) do
+				if inst.Parent then
 					inst.Offset = vec
 					inst.Rotation = rot
+				else
+					ownerGrads[inst] = nil
 				end
 			end
 		end
 
-		local pulseTagged = CollectionService:GetTagged("OwnerTitlePulse")
-		if #pulseTagged > 0 then
+		if next(pulseLabels) ~= nil then
 			local wave = 0.5 + 0.5 * math.sin(now * 4.2)
 			local tTrans = 0.34 + (1 - wave) * 0.30
 			local sTrans = 0.36 + (1 - wave) * 0.32
-			for _, inst in ipairs(pulseTagged) do
-				if inst:IsA("TextLabel") then
+			for inst, st in pairs(pulseLabels) do
+				if inst.Parent then
 					inst.TextTransparency = tTrans
-					local st = inst:FindFirstChildOfClass("UIStroke")
-					if st then
+					if st and st.Parent then
 						st.Transparency = sTrans
 					end
+				else
+					pulseLabels[inst] = nil
 				end
 			end
 		end
 
-		local rainbowVfxTagged = CollectionService:GetTagged("OwnerVfxRainbow")
-		if #rainbowVfxTagged > 0 then
+		if next(rainbowVfx) ~= nil then
 			local h1 = (now * 0.22) % 1
 			local h2 = (h1 + 0.16) % 1
 			local seq = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, Color3.fromHSV(h1, 0.90, 1)),
 				ColorSequenceKeypoint.new(1, Color3.fromHSV(h2, 0.90, 1)),
 			})
-			for _, inst in ipairs(rainbowVfxTagged) do
-				if inst:IsA("ParticleEmitter") or inst:IsA("Beam") then
-					inst.Color = seq
+			for inst in pairs(rainbowVfx) do
+				if inst.Parent then
+					(inst :: any).Color = seq
+				else
+					rainbowVfx[inst] = nil
 				end
 			end
 		end
@@ -6747,6 +6792,7 @@ do
 		indexTotalLbl = totLbl
 	end
 
+	local indexThumbBuildSeq = 0
 	renderIndexModal = function()
 		if not profile then return end
 		ensureIndexSkeletonBuilt()
@@ -6772,7 +6818,8 @@ do
 		headerClaimAllBtn.Text = string.format("CLAIM ALL (%d)", unclaimedRewards)
 		headerClaimAllBtn.BackgroundColor3 = if unclaimedRewards > 0 then Color3.fromRGB(84, 226, 56) else Color3.fromRGB(88, 96, 114)
 
-		-- In-place update of all pooled biome rows & 85 species tiles (only rebuild a ViewportFrame if its thumbSig changed!)
+		-- In-place update of all pooled biome rows & 85 species tiles; stagger 3D ViewportFrame builds (4/frame) to avoid 300-900ms UI freeze!
+		local pendingThumbJobs: { { tile: any, spec: any, mutShow: Types.AnimalMutation, isDisc: boolean } } = {}
 		for _, zRef in ipairs(indexZoneRefs) do
 			local pool = AnimalConfig.GetByBiome(zRef.biomeId)
 			local zUnlocked = 0
@@ -6801,9 +6848,12 @@ do
 					if tile.thumbSig ~= nextThumbSig then
 						tile.thumbSig = nextThumbSig
 						RarityEffects.ApplyThumbnailBackdrop(tile.cardFrame, spec.rarity, isDisc, mutShow)
-						setViewportThumbnail(tile.vpHolder, function()
-							return AnimalVisualBuilder.BuildViewportAnimalClone(spec.id, mutShow, not isDisc)
-						end)
+						table.insert(pendingThumbJobs, {
+							tile = tile,
+							spec = spec,
+							mutShow = mutShow,
+							isDisc = isDisc,
+						})
 					end
 				end
 			end
@@ -6812,6 +6862,24 @@ do
 			zRef.pLbl.Text = string.format("%d/%d", zUnlocked, zRef.poolCount)
 			local zClaimed = profile.zoneIndexBonusesClaimed[zRef.biomeId] == true
 			zRef.zRewBox.BackgroundColor3 = if zClaimed then Color3.fromRGB(78, 222, 52) else Color3.fromRGB(52, 162, 242)
+		end
+
+		if #pendingThumbJobs > 0 then
+			indexThumbBuildSeq += 1
+			local mySeq = indexThumbBuildSeq
+			task.spawn(function()
+				for i, job in ipairs(pendingThumbJobs) do
+					if mySeq ~= indexThumbBuildSeq then
+						return
+					end
+					setViewportThumbnail(job.tile.vpHolder, function()
+						return AnimalVisualBuilder.BuildViewportAnimalClone(job.spec.id, job.mutShow, not job.isDisc)
+					end)
+					if i % 4 == 0 then
+						task.wait()
+					end
+				end
+			end)
 		end
 
 		if indexTotalFill then
@@ -8177,6 +8245,20 @@ end
 
 do
 	local lastRebirthModalSig = ""
+	-- Lightweight Coins-only attribute listener (pairs with PlotService auto-collect without needing full ProfileSync payloads!)
+	localPlayer:GetAttributeChangedSignal("Coins"):Connect(function()
+		local c = tonumber(localPlayer:GetAttribute("Coins"))
+		if c ~= nil then
+			if profile then
+				profile.coins = c
+			end
+			cashValLbl.Text = "$" .. FormatUtil.Number(c)
+			if leftUI.refreshRebirthBadge then
+				leftUI.refreshRebirthBadge()
+			end
+		end
+	end)
+
 	Remotes.Get("ProfileSync").OnClientEvent:Connect(function(newProfile)
 		if type(newProfile) ~= "table" then return end
 		if profile and newProfile.speedStat > lastSpeedStat then
@@ -8770,11 +8852,12 @@ do
 
 	local lastInDanger = false
 	local dangerPulseAccum = 0
+	local biomePollAccum = 0
 
 	RunService.Heartbeat:Connect(function(dt: number)
 		checkAccum += dt
 		secAccum += dt
-		updateCrateAnnouncePosition()
+		biomePollAccum += dt
 
 		local carryingCrates = (tonumber(localPlayer:GetAttribute("TowedCrateCount")) or 0) > 0
 		if not carryingCrates then
@@ -8808,49 +8891,57 @@ do
 			end
 		end
 
-		-- Continuous Biome Entry & Exit Detection (runs every frame so leaving zone hides banner instantly)
 		local char = localPlayer.Character
 		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-		if not inDanger and root and root:IsA("BasePart") then
-			local z = root.Position.Z
-			-- Safe Zone check: If inside Safe Zone (Z <= 155), instantly hide the banner!
-			if z <= GameConfig.WORLD.SAFE_ZONE_Z_MAX + 5 then
-				biomeBanner.Visible = false
-				lastBiomeBannerId = nil
-			else
-				local foundBiome = nil
-				for _, b in ipairs(BiomeConfig) do
-					if z >= b.zStart and z <= b.zEnd then
-						foundBiome = b
-						break
-					end
-				end
-				if foundBiome then
-					if foundBiome.id ~= lastBiomeBannerId then
-						lastBiomeBannerId = foundBiome.id
-						biomeBannerExpiresAt = os.clock() + 3.0
-						local disp = BIOME_BANNER_DISPLAY[foundBiome.id] or { title = foundBiome.name, emoji = "⚠️" }
-						biomeTitleLbl.Text = string.format("%s %s", disp.title, disp.emoji)
-						biomeTitleLbl.TextColor3 = foundBiome.accentColor:Lerp(Color3.new(1, 1, 1), 0.55)
-						local curEffSpd = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat")) or (if profile then profile.speedStat else 0)
-						local zFactor = GameConfig.ComputeBiomeSpeedFactor(curEffSpd, foundBiome.recommendedSpeed)
-						local recColorHex = if curEffSpd >= foundBiome.recommendedSpeed then "#58F287" else "#FF7868"
-						local statusTag = if zFactor < 0.96
-							then string.format(" • <font color=\"#FF8A65\">Zone Drag -%d%%</font>", math.max(1, math.round((1 - zFactor) * 100)))
-							elseif zFactor > 1.02 then string.format(" • <font color=\"#58F287\">+%d%% Overdrive</font>", math.round((zFactor - 1) * 100))
-							else " • <font color=\"#58F287\">Full Speed</font>"
-						biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"%s\">%s Speed</font>%s", recColorHex, FormatUtil.Number(foundBiome.recommendedSpeed), statusTag)
-						biomeBanner.Visible = true
-					elseif os.clock() >= biomeBannerExpiresAt then
+
+		-- Throttled (~10 Hz) Biome Entry & Exit Detection + Announce Bar layout sync (avoids 60 Hz UI & loop polling)
+		if biomePollAccum >= 0.10 then
+			biomePollAccum = 0
+			updateCrateAnnouncePosition()
+			if not inDanger and root and root:IsA("BasePart") then
+				local z = root.Position.Z
+				if z <= GameConfig.WORLD.SAFE_ZONE_Z_MAX + 5 then
+					if biomeBanner.Visible then
 						biomeBanner.Visible = false
 					end
-				else
 					lastBiomeBannerId = nil
-					biomeBanner.Visible = false
+				else
+					local foundBiome = nil
+					for _, b in ipairs(BiomeConfig) do
+						if z >= b.zStart and z <= b.zEnd then
+							foundBiome = b
+							break
+						end
+					end
+					if foundBiome then
+						if foundBiome.id ~= lastBiomeBannerId then
+							lastBiomeBannerId = foundBiome.id
+							biomeBannerExpiresAt = os.clock() + 3.0
+							local disp = BIOME_BANNER_DISPLAY[foundBiome.id] or { title = foundBiome.name, emoji = "⚠️" }
+							biomeTitleLbl.Text = string.format("%s %s", disp.title, disp.emoji)
+							biomeTitleLbl.TextColor3 = foundBiome.accentColor:Lerp(Color3.new(1, 1, 1), 0.55)
+							local curEffSpd = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat")) or (if profile then profile.speedStat else 0)
+							local zFactor = GameConfig.ComputeBiomeSpeedFactor(curEffSpd, foundBiome.recommendedSpeed)
+							local recColorHex = if curEffSpd >= foundBiome.recommendedSpeed then "#58F287" else "#FF7868"
+							local statusTag = if zFactor < 0.96
+								then string.format(" • <font color=\"#FF8A65\">Zone Drag -%d%%</font>", math.max(1, math.round((1 - zFactor) * 100)))
+								elseif zFactor > 1.02 then string.format(" • <font color=\"#58F287\">+%d%% Overdrive</font>", math.round((zFactor - 1) * 100))
+								else " • <font color=\"#58F287\">Full Speed</font>"
+							biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"%s\">%s Speed</font>%s", recColorHex, FormatUtil.Number(foundBiome.recommendedSpeed), statusTag)
+							biomeBanner.Visible = true
+						elseif os.clock() >= biomeBannerExpiresAt and biomeBanner.Visible then
+							biomeBanner.Visible = false
+						end
+					else
+						lastBiomeBannerId = nil
+						if biomeBanner.Visible then
+							biomeBanner.Visible = false
+						end
+					end
 				end
+			elseif not inDanger and biomeBanner.Visible then
+				biomeBanner.Visible = false
 			end
-		elseif not inDanger then
-			biomeBanner.Visible = false
 		end
 
 		-- Fast Shop StandZone auto-open & auto-close (cached zone parts + StreamingEnabled safe!)

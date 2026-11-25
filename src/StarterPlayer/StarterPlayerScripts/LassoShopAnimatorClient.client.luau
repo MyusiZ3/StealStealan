@@ -246,6 +246,8 @@ end)
 
 local MAX_ANIMATE_DIST = 120
 local accum = 0
+local bulkParts: { BasePart } = {}
+local bulkCFs: { CFrame } = {}
 
 RunService.Heartbeat:Connect(function(dt: number)
 	if not cachedShop or not cachedShop.Parent then
@@ -268,6 +270,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	local now = os.clock()
+	table.clear(bulkParts)
+	table.clear(bulkCFs)
+	local bulkCount = 0
 
 	-- Warm lantern subtle flicker
 	for _, lan in ipairs(lanterns) do
@@ -277,13 +282,15 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 
-	-- Gentle breeze pendulum sway on front hanging paw banners
+	-- Gentle breeze pendulum sway on front hanging paw banners (batched via BulkMoveTo)
 	for _, ban in ipairs(banners) do
 		local ang = math.sin(now * 1.75 + ban.phase) * math.rad(1.8)
 		local swungCF = ban.pivotCF * CFrame.Angles(ang, 0, math.sin(now * 1.05) * math.rad(0.6))
 		for _, bp in ipairs(ban.parts) do
 			if bp.part.Parent then
-				bp.part.CFrame = swungCF * bp.relCF
+				bulkCount += 1
+				bulkParts[bulkCount] = bp.part
+				bulkCFs[bulkCount] = swungCF * bp.relCF
 			end
 		end
 	end
@@ -293,7 +300,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local spinCF = wm.hubCF * CFrame.Angles(0, 0, now * 0.55)
 		for _, wp in ipairs(wm.parts) do
 			if wp.part.Parent then
-				wp.part.CFrame = spinCF * wp.relCF
+				bulkCount += 1
+				bulkParts[bulkCount] = wp.part
+				bulkCFs[bulkCount] = spinCF * wp.relCF
 			end
 		end
 	end
@@ -303,7 +312,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 		if pu.part.Parent then
 			local bobY = math.sin(now * 2.5 + pu.phase) * 0.055
 			local rot = pu.baseCF - pu.baseCF.Position
-			pu.part.CFrame = CFrame.new(pu.basePos + Vector3.new(0, bobY, 0)) * rot
+			bulkCount += 1
+			bulkParts[bulkCount] = pu.part
+			bulkCFs[bulkCount] = CFrame.new(pu.basePos + Vector3.new(0, bobY, 0)) * rot
 		end
+	end
+
+	if bulkCount > 0 then
+		Workspace:BulkMoveTo(bulkParts, bulkCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)

@@ -49,6 +49,8 @@ type WorldCrate = {
 	pullers: { [number]: number }, -- userId -> lastTapBoostTime
 	pullStartedAt: number?,
 	hadPeakProgress: boolean?,
+	lastSyncAt: number?,
+	lastSentProgress: number?,
 	isExtracted: boolean,
 	extractedAt: number?,
 	isTaken: boolean,
@@ -1405,6 +1407,8 @@ function LassoRescueSystem.Init()
 						crate.progress = 0
 						crate.pullStartedAt = nil
 						crate.hadPeakProgress = false
+						crate.lastSyncAt = nil
+						crate.lastSentProgress = nil
 						crate.model:PivotTo(CFrame.new(crate.spawnPos))
 						for _, p in ipairs(validPullers) do
 							playerPullingCrateId[p.UserId] = nil
@@ -1422,21 +1426,32 @@ function LassoRescueSystem.Init()
 						end
 						table.clear(crate.pullers)
 					else
-						local liftY = crate.progress * 2.4
-						crate.model:PivotTo(CFrame.new(crate.spawnPos + Vector3.new(0, liftY, 0)))
+						-- Throttle server PivotTo & PullProgressSync replication to ~20 Hz (or immediate on >=2.5% jump / completion)
+						local lastSync = crate.lastSyncAt or 0
+						local lastSent = crate.lastSentProgress or -1
+						local progDelta = math.abs(crate.progress - lastSent)
+						if crate.progress >= 1 or (nowClk - lastSync) >= 0.05 or progDelta >= 0.025 then
+							crate.lastSyncAt = nowClk
+							crate.lastSentProgress = crate.progress
+							local liftY = crate.progress * 2.4
+							crate.model:PivotTo(CFrame.new(crate.spawnPos + Vector3.new(0, liftY, 0)))
 
-						for _, p in ipairs(validPullers) do
-							Remotes.Get("PullProgressSync"):FireClient(p, {
-								active = true,
-								crateId = crate.id,
-								progress = crate.progress,
-								rarity = crate.rarity,
-								tooWeak = isTooWeak,
-								cratePos = (crate.model.PrimaryPart :: BasePart).Position,
-							})
+							local cratePos = (crate.model.PrimaryPart :: BasePart).Position
+							for _, p in ipairs(validPullers) do
+								Remotes.Get("PullProgressSync"):FireClient(p, {
+									active = true,
+									crateId = crate.id,
+									progress = crate.progress,
+									rarity = crate.rarity,
+									tooWeak = isTooWeak,
+									cratePos = cratePos,
+								})
+							end
 						end
 
 						if crate.progress >= 1 then
+							crate.lastSyncAt = nil
+							crate.lastSentProgress = nil
 							LassoRescueSystem.CompletePull(crate)
 						end
 					end

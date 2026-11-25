@@ -442,9 +442,11 @@ function PoacherAISystem.Init()
 	RunService.Heartbeat:Connect(function(dt: number)
 		local now = os.clock()
 		local speedMult = AdminService.GetPoacherSpeedMultiplier()
+		local allPlayers = Players:GetPlayers()
+		local anyActiveAggro = false
 
 		-- Clear aggro immediately once a fleeing player makes it back inside the Safe Zone OR is no longer carrying crates
-		for _, p in ipairs(Players:GetPlayers()) do
+		for _, p in ipairs(allPlayers) do
 			local map = playerBiomeAggro[p.UserId]
 			if map and next(map) ~= nil then
 				local pChar = p.Character
@@ -453,6 +455,8 @@ function PoacherAISystem.Init()
 				local towedCount = tonumber(p:GetAttribute("TowedCrateCount")) or 0
 				if inSafe or towedCount <= 0 then
 					PoacherAISystem.ClearBiomeAggro(p, nil)
+				else
+					anyActiveAggro = true
 				end
 			end
 		end
@@ -463,20 +467,22 @@ function PoacherAISystem.Init()
 			local chasingPlayer: Player? = nil
 			local bestDistSq = math.huge
 
-			-- Find closest thief (ONLY players actively towing crates from THIS enemy's aggroed biome outside Safe Zone)
-			for _, candidate in ipairs(Players:GetPlayers()) do
-				if not AdminService.HasGodMode(candidate) then
-					local towedCount = tonumber(candidate:GetAttribute("TowedCrateCount")) or 0
-					if towedCount > 0 and hasAggroInBiome(candidate.UserId, ag.biomeId) then
-						local cChar = candidate.Character
-						local cHum = if cChar then cChar:FindFirstChildOfClass("Humanoid") else nil
-						local cRoot = if cChar then cChar:FindFirstChild("HumanoidRootPart") else nil
-						if cHum and cHum.Health > 0 and cRoot and cRoot:IsA("BasePart") and cRoot.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 2 then
-							local d = (cRoot.Position - currPos)
-							local distSq = d.X * d.X + d.Z * d.Z
-							if distSq < bestDistSq then
-								bestDistSq = distSq
-								chasingPlayer = candidate
+			-- Find closest thief (ONLY when at least one player in server actually has active biome aggro)
+			if anyActiveAggro then
+				for _, candidate in ipairs(allPlayers) do
+					if not AdminService.HasGodMode(candidate) then
+						local towedCount = tonumber(candidate:GetAttribute("TowedCrateCount")) or 0
+						if towedCount > 0 and hasAggroInBiome(candidate.UserId, ag.biomeId) then
+							local cChar = candidate.Character
+							local cHum = if cChar then cChar:FindFirstChildOfClass("Humanoid") else nil
+							local cRoot = if cChar then cChar:FindFirstChild("HumanoidRootPart") else nil
+							if cHum and cHum.Health > 0 and cRoot and cRoot:IsA("BasePart") and cRoot.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 2 then
+								local d = (cRoot.Position - currPos)
+								local distSq = d.X * d.X + d.Z * d.Z
+								if distSq < bestDistSq then
+									bestDistSq = distSq
+									chasingPlayer = candidate
+								end
 							end
 						end
 					end
@@ -563,24 +569,26 @@ function PoacherAISystem.Init()
 				ag.model:SetAttribute("GuardMoveSpeed", quantSpeed)
 			end
 
-			-- Direct contact & close-range tackle check (ONLY targets players towing crates AND aggroed in this enemy's biome)
-			for _, player in ipairs(Players:GetPlayers()) do
-				if not AdminService.HasGodMode(player) then
-					local towedCount = tonumber(player:GetAttribute("TowedCrateCount")) or 0
-					if towedCount > 0 and hasAggroInBiome(player.UserId, ag.biomeId) then
-						local char = player.Character
-						local pRoot = if char then char:FindFirstChild("HumanoidRootPart") else nil
-						if pRoot and pRoot:IsA("BasePart") and pRoot.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 2 then
-							local dy = math.abs(pRoot.Position.Y - ag.hitbox.Position.Y)
-							local maxDy = ag.hitbox.Size.Y * 0.5 + 2.5
-							if dy <= maxDy then
-								local localHit = ag.hitbox.CFrame:PointToObjectSpace(pRoot.Position)
-								local inBox = math.abs(localHit.X) <= (ag.hitbox.Size.X * 0.5)
-									and math.abs(localHit.Z) <= (ag.hitbox.Size.Z * 0.5)
-									and math.abs(localHit.Y) <= (ag.hitbox.Size.Y * 0.5 + 0.5)
-								local xzDist = Vector2.new(pRoot.Position.X - ag.root.Position.X, pRoot.Position.Z - ag.root.Position.Z).Magnitude
-								if inBox or xzDist <= ag.catchRadius then
-									tryCatchPlayer(ag, player, now)
+			-- Direct contact & close-range tackle check (ONLY when server has active aggro!)
+			if anyActiveAggro then
+				for _, player in ipairs(allPlayers) do
+					if not AdminService.HasGodMode(player) then
+						local towedCount = tonumber(player:GetAttribute("TowedCrateCount")) or 0
+						if towedCount > 0 and hasAggroInBiome(player.UserId, ag.biomeId) then
+							local char = player.Character
+							local pRoot = if char then char:FindFirstChild("HumanoidRootPart") else nil
+							if pRoot and pRoot:IsA("BasePart") and pRoot.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 2 then
+								local dy = math.abs(pRoot.Position.Y - ag.hitbox.Position.Y)
+								local maxDy = ag.hitbox.Size.Y * 0.5 + 2.5
+								if dy <= maxDy then
+									local localHit = ag.hitbox.CFrame:PointToObjectSpace(pRoot.Position)
+									local inBox = math.abs(localHit.X) <= (ag.hitbox.Size.X * 0.5)
+										and math.abs(localHit.Z) <= (ag.hitbox.Size.Z * 0.5)
+										and math.abs(localHit.Y) <= (ag.hitbox.Size.Y * 0.5 + 0.5)
+									local xzDist = Vector2.new(pRoot.Position.X - ag.root.Position.X, pRoot.Position.Z - ag.root.Position.Z).Magnitude
+									if inBox or xzDist <= ag.catchRadius then
+										tryCatchPlayer(ag, player, now)
+									end
 								end
 							end
 						end

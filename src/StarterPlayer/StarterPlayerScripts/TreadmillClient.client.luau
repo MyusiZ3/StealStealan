@@ -689,7 +689,7 @@ type BeltRigCache = {
 	rings: { { centerY: number, centerZ: number, radius: number, tiltRad: number, spinSpeed: number, parts: { { part: BasePart, baseAngle: number } } } },
 	bobs: { { part: BasePart, baseLocalPos: Vector3, phase: number, isFragment: boolean } },
 	portal: { centerY: number, centerZ: number, core: BasePart?, rimParts: { { part: BasePart, baseAngle: number, radius: number } } }?,
-	primordialCore: { part: BasePart, baseSize: Vector3 }?,
+	primordialCore: { part: BasePart, mesh: SpecialMesh, baseScale: Vector3 }?,
 	chains: { { part: BasePart, baseLocalPos: Vector3, linkIdx: number, side: number } },
 	signature: string,
 }
@@ -779,7 +779,18 @@ local function registerPlotTreadmillRig(tm: Model)
 				end
 				portal = { centerY = cY, centerZ = cZ, core = corePart, rimParts = rimParts }
 			elseif child:IsA("BasePart") and child.Name == "PrimordialCore" then
-				primordialCore = { part = child, baseSize = child.Size }
+				local coreMesh = child:FindFirstChildOfClass("SpecialMesh")
+				if not coreMesh then
+					coreMesh = Instance.new("SpecialMesh")
+					local partShape = if child:IsA("Part") then child.Shape else Enum.PartType.Block
+					coreMesh.MeshType = if partShape == Enum.PartType.Ball
+						then Enum.MeshType.Sphere
+						elseif partShape == Enum.PartType.Cylinder then Enum.MeshType.Cylinder
+						else Enum.MeshType.Brick
+					coreMesh.Scale = Vector3.one
+					coreMesh.Parent = child
+				end
+				primordialCore = { part = child, mesh = coreMesh, baseScale = coreMesh.Scale }
 			elseif child:IsA("Model") and string.find(child.Name, "PrimordialChain") then
 				local side = tonumber(child:GetAttribute("BaseSide")) or 1
 				for _, p in ipairs(child:GetChildren()) do
@@ -945,9 +956,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 						bulkCFs[bulkCount] = centerCF * CFrame.Angles(0, 0, -animElapsed * 1.5)
 					end
 				end
-				if rig.primordialCore and rig.primordialCore.part.Parent then
+				if rig.primordialCore and rig.primordialCore.part.Parent and rig.primordialCore.mesh.Parent then
 					local pulse = 1.0 + math.sin(animElapsed * 4.5) * 0.16
-					rig.primordialCore.part.Size = rig.primordialCore.baseSize * pulse
+					rig.primordialCore.mesh.Scale = rig.primordialCore.baseScale * pulse
 				end
 				for _, link in ipairs(rig.chains) do
 					if link.part.Parent then

@@ -282,6 +282,8 @@ end)
 local HUB_CENTER_POS = Vector3.new(0, 6, 40)
 local MAX_DIST = 210
 local accum = 0
+local bulkParts: { BasePart } = {}
+local bulkCFs: { CFrame } = {}
 
 RunService.Heartbeat:Connect(function(dt: number)
 	if not cachedHub or not cachedHub.Parent then
@@ -304,13 +306,18 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	local now = os.clock()
+	table.clear(bulkParts)
+	table.clear(bulkCFs)
+	local bulkCount = 0
 
 	if pawCrystalGroup then
 		local bobY = math.sin(now * 1.85) * 0.42
 		local targetCF = pawCrystalGroup.pivotCF * CFrame.new(0, bobY, 0)
 		for _, rp in ipairs(pawCrystalGroup.parts) do
 			if rp.part.Parent then
-				rp.part.CFrame = targetCF * rp.relCF
+				bulkCount += 1
+				bulkParts[bulkCount] = rp.part
+				bulkCFs[bulkCount] = targetCF * rp.relCF
 			end
 		end
 	end
@@ -319,7 +326,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local spinCF = goldenRingGroup.pivotCF * CFrame.Angles(0, now * 0.48, 0)
 		for _, rp in ipairs(goldenRingGroup.parts) do
 			if rp.part.Parent then
-				rp.part.CFrame = spinCF * rp.relCF
+				bulkCount += 1
+				bulkParts[bulkCount] = rp.part
+				bulkCFs[bulkCount] = spinCF * rp.relCF
 			end
 		end
 	end
@@ -329,7 +338,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 			local theta = sh.angle + now * 0.34
 			local oy = sh.baseY + math.sin(now * 2.1 + sh.angle) * 0.38
 			local pos = Vector3.new(sh.centerPos.X + math.sin(theta) * sh.radius, oy, sh.centerPos.Z + math.cos(theta) * sh.radius)
-			sh.part.CFrame = CFrame.lookAt(pos, Vector3.new(sh.centerPos.X, pos.Y, sh.centerPos.Z)) * CFrame.Angles(sh.tiltRad, now * 0.65 + sh.angle, 0)
+			bulkCount += 1
+			bulkParts[bulkCount] = sh.part
+			bulkCFs[bulkCount] = CFrame.lookAt(pos, Vector3.new(sh.centerPos.X, pos.Y, sh.centerPos.Z)) * CFrame.Angles(sh.tiltRad, now * 0.65 + sh.angle, 0)
 		end
 	end
 
@@ -349,8 +360,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local swungCF = ban.pivotCF * CFrame.Angles(swing, 0, math.sin(now * 1.05 + ban.phase) * (ban.maxAngleRad * 0.32))
 		for _, bp in ipairs(ban.parts) do
 			if bp.part.Parent then
-				bp.part.CFrame = swungCF * bp.relCF
+				bulkCount += 1
+				bulkParts[bulkCount] = bp.part
+				bulkCFs[bulkCount] = swungCF * bp.relCF
 			end
 		end
+	end
+
+	if bulkCount > 0 then
+		Workspace:BulkMoveTo(bulkParts, bulkCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)

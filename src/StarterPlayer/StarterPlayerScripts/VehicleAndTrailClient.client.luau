@@ -62,6 +62,8 @@ type RemoteVehicleState = {
 	model: Model,
 	botRel: number,
 	isPrimordial: boolean,
+	rayAccum: number,
+	cachedGroundY: number?,
 }
 local remoteVehicleStates: { [Player]: RemoteVehicleState } = {}
 local lastLocalBoostPress = 0
@@ -425,7 +427,7 @@ local function applyAllTrackedPlayerTrails()
 end
 
 local function isPrimordialVehicleDef(def: Types.VehicleDefinition): boolean
-	return def.id == "PrimordialVoidDragon" or def.modelStyle == "PrimordialVoidDragon"
+	return def.id == "PrimordialVoidDragon" or def.modelStyle == "PrimordialVoidDragon" or def.modelStyle == "DivineSeraph"
 end
 
 local function clearRemoteVehicle(p: Player, playDespawn: boolean?)
@@ -490,6 +492,8 @@ local function syncRemoteVehicle(p: Player)
 		model = m,
 		botRel = botRel,
 		isPrimordial = isPrim,
+		rayAccum = 1,
+		cachedGroundY = nil,
 	}
 end
 
@@ -846,7 +850,7 @@ local function buildVehicleVisual(): Model
 		forViewport = false,
 		lowVFX = lowVFXEnabled,
 	})
-	m.Name = if isPrim then "PrimordialVoidDragon" else "ActiveRangerVehicle"
+	m.Name = if isPrim then def.id else "ActiveRangerVehicle"
 	activeVehicleIsPrimordial = isPrim
 	vehicleBotRel = if isPrim then 0 else AnimalVisualBuilder.GetModelVerticalBounds(m)
 	m.Parent = Workspace
@@ -1251,6 +1255,22 @@ local groundRayParams = RaycastParams.new()
 groundRayParams.FilterType = Enum.RaycastFilterType.Exclude
 groundRayParams.IgnoreWater = true
 local rayIgnoreList: { Instance } = {}
+local lastFilterChar: Model? = nil
+local lastFilterVeh: Model? = nil
+local lastFilterMount: Model? = nil
+local lastFilterTowCount = -1
+local lastFilterRemoteCount = -1
+
+local remoteRayParams = RaycastParams.new()
+remoteRayParams.FilterType = Enum.RaycastFilterType.Exclude
+remoteRayParams.IgnoreWater = true
+local remoteRayList: { Instance } = {}
+
+local POSE_CARRY_RSH = CFrame.Angles(math.rad(165), 0, math.rad(-12))
+local POSE_CARRY_LSH = CFrame.Angles(math.rad(165), 0, math.rad(12))
+local POSE_CARRY_ELB = CFrame.Angles(math.rad(20), 0, 0)
+local POSE_HOLD_RSH = CFrame.Angles(math.rad(72), 0, math.rad(-6))
+local POSE_HOLD_RELB = CFrame.Angles(math.rad(22), 0, 0)
 
 local cachedJointChar: Model? = nil
 local cachedRSh: any = nil
@@ -1282,15 +1302,34 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if not char or not root or not root:IsA("BasePart") then return end
 
 	local function resolveGroundAndLook(sampleWheelSpan: number?): (number, Vector3)
-		table.clear(rayIgnoreList)
-		table.insert(rayIgnoreList, char)
-		if activeVehicleModel then table.insert(rayIgnoreList, activeVehicleModel) end
-		if activeMountModel then table.insert(rayIgnoreList, activeMountModel) end
-		for _, cm in ipairs(towedCrateVisuals) do table.insert(rayIgnoreList, cm) end
+		local remoteCount = 0
 		for _, rv in pairs(remoteVehicleStates) do
-			if rv.model.Parent then table.insert(rayIgnoreList, rv.model) end
+			if rv.model.Parent then
+				remoteCount += 1
+			end
 		end
-		groundRayParams.FilterDescendantsInstances = rayIgnoreList
+		if
+			char ~= lastFilterChar
+			or activeVehicleModel ~= lastFilterVeh
+			or activeMountModel ~= lastFilterMount
+			or #towedCrateVisuals ~= lastFilterTowCount
+			or remoteCount ~= lastFilterRemoteCount
+		then
+			lastFilterChar = char
+			lastFilterVeh = activeVehicleModel
+			lastFilterMount = activeMountModel
+			lastFilterTowCount = #towedCrateVisuals
+			lastFilterRemoteCount = remoteCount
+			table.clear(rayIgnoreList)
+			table.insert(rayIgnoreList, char)
+			if activeVehicleModel then table.insert(rayIgnoreList, activeVehicleModel) end
+			if activeMountModel then table.insert(rayIgnoreList, activeMountModel) end
+			for _, cm in ipairs(towedCrateVisuals) do table.insert(rayIgnoreList, cm) end
+			for _, rv in pairs(remoteVehicleStates) do
+				if rv.model.Parent then table.insert(rayIgnoreList, rv.model) end
+			end
+			groundRayParams.FilterDescendantsInstances = rayIgnoreList
+		end
 
 		local flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 		if flatLook.Magnitude < 0.05 then
@@ -1414,13 +1453,21 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local rHip = if rHum and rHum.HipHeight > 0.2 then rHum.HipHeight else 2.2
 		local rGroundY = rRoot.Position.Y - (rHip + rRoot.Size.Y * 0.5 + r6Leg)
 		if (rRoot.Position - activeCamPos).Magnitude <= 120 then
-			table.clear(rayIgnoreList)
-			table.insert(rayIgnoreList, rChar)
-			table.insert(rayIgnoreList, rv.model)
-			groundRayParams.FilterDescendantsInstances = rayIgnoreList
-			local rRes = Workspace:Raycast(rRoot.Position + Vector3.new(0, 2.0, 0), Vector3.new(0, -16, 0), groundRayParams)
-			if rRes and rRes.Instance.CanCollide then
-				rGroundY = math.max(rRes.Position.Y, rGroundY)
+			rv.rayAccum += dt
+			if rv.rayAccum >= 0.065 or rv.cachedGroundY == nil then
+				rv.rayAccum = 0
+				remoteRayList[1] = rChar
+				remoteRayList[2] = rv.model
+				remoteRayParams.FilterDescendantsInstances = remoteRayList
+				local rRes = Workspace:Raycast(rRoot.Position + Vector3.new(0, 2.0, 0), Vector3.new(0, -16, 0), remoteRayParams)
+				if rRes and rRes.Instance.CanCollide then
+					rv.cachedGroundY = rRes.Position.Y
+				else
+					rv.cachedGroundY = nil
+				end
+			end
+			if rv.cachedGroundY ~= nil then
+				rGroundY = math.max(rv.cachedGroundY, rGroundY)
 			end
 		end
 		local rBasePos = Vector3.new(rRoot.Position.X, rGroundY - rv.botRel, rRoot.Position.Z)
@@ -1548,12 +1595,12 @@ RunService.Stepped:Connect(function()
 		if rElb then rElb.Transform = CFrame.Angles(math.rad(35) - tug * 0.5, 0, 0) end
 		if lElb then lElb.Transform = CFrame.Angles(math.rad(35) + tug * 0.5, 0, 0) end
 	elseif carryingOverhead then
-		if rSh then rSh.Transform = CFrame.Angles(math.rad(165), 0, math.rad(-12)) end
-		if lSh then lSh.Transform = CFrame.Angles(math.rad(165), 0, math.rad(12)) end
-		if rElb then rElb.Transform = CFrame.Angles(math.rad(20), 0, 0) end
-		if lElb then lElb.Transform = CFrame.Angles(math.rad(20), 0, 0) end
+		if rSh then rSh.Transform = POSE_CARRY_RSH end
+		if lSh then lSh.Transform = POSE_CARRY_LSH end
+		if rElb then rElb.Transform = POSE_CARRY_ELB end
+		if lElb then lElb.Transform = POSE_CARRY_ELB end
 	elseif activeHeldModel then
-		if rSh then rSh.Transform = CFrame.Angles(math.rad(72), 0, math.rad(-6)) end
-		if rElb then rElb.Transform = CFrame.Angles(math.rad(22), 0, 0) end
+		if rSh then rSh.Transform = POSE_HOLD_RSH end
+		if rElb then rElb.Transform = POSE_HOLD_RELB end
 	end
 end)

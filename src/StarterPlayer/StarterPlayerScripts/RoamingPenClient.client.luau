@@ -40,6 +40,7 @@ type RoamingEntity = {
 	isScrambled: boolean,
 	orbitParts: { { part: BasePart, radius: number, phase: number, y: number } },
 	vfxInstances: { Instance },
+	highlight: Highlight?,
 	vfxCulled: boolean,
 	rigAccum: number,
 	pos: Vector3,
@@ -350,6 +351,7 @@ local function rebuildEntities(forceReset: boolean?)
 
 								local entOrbits: { { part: BasePart, radius: number, phase: number, y: number } } = {}
 								local entVfx: { Instance } = {}
+								local entHighlight: Highlight? = nil
 								local hasExtraAnchored = false
 								for _, d in ipairs(model:GetDescendants()) do
 									if d:IsA("BasePart") then
@@ -366,8 +368,12 @@ local function rebuildEntities(forceReset: boolean?)
 										elseif d ~= root and d.Anchored then
 											hasExtraAnchored = true
 										end
+									elseif d:IsA("Highlight") then
+										-- Managed separately under a strict global GPU Highlight cap (<= 12 nearest pets)
+										d.Enabled = false
+										entHighlight = d
 									elseif
-										(d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Highlight") or d:IsA("PointLight"))
+										(d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("PointLight"))
 										and (d :: any).Enabled == true
 									then
 										table.insert(entVfx, d)
@@ -390,6 +396,7 @@ local function rebuildEntities(forceReset: boolean?)
 									isScrambled = (animal.mutation == "Scrambled"),
 									orbitParts = entOrbits,
 									vfxInstances = entVfx,
+									highlight = entHighlight,
 									vfxCulled = false,
 									rigAccum = 0,
 									pos = startLocal,
@@ -1259,6 +1266,8 @@ local timerAccum = 0
 local farPetAccum = 0
 
 local crateAnimAccum = 0
+local hlBudgetAccum = 0
+local hlCandidates: { { hl: Highlight, distSq: number } } = {}
 local petBulkParts: { BasePart } = {}
 local petBulkCFs: { CFrame } = {}
 RunService.Stepped:Connect(function(_, dt: number)
@@ -1266,6 +1275,7 @@ RunService.Stepped:Connect(function(_, dt: number)
 	timerAccum += dt
 	farPetAccum += dt
 	crateAnimAccum += dt
+	hlBudgetAccum += dt
 	local refreshTimers = timerAccum >= 0.35
 	if refreshTimers then
 		timerAccum = 0
@@ -1277,6 +1287,10 @@ RunService.Stepped:Connect(function(_, dt: number)
 	local stepPenCrateAnim = crateAnimAccum >= (1 / 20)
 	if stepPenCrateAnim then
 		crateAnimAccum = 0
+	end
+	local stepHighlightBudget = hlBudgetAccum >= 0.25
+	if stepHighlightBudget then
+		hlBudgetAccum = 0
 	end
 	local cam = Workspace.CurrentCamera
 	local camPos = if cam then cam.CFrame.Position else Vector3.zero
@@ -1387,6 +1401,38 @@ RunService.Stepped:Connect(function(_, dt: number)
 	local isLowQ = (curQuality == "Low") or (currentSettings.lowVFX == true)
 	local petCullDist = if isLowQ then 135 elseif curQuality == "Medium" then 185 else 220
 	local petFarDist = if isLowQ then 65 elseif curQuality == "Medium" then 95 else 110
+
+	-- Strict GPU Highlight Budget (4 Hz): keep at most 8-12 nearest mutated pet Highlights within 55 studs
+	-- so a 6-plot Hub never exceeds Roblox's 31-Highlight cap or triggers outline GPU pass spikes!
+	if stepHighlightBudget then
+		local maxHl = if isLowQ then 0 elseif curQuality == "Medium" then 8 else 12
+		local maxDistSq = 55 * 55
+		table.clear(hlCandidates)
+		for _, ent in ipairs(activeEntities) do
+			local hl = ent.highlight
+			if hl and hl.Parent then
+				if maxHl == 0 or not ent.root.Parent then
+					hl.Enabled = false
+				else
+					local d = ent.root.Position - camPos
+					local dSq = d.X * d.X + d.Y * d.Y + d.Z * d.Z
+					if dSq <= maxDistSq then
+						table.insert(hlCandidates, { hl = hl, distSq = dSq })
+					else
+						hl.Enabled = false
+					end
+				end
+			end
+		end
+		if #hlCandidates > maxHl then
+			table.sort(hlCandidates, function(a, b)
+				return a.distSq < b.distSq
+			end)
+		end
+		for idx, item in ipairs(hlCandidates) do
+			item.hl.Enabled = (idx <= maxHl)
+		end
+	end
 
 	-- Distance-culled Rainbow hue cycle (only near Sanctuary Hub at 20 Hz; never wastes CPU in biomes!)
 	if #rainbowParts > 0 and stepFarPets and camPos.Z < 220 then

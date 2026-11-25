@@ -41,6 +41,7 @@ type DropletEntry = {
 
 type RippleEntry = {
 	part: BasePart,
+	mesh: SpecialMesh,
 	baseCF: CFrame,
 	baseSX: number,
 	baseSY: number,
@@ -163,8 +164,20 @@ local function rebuildEntryCaches(state: IslandAnimState)
 				elseif animKind == "RippleRing" then
 					local bcf = desc:GetAttribute("BaseLocalCF")
 					if typeof(bcf) == "CFrame" then
+						local rMesh = desc:FindFirstChildOfClass("SpecialMesh")
+						if not rMesh then
+							rMesh = Instance.new("SpecialMesh")
+							local pShape = if desc:IsA("Part") then desc.Shape else Enum.PartType.Block
+							rMesh.MeshType = if pShape == Enum.PartType.Cylinder
+								then Enum.MeshType.Cylinder
+								elseif pShape == Enum.PartType.Ball then Enum.MeshType.Sphere
+								else Enum.MeshType.Brick
+							rMesh.Scale = Vector3.one
+							rMesh.Parent = desc
+						end
 						table.insert(state.ripples, {
 							part = desc,
+							mesh = rMesh,
 							baseCF = bcf,
 							baseSX = tonumber(desc:GetAttribute("BaseSizeX")) or desc.Size.X,
 							baseSY = tonumber(desc:GetAttribute("BaseSizeY")) or desc.Size.Y,
@@ -491,16 +504,16 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 		end
 
-		-- 3. Bottom Water Splash Ripples (avoid cluster-rebuilding Size writes when far or on Low mode!)
+		-- 3. Bottom Water Splash Ripples (uses SpecialMesh.Scale so anchored part.Size never triggers render-cluster rebuilds!)
 		if not isLowMode and dist <= RIPPLE_SIZE_MAX_DIST then
 			for _, rp in ipairs(state.ripples) do
-				if rp.part.Parent then
+				if rp.part.Parent and rp.mesh.Parent then
 					local p = (now * rp.speed + rp.phase) % 1
 					local scaleMul = 0.55 + p * 1.25
-					local nextSX = rp.baseSX * scaleMul
-					local nextSZ = rp.baseSZ * scaleMul
-					if math.abs(rp.part.Size.X - nextSX) >= 0.08 then
-						rp.part.Size = Vector3.new(nextSX, rp.baseSY, nextSZ)
+					local nextScaleX = (rp.baseSX * scaleMul) / math.max(0.05, rp.part.Size.X)
+					local nextScaleZ = (rp.baseSZ * scaleMul) / math.max(0.05, rp.part.Size.Z)
+					if math.abs(rp.mesh.Scale.X - nextScaleX) >= 0.03 then
+						rp.mesh.Scale = Vector3.new(nextScaleX, 1, nextScaleZ)
 					end
 					local baseRot = rp.baseCF - rp.baseCF.Position
 					bulkCount += 1

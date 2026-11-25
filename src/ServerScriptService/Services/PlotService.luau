@@ -1247,7 +1247,8 @@ function PlotService.Init()
 				local profile = DataService.GetProfile(player)
 				if profile then
 					local perSec = PlotService.ComputePlayerIncomePerSec(player, profile)
-					local coinsOrCratesChanged = false
+					local coinsOnlyChanged = false
+					local cratesChanged = false
 					local boardChanged = false
 
 					local ownsAutoPass = PassManager.OwnsPass(player, "AutoUnboxCollect")
@@ -1258,7 +1259,7 @@ function PlotService.Init()
 						local gain = perSec * GameConfig.ECONOMY.INCOME_TICK_SECONDS
 						if autoCollectOn then
 							profile.coins += math.floor(gain)
-							coinsOrCratesChanged = true
+							coinsOnlyChanged = true
 						else
 							profile.unclaimedPenCoins += gain
 							boardChanged = true
@@ -1271,7 +1272,7 @@ function PlotService.Init()
 						for uid, crate in pairs(profile.pendingCrates) do
 							if now >= crate.unlockAt then
 								PlotService.OpenCrate(player, uid)
-								coinsOrCratesChanged = true
+								cratesChanged = true
 								boardChanged = true
 							end
 						end
@@ -1280,8 +1281,11 @@ function PlotService.Init()
 					if boardChanged then
 						PlotService.RefreshPlotBoardVisuals(player)
 					end
-					if coinsOrCratesChanged then
+					if cratesChanged then
 						DataService.SyncProfile(player, true)
+					elseif coinsOnlyChanged then
+						-- Lightweight attribute update avoids sending the full profile table over the network every income tick
+						player:SetAttribute("Coins", profile.coins)
 					end
 				end
 			end

@@ -1334,11 +1334,27 @@ function CinematicVFX.BindWildCrateAuras(isLowVFXFn: () -> boolean)
 		end)
 	end)
 
-	RunService.Heartbeat:Connect(function()
+	local auraAccum = 0
+	local shardBulkParts: { BasePart } = {}
+	local shardBulkCFs: { CFrame } = {}
+	RunService.Heartbeat:Connect(function(dt: number)
+		if #wildAuras == 0 then
+			return
+		end
+		auraAccum += dt
+		if auraAccum < (1 / 24) then
+			return
+		end
+		auraAccum = 0
+
 		local lowVFX = isLowVFXFn()
 		local cam = Workspace.CurrentCamera
 		local camPos = if cam then cam.CFrame.Position else nil
 		local now = os.clock()
+
+		table.clear(shardBulkParts)
+		table.clear(shardBulkCFs)
+		local bulkCount = 0
 
 		for i = #wildAuras, 1, -1 do
 			local entry = wildAuras[i]
@@ -1356,13 +1372,23 @@ function CinematicVFX.BindWildCrateAuras(isLowVFXFn: () -> boolean)
 				local sc = tonumber(entry.crate:GetAttribute("SizeScale")) or 1.6
 				local basePos = Vector3.new(entry.anchor.Position.X, math.max(0.2, entry.anchor.Position.Y - 1.45 * sc), entry.anchor.Position.Z)
 				local r = math.clamp(2.2 * sc, 2.6, 5.2)
+				local shardCount = #entry.shards
+				local rotSpeed = if entry.isApex then 1.8 else 1.2
 				for j, sh in ipairs(entry.shards) do
-					local ang = (j / #entry.shards) * math.pi * 2 + now * (if entry.isApex then 1.8 else 1.2)
-					local bob = math.sin(now * 2.4 + j) * 0.45
-					sh.CFrame = CFrame.new(basePos + Vector3.new(math.cos(ang) * r, 1.5 * sc + bob, math.sin(ang) * r))
-						* CFrame.Angles(math.rad(22), -ang, math.rad(14))
+					if sh.Parent then
+						local ang = (j / shardCount) * math.pi * 2 + now * rotSpeed
+						local bob = math.sin(now * 2.4 + j) * 0.45
+						bulkCount += 1
+						shardBulkParts[bulkCount] = sh
+						shardBulkCFs[bulkCount] = CFrame.new(basePos + Vector3.new(math.cos(ang) * r, 1.5 * sc + bob, math.sin(ang) * r))
+							* CFrame.Angles(math.rad(22), -ang, math.rad(14))
+					end
 				end
 			end
+		end
+
+		if bulkCount > 0 then
+			Workspace:BulkMoveTo(shardBulkParts, shardBulkCFs, Enum.BulkMoveMode.FireCFrameChanged)
 		end
 	end)
 end

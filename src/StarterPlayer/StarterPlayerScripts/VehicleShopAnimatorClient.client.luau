@@ -209,6 +209,8 @@ local MAX_ANIMATE_DIST = 120
 local accum = 0
 local BEACON_ON = Color3.fromRGB(255, 62, 62)
 local BEACON_DIM = Color3.fromRGB(115, 22, 26)
+local bulkParts: { BasePart } = {}
+local bulkCFs: { CFrame } = {}
 
 RunService.Heartbeat:Connect(function(dt: number)
 	if not cachedShop or not cachedShop.Parent then
@@ -231,6 +233,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	local now = os.clock()
+	table.clear(bulkParts)
+	table.clear(bulkCFs)
+	local bulkCount = 0
 
 	-- Warm lantern subtle flicker
 	for _, lan in ipairs(lanterns) do
@@ -261,12 +266,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 
-	-- Slow counter-rotation on sign & roof mechanical gears
+	-- Slow counter-rotation on sign & roof mechanical gears (batched via BulkMoveTo)
 	for _, g in ipairs(gears) do
 		local rotCF = g.pivotCF * CFrame.Angles(0, 0, now * g.speed)
 		for _, gp in ipairs(g.parts) do
 			if gp.part.Parent then
-				gp.part.CFrame = rotCF * gp.relCF
+				bulkCount += 1
+				bulkParts[bulkCount] = gp.part
+				bulkCFs[bulkCount] = rotCF * gp.relCF
 			end
 		end
 	end
@@ -277,8 +284,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local swungCF = ban.pivotCF * CFrame.Angles(ang, 0, math.sin(now * 1.05) * math.rad(0.6))
 		for _, bp in ipairs(ban.parts) do
 			if bp.part.Parent then
-				bp.part.CFrame = swungCF * bp.relCF
+				bulkCount += 1
+				bulkParts[bulkCount] = bp.part
+				bulkCFs[bulkCount] = swungCF * bp.relCF
 			end
 		end
+	end
+
+	if bulkCount > 0 then
+		Workspace:BulkMoveTo(bulkParts, bulkCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)

@@ -885,11 +885,17 @@ function DataService.StartAutoSaveLoop()
 	task.spawn(function()
 		while true do
 			task.wait(90)
-			for _, player in ipairs(Players:GetPlayers()) do
+			local list = Players:GetPlayers()
+			for idx, player in ipairs(list) do
 				local prof = profiles[player.UserId]
 				if prof then
 					prof.analyticsMeta.totalPlaytimeSeconds += 90
-					DataService.SaveProfile(player)
+					-- Stagger DataStore writes across players to prevent simultaneous 90s QPS & server latency spikes
+					task.delay((idx - 1) * 1.2, function()
+						if player.Parent and profiles[player.UserId] then
+							DataService.SaveProfile(player)
+						end
+					end)
 				end
 			end
 		end
