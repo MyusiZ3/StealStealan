@@ -51,6 +51,16 @@ task.spawn(function()
 	end
 end)
 
+task.spawn(function()
+	local ok, err = pcall(function()
+		local ThunderRacerBuilder = require(ReplicatedStorage.Modules.ThunderRacerBuilder)
+		ThunderRacerBuilder.PrebuildServerTemplate()
+	end)
+	if not ok then
+		warn("[ServerBootstrap] ThunderRacerBuilder prebuild skipped:", err)
+	end
+end)
+
 local Services = script.Parent.Parent.Services
 local Systems = script.Parent
 

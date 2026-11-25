@@ -253,6 +253,10 @@ local function buildRawTemplate(source: ModuleScript?): Model
 	mSuspension.Name = "Suspension"
 	mSuspension.Parent = mAnimations
 
+	local mEngineCoils = Instance.new("Model")
+	mEngineCoils.Name = "EngineCoils"
+	mEngineCoils.Parent = mAnimations
+
 	-- Invisible primary root part at chassis center (Y = 1.32), with PivotOffset to ground Y = 0
 	local rootPart = makePivotPart(mChassis, "RootPart", Vector3.new(0, 1.32, 0), Vector3.new(3.8, 1.4, 9.0))
 	mChassis.PrimaryPart = rootPart
@@ -342,6 +346,63 @@ local function buildRawTemplate(source: ModuleScript?): Model
 						part:SetAttribute("MeshPulse", true)
 					end
 					part.Parent = eMod
+				end
+			end
+		elseif string.find(groupName, "EngineCoil", 1, true) then
+			local coilIdx = tonumber(string.match(groupName, "%d+")) or 1
+			local cMod = Instance.new("Model")
+			cMod.Name = "EngineCoil_" .. tostring(coilIdx)
+			cMod:SetAttribute("CoilIndex", coilIdx)
+			cMod.Parent = mEngineCoils
+
+			local cPiv = makePivotPart(cMod, "CoilPivot", piv, Vector3.new(0.28, 0.28, 0.28))
+			cMod.PrimaryPart = cPiv
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = cMod.Name .. "_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("CoilNeon", true)
+						part:SetAttribute("CoilIndex", coilIdx)
+					end
+					part.Parent = cMod
+				end
+			end
+		elseif groupName == "EngineRotor" then
+			local rMod = Instance.new("Model")
+			rMod.Name = "EngineRotor"
+			rMod.Parent = mAnimations
+
+			local rPiv = makePivotPart(rMod, "RotorPivot", piv, Vector3.new(0.28, 0.28, 0.28))
+			rMod.PrimaryPart = rPiv
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = "EngineRotor_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("MeshPulse", true)
+					end
+					part.Parent = rMod
+				end
+			end
+		elseif groupName == "RearSpoiler" then
+			local spMod = Instance.new("Model")
+			spMod.Name = "RearSpoiler"
+			spMod.Parent = mAnimations
+
+			local spPiv = makePivotPart(spMod, "SpoilerPivot", piv, Vector3.new(0.32, 0.32, 0.32))
+			spMod.PrimaryPart = spPiv
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = "RearSpoiler_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("MeshPulse", true)
+					end
+					part.Parent = spMod
 				end
 			end
 		elseif string.find(groupName, "Suspension", 1, true) then

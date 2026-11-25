@@ -1,6 +1,6 @@
 --!strict
 -- VehicleConfig.luau
--- 10 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
+-- 11 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
 
 local Types = require(script.Parent.Parent.Shared.Types)
 
@@ -81,8 +81,27 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		description = "Heavy-duty tracked cruiser built for Alpine & Volcanic chases.",
 	},
 	{
-		id = "CyberHovertruck",
+		id = "ThunderRacer",
 		tier = 6,
+		rarity = "Legendary",
+		name = "Thunder Racer",
+		cost = 2500000000000,
+		baseSpeedBonus = 88,
+		speedMultiplier = 95,
+		towCapacity = 1,
+		ignoresTerrainPenalty = true,
+		shieldHits = 1,
+		primaryColor = Color3.fromRGB(255, 212, 24),
+		accentColor = Color3.fromRGB(42, 238, 255),
+		modelStyle = "ThunderRacer",
+		boostCooldown = 12,
+		boostDuration = 0.95,
+		boostSpeedBonus = 16,
+		description = "Electric voxel muscle car with sequential hood coils, active aero spoiler & Thunder Overdrive [Shift].",
+	},
+	{
+		id = "CyberHovertruck",
+		tier = 7,
 		rarity = "Mythic",
 		name = "Cyber-Ranger Hovertruck",
 		cost = 80000000000000,
@@ -97,7 +116,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "InfernoBeast",
-		tier = 7,
+		tier = 8,
 		rarity = "Mythic",
 		name = "Inferno Beast",
 		cost = 140000000000000,
@@ -116,7 +135,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "CosmicNebula",
-		tier = 8,
+		tier = 9,
 		rarity = "Cosmic",
 		name = "Cosmic Nebula",
 		cost = 240000000000000,
@@ -135,7 +154,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "DivineSeraph",
-		tier = 9,
+		tier = 10,
 		rarity = "Divine",
 		name = "Divine Seraph",
 		cost = 600000000000000,
@@ -154,7 +173,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 	},
 	{
 		id = "PrimordialVoidDragon",
-		tier = 10,
+		tier = 11,
 		rarity = "Primordial",
 		name = "Primordial Void Dragon",
 		cost = 2500000000000000,

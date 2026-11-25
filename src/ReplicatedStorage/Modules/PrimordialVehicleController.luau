@@ -17,6 +17,9 @@ local COSMIC_VIOLET = Color3.fromRGB(178, 66, 255)
 local INFERNO_ORANGE = Color3.fromRGB(255, 108, 18)
 local INFERNO_GOLD = Color3.fromRGB(255, 206, 36)
 local INFERNO_RED = Color3.fromRGB(228, 34, 24)
+local THUNDER_CYAN = Color3.fromRGB(42, 238, 255)
+local THUNDER_BLUE = Color3.fromRGB(36, 134, 255)
+local THUNDER_YELLOW = Color3.fromRGB(255, 220, 26)
 local C_VIOLET = Color3.fromRGB(132, 42, 235)
 local C_MAGENTA = Color3.fromRGB(242, 108, 255)
 local C_CORE_WHITE = Color3.fromRGB(255, 238, 255)
@@ -46,6 +49,7 @@ export type VehicleHandle = {
 	isDivine: boolean,
 	isCosmic: boolean,
 	isInferno: boolean,
+	isThunder: boolean,
 	isBlenderMesh: boolean,
 	wingHingeBlenderZ: boolean,
 	scale: number,
@@ -58,6 +62,9 @@ export type VehicleHandle = {
 	wheels: { AssemblyGroup },
 	wheelCores: { AssemblyGroup },
 	engineCores: { AssemblyGroup },
+	engineCoils: { AssemblyGroup },
+	engineRotorGroup: AssemblyGroup?,
+	rearSpoilerGroup: AssemblyGroup?,
 	suspensionShocks: { AssemblyGroup },
 	haloGroup: AssemblyGroup?,
 	vortexGroup: AssemblyGroup?,
@@ -72,6 +79,7 @@ export type VehicleHandle = {
 	eyeParts: { BasePart },
 	meshPulseParts: { BasePart },
 	meshWheelCoreParts: { BasePart },
+	engineCoilNeonParts: { { part: BasePart, idx: number } },
 	-- VFX references
 	sigilOuter: ParticleEmitter?,
 	sigilInner: ParticleEmitter?,
@@ -106,6 +114,9 @@ export type VehicleHandle = {
 	wheelCoreSpin: number,
 	engineAngleL: number,
 	engineAngleR: number,
+	engineRotorAngle: number,
+	spoilerPitch: number,
+	spoilerLift: number,
 	lastTerrainBiome: string,
 	steerAngle: number,
 	haloAngle: number,
@@ -164,7 +175,7 @@ local function collectAssemblyGroup(container: Instance, pivotCF: CFrame, modelP
 	}
 end
 
-local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn: boolean, isLow: boolean, divine: boolean?, cosmic: boolean?, inferno: boolean?)
+local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn: boolean, isLow: boolean, divine: boolean?, cosmic: boolean?, inferno: boolean?, thunder: boolean?)
 	local ring = Instance.new("Part")
 	ring.Name = if isDespawn then "PrimordialDespawnRing" else "PrimordialSpawnRing"
 	ring.Anchored = true
@@ -177,13 +188,15 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 		then DIVINE_GOLD
 		elseif cosmic then (if isDespawn then COSMIC_VIOLET else COSMIC_CYAN)
 		elseif inferno then (if isDespawn then INFERNO_RED else INFERNO_ORANGE)
+		elseif thunder then (if isDespawn then THUNDER_BLUE else THUNDER_CYAN)
 		elseif isDespawn then C_VIOLET
 		else C_MAGENTA
 	ring.Shape = Enum.PartType.Cylinder
 	ring.Transparency = 0.25
-	local startDia = if isDespawn then 11.5 * scale else 2.2 * scale
-	local endDia = if isDespawn then 1.4 * scale else 12.6 * scale
-	ring.Size = Vector3.new(0.18 * scale, startDia, startDia)
+	local ringScale = if thunder then 0.86 else 1.0
+	local startDia = (if isDespawn then 11.5 else 2.2) * scale * ringScale
+	local endDia = (if isDespawn then 1.4 else 12.6) * scale * ringScale
+	ring.Size = Vector3.new(0.16 * scale, startDia, startDia)
 	ring.CFrame = CFrame.new(worldPos + Vector3.new(0, 0.14 * scale, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Parent = Workspace
 
@@ -205,32 +218,34 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 		local att = Instance.new("Attachment")
 		att.Parent = ring
 
-		local sigil = Instance.new("ParticleEmitter")
-		sigil.Texture = TEX_SIGIL_OUTER
-		sigil.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
-		sigil.EmissionDirection = Enum.NormalId.Right
-		sigil.LockedToPart = true
-		sigil.Speed = NumberRange.new(0.01, 0.01)
-		sigil.Rate = 0
-		sigil.Lifetime = NumberRange.new(0.55, 0.55)
-		sigil.RotSpeed = NumberRange.new(if isDespawn then -160 else 160, if isDespawn then -160 else 160)
-		sigil.LightEmission = 1
-		sigil.LightInfluence = 0
-		sigil.Color = if divine
-			then ColorSequence.new(DIVINE_GOLD, C_CORE_WHITE)
-			elseif cosmic then ColorSequence.new(COSMIC_CYAN, COSMIC_VIOLET)
-			elseif inferno then ColorSequence.new(INFERNO_GOLD, INFERNO_RED)
-			else ColorSequence.new(C_MAGENTA, C_VIOLET)
-		sigil.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, if isDespawn then 7.2 * scale else 2.4 * scale),
-			NumberSequenceKeypoint.new(1, if isDespawn then 1.0 * scale else 8.0 * scale),
-		})
-		sigil.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.15),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		sigil.Parent = att
-		sigil:Emit(1)
+		if not thunder then
+			local sigil = Instance.new("ParticleEmitter")
+			sigil.Texture = TEX_SIGIL_OUTER
+			sigil.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+			sigil.EmissionDirection = Enum.NormalId.Right
+			sigil.LockedToPart = true
+			sigil.Speed = NumberRange.new(0.01, 0.01)
+			sigil.Rate = 0
+			sigil.Lifetime = NumberRange.new(0.55, 0.55)
+			sigil.RotSpeed = NumberRange.new(if isDespawn then -160 else 160, if isDespawn then -160 else 160)
+			sigil.LightEmission = 1
+			sigil.LightInfluence = 0
+			sigil.Color = if divine
+				then ColorSequence.new(DIVINE_GOLD, C_CORE_WHITE)
+				elseif cosmic then ColorSequence.new(COSMIC_CYAN, COSMIC_VIOLET)
+				elseif inferno then ColorSequence.new(INFERNO_GOLD, INFERNO_RED)
+				else ColorSequence.new(C_MAGENTA, C_VIOLET)
+			sigil.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, if isDespawn then 7.2 * scale else 2.4 * scale),
+				NumberSequenceKeypoint.new(1, if isDespawn then 1.0 * scale else 8.0 * scale),
+			})
+			sigil.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.15),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			sigil.Parent = att
+			sigil:Emit(1)
+		end
 
 		local motes = Instance.new("ParticleEmitter")
 		motes.Texture = TEX_SPARK_STAR
@@ -239,17 +254,17 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 		motes.ShapeInOut = if isDespawn then Enum.ParticleEmitterShapeInOut.Outward else Enum.ParticleEmitterShapeInOut.Inward
 		motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
 		motes.Rate = 0
-		motes.Lifetime = NumberRange.new(0.35, 0.65)
+		motes.Lifetime = NumberRange.new(0.28, 0.52)
 		motes.Speed = NumberRange.new(5, 13)
 		motes.SpreadAngle = Vector2.new(45, 45)
 		motes.LightEmission = 1
 		motes.LightInfluence = 0
 		motes.Color = ColorSequence.new(
-			if inferno then INFERNO_GOLD else C_CORE_WHITE,
-			if divine then DIVINE_GOLD elseif cosmic then COSMIC_CYAN elseif inferno then INFERNO_ORANGE else C_MAGENTA
+			if inferno then INFERNO_GOLD elseif thunder then THUNDER_YELLOW else C_CORE_WHITE,
+			if divine then DIVINE_GOLD elseif cosmic then COSMIC_CYAN elseif inferno then INFERNO_ORANGE elseif thunder then THUNDER_CYAN else C_MAGENTA
 		)
 		motes.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.42 * scale),
+			NumberSequenceKeypoint.new(0, (if thunder then 0.34 else 0.42) * scale),
 			NumberSequenceKeypoint.new(1, 0),
 		})
 		motes.Transparency = NumberSequence.new({
@@ -257,12 +272,12 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 			NumberSequenceKeypoint.new(1, 1),
 		})
 		motes.Parent = ring
-		motes:Emit(18)
+		motes:Emit(if thunder then 12 else 18)
 	end
 
 	local tw = TweenService:Create(
 		ring,
-		TweenInfo.new(0.46, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		TweenInfo.new(if thunder then 0.36 else 0.46, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{
 			Size = Vector3.new(0.06 * scale, endDia, endDia),
 			Transparency = 1,
@@ -276,7 +291,7 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 	end)
 end
 
-local function spawnBoostShockwave(worldCF: CFrame, scale: number, divine: boolean?, cosmic: boolean?, inferno: boolean?)
+local function spawnBoostShockwave(worldCF: CFrame, scale: number, divine: boolean?, cosmic: boolean?, inferno: boolean?, thunder: boolean?)
 	local wave = Instance.new("Part")
 	wave.Name = "PrimordialBoostShockwave"
 	wave.Anchored = true
@@ -285,19 +300,20 @@ local function spawnBoostShockwave(worldCF: CFrame, scale: number, divine: boole
 	wave.CanTouch = false
 	wave.CastShadow = false
 	wave.Material = Enum.Material.Neon
-	wave.Color = if divine then DIVINE_GOLD elseif cosmic then COSMIC_CYAN elseif inferno then INFERNO_ORANGE else C_MAGENTA
+	wave.Color = if divine then DIVINE_GOLD elseif cosmic then COSMIC_CYAN elseif inferno then INFERNO_ORANGE elseif thunder then THUNDER_CYAN else C_MAGENTA
 	wave.Shape = Enum.PartType.Cylinder
-	wave.Transparency = 0.12
-	wave.Size = Vector3.new(0.28 * scale, 2.6 * scale, 2.6 * scale)
+	wave.Transparency = 0.14
+	wave.Size = Vector3.new(0.24 * scale, 2.2 * scale, 2.2 * scale)
 	-- Align cylinder axis along vehicle forward/back (-Z) so shockwave ring expands perpendicular to velocity!
-	wave.CFrame = worldCF * CFrame.new(0, 1.8 * scale, 3.4 * scale) * CFrame.Angles(0, math.rad(90), 0)
+	wave.CFrame = worldCF * CFrame.new(0, 1.5 * scale, 3.8 * scale) * CFrame.Angles(0, math.rad(90), 0)
 	wave.Parent = Workspace
 
+	local endSize = if thunder then 11.8 * scale else 15.5 * scale
 	local tw = TweenService:Create(
 		wave,
-		TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		TweenInfo.new(if thunder then 0.34 else 0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{
-			Size = Vector3.new(0.08 * scale, 15.5 * scale, 15.5 * scale),
+			Size = Vector3.new(0.06 * scale, endSize, endSize),
 			Transparency = 1,
 		}
 	)
@@ -407,6 +423,9 @@ local function setModelTransparencyScale(h: VehicleHandle, alpha: number)
 	for _, w in ipairs(h.wheels) do applyGroup(w) end
 	for _, wc in ipairs(h.wheelCores) do applyGroup(wc) end
 	for _, ec in ipairs(h.engineCores) do applyGroup(ec) end
+	for _, coil in ipairs(h.engineCoils) do applyGroup(coil) end
+	applyGroup(h.engineRotorGroup)
+	applyGroup(h.rearSpoilerGroup)
 	for _, sh in ipairs(h.suspensionShocks) do applyGroup(sh) end
 	applyGroup(h.haloGroup)
 	applyGroup(h.vortexGroup)
@@ -539,6 +558,9 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local wheelGroups: { AssemblyGroup } = {}
 	local wheelCoreGroups: { AssemblyGroup } = {}
 	local engineCoreGroups: { AssemblyGroup } = {}
+	local engineCoilGroups: { AssemblyGroup } = {}
+	local engineRotorGroup: AssemblyGroup? = nil
+	local rearSpoilerGroup: AssemblyGroup? = nil
 	local suspensionGroups: { AssemblyGroup } = {}
 	local floatGroups: { AssemblyGroup } = {}
 	local boostRibbonGroups: { AssemblyGroup } = {}
@@ -649,6 +671,29 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 				end
 			end
 		end
+		local mCoils = mAnim:FindFirstChild("EngineCoils")
+		if mCoils then
+			for _, cSub in ipairs(mCoils:GetChildren()) do
+				if cSub:IsA("Model") and cSub.PrimaryPart then
+					local g = collectAssemblyGroup(cSub, cSub.PrimaryPart.CFrame, modelPivot, allParts)
+					g.floatIndex = tonumber(cSub:GetAttribute("CoilIndex")) or (#engineCoilGroups + 1)
+					registerOwned(g)
+					table.insert(engineCoilGroups, g)
+				end
+			end
+		end
+		local mRotor = mAnim:FindFirstChild("EngineRotor")
+		if mRotor and mRotor:IsA("Model") and mRotor.PrimaryPart then
+			local g = collectAssemblyGroup(mRotor, mRotor.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			engineRotorGroup = g
+		end
+		local mSpoiler = mAnim:FindFirstChild("RearSpoiler")
+		if mSpoiler and mSpoiler:IsA("Model") and mSpoiler.PrimaryPart then
+			local g = collectAssemblyGroup(mSpoiler, mSpoiler.PrimaryPart.CFrame, modelPivot, allParts)
+			registerOwned(g)
+			rearSpoilerGroup = g
+		end
 	end
 
 	-- 3. Rear Wings
@@ -698,6 +743,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	local eyeParts: { BasePart } = {}
 	local meshPulseParts: { BasePart } = {}
 	local meshWheelCoreParts: { BasePart } = {}
+	local engineCoilNeonParts: { { part: BasePart, idx: number } } = {}
 	local nosFlameEmitters: { ParticleEmitter } = {}
 	local nosSmokeEmitters: { ParticleEmitter } = {}
 	local eyeEmberEmitters: { ParticleEmitter } = {}
@@ -743,6 +789,12 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 			end
 			if desc:GetAttribute("MeshWheelCore") == true then
 				table.insert(meshWheelCoreParts, desc)
+			end
+			if desc:GetAttribute("CoilNeon") == true then
+				table.insert(engineCoilNeonParts, {
+					part = desc,
+					idx = tonumber(desc:GetAttribute("CoilIndex")) or (#engineCoilNeonParts + 1),
+				})
 			end
 		elseif desc:IsA("ParticleEmitter") then
 			local n = desc.Name
@@ -794,6 +846,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		isDivine = model:GetAttribute("VehicleStyle") == "DivineSeraph",
 		isCosmic = model:GetAttribute("VehicleStyle") == "CosmicNebula",
 		isInferno = model:GetAttribute("VehicleStyle") == "InfernoBeast",
+		isThunder = model:GetAttribute("VehicleStyle") == "ThunderRacer",
 		isBlenderMesh = isBlenderMesh,
 		wingHingeBlenderZ = wingHingeBlenderZ,
 		scale = scale,
@@ -805,6 +858,9 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		wheels = wheelGroups,
 		wheelCores = wheelCoreGroups,
 		engineCores = engineCoreGroups,
+		engineCoils = engineCoilGroups,
+		engineRotorGroup = engineRotorGroup,
+		rearSpoilerGroup = rearSpoilerGroup,
 		suspensionShocks = suspensionGroups,
 		haloGroup = haloGroup,
 		vortexGroup = vortexGroup,
@@ -818,6 +874,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		eyeParts = eyeParts,
 		meshPulseParts = meshPulseParts,
 		meshWheelCoreParts = meshWheelCoreParts,
+		engineCoilNeonParts = engineCoilNeonParts,
 		sigilOuter = sigilOuter,
 		sigilInner = sigilInner,
 		idleMotes = idleMotes,
@@ -849,6 +906,9 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		wheelCoreSpin = 0,
 		engineAngleL = 0,
 		engineAngleR = 0,
+		engineRotorAngle = 0,
+		spoilerPitch = 0,
+		spoilerLift = 0,
 		lastTerrainBiome = "",
 		steerAngle = 0,
 		haloAngle = 0,
@@ -883,7 +943,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 	-- Position immediately & start smooth summoning materialization
 	model:PivotTo(initialCF)
 	setModelTransparencyScale(handle, 0.05)
-	spawnGroundMagicBurst(initialCF.Position, scale, false, lowVFXMode, handle.isDivine, handle.isCosmic, handle.isInferno)
+	spawnGroundMagicBurst(initialCF.Position, scale, false, lowVFXMode, handle.isDivine, handle.isCosmic, handle.isInferno, handle.isThunder)
 
 	if summonSound then
 		summonSound.Volume = if isLocal then 0.58 else 0.26
@@ -914,7 +974,7 @@ function PrimordialVehicleController.TriggerBoostVisual(subject: Instance, durat
 	local rootPart = h.model.PrimaryPart
 	if rootPart then
 		local baseCF = h.model:GetPivot()
-		spawnBoostShockwave(baseCF, h.scale, h.isDivine, h.isCosmic, h.isInferno)
+		spawnBoostShockwave(baseCF, h.scale, h.isDivine, h.isCosmic, h.isInferno, h.isThunder)
 	end
 	if h.boostBurst then
 		h.boostBurst:Emit(if lowVFXMode then 10 else 26)
@@ -964,7 +1024,7 @@ function PrimordialVehicleController.Unregister(subject: Instance, playDespawnEf
 
 	if playDespawnEffect and h.model.Parent then
 		local pos = h.lastPos or h.model:GetPivot().Position
-		spawnGroundMagicBurst(pos, h.scale, true, lowVFXMode, h.isDivine, h.isCosmic, h.isInferno)
+		spawnGroundMagicBurst(pos, h.scale, true, lowVFXMode, h.isDivine, h.isCosmic, h.isInferno, h.isThunder)
 		if h.despawnSound and h.despawnSound.SoundId ~= "" then
 			-- Play brief despawn SFX on a short-lived world anchor so destroying model doesn't clip audio
 			local sndAnchor = Instance.new("Part")
@@ -1140,19 +1200,23 @@ function PrimordialVehicleController.StepHandle(
 	-- 3. SUBTLE SUSPENSION HEAVE, ACCEL SQUAT / BRAKE DIVE & CORNERING ROLL
 	local isBoosting = (now < h.boostLocalEnd)
 	local speedNorm = math.clamp(h.smoothSpeed / math.max(20, h.highSpeedThreshold), 0, 1.4)
-	local targetPitch = math.clamp(accel * (if h.isInferno then 0.0020 else 0.0014), -math.rad(4.6), math.rad(5.2))
+	local targetPitch = math.clamp(accel * (if h.isInferno then 0.0020 elseif h.isThunder then 0.0016 else 0.0014), -math.rad(4.6), math.rad(5.2))
 	if isBoosting then
-		targetPitch += math.rad(if h.isInferno then 3.2 else 2.4)
+		targetPitch += math.rad(if h.isInferno then 3.2 elseif h.isThunder then 2.6 else 2.4)
 	end
-	local targetRoll = math.clamp(-h.steerAngle * (if h.isInferno then 0.22 else 0.16) * math.min(1, speedNorm), -math.rad(5.5), math.rad(5.5))
-	local engineRumble = if h.isInferno then math.sin(now * 34) * (0.014 * h.scale) else 0
+	local targetRoll = math.clamp(-h.steerAngle * (if h.isInferno then 0.22 elseif h.isThunder then 0.14 else 0.16) * math.min(1, speedNorm), -math.rad(5.5), math.rad(5.5))
+	local engineRumble = if h.isInferno
+		then math.sin(now * 34) * (0.014 * h.scale)
+		elseif h.isThunder then math.sin(now * 44) * (0.008 * h.scale * (0.35 + speedNorm * 0.65))
+		else 0
 	local roadRipple = (if h.smoothSpeed > 2.5
-		then math.sin(now * (10 + speedNorm * 12)) * ((if h.isInferno then 0.068 else 0.045) * h.scale * math.min(1, speedNorm))
-		else math.sin(now * 2.2) * (0.025 * h.scale)) + engineRumble
+		then math.sin(now * (10 + speedNorm * 12)) * ((if h.isInferno then 0.068 elseif h.isThunder then 0.042 else 0.045) * h.scale * math.min(1, speedNorm))
+		else math.sin(now * 2.2) * ((if h.isThunder then 0.016 else 0.025) * h.scale)) + engineRumble
 	local spawnLift = if h.spawning then (1 - h.spawnAlpha) * (0.75 * h.scale) else 0
 
-	h.smoothPitch += (targetPitch - h.smoothPitch) * math.min(1, dt * (if h.isInferno then 6.5 else 8))
-	h.smoothRoll += (targetRoll - h.smoothRoll) * math.min(1, dt * (if h.isInferno then 6.5 else 8))
+	local suspResp = if h.isInferno then 6.5 elseif h.isThunder then 9.5 else 8
+	h.smoothPitch += (targetPitch - h.smoothPitch) * math.min(1, dt * suspResp)
+	h.smoothRoll += (targetRoll - h.smoothRoll) * math.min(1, dt * suspResp)
 	h.smoothHeave += (roadRipple - h.smoothHeave) * math.min(1, dt * 12)
 
 	-- Chassis body CFrame with subtle spring suspension (wheels remain planted flush on ground!)
@@ -1168,12 +1232,25 @@ function PrimordialVehicleController.StepHandle(
 	local engRpm = 1.6 + speedNorm * 6.8 + (if isBoosting then 5.5 else 0)
 	h.engineAngleL = (h.engineAngleL + dt * engRpm) % (math.pi * 2)
 	h.engineAngleR = (h.engineAngleR + dt * (engRpm * 1.12)) % (math.pi * 2)
+	local rotorRpm = 2.4 + speedNorm * 8.5 + math.clamp(math.max(0, accel) * 0.08, 0, 4.5) + (if isBoosting then 7.0 else 0)
+	h.engineRotorAngle = (h.engineRotorAngle + dt * rotorRpm) % (math.pi * 2)
 	h.sigilAngle = (h.sigilAngle + dt * (0.55 + speedNorm * 0.45)) % (math.pi * 2)
 	local targetBrakeGlow = if (accel < -14 and h.smoothSpeed > 5) then 1 else 0
-	h.brakeGlowAlpha += (targetBrakeGlow - h.brakeGlowAlpha) * math.min(1, dt * 8)
+	local brakeRate = if targetBrakeGlow > h.brakeGlowAlpha then 11 else 4.5
+	h.brakeGlowAlpha += (targetBrakeGlow - h.brakeGlowAlpha) * math.min(1, dt * brakeRate)
 
 	local isHighSpeed = (h.smoothSpeed >= h.highSpeedThreshold) or isBoosting
 	local isDriving = (h.smoothSpeed >= 3.0) or isBoosting
+	if h.rearSpoilerGroup then
+		local basePitchDeg = if isBoosting then 16 elseif isHighSpeed then 11 elseif isDriving then (3.5 + speedNorm * 5.0) else 0
+		local baseLift = if isBoosting then 0.20 elseif isHighSpeed then 0.13 elseif isDriving then (0.04 + speedNorm * 0.05) else 0
+		-- Smooth air-brake forward tilt when decelerating sharply!
+		local brakeT = math.clamp(h.brakeGlowAlpha, 0, 1)
+		local tgtPitch = math.rad(basePitchDeg * (1 - brakeT) + (-15) * brakeT)
+		local tgtLift = (baseLift * (1 - brakeT) + 0.16 * brakeT) * h.scale
+		h.spoilerPitch += (tgtPitch - h.spoilerPitch) * math.min(1, dt * 7.5)
+		h.spoilerLift += (tgtLift - h.spoilerLift) * math.min(1, dt * 7.5)
+	end
 	local targetWing = 0
 	if isBoosting then
 		targetWing = 1.0
@@ -1254,6 +1331,24 @@ function PrimordialVehicleController.StepHandle(
 		local spinA = if side < 0 then h.engineAngleL else -h.engineAngleR
 		local vibY = math.sin(now * 38 + side * 1.7) * (0.015 * h.scale * (0.4 + speedNorm))
 		writeGroup(eg, chassisBodyCF * eg.restCF * CFrame.new(0, vibY, 0) * CFrame.Angles(spinA, 0, 0))
+	end
+
+	-- Thunder Racer Exposed Hood Electrical Engine Coils (subtle phase-shifted mechanical vibration) + Internal Rotor Spin!
+	for _, cg in ipairs(h.engineCoils) do
+		local cIdx = cg.floatIndex or 1
+		local vibAmp = (0.006 + speedNorm * 0.010 + (if isBoosting then 0.010 else 0)) * h.scale
+		local vibY = math.sin(now * 44 + cIdx * 1.45) * vibAmp
+		writeGroup(cg, chassisBodyCF * cg.restCF * CFrame.new(0, vibY, 0))
+	end
+	if h.engineRotorGroup then
+		writeGroup(h.engineRotorGroup, chassisBodyCF * h.engineRotorGroup.restCF * CFrame.Angles(0, 0, h.engineRotorAngle))
+	end
+	-- Mechanical Active Rear Aero Wing Spoiler (speed lift + overdrive pitch + braking air-brake!)
+	if h.rearSpoilerGroup then
+		writeGroup(
+			h.rearSpoilerGroup,
+			chassisBodyCF * h.rearSpoilerGroup.restCF * CFrame.new(0, h.spoilerLift, 0) * CFrame.Angles(h.spoilerPitch, 0, 0)
+		)
 	end
 
 	-- Visible Heavy-Duty Animated Suspension Shocks (compresses & articulates with each wheel's suspension travel!)
@@ -1373,10 +1468,21 @@ function PrimordialVehicleController.StepHandle(
 			then DIVINE_ICE:Lerp(DIVINE_GOLD, pulseWave * 0.6)
 			elseif h.isCosmic then COSMIC_VIOLET:Lerp(COSMIC_CYAN, pulseWave)
 			elseif h.isInferno then INFERNO_RED:Lerp(INFERNO_GOLD, math.clamp(0.25 + pulseWave * 0.5 + speedNorm * 0.35, 0, 1))
+			elseif h.isThunder then THUNDER_BLUE:Lerp(THUNDER_CYAN, math.clamp(0.40 + pulseWave * 0.45 + accelGlow * 0.30, 0, 1))
 			else Color3.fromRGB(218, 194, 255)
 		local meshPulseCol = baseTint:Lerp(Color3.new(1, 1, 1), tintT)
 		for _, p in ipairs(h.meshPulseParts) do
 			p.Color = meshPulseCol
+		end
+	end
+	-- Sequential cyan illumination wave across Thunder Racer's 3 exposed hood engine coils!
+	if #h.engineCoilNeonParts > 0 then
+		local coilFreq = 2.4 + speedNorm * 5.2 + accelGlow * 2.8 + (if isBoosting then 4.0 else 0)
+		local hotMix = math.clamp(0.22 + speedNorm * 0.30 + accelGlow * 0.35 + (if isBoosting then 0.35 else 0), 0, 0.92)
+		for _, cn in ipairs(h.engineCoilNeonParts) do
+			local seqWave = 0.5 + 0.5 * math.sin(now * coilFreq - cn.idx * 1.45)
+			local cCol = THUNDER_BLUE:Lerp(THUNDER_CYAN, 0.25 + seqWave * 0.75):Lerp(Color3.new(1, 1, 1), seqWave * hotMix)
+			cn.part.Color = cCol
 		end
 	end
 	if #h.meshWheelCoreParts > 0 then
@@ -1384,6 +1490,7 @@ function PrimordialVehicleController.StepHandle(
 			then DIVINE_ICE
 			elseif h.isCosmic then COSMIC_VIOLET:Lerp(COSMIC_CYAN, math.clamp(0.45 + speedNorm * 0.35 + h.brakeGlowAlpha * 0.55, 0, 1))
 			elseif h.isInferno then INFERNO_ORANGE:Lerp(INFERNO_GOLD, math.clamp(0.35 + speedNorm * 0.45 + (if isBoosting then 0.35 else 0), 0, 1))
+			elseif h.isThunder then THUNDER_BLUE:Lerp(THUNDER_CYAN, math.clamp(0.50 + speedNorm * 0.35 + (if isBoosting then 0.30 else 0), 0, 1))
 			else Color3.fromRGB(205, 182, 255)
 		local meshWheelCol = wheelTint:Lerp(Color3.new(1, 1, 1), math.clamp(wheelGlowT + h.brakeGlowAlpha * 0.35, 0, 1))
 		for _, p in ipairs(h.meshWheelCoreParts) do
@@ -1434,40 +1541,44 @@ function PrimordialVehicleController.StepHandle(
 		tr.Lifetime = wingTrailLife
 	end
 
-	-- Rear Ground Particles (with zero-cost cosmetic Biome/Terrain Interaction for Inferno Beast!), Chassis Flow, High-Speed Streaks & Exhaust Flames
+	-- Rear Ground Particles (with zero-cost cosmetic Biome/Terrain Interaction for Inferno Beast & Thunder Racer!), Chassis Flow, High-Speed Streaks & Exhaust
 	if h.driveSparks then
 		local terrainMult = 1.0
-		if h.isInferno then
+		if h.isInferno or h.isThunder then
 			local z = pos.Z
-			local bKey = if z > 2900 then "Lava" elseif z > 2100 then "Snow" elseif z > 1350 then "Savanna" elseif z > 650 then "Mud" else "Normal"
+			local bKey = if z > 2900 then "Lava" elseif z > 2100 then "Snow" elseif z > 1350 then "Savanna" elseif z > 650 then "Mud" elseif z > 160 then "Jungle" else "Normal"
 			if bKey ~= h.lastTerrainBiome then
 				h.lastTerrainBiome = bKey
 				if bKey == "Lava" then
-					h.driveSparks.Color = ColorSequence.new(INFERNO_GOLD, INFERNO_RED)
+					h.driveSparks.Color = if h.isThunder then ColorSequence.new(THUNDER_CYAN, INFERNO_ORANGE) else ColorSequence.new(INFERNO_GOLD, INFERNO_RED)
 				elseif bKey == "Snow" then
 					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(240, 250, 255), Color3.fromRGB(168, 214, 245))
 				elseif bKey == "Savanna" then
 					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(248, 212, 134), Color3.fromRGB(184, 132, 68))
 				elseif bKey == "Mud" then
 					h.driveSparks.Color = ColorSequence.new(Color3.fromRGB(118, 92, 62), Color3.fromRGB(64, 48, 32))
+				elseif bKey == "Jungle" then
+					h.driveSparks.Color = if h.isThunder then ColorSequence.new(Color3.fromRGB(196, 186, 152), Color3.fromRGB(118, 132, 86)) else ColorSequence.new(INFERNO_ORANGE, Color3.fromRGB(132, 92, 58))
 				else
-					h.driveSparks.Color = ColorSequence.new(INFERNO_ORANGE, Color3.fromRGB(132, 92, 58))
+					h.driveSparks.Color = if h.isThunder then ColorSequence.new(THUNDER_CYAN, THUNDER_YELLOW) else ColorSequence.new(INFERNO_ORANGE, Color3.fromRGB(132, 92, 58))
 				end
 			end
 			if bKey == "Lava" then
-				terrainMult = 1.55
+				terrainMult = 1.45
+			elseif h.isThunder then
+				terrainMult = 0.78
 			end
 		end
-		h.driveSparks.Enabled = (isDriving or (h.isInferno and h.brakeGlowAlpha > 0.15)) and (not lowVFXMode)
+		h.driveSparks.Enabled = (isDriving or ((h.isInferno or h.isThunder) and h.brakeGlowAlpha > 0.15)) and (not lowVFXMode)
 		h.driveSparks.Rate = (if h.isDivine then 5 + math.clamp(-accel * 0.18, 0, 15) else (14 + speedNorm * 14) * terrainMult) * vfxScale
 	end
 	if h.chassisFlow then
 		h.chassisFlow.Enabled = isDriving and (not lowVFXMode) and (not isMidLOD)
-		h.chassisFlow.Rate = (10 + speedNorm * 10) * vfxScale
+		h.chassisFlow.Rate = (if h.isThunder then (6 + speedNorm * 7) else (10 + speedNorm * 10)) * vfxScale
 	end
 	if h.speedStreaks then
 		h.speedStreaks.Enabled = isHighSpeed and (not isMidLOD)
-		h.speedStreaks.Rate = (if isBoosting then 38 else 24) * vfxScale
+		h.speedStreaks.Rate = (if h.isThunder then (if isBoosting then 28 else 16) elseif isBoosting then 38 else 24) * vfxScale
 	end
 	for _, em in ipairs(h.nosFlameEmitters) do
 		if h.isInferno then
@@ -1481,6 +1592,15 @@ function PrimordialVehicleController.StepHandle(
 			local spdHi = (7.0 + flameLevel * 12.0) * h.scale
 			em.Speed = NumberRange.new(spdLo, spdHi)
 			em.Lifetime = NumberRange.new(0.20 + flameLevel * 0.24, 0.30 + flameLevel * 0.28)
+		elseif h.isThunder then
+			-- Rear 4-slit electrical energy exhaust: off in Idle -> crisp electric vent in Drive -> Thunder Overdrive surge!
+			em.Enabled = isDriving and not (lowVFXMode and isMidLOD)
+			if em.Enabled then
+				local baseRate = tonumber(em:GetAttribute("BoostRate")) or 34
+				local ventLvl = if isBoosting then 1.0 elseif isHighSpeed then 0.62 else 0.32
+				em.Rate = math.max(4, baseRate * ventLvl * vfxScale)
+				em.Speed = NumberRange.new((7 + ventLvl * 11) * h.scale, (11 + ventLvl * 14) * h.scale)
+			end
 		else
 			em.Enabled = isBoosting
 			if isBoosting then
@@ -1504,14 +1624,26 @@ function PrimordialVehicleController.StepHandle(
 			em.Rate = (8 + (if isBoosting then 6 else 0)) * vfxScale
 		end
 	end
-	local showArcs = isHighSpeed and (not lowVFXMode) and (not isMidLOD)
+	local showArcs = (if h.isThunder then true else isHighSpeed) and (not lowVFXMode) and (not isMidLOD)
 	for aIdx, bm in ipairs(h.arcBeams) do
 		bm.Enabled = showArcs
 		if showArcs then
-			local jitter = math.sin(now * 28 + aIdx * 3.1) * 0.55 * h.scale
-			bm.CurveSize0 = 0.45 * h.scale + jitter
-			bm.CurveSize1 = -0.35 * h.scale - jitter * 0.7
-			bm.Width0 = (if h.isDivine then (if isBoosting then 0.22 else 0.10) elseif isBoosting then 0.78 else 0.52) * h.scale
+			if h.isThunder then
+				-- Short, controlled hood coil electrical arcs (gentle in idle -> snappy crackling on accel/overdrive!)
+				local arcAmp = (0.10 + speedNorm * 0.08 + accelGlow * 0.08) * h.scale
+				local jitter = math.sin(now * (24 + speedNorm * 16) + aIdx * 3.1) * arcAmp
+				bm.CurveSize0 = 0.12 * h.scale + jitter
+				bm.CurveSize1 = -0.12 * h.scale - jitter * 0.75
+				local w = (if isBoosting then 0.32 elseif isHighSpeed then 0.22 elseif isDriving then 0.15 else 0.08) * h.scale
+				bm.Width0 = w
+				bm.Width1 = w
+				bm.TextureSpeed = 2.6 + speedNorm * 3.2 + (if isBoosting then 3.0 else 0)
+			else
+				local jitter = math.sin(now * 28 + aIdx * 3.1) * 0.55 * h.scale
+				bm.CurveSize0 = 0.45 * h.scale + jitter
+				bm.CurveSize1 = -0.35 * h.scale - jitter * 0.7
+				bm.Width0 = (if h.isDivine then (if isBoosting then 0.22 else 0.10) elseif isBoosting then 0.78 else 0.52) * h.scale
+			end
 		end
 	end
 
@@ -1519,16 +1651,16 @@ function PrimordialVehicleController.StepHandle(
 	if h.haloLight then
 		h.haloLight.Brightness = if lowVFXMode then 0 else (2.0 + speedNorm * 0.9 + (if isBoosting then 1.0 else 0))
 	end
-	local eyeBright = if lowVFXMode then 0 elseif h.isDivine or h.isCosmic then (1.8 + accelGlow * 1.0 + (if isBoosting then 0.6 else 0)) else (2.8 + accelGlow * 1.4 + (if isBoosting then 0.8 else 0))
+	local eyeBright = if lowVFXMode then 0 elseif h.isDivine or h.isCosmic or h.isThunder then (1.7 + accelGlow * 0.9 + (if isBoosting then 0.6 else 0)) else (2.8 + accelGlow * 1.4 + (if isBoosting then 0.8 else 0))
 	for _, lt in ipairs(h.eyeLights) do
 		lt.Brightness = eyeBright
 	end
 	if h.boostLight then
 		if lowVFXMode then
 			h.boostLight.Brightness = 0
-		elseif h.isCosmic or h.isInferno then
-			-- Soft thruster/flame glow while idle, rising with speed & surging on Warp Boost / Infernal Overdrive!
-			h.boostLight.Brightness = if isBoosting then 3.6 else ((if h.isInferno then 1.05 else 0.75) + speedNorm * 1.25)
+		elseif h.isCosmic or h.isInferno or h.isThunder then
+			-- Soft thruster/vent glow while idle, rising with speed & surging on Warp Boost / Overdrive!
+			h.boostLight.Brightness = if isBoosting then (if h.isThunder then 3.0 else 3.6) else ((if h.isInferno then 1.05 elseif h.isThunder then 0.55 else 0.75) + speedNorm * 1.15)
 		else
 			h.boostLight.Brightness = if isBoosting then 3.4 else 0
 		end
