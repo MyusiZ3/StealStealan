@@ -43,10 +43,10 @@ local function buildRawCosmic(): Model
 	model:SetAttribute("VehicleStyle", "CosmicNebula")
 	model:SetAttribute("VehicleRarity", "Cosmic")
 	model:SetAttribute("IsBlenderMesh", true)
-	model:SetAttribute("SeatHeightOffset", 1.68)
-	model:SetAttribute("SeatOffsetZ", -0.35)
-	model:SetAttribute("SeatHipBonusR15", 0.08)
-	model:SetAttribute("SeatHipR6", 0.72)
+	model:SetAttribute("SeatHeightOffset", 1.48)
+	model:SetAttribute("SeatOffsetZ", -0.25)
+	model:SetAttribute("SeatHipBonusR15", 0.04)
+	model:SetAttribute("SeatHipR6", 0.65)
 	return model
 end
 
@@ -199,15 +199,15 @@ local function attachRuntimeVFXAndSounds(model: Model, def: any, sc: number, low
 	idleMotes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
 	idleMotes.Drag = 1.1
 
-	-- Front Hood Cosmic Crystal particles (world Y=2.25 -> dy=+0.93, Z=-4.62)
-	local crystalAtt = makeAtt(base, "FrontCrystalAttachment", Vector3.new(0, 0.93 * sc, -4.62 * sc))
+	-- Front Hood Cosmic Crystal particles (world Y=2.15 -> dy=+0.83, Z=-4.55)
+	local crystalAtt = makeAtt(base, "FrontCrystalAttachment", Vector3.new(0, 0.83 * sc, -4.55 * sc))
 	local crystalMotes = makeStardust(crystalAtt, "DragonMouthEnergy", C_VIOLET, C_CYAN, sc, if lowVFX then 2 else 6)
 	crystalMotes.EmissionDirection = Enum.NormalId.Top
 	crystalMotes.Speed = NumberRange.new(0.6 * sc, 1.8 * sc)
 	crystalMotes.SpreadAngle = Vector2.new(45, 45)
 
 	-- Galaxy Chassis Flowing Energy along sidepods & hood
-	local flowAtt = makeAtt(base, "ChassisFlowAttachment", Vector3.new(0, 0.56 * sc, -3.10 * sc))
+	local flowAtt = makeAtt(base, "ChassisFlowAttachment", Vector3.new(0, 0.48 * sc, -3.10 * sc))
 	local chassisFlow = makeStardust(flowAtt, "ChassisFlowEnergy", C_CYAN, C_VIOLET, sc, 10)
 	chassisFlow.EmissionDirection = Enum.NormalId.Back
 	chassisFlow.Speed = NumberRange.new(7 * sc, 13 * sc)
@@ -215,17 +215,17 @@ local function attachRuntimeVFXAndSounds(model: Model, def: any, sc: number, low
 	chassisFlow.Enabled = false
 
 	-- Rear wheel stardust wake
-	local wakeAtt = makeAtt(base, "RearWakeAttachment", Vector3.new(0, -0.78 * sc, 4.50 * sc))
+	local wakeAtt = makeAtt(base, "RearWakeAttachment", Vector3.new(0, -0.78 * sc, 4.30 * sc))
 	local driveSparks = makeStardust(wakeAtt, "DriveGroundParticles", C_CYAN, C_VIOLET, sc, 0)
 	driveSparks.EmissionDirection = Enum.NormalId.Back
 	driveSparks.Speed = NumberRange.new(5 * sc, 11 * sc)
 	driveSparks.Enabled = false
 
-	-- Central Circular Nebula Rear Thruster Rig (tucked cleanly at rear exhaust Y=2.64 -> dy=+1.32, Z=+5.20)
+	-- Central Circular Nebula Rear Thruster Rig (tucked cleanly at rear exhaust Y=2.26 -> dy=+0.94, Z=+5.25)
 	local boostRig = Instance.new("Part")
 	boostRig.Name = "BoostExhaustVFX"
-	boostRig.Size = Vector3.new(1.85 * sc, 1.10 * sc, 0.36 * sc)
-	boostRig.CFrame = base.CFrame * CFrame.new(0, 1.32 * sc, 5.20 * sc)
+	boostRig.Size = Vector3.new(1.65 * sc, 1.10 * sc, 0.36 * sc)
+	boostRig.CFrame = base.CFrame * CFrame.new(0, 0.94 * sc, 5.25 * sc)
 	boostRig.Transparency = 1
 	boostRig.Anchored = true
 	boostRig.CanCollide = false
@@ -336,10 +336,10 @@ local function attachRuntimeVFXAndSounds(model: Model, def: any, sc: number, low
 	boostLight.Shadows = false
 	boostLight.Parent = boostRig
 
-	-- Aggressive Front Cyan LED Headlight Glow (world Y=1.05 -> dy=-0.27, X=±1.55, Z=-5.70)
+	-- Aggressive Front Cyan LED Headlight Glow (world Y=1.00 -> dy=-0.32, X=±1.50, Z=-5.55)
 	for _, side in { -1, 1 } do
 		local tag = if side < 0 then "L" else "R"
-		local headAtt = makeAtt(base, "Headlight" .. tag, Vector3.new(side * 1.55 * sc, -0.22 * sc, -5.70 * sc))
+		local headAtt = makeAtt(base, "Headlight" .. tag, Vector3.new(side * 1.50 * sc, -0.32 * sc, -5.55 * sc))
 		local headLight = Instance.new("PointLight")
 		headLight.Name = "DragonEyeLight"
 		headLight.Color = C_CYAN
@@ -551,17 +551,17 @@ function Builder.Build(def: any, scaleFactor: number?, opts: BuildOptions?): Mod
 		model:ScaleTo(sc)
 	end
 
-	local baseWheelR = tonumber(model:GetAttribute("BaseWheelRadius")) or 1.21
+	local baseWheelR = tonumber(model:GetAttribute("BaseWheelRadius")) or 1.24
 	local baseMinY = tonumber(model:GetAttribute("ExactMinWheelY")) or 0
 	model:SetAttribute("VehicleStyle", "CosmicNebula")
 	model:SetAttribute("VehicleRarity", "Cosmic")
 	model:SetAttribute("VehicleScale", sc)
 	model:SetAttribute("WheelRadius", baseWheelR * sc)
 	model:SetAttribute("ExactMinWheelY", baseMinY * sc)
-	model:SetAttribute("SeatHeightOffset", 1.68 * sc)
-	model:SetAttribute("SeatOffsetZ", -0.35 * sc)
-	model:SetAttribute("SeatHipBonusR15", 0.08)
-	model:SetAttribute("SeatHipR6", 0.72)
+	model:SetAttribute("SeatHeightOffset", 1.48 * sc)
+	model:SetAttribute("SeatOffsetZ", -0.25 * sc)
+	model:SetAttribute("SeatHipBonusR15", 0.04)
+	model:SetAttribute("SeatHipR6", 0.65)
 
 	local cfgFolder = Instance.new("Folder")
 	cfgFolder.Name = "VehicleConfig"
