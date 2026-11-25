@@ -149,6 +149,8 @@ local function ensurePullUI()
 	tapCap.MaxTextSize = 14
 	tapCap.Parent = tapBtn
 	tapBtn.MouseButton1Click:Connect(function()
+		lastTapBoostAnimAt = os.clock()
+		localPlayer:SetAttribute("LastLassoTapAt", lastTapBoostAnimAt)
 		Remotes.Get("LassoTapBoost"):FireServer()
 	end)
 
@@ -196,11 +198,19 @@ local function updateBeam(cratePos: Vector3?)
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 	if not root or not root:IsA("BasePart") then return end
 
-	-- Anchor rope visually at player's Right Hand / held lasso coil!
-	local hand = char and (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm"))
-	local startPos = if hand and hand:IsA("BasePart")
-		then (hand.CFrame * CFrame.new(0, -0.15, -0.35)).Position
-		else (root.CFrame * CFrame.new(1.1, 0.3, -0.6)).Position
+	-- Anchor rope visually at held Lasso model or player's Right Hand (R15 RightHand / R6 Right Arm palm)!
+	local heldModel = if char then char:FindFirstChild("ClientHeldItemModel") else nil
+	local heldPrimary = if heldModel and heldModel:IsA("Model") then (heldModel.PrimaryPart or heldModel:FindFirstChildWhichIsA("BasePart", true)) else nil
+	local hand = if char then (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) else nil
+	local startPos: Vector3
+	if heldPrimary and heldPrimary:IsA("BasePart") then
+		startPos = heldPrimary.Position
+	elseif hand and hand:IsA("BasePart") then
+		local handY = if hand.Name == "Right Arm" then -0.95 else -0.15
+		startPos = (hand.CFrame * CFrame.new(0, handY, -0.35)).Position
+	else
+		startPos = (root.CFrame * CFrame.new(1.1, 0.3, -0.6)).Position
+	end
 	local targetLoopPos = cratePos + Vector3.new(0, 0.45, 0)
 	local lassoCol, lassoSec = getLassoColors()
 
@@ -349,68 +359,25 @@ local function updateBeam(cratePos: Vector3?)
 end
 
 local lastTapBoostAnimAt = 0
-local savedMotorC0: { [Motor6D]: CFrame } = {}
-
-local function restorePullMotors()
-	for motor, origC0 in pairs(savedMotorC0) do
-		if motor.Parent then
-			motor.C0 = origC0
-		end
-	end
-	table.clear(savedMotorC0)
-end
 
 localPlayer.CharacterRemoving:Connect(function()
-	table.clear(savedMotorC0)
 	destroyLassoRopeVisuals()
 end)
 
-local function applyMotorOffset(motor: Instance?, rotOffset: CFrame)
-	if not motor or not motor:IsA("Motor6D") then return end
-	if not savedMotorC0[motor] then
-		savedMotorC0[motor] = motor.C0
-	end
-	motor.C0 = savedMotorC0[motor] * rotOffset
-end
-
 local function updatePullingCharacterPose(cratePos: Vector3?)
 	if not isPullActive or not cratePos then
-		if next(savedMotorC0) ~= nil then
-			restorePullMotors()
-		end
 		return
 	end
 	local char = localPlayer.Character
 	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-	if not char or not root or not root:IsA("BasePart") or not hum then
+	if not char or not root or not root:IsA("BasePart") then
 		return
 	end
 
-	-- Face the crate smoothly while pulling
+	-- Face the crate smoothly while pulling (arm & upper-body pulling animations are applied via Motor6D.Transform on Stepped in VehicleAndTrailClient so they work cleanly both on foot AND while seated in vehicles/mounts!)
 	local flatTarget = Vector3.new(cratePos.X, root.Position.Y, cratePos.Z)
 	if (flatTarget - root.Position).Magnitude > 0.5 then
 		root.CFrame = root.CFrame:Lerp(CFrame.lookAt(root.Position, flatTarget), 0.25)
-	end
-
-	local t = os.clock()
-	local tapPulse = math.max(0, 1 - (t - lastTapBoostAnimAt) / 0.18)
-	local rightTug = math.sin(t * 11.5) * 0.42 + tapPulse * 0.48
-	local leftTug = math.sin(t * 11.5 + math.pi * 0.65) * 0.42 + tapPulse * 0.48
-	local leanBack = -14 - ((rightTug + leftTug) * 0.5) * 12
-
-	if hum.RigType == Enum.HumanoidRigType.R15 then
-		local rUpper = char:FindFirstChild("RightUpperArm")
-		local lUpper = char:FindFirstChild("LeftUpperArm")
-		local lowerTorso = char:FindFirstChild("LowerTorso")
-		applyMotorOffset(if rUpper then rUpper:FindFirstChild("RightShoulder") else nil, CFrame.Angles(math.rad(75 + rightTug * 28), 0, math.rad(-12)))
-		applyMotorOffset(if lUpper then lUpper:FindFirstChild("LeftShoulder") else nil, CFrame.Angles(math.rad(75 + leftTug * 28), 0, math.rad(12)))
-		applyMotorOffset(if lowerTorso then lowerTorso:FindFirstChild("Root") else nil, CFrame.Angles(math.rad(leanBack), 0, 0))
-	else
-		local torso = char:FindFirstChild("Torso")
-		applyMotorOffset(if torso then torso:FindFirstChild("Right Shoulder") else nil, CFrame.Angles(0, 0, math.rad(75 + rightTug * 28)))
-		applyMotorOffset(if torso then torso:FindFirstChild("Left Shoulder") else nil, CFrame.Angles(0, 0, math.rad(-(75 + leftTug * 28))))
-		applyMotorOffset(root:FindFirstChild("RootJoint"), CFrame.Angles(math.rad(-leanBack * 0.65), 0, 0))
 	end
 end
 
@@ -484,6 +451,7 @@ end
 UserInputService.InputBegan:Connect(function(input, gp)
 	if isPullActive and (input.KeyCode == Enum.KeyCode.Space or (not gp and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch))) then
 		lastTapBoostAnimAt = os.clock()
+		localPlayer:SetAttribute("LastLassoTapAt", lastTapBoostAnimAt)
 		Remotes.Get("LassoTapBoost"):FireServer()
 		return
 	end

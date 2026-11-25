@@ -704,13 +704,18 @@ local function attachModelToRightHand(model: Model, localHandOffset: CFrame, use
 		end
 	end
 
+	-- R6 Right Arm center is at elbow, so shift grip down into the hand palm (-0.82 studs)
+	local effectiveOffset = if hand.Name == "Right Arm"
+		then CFrame.new(0, if usePivotGrip then -0.82 else -0.45, 0) * localHandOffset
+		else localHandOffset
+
 	-- Either grip directly by PrimaryPart (Handle) or center bounding-box cleanly in front of hand
 	if usePivotGrip then
-		model:PivotTo(hand.CFrame * localHandOffset)
+		model:PivotTo(hand.CFrame * effectiveOffset)
 	else
 		local bbCF = model:GetBoundingBox()
 		local pivToCenter = model:GetPivot():ToObjectSpace(bbCF)
-		model:PivotTo(hand.CFrame * localHandOffset * pivToCenter:Inverse())
+		model:PivotTo(hand.CFrame * effectiveOffset * pivToCenter:Inverse())
 	end
 
 	local gripWeld = Instance.new("WeldConstraint")
@@ -722,7 +727,10 @@ local function attachModelToRightHand(model: Model, localHandOffset: CFrame, use
 	model.Name = "ClientHeldItemModel"
 	model.Parent = char
 	activeHeldModel = model
-	setHoldAnimation(true)
+	local mountedNow = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+	if not isRidingVehicle and mountedNow == "" then
+		setHoldAnimation(true)
+	end
 end
 
 local function rebuildHeldVisual()
@@ -730,13 +738,35 @@ local function rebuildHeldVisual()
 
 	local mountedUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
 	local onTreadmill = localPlayer:GetAttribute("OnTreadmill") == true
-	-- Stop holding item in hand once player mounts pet, rides vehicle, runs on treadmill, or carries crate overhead
-	if isRidingVehicle or mountedUid ~= "" or onTreadmill or #towedCrateVisuals > 0 then
+	local isPulling = localPlayer:GetAttribute("ClientPullingCrate") == true
+	if onTreadmill then
 		return
 	end
 
 	local hType = tostring(localPlayer:GetAttribute("HeldItemType") or "")
-	if hType == "" then
+
+	-- Always equip visible Lasso in Right Hand while actively pulling a crate (even inside a vehicle, on a pet mount, or carrying crates!)
+	if isPulling then
+		local lassoId = if hType == "Lasso" then tostring(localPlayer:GetAttribute("HeldItemId") or equippedLassoId) else equippedLassoId
+		local lDef = findLassoDef(lassoId)
+		local m = AnimalVisualBuilder.BuildLassoModel(lDef, 0.85, lowVFXEnabled)
+		attachModelToRightHand(m, CFrame.new(0, -0.08, -0.18) * CFrame.Angles(math.rad(-78), math.rad(10), math.rad(8)), true)
+		return
+	end
+
+	-- While riding a vehicle or pet mount (and not carrying crates overhead), still allow holding the Lasso in hand!
+	if isRidingVehicle or mountedUid ~= "" then
+		if hType == "Lasso" and #towedCrateVisuals == 0 then
+			local lassoId = tostring(localPlayer:GetAttribute("HeldItemId") or equippedLassoId)
+			local lDef = findLassoDef(lassoId)
+			local m = AnimalVisualBuilder.BuildLassoModel(lDef, 0.85, lowVFXEnabled)
+			attachModelToRightHand(m, CFrame.new(0, -0.08, -0.18) * CFrame.Angles(math.rad(-78), math.rad(10), math.rad(8)), true)
+		end
+		return
+	end
+
+	-- On foot: stop holding item in hand when carrying crate overhead
+	if #towedCrateVisuals > 0 or hType == "" then
 		return
 	end
 
@@ -898,7 +928,7 @@ local function rebuildMountVisual()
 		return
 	end
 
-	clearHeldVisual()
+	rebuildHeldVisual()
 	local speciesId = tostring(localPlayer:GetAttribute("MountedAnimalId") or "Capybara")
 	local mutation = tostring(localPlayer:GetAttribute("MountedAnimalMutation") or "Normal")
 	local sizeRatio = tonumber(localPlayer:GetAttribute("MountedAnimalSize")) or 1.0
@@ -968,7 +998,7 @@ local function setRidingVehicle(state: boolean)
 			localPlayer:SetAttribute("IsRidingVehicle", false)
 			return
 		end
-		clearHeldVisual()
+		rebuildHeldVisual()
 		local def = findVehicleDef(equippedVehicleId)
 		local isPrim = isPrimordialVehicleDef(def)
 		setSitAnimation(true)
@@ -1095,8 +1125,11 @@ local function rebuildTowedCrateVisuals()
 	end
 
 	if targetCount > 0 and localPlayer:GetAttribute("OnTreadmill") ~= true then
-		clearHeldVisual()
-		setHoldAnimation(true)
+		scheduleHeldRebuild()
+		local mountedNow = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+		if not isRidingVehicle and mountedNow == "" then
+			setHoldAnimation(true)
+		end
 	elseif not activeHeldModel then
 		setHoldAnimation(false)
 		scheduleHeldRebuild()
@@ -1172,7 +1205,7 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 				scheduleHeldRebuild()
 			end
 		end
-	elseif attrName == "HeldItemType" or attrName == "HeldItemId" or attrName == "HeldItemSpecies" or attrName == "HeldItemMutation" or attrName == "HeldItemBiome" or attrName == "HeldItemRarity" or attrName == "HeldItemScale" or attrName == "HeldItemMerged" or attrName == "OnTreadmill" then
+	elseif attrName == "ClientPullingCrate" or attrName == "HeldItemType" or attrName == "HeldItemId" or attrName == "HeldItemSpecies" or attrName == "HeldItemMutation" or attrName == "HeldItemBiome" or attrName == "HeldItemRarity" or attrName == "HeldItemScale" or attrName == "HeldItemMerged" or attrName == "OnTreadmill" then
 		scheduleHeldRebuild()
 		if attrName == "OnTreadmill" then
 			if localPlayer:GetAttribute("OnTreadmill") == true then
@@ -1288,6 +1321,7 @@ local cachedRSh: any = nil
 local cachedLSh: any = nil
 local cachedRElb: any = nil
 local cachedLElb: any = nil
+local cachedWaist: any = nil
 
 local function findJoint(char: Model, r15Name: string, r6Name: string): any
 	for _, d in ipairs(char:GetDescendants()) do
@@ -1304,6 +1338,7 @@ local function refreshJointCache(char: Model)
 	cachedLSh = findJoint(char, "LeftShoulder", "Left Shoulder")
 	cachedRElb = findJoint(char, "RightElbow", "RightElbow")
 	cachedLElb = findJoint(char, "LeftElbow", "LeftElbow")
+	cachedWaist = findJoint(char, "Waist", "Waist")
 end
 
 RunService.RenderStepped:Connect(function(dt: number)
@@ -1578,40 +1613,68 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 end)
 
--- Apply shoulder/arm procedural poses on Stepped (runs before physics solver on Motor6D & R15 AnimationConstraint!)
+-- Apply shoulder/arm procedural poses on Stepped (runs after Animator Action4 tracks & before physics solver on Motor6D / R15 AnimationConstraint!)
 RunService.Stepped:Connect(function()
 	local char = localPlayer.Character
 	if not char then return end
 	local isTread = localPlayer:GetAttribute("OnTreadmill") == true
-	local isPulling = localPlayer:GetAttribute("ClientPullingCrate") == true
-	local mountedUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
-	local carryingOverhead = (#towedCrateVisuals > 0) and not isTread
+	if isTread then
+		return
+	end
 
-	if isTread or isRidingVehicle or mountedUid ~= "" then
+	local isPulling = localPlayer:GetAttribute("ClientPullingCrate") == true
+	local carryingOverhead = (#towedCrateVisuals > 0)
+	if not isPulling and not carryingOverhead and not activeHeldModel then
 		return
 	end
 
 	if cachedJointChar ~= char then
 		refreshJointCache(char)
 	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local isR6 = (hum ~= nil and hum.RigType == Enum.HumanoidRigType.R6)
 	local rSh = cachedRSh
 	local lSh = cachedLSh
 	local rElb = cachedRElb
 	local lElb = cachedLElb
+	local waist = cachedWaist
 
 	if isPulling then
-		local tug = math.sin(os.clock() * 14) * 0.28
-		if rSh then rSh.Transform = CFrame.Angles(math.rad(82) + tug, 0, math.rad(-14)) end
-		if lSh then lSh.Transform = CFrame.Angles(math.rad(78) - tug, 0, math.rad(14)) end
-		if rElb then rElb.Transform = CFrame.Angles(math.rad(35) - tug * 0.5, 0, 0) end
-		if lElb then lElb.Transform = CFrame.Angles(math.rad(35) + tug * 0.5, 0, 0) end
+		local now = os.clock()
+		local tapPulse = math.max(0, 1 - (now - (tonumber(localPlayer:GetAttribute("LastLassoTapAt")) or 0)) / 0.18)
+		local rTug = math.sin(now * 13.5) * 0.36 + tapPulse * 0.52
+		local lTug = math.sin(now * 13.5 + math.pi) * 0.36 + tapPulse * 0.52
+		if isR6 then
+			-- R6 shoulder local Z swings arm forward/up (+Z right arm, -Z left arm)
+			if rSh then rSh.Transform = CFrame.Angles(0, math.rad(-16), math.rad(82) - rTug * 0.48) end
+			if lSh then lSh.Transform = CFrame.Angles(0, math.rad(16), -(math.rad(78) - lTug * 0.48)) end
+		else
+			-- R15 shoulder local X swings arm forward/up; elbow bends toward chest on each tug/tap while legs stay seated in vehicles/mounts!
+			if rSh then rSh.Transform = CFrame.Angles(math.rad(82) - rTug * 0.45, 0, math.rad(-16)) end
+			if lSh then lSh.Transform = CFrame.Angles(math.rad(78) - lTug * 0.45, 0, math.rad(16)) end
+			if rElb then rElb.Transform = CFrame.Angles(math.rad(38) + rTug * 0.80, 0, 0) end
+			if lElb then lElb.Transform = CFrame.Angles(math.rad(38) + lTug * 0.80, 0, 0) end
+			if waist then
+				local lean = -0.16 - ((rTug + lTug) * 0.5) * 0.24
+				waist.Transform = CFrame.Angles(lean, 0, 0)
+			end
+		end
 	elseif carryingOverhead then
-		if rSh then rSh.Transform = POSE_CARRY_RSH end
-		if lSh then lSh.Transform = POSE_CARRY_LSH end
-		if rElb then rElb.Transform = POSE_CARRY_ELB end
-		if lElb then lElb.Transform = POSE_CARRY_ELB end
+		if isR6 then
+			if rSh then rSh.Transform = CFrame.Angles(0, 0, math.rad(165)) end
+			if lSh then lSh.Transform = CFrame.Angles(0, 0, math.rad(-165)) end
+		else
+			if rSh then rSh.Transform = POSE_CARRY_RSH end
+			if lSh then lSh.Transform = POSE_CARRY_LSH end
+			if rElb then rElb.Transform = POSE_CARRY_ELB end
+			if lElb then lElb.Transform = POSE_CARRY_ELB end
+		end
 	elseif activeHeldModel then
-		if rSh then rSh.Transform = POSE_HOLD_RSH end
-		if rElb then rElb.Transform = POSE_HOLD_RELB end
+		if isR6 then
+			if rSh then rSh.Transform = CFrame.Angles(0, 0, math.rad(76)) end
+		else
+			if rSh then rSh.Transform = POSE_HOLD_RSH end
+			if rElb then rElb.Transform = POSE_HOLD_RELB end
+		end
 	end
 end)
