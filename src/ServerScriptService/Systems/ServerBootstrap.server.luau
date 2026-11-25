@@ -41,6 +41,16 @@ task.spawn(function()
 	end
 end)
 
+task.spawn(function()
+	local ok, err = pcall(function()
+		local InfernoBeastBuilder = require(ReplicatedStorage.Modules.InfernoBeastBuilder)
+		InfernoBeastBuilder.PrebuildServerTemplate()
+	end)
+	if not ok then
+		warn("[ServerBootstrap] InfernoBeastBuilder prebuild skipped:", err)
+	end
+end)
+
 local Services = script.Parent.Parent.Services
 local Systems = script.Parent
 

@@ -245,6 +245,14 @@ local function buildRawTemplate(source: ModuleScript?): Model
 	mWheelCores.Name = "WheelCores"
 	mWheelCores.Parent = mAnimations
 
+	local mEngineCores = Instance.new("Model")
+	mEngineCores.Name = "EngineCores"
+	mEngineCores.Parent = mAnimations
+
+	local mSuspension = Instance.new("Model")
+	mSuspension.Name = "Suspension"
+	mSuspension.Parent = mAnimations
+
 	-- Invisible primary root part at chassis center (Y = 1.32), with PivotOffset to ground Y = 0
 	local rootPart = makePivotPart(mChassis, "RootPart", Vector3.new(0, 1.32, 0), Vector3.new(3.8, 1.4, 9.0))
 	mChassis.PrimaryPart = rootPart
@@ -313,6 +321,50 @@ local function buildRawTemplate(source: ModuleScript?): Model
 						part:SetAttribute("MeshWheelCore", true)
 					end
 					part.Parent = cMod
+				end
+			end
+		elseif string.find(groupName, "EngineCore", 1, true) then
+			local isLeft = piv.X < 0
+			local eName = if isLeft then "LeftEngineCore" else "RightEngineCore"
+			local eMod = Instance.new("Model")
+			eMod.Name = eName
+			eMod:SetAttribute("EngineSide", if isLeft then -1 else 1)
+			eMod.Parent = mEngineCores
+
+			local ePivot = makePivotPart(eMod, "EngineHub", piv, Vector3.new(0.32, 0.32, 0.32))
+			eMod.PrimaryPart = ePivot
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = eName .. "_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("MeshPulse", true)
+					end
+					part.Parent = eMod
+				end
+			end
+		elseif string.find(groupName, "Suspension", 1, true) then
+			local isFront = piv.Z < 0
+			local isLeft = piv.X < 0
+			local sName = (if isFront then "Front" else "Rear") .. (if isLeft then "Left" else "Right")
+			local sMod = Instance.new("Model")
+			sMod.Name = sName
+			sMod:SetAttribute("IsFrontWheel", isFront)
+			sMod:SetAttribute("WheelSide", if isLeft then -1 else 1)
+			sMod.Parent = mSuspension
+
+			local sPivot = makePivotPart(sMod, "ShockPivot", piv, Vector3.new(0.32, 0.32, 0.32))
+			sMod.PrimaryPart = sPivot
+
+			for bucketKey, payload in pairs(group.b) do
+				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+				if part then
+					part.Name = sName .. "_Shock_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("MeshPulse", true)
+					end
+					part.Parent = sMod
 				end
 			end
 		elseif string.find(groupName, "Wing", 1, true) then
