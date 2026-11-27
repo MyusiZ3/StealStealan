@@ -5613,6 +5613,7 @@ local rewardsUI: {
 	rebirthWindow: Frame,
 	dailyWindow: Frame,
 	afkWindow: Frame,
+	offlineWindow: Frame?,
 	renderRebirth: () -> (),
 	renderDaily: () -> (),
 	renderAfk: () -> (),
@@ -7318,119 +7319,168 @@ local function renderSettingsModal()
 end
 
 -- ============================================================================
--- A11. WELCOME BACK — OFFLINE AFK CASH POPUP (Max 24h Cap + 1x Claim / 2x Robux)
+-- A11. WELCOME BACK — OFFLINE AFK CASH POPUP (Compact AFK Gifts Style + Unified Responsive Scaling)
 -- ============================================================================
 do
 	local offlineWindow = Instance.new("Frame")
 	offlineWindow.Name = "OfflineAfkCashPopup"
 	offlineWindow.AnchorPoint = Vector2.new(0.5, 0.5)
-	offlineWindow.Size = UDim2.fromOffset(456, 304)
+	offlineWindow.Size = UDim2.fromOffset(416, 266)
 	offlineWindow.Position = UDim2.fromScale(0.5, 0.5)
-	offlineWindow.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
+	offlineWindow.BackgroundColor3 = Color3.fromRGB(24, 24, 38)
 	offlineWindow.Visible = false
 	offlineWindow.ZIndex = 40
 	offlineWindow.Parent = gui
-	makeCorner(offlineWindow, 14)
-	makeStroke(offlineWindow, 3.2, Color3.fromRGB(255, 206, 52))
+	makeCorner(offlineWindow, 12)
+	makeStroke(offlineWindow, 3.0)
+	applyStudOverlay(offlineWindow, 12, 0.84, 24)
+	rewardsUI.offlineWindow = offlineWindow
 
-	local offScale = Instance.new("UIScale")
-	offScale.Name = "ResponsiveScale"
-	offScale.Parent = offlineWindow
-	local function updateOffScale()
-		local vp = gui.AbsoluteSize
-		if vp.X < 100 or vp.Y < 100 then return end
-		offScale.Scale = math.clamp(math.min((vp.X - 24) / 480, (vp.Y - 24) / 330), 0.55, 1.08)
-	end
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateOffScale)
-	task.defer(updateOffScale)
-
-	local offHeader = Instance.new("Frame")
-	offHeader.Size = UDim2.new(1, 0, 0, 50)
-	offHeader.BackgroundColor3 = Color3.new(1, 1, 1)
-	offHeader.ZIndex = 41
-	offHeader.Parent = offlineWindow
-	makeCorner(offHeader, 12)
-	makeStroke(offHeader, 2.4, Color3.fromRGB(14, 16, 22))
-	makeGradient(offHeader, Color3.fromRGB(255, 224, 78), Color3.fromRGB(228, 134, 18), 90)
-
-	local offTitle = makeOutlinedLabel(offHeader, "🌙 WELCOME BACK! AFK CASH", UDim2.new(1, -56, 1, 0), UDim2.fromOffset(14, 0), Color3.new(1, 1, 1), 2.4)
-	offTitle.TextXAlignment = Enum.TextXAlignment.Left
-	offTitle.TextScaled = false
-	offTitle.TextSize = 20
-	offTitle.ZIndex = 42
-
-	local offClose = Instance.new("TextButton")
-	offClose.Size = UDim2.fromOffset(32, 32)
-	offClose.Position = UDim2.new(1, -40, 0.5, -16)
-	offClose.BackgroundColor3 = Color3.fromRGB(220, 56, 62)
-	offClose.Text = "X"
-	offClose.TextColor3 = Color3.new(1, 1, 1)
-	offClose.Font = Enum.Font.FredokaOne
-	offClose.TextSize = 17
-	offClose.ZIndex = 43
-	offClose.Parent = offHeader
-	makeCorner(offClose, 8)
-	makeStroke(offClose, 2.0)
-	makeTextStroke(offClose, 1.6)
-	offClose.MouseButton1Click:Connect(function()
+	local offHeader = makeWindowHeader(offlineWindow, "AFK Cash", Color3.fromRGB(255, 206, 56), Color3.fromRGB(224, 126, 18), function()
 		playClickSFX()
 		offlineWindow.Visible = false
 	end)
+	offHeader.ZIndex = 2
+	applyStudOverlay(offHeader, 12, 0.24, 22)
 
-	local offTimeLbl = makeOutlinedLabel(offlineWindow, "⏱️ Offline: 0m", UDim2.new(1, -28, 0, 24), UDim2.fromOffset(14, 60), Color3.fromRGB(168, 224, 255), 1.6)
+	for _, ch in ipairs(offHeader:GetChildren()) do
+		if ch:IsA("TextLabel") then
+			ch.Position = UDim2.new(0, 44, 0.5, -15)
+			ch.Size = UDim2.new(1, -196, 0, 30)
+		end
+	end
+
+	local offCornerIcon = Instance.new("ImageLabel")
+	offCornerIcon.Name = "HeaderCornerIcon"
+	offCornerIcon.Size = UDim2.fromOffset(46, 46)
+	offCornerIcon.Position = UDim2.fromOffset(-7, -6)
+	offCornerIcon.BackgroundTransparency = 1
+	offCornerIcon.Image = RewardConfig.ICONS.Cash
+	offCornerIcon.ScaleType = Enum.ScaleType.Fit
+	offCornerIcon.ZIndex = 6
+	offCornerIcon.Parent = offlineWindow
+
+	local offTimePill = Instance.new("Frame")
+	offTimePill.Name = "OfflineDurationPill"
+	offTimePill.Size = UDim2.fromOffset(102, 24)
+	offTimePill.Position = UDim2.new(1, -148, 0.5, -12)
+	offTimePill.BackgroundColor3 = Color3.fromRGB(20, 22, 34)
+	offTimePill.BackgroundTransparency = 0.18
+	offTimePill.ZIndex = 4
+	offTimePill.Parent = offHeader
+	makeCorner(offTimePill, 7)
+	makeStroke(offTimePill, 1.5, Color3.fromRGB(255, 228, 120))
+
+	local offTimeLbl = makeOutlinedLabel(offTimePill, "0m AFK", UDim2.new(1, -8, 1, 0), UDim2.fromOffset(4, 0), Color3.fromRGB(134, 248, 172), 1.6)
 	offTimeLbl.TextScaled = false
-	offTimeLbl.TextSize = 14
-	offTimeLbl.ZIndex = 42
+	offTimeLbl.TextSize = 13
+	offTimeLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	offTimeLbl.ZIndex = 5
 
-	local offCapNote = makeOutlinedLabel(offlineWindow, "Pen Income: $0/s", UDim2.new(1, -28, 0, 18), UDim2.fromOffset(14, 84), Color3.fromRGB(196, 208, 228), 1.4)
-	offCapNote.TextScaled = false
-	offCapNote.TextSize = 12
-	offCapNote.ZIndex = 42
+	local offBody = Instance.new("Frame")
+	offBody.Name = "Body"
+	offBody.Size = UDim2.new(1, -20, 1, -60)
+	offBody.Position = UDim2.fromOffset(10, 52)
+	offBody.BackgroundTransparency = 1
+	offBody.ZIndex = 2
+	offBody.Parent = offlineWindow
 
 	local cashCard = Instance.new("Frame")
-	cashCard.Size = UDim2.new(1, -28, 0, 92)
-	cashCard.Position = UDim2.fromOffset(14, 108)
-	cashCard.BackgroundColor3 = Color3.fromRGB(15, 20, 32)
-	cashCard.ZIndex = 41
-	cashCard.Parent = offlineWindow
-	makeCorner(cashCard, 11)
-	makeStroke(cashCard, 2.2, Color3.fromRGB(255, 206, 52))
+	cashCard.Name = "CashSummaryCard"
+	cashCard.Size = UDim2.new(1, 0, 0, 110)
+	cashCard.Position = UDim2.fromOffset(0, 0)
+	cashCard.BackgroundColor3 = Color3.new(1, 1, 1)
+	cashCard.ZIndex = 2
+	cashCard.Parent = offBody
+	makeCorner(cashCard, 10)
+	makeStroke(cashCard, 2.6, Color3.fromRGB(255, 212, 74))
+	makeGradient(cashCard, Color3.fromRGB(36, 42, 64), Color3.fromRGB(18, 22, 36), 90)
+	applyStudOverlay(cashCard, 10, 0.78, 22)
 
-	local cashTag = makeOutlinedLabel(cashCard, "TOTAL OFFLINE AFK CASH EARNED", UDim2.new(1, -16, 0, 20), UDim2.fromOffset(8, 8), Color3.fromRGB(255, 224, 102), 1.6)
+	local iconBox = Instance.new("Frame")
+	iconBox.Name = "CashIconBox"
+	iconBox.AnchorPoint = Vector2.new(0, 0.5)
+	iconBox.Size = UDim2.fromOffset(66, 66)
+	iconBox.Position = UDim2.new(0, 12, 0.5, 0)
+	iconBox.BackgroundColor3 = Color3.new(1, 1, 1)
+	iconBox.ZIndex = 3
+	iconBox.Parent = cashCard
+	makeCorner(iconBox, 10)
+	makeStroke(iconBox, 2.0, Color3.fromRGB(255, 214, 72))
+	makeGradient(iconBox, Color3.fromRGB(255, 220, 74), Color3.fromRGB(218, 128, 22), 90)
+	applyStudOverlay(iconBox, 10, 0.30, 18)
+
+	local cashIcon = Instance.new("ImageLabel")
+	cashIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	cashIcon.Position = UDim2.fromScale(0.5, 0.5)
+	cashIcon.Size = UDim2.fromOffset(52, 52)
+	cashIcon.BackgroundTransparency = 1
+	cashIcon.Image = RewardConfig.ICONS.Cash
+	cashIcon.ScaleType = Enum.ScaleType.Fit
+	cashIcon.ZIndex = 4
+	cashIcon.Parent = iconBox
+
+	local infoCol = Instance.new("Frame")
+	infoCol.Name = "InfoCol"
+	infoCol.Size = UDim2.new(1, -96, 1, -18)
+	infoCol.Position = UDim2.fromOffset(88, 9)
+	infoCol.BackgroundTransparency = 1
+	infoCol.ZIndex = 3
+	infoCol.Parent = cashCard
+
+	local cashTag = makeOutlinedLabel(infoCol, "OFFLINE AFK EARNINGS", UDim2.new(1, 0, 0, 18), UDim2.fromOffset(0, 2), Color3.fromRGB(255, 224, 102), 1.5)
 	cashTag.TextScaled = false
 	cashTag.TextSize = 12
-	cashTag.ZIndex = 42
+	cashTag.TextXAlignment = Enum.TextXAlignment.Left
+	cashTag.TextTruncate = Enum.TextTruncate.AtEnd
+	cashTag.ZIndex = 4
 
-	local offAmountLbl = makeOutlinedLabel(cashCard, "+$0", UDim2.new(1, -16, 0, 52), UDim2.fromOffset(8, 30), Color3.fromRGB(108, 255, 138), 2.8)
+	local offAmountLbl = makeOutlinedLabel(infoCol, "+$0", UDim2.new(1, 0, 0, 44), UDim2.fromOffset(0, 22), Color3.fromRGB(108, 255, 138), 2.4)
 	offAmountLbl.TextScaled = true
-	offAmountLbl.ZIndex = 42
+	offAmountLbl.TextXAlignment = Enum.TextXAlignment.Left
+	offAmountLbl.ZIndex = 4
+	do
+		local c = Instance.new("UITextSizeConstraint")
+		c.MinTextSize = 16
+		c.MaxTextSize = 34
+		c.Parent = offAmountLbl
+	end
+
+	local offCapNote = makeOutlinedLabel(infoCol, "Rate: $0/s • Max 24h", UDim2.new(1, 0, 0, 18), UDim2.fromOffset(0, 70), Color3.fromRGB(186, 210, 238), 1.4)
+	offCapNote.TextScaled = false
+	offCapNote.TextSize = 12
+	offCapNote.TextXAlignment = Enum.TextXAlignment.Left
+	offCapNote.TextTruncate = Enum.TextTruncate.AtEnd
+	offCapNote.ZIndex = 4
 
 	local btnRow = Instance.new("Frame")
-	btnRow.Size = UDim2.new(1, -28, 0, 56)
-	btnRow.Position = UDim2.fromOffset(14, 212)
+	btnRow.Name = "ActionRow"
+	btnRow.Size = UDim2.new(1, 0, 0, 50)
+	btnRow.Position = UDim2.fromOffset(0, 118)
 	btnRow.BackgroundTransparency = 1
-	btnRow.ZIndex = 41
-	btnRow.Parent = offlineWindow
+	btnRow.ZIndex = 2
+	btnRow.Parent = offBody
 
 	local claim1xBtn = Instance.new("TextButton")
 	claim1xBtn.Name = "Claim1xBtn"
 	claim1xBtn.Size = UDim2.new(0.47, -4, 1, 0)
 	claim1xBtn.Position = UDim2.fromOffset(0, 0)
 	claim1xBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	claim1xBtn.Text = "💰 CLAIM\n+$0"
+	claim1xBtn.Text = "CLAIM\n+$0"
 	claim1xBtn.TextColor3 = Color3.new(1, 1, 1)
 	claim1xBtn.Font = Enum.Font.FredokaOne
 	claim1xBtn.TextScaled = true
-	claim1xBtn.ZIndex = 42
+	claim1xBtn.ZIndex = 3
 	claim1xBtn.Parent = btnRow
-	makeCorner(claim1xBtn, 10)
-	makeStroke(claim1xBtn, 2.4)
+	makeCorner(claim1xBtn, 9)
+	makeStroke(claim1xBtn, 2.2)
 	makeTextStroke(claim1xBtn, 1.8)
 	makeGradient(claim1xBtn, Color3.fromRGB(72, 232, 118), Color3.fromRGB(24, 156, 68), 90)
+	applyStudOverlay(claim1xBtn, 9, 0.68, 18)
 	do
 		local c = Instance.new("UITextSizeConstraint")
 		c.MinTextSize = 10
-		c.MaxTextSize = 16
+		c.MaxTextSize = 15
 		c.Parent = claim1xBtn
 	end
 
@@ -7439,27 +7489,29 @@ do
 	claim2xBtn.Size = UDim2.new(0.53, -4, 1, 0)
 	claim2xBtn.Position = UDim2.new(0.47, 4, 0, 0)
 	claim2xBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	claim2xBtn.Text = "⚡ 2x CLAIM (+$0)\n💎 12 Robux"
+	claim2xBtn.Text = "2x CLAIM (+$0)\n12 Robux"
 	claim2xBtn.TextColor3 = Color3.new(1, 1, 1)
 	claim2xBtn.Font = Enum.Font.FredokaOne
 	claim2xBtn.TextScaled = true
-	claim2xBtn.ZIndex = 42
+	claim2xBtn.ZIndex = 3
 	claim2xBtn.Parent = btnRow
-	makeCorner(claim2xBtn, 10)
-	makeStroke(claim2xBtn, 2.6, Color3.fromRGB(255, 240, 148))
+	makeCorner(claim2xBtn, 9)
+	makeStroke(claim2xBtn, 2.4, Color3.fromRGB(255, 240, 148))
 	makeTextStroke(claim2xBtn, 1.8)
-	makeGradient(claim2xBtn, Color3.fromRGB(255, 206, 48), Color3.fromRGB(232, 102, 18), 90)
+	makeGradient(claim2xBtn, Color3.fromRGB(255, 210, 52), Color3.fromRGB(230, 108, 18), 90)
+	applyStudOverlay(claim2xBtn, 9, 0.64, 18)
 	do
 		local c = Instance.new("UITextSizeConstraint")
 		c.MinTextSize = 10
-		c.MaxTextSize = 16
+		c.MaxTextSize = 15
 		c.Parent = claim2xBtn
 	end
 
-	local footNote = makeOutlinedLabel(offlineWindow, "Max AFK Cash = 24 Jam (1 Hari) • Timer otomatis reset setiap login", UDim2.new(1, -20, 0, 18), UDim2.fromOffset(10, 276), Color3.fromRGB(172, 186, 210), 1.3)
+	local footNote = makeOutlinedLabel(offBody, "Max 24h AFK Cash • Timer resets every login", UDim2.new(1, 0, 0, 18), UDim2.fromOffset(0, 174), Color3.fromRGB(168, 182, 208), 1.3)
 	footNote.TextScaled = false
 	footNote.TextSize = 11
-	footNote.ZIndex = 42
+	footNote.TextTruncate = Enum.TextTruncate.AtEnd
+	footNote.ZIndex = 3
 
 	claim1xBtn.MouseButton1Click:Connect(function()
 		playClickSFX()
@@ -7477,7 +7529,7 @@ do
 		local h = math.floor((s % 86400) / 3600)
 		local m = math.floor((s % 3600) / 60)
 		if d > 0 then
-			return string.format("%dd %dh %dm", d, h, m)
+			return string.format("%dd %dh", d, h)
 		elseif h > 0 then
 			return string.format("%dh %dm", h, m)
 		else
@@ -7499,16 +7551,17 @@ do
 		local rPrice = math.floor(tonumber(offer.doubleRobuxPrice) or 12)
 
 		if rawSec > maxSec then
-			offTimeLbl.Text = string.format("⏱️ Offline: %s  (MAX 24H CAP REACHED!)", fmtOfflineDuration(rawSec))
-			offTimeLbl.TextColor3 = Color3.fromRGB(255, 214, 72)
+			offTimeLbl.Text = "24h MAX!"
+			offTimeLbl.TextColor3 = Color3.fromRGB(255, 224, 84)
+			offCapNote.Text = string.format("Rate: $%s/s • Capped at 24h", FormatUtil.Number(math.floor(rate)))
 		else
-			offTimeLbl.Text = string.format("⏱️ Offline: %s  (counted up to 24h max)", fmtOfflineDuration(cappedSec))
-			offTimeLbl.TextColor3 = Color3.fromRGB(168, 224, 255)
+			offTimeLbl.Text = fmtOfflineDuration(cappedSec) .. " AFK"
+			offTimeLbl.TextColor3 = Color3.fromRGB(134, 248, 172)
+			offCapNote.Text = string.format("Rate: $%s/s • Max 24h", FormatUtil.Number(math.floor(rate)))
 		end
-		offCapNote.Text = string.format("Pen Income Rate: $%s/s", FormatUtil.Number(math.floor(rate)))
 		offAmountLbl.Text = "+$" .. FormatUtil.Number(amt)
-		claim1xBtn.Text = string.format("💰 CLAIM\n+$%s", FormatUtil.Number(amt))
-		claim2xBtn.Text = string.format("⚡ 2x CLAIM (+$%s)\n💎 %d Robux", FormatUtil.Number(dbl), rPrice)
+		claim1xBtn.Text = string.format("CLAIM\n+$%s", FormatUtil.Number(amt))
+		claim2xBtn.Text = string.format("2x CLAIM (+$%s)\n%d Robux", FormatUtil.Number(dbl), rPrice)
 		offlineWindow.Visible = true
 	end)
 end
@@ -9390,6 +9443,9 @@ do
 		questsWindow,
 		codesWindow,
 	}
+	if rewardsUI.offlineWindow then
+		table.insert(modalScaleTargets, rewardsUI.offlineWindow)
+	end
 
 	local function updateResponsiveScales()
 		local cam = Workspace.CurrentCamera

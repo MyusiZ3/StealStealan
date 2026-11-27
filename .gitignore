@@ -13,3 +13,6 @@ sourcemap.json
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Agent skills (local tooling)
+.agents/skills/
