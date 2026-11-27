@@ -464,9 +464,40 @@ local viewportCrateTemplates: { [string]: Model } = {}
 local viewportCrateOrder: { string } = {}
 local MAX_VIEWPORT_CRATE_TEMPLATES = 45
 
+local viewportVehicleTemplates: { [string]: Model } = {}
+local viewportVehicleBuilding: { [string]: boolean } = {}
+local viewportLassoTemplates: { [string]: Model } = {}
+
+local viewportCameraCache: { [string]: CFrame } = {}
+local viewportCameraOrder: { string } = {}
+local MAX_VIEWPORT_CAMERA_CACHE = 500
+
+local BLENDER_VEHICLE_PREFAB_BY_KEY: { [string]: string } = {
+	RallySport = "RallySportTemplate",
+	CyberSpeedster = "CyberSpeedsterTemplate",
+	ThunderRacer = "ThunderRacerTemplate",
+	InfernoBeast = "InfernoBeastTemplate",
+	CosmicNebula = "CosmicNebulaTemplate",
+	DivineSeraph = "DivineSeraphTemplate",
+	PrimordialVoidDragon = "PrimordialBlenderTemplate",
+}
+
 local worldCrateTemplates: { [string]: Model } = {}
 local worldCrateOrder: { string } = {}
 local MAX_WORLD_CRATE_TEMPLATES = 60
+
+local function cacheCameraBounded(key: string, cf: CFrame)
+	if viewportCameraCache[key] == nil then
+		table.insert(viewportCameraOrder, key)
+		while #viewportCameraOrder > MAX_VIEWPORT_CAMERA_CACHE do
+			local oldest = table.remove(viewportCameraOrder, 1)
+			if oldest then
+				viewportCameraCache[oldest] = nil
+			end
+		end
+	end
+	viewportCameraCache[key] = cf
+end
 
 local function cacheTemplateBounded(map: { [string]: Model }, order: { string }, maxCount: number, key: string, tpl: Model)
 	map[key] = tpl
@@ -518,7 +549,7 @@ function AnimalVisualBuilder.ComputeVisibleBounds(model: Model, ignoreFloating: 
 	return center, size
 end
 
-local function prepareViewportTemplate(built: Model, locked: boolean?): Model
+local function prepareViewportTemplate(built: Model, locked: boolean?, cacheKey: string?): Model
 	local toDestroy: { Instance } = {}
 	for _, desc in ipairs(built:GetDescendants()) do
 		if desc:IsA("BasePart") then
@@ -543,8 +574,17 @@ local function prepareViewportTemplate(built: Model, locked: boolean?): Model
 			or desc:IsA("Trail")
 			or desc:IsA("Highlight")
 			or desc:IsA("PointLight")
+			or desc:IsA("SurfaceLight")
+			or desc:IsA("SpotLight")
 			or desc:IsA("BillboardGui")
 			or desc:IsA("AnimationController")
+			or desc:IsA("Sound")
+			or desc:IsA("Attachment")
+			or desc:IsA("Sparkles")
+			or desc:IsA("Fire")
+			or desc:IsA("Smoke")
+			or desc:IsA("BaseScript")
+			or (desc:IsA("Folder") and (desc.Name == "VehicleConfig" or desc.Name == "VFX" or desc.Name == "Sounds" or desc.Name == "Attachments"))
 		then
 			table.insert(toDestroy, desc)
 		end
@@ -558,6 +598,9 @@ local function prepareViewportTemplate(built: Model, locked: boolean?): Model
 	built:PivotTo(built:GetPivot() - center)
 	built:SetAttribute("_ViewportCentered", true)
 	built:SetAttribute("_ViewportBoundsSize", size)
+	if cacheKey and cacheKey ~= "" then
+		built:SetAttribute("_ViewportCacheKey", cacheKey)
+	end
 	return built
 end
 
@@ -567,15 +610,11 @@ function AnimalVisualBuilder.FrameViewportCamera(
 	opts: { fov: number?, yawDeg: number?, pitchDeg: number?, fill: number?, aspect: number? }?
 ): Camera
 	local fov = if opts and opts.fov then opts.fov else 30
-	local yaw = math.rad(if opts and opts.yawDeg then opts.yawDeg else 30)
-	local pitch = math.rad(if opts and opts.pitchDeg then opts.pitchDeg else 16)
+	local yawDeg = if opts and opts.yawDeg then opts.yawDeg else 30
+	local pitchDeg = if opts and opts.pitchDeg then opts.pitchDeg else 16
+	local yaw = math.rad(yawDeg)
+	local pitch = math.rad(pitchDeg)
 	local fill = math.clamp(if opts and opts.fill then opts.fill else 0.94, 0.4, 0.98)
-
-	-- Camera looks toward model from front-right 3/4 hero angle (-Z is front of all VoxelPets)
-	local dir = Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch)).Unit
-	local testCamCF = CFrame.lookAt(dir * 10, Vector3.zero)
-	local rightV = testCamCF.RightVector
-	local upV = testCamCF.UpVector
 
 	-- Viewport aspect ratio (width / height) for exact perspective fitting
 	local aspect = 1.0
@@ -595,6 +634,36 @@ function AnimalVisualBuilder.FrameViewportCamera(
 			end
 		end
 	end
+
+	-- O(1) fast path: reuse exact precomputed tight-fit Camera CFrame for cached viewport templates
+	local modelCacheKey = model:GetAttribute("_ViewportCacheKey")
+	local camCacheKey: string? = nil
+	if type(modelCacheKey) == "string" and modelCacheKey ~= "" then
+		camCacheKey = string.format(
+			"%s|%d|%d|%d|%d|%d",
+			modelCacheKey,
+			math.round(fov * 10),
+			math.round(yawDeg * 10),
+			math.round(pitchDeg * 10),
+			math.round(fill * 100),
+			math.round(aspect * 100)
+		)
+		local cachedCF = viewportCameraCache[camCacheKey :: string]
+		if cachedCF then
+			local cam = Instance.new("Camera")
+			cam.FieldOfView = fov
+			cam.CFrame = cachedCF
+			cam.Parent = vp
+			vp.CurrentCamera = cam
+			return cam
+		end
+	end
+
+	-- Camera looks toward model from front-right 3/4 hero angle (-Z is front of all VoxelPets)
+	local dir = Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch)).Unit
+	local testCamCF = CFrame.lookAt(dir * 10, Vector3.zero)
+	local rightV = testCamCF.RightVector
+	local upV = testCamCF.UpVector
 
 	-- Pass 1: collect exact tight camera-space extents across every visible oriented BasePart
 	-- (Eliminates inflated empty AABB corners around winged dragons/pegasus & centers silhouette truly)
@@ -712,9 +781,14 @@ function AnimalVisualBuilder.FrameViewportCamera(
 		dist = radius / math.min(tanHalfH, tanHalfV) + radius * 0.5
 	end
 
+	local camCF = CFrame.lookAt(target + dir * dist, target)
+	if camCacheKey then
+		cacheCameraBounded(camCacheKey, camCF)
+	end
+
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = fov
-	cam.CFrame = CFrame.lookAt(target + dir * dist, target)
+	cam.CFrame = camCF
 	cam.Parent = vp
 	vp.CurrentCamera = cam
 	return cam
@@ -728,7 +802,7 @@ function AnimalVisualBuilder.BuildViewportAnimalClone(speciesId: string, mutatio
 	local tpl = viewportAnimalTemplates[key]
 	if not tpl then
 		local built = AnimalVisualBuilder.BuildAnimalModel(spec.id, 1.0, mut, true)
-		tpl = prepareViewportTemplate(built, isLocked)
+		tpl = prepareViewportTemplate(built, isLocked, "Animal:" .. key)
 		cacheTemplateBounded(viewportAnimalTemplates, viewportAnimalOrder, MAX_VIEWPORT_ANIMAL_TEMPLATES, key, tpl)
 	end
 	return tpl:Clone()
@@ -748,10 +822,75 @@ function AnimalVisualBuilder.BuildViewportCrateClone(rarity: Types.AnimalRarity,
 			lowDetail = true,
 			iconMode = true,
 		})
-		tpl = prepareViewportTemplate(built, false)
+		tpl = prepareViewportTemplate(built, false, "Crate:" .. key)
 		cacheTemplateBounded(viewportCrateTemplates, viewportCrateOrder, MAX_VIEWPORT_CRATE_TEMPLATES, key, tpl)
 	end
 	return tpl:Clone()
+end
+
+function AnimalVisualBuilder.IsVehicleViewportReady(def: Types.VehicleDefinition): boolean
+	if viewportVehicleTemplates[def.id] ~= nil then
+		return true
+	end
+	local prefabName = BLENDER_VEHICLE_PREFAB_BY_KEY[def.id] or (if def.modelStyle then BLENDER_VEHICLE_PREFAB_BY_KEY[def.modelStyle] else nil)
+	if not prefabName then
+		return true
+	end
+	local prefabs = ReplicatedStorage:FindFirstChild("Prefabs")
+	local replicated = if prefabs then prefabs:FindFirstChild(prefabName) else nil
+	return replicated ~= nil and replicated:IsA("Model") and replicated:GetAttribute("BuiltInLiveSession") == true
+end
+
+function AnimalVisualBuilder.BuildViewportVehicleClone(def: Types.VehicleDefinition): Model
+	local id = def.id
+	local cached = viewportVehicleTemplates[id]
+	if cached then
+		return cached:Clone()
+	end
+	while viewportVehicleBuilding[id] do
+		task.wait(0.03)
+		local ready = viewportVehicleTemplates[id]
+		if ready then
+			return ready:Clone()
+		end
+	end
+
+	viewportVehicleBuilding[id] = true
+	local ok, built = pcall(function()
+		return AnimalVisualBuilder.BuildVehicleModel(def, 1.0, { forViewport = true, lowVFX = true })
+	end)
+	if not ok or not built then
+		viewportVehicleBuilding[id] = nil
+		return AnimalVisualBuilder.BuildVehicleModel(def, 1.0, { forViewport = true, lowVFX = true })
+	end
+
+	local isBlenderStyle = (BLENDER_VEHICLE_PREFAB_BY_KEY[id] ~= nil)
+		or (def.modelStyle ~= nil and BLENDER_VEHICLE_PREFAB_BY_KEY[def.modelStyle] ~= nil)
+	local cacheKey = "Vehicle:" .. id
+	local prepped = prepareViewportTemplate(built, false, if (not isBlenderStyle or built:GetAttribute("IsBlenderMesh") == true) then cacheKey else nil)
+	if not isBlenderStyle or prepped:GetAttribute("IsBlenderMesh") == true then
+		viewportVehicleTemplates[id] = prepped
+		viewportVehicleBuilding[id] = nil
+		return prepped:Clone()
+	end
+	viewportVehicleBuilding[id] = nil
+	return prepped
+end
+
+function AnimalVisualBuilder.BuildViewportLassoClone(lassoOrColor: any): Model
+	local key = if type(lassoOrColor) == "table" and type(lassoOrColor.id) == "string" then lassoOrColor.id else nil
+	if key then
+		local cached = viewportLassoTemplates[key]
+		if cached then
+			return cached:Clone()
+		end
+		local built = VoxelLassoBuilder.Build(lassoOrColor, 1.2, true)
+		local prepped = prepareViewportTemplate(built, false, "Lasso:" .. key)
+		viewportLassoTemplates[key] = prepped
+		return prepped:Clone()
+	end
+	local built = VoxelLassoBuilder.Build(lassoOrColor, 1.2, true)
+	return prepareViewportTemplate(built, false, nil)
 end
 
 local BIOME_CRATE_VARIANTS: { [string]: { string } } = {

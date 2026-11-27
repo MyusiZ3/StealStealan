@@ -63,6 +63,7 @@ export type ItemDescriptor = {
 	isEquipped: boolean,
 	tooltip: TooltipInfo,
 	iconAsset: string?,
+	vehicleDef: Types.VehicleDefinition?,
 	builder: () -> Model?,
 }
 
@@ -117,13 +118,9 @@ local function makeTextLabel(parent: Instance, text: string, size: UDim2, pos: U
 	return lbl
 end
 
-local function populateViewportThumb(holder: Instance, builder: () -> Model?)
+local function mountViewportModel(holder: Instance, m: Model)
 	for _, ch in ipairs(holder:GetChildren()) do
 		ch:Destroy()
-	end
-	local ok, m = pcall(builder)
-	if not ok or not m then
-		return
 	end
 	local vp = Instance.new("ViewportFrame")
 	vp.Size = UDim2.fromScale(1, 1)
@@ -142,7 +139,20 @@ local function populateViewportThumb(holder: Instance, builder: () -> Model?)
 		yawDeg = 30,
 		pitchDeg = 16,
 		fill = 0.95,
+		aspect = 1.0,
 	})
+end
+
+local function populateViewportThumb(holder: Instance, builder: () -> Model?)
+	local ok, m = pcall(builder)
+	if not ok or not m then
+		return
+	end
+	if not holder.Parent then
+		m:Destroy()
+		return
+	end
+	mountViewportModel(holder, m)
 end
 
 local function populateItemThumb(holder: Instance, desc: ItemDescriptor)
@@ -430,6 +440,12 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	local bpSlotStroke = makeStroke(backpackSlotBtn, 2.0, Color3.fromRGB(14, 16, 22))
 	buildOrangeBackpackIcon(backpackSlotBtn)
 
+	local bpKeyLbl = makeTextLabel(backpackSlotBtn, "B", UDim2.fromOffset(16, 14), UDim2.fromOffset(4, 2), Color3.fromRGB(238, 244, 255), 11, 1.4)
+	bpKeyLbl.Name = "KeybindHint"
+	bpKeyLbl.TextXAlignment = Enum.TextXAlignment.Left
+	bpKeyLbl.Interactable = false
+	bpKeyLbl.ZIndex = 16
+
 	local bpCountBadge = makeTextLabel(
 		backpackSlotBtn,
 		"0",
@@ -474,9 +490,11 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		dot: Frame,
 		badgeLbl: TextLabel,
 		renderKey: string,
+		thumbGen: number,
 		desc: ItemDescriptor?,
 	}
 	local hotbarSlots: { [number]: HotbarSlotUi } = {}
+	local destroyed = false
 
 	local cachedDescProfile: any = nil
 	local cachedDescMountUid = ""
@@ -642,7 +660,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 						stat3 = if eq then "Press [1] to Hold Lasso" else "Click to Equip Lasso",
 					},
 					builder = function()
-						return AnimalVisualBuilder.BuildLassoModel(lRef, 1.2, true)
+						return AnimalVisualBuilder.BuildViewportLassoClone(lRef)
 					end,
 				}
 				table.insert(list, desc)
@@ -684,8 +702,9 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 							then (if v.boostDuration then "Press [2]/[V] Ride • [Shift] Void Boost" else "Press [2] to Ride / Dismount")
 							else "Click to Equip Vehicle",
 					},
+					vehicleDef = vRef,
 					builder = function()
-						return AnimalVisualBuilder.BuildVehicleModel(vRef, 1.0)
+						return AnimalVisualBuilder.BuildViewportVehicleClone(vRef)
 					end,
 				}
 				table.insert(list, desc)
@@ -1233,6 +1252,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			dot = dot,
 			badgeLbl = badgeLbl,
 			renderKey = "",
+			thumbGen = 0,
 			desc = nil,
 		}
 		hotbarSlots[s] = slotRec
@@ -1445,12 +1465,291 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		dot: Frame,
 		badgeLbl: TextLabel,
 		thumbSig: string,
+		thumbLoaded: boolean,
+		thumbLoading: boolean,
+		thumbGen: number,
 		desc: ItemDescriptor,
 	}
 	local tilePool: { [string]: GridTileRec } = {}
 	local lastPetClickAt: { [string]: number } = {}
 
-	local function handleInventoryTileTap(d: ItemDescriptor)
+	-- Invisible micro GPU warmup ViewportFrame (uploads Blender MeshPart buffers once in background, then hides with 0 idle GPU cost)
+	local gpuWarmVp = Instance.new("ViewportFrame")
+	gpuWarmVp.Name = "ThumbGpuWarmStage"
+	gpuWarmVp.Size = UDim2.fromOffset(16, 16)
+	gpuWarmVp.Position = UDim2.fromOffset(0, 0)
+	gpuWarmVp.BackgroundTransparency = 1
+	gpuWarmVp.ImageTransparency = 0.99
+	gpuWarmVp.Interactable = false
+	gpuWarmVp.ZIndex = -10
+	gpuWarmVp.Visible = false
+	gpuWarmVp.Ambient = Color3.fromRGB(200, 210, 224)
+	gpuWarmVp.LightColor = Color3.fromRGB(255, 250, 240)
+	gpuWarmVp.LightDirection = Vector3.new(-1, -1, -1)
+	gpuWarmVp.Parent = overlayGui
+
+	local gpuWarmQueue: { { key: string, model: Model } } = {}
+	local gpuWarmedKeys: { [string]: boolean } = {}
+	local gpuWarmRunning = false
+
+	local function enqueueGpuWarm(warmKey: string, model: Model)
+		if destroyed or gpuWarmedKeys[warmKey] then
+			model:Destroy()
+			return
+		end
+		gpuWarmedKeys[warmKey] = true
+		table.insert(gpuWarmQueue, { key = warmKey, model = model })
+		if gpuWarmRunning then
+			return
+		end
+		gpuWarmRunning = true
+		task.spawn(function()
+			while not destroyed and #gpuWarmQueue > 0 do
+				local entry = table.remove(gpuWarmQueue, 1)
+				if entry and entry.model and gpuWarmVp.Parent then
+					gpuWarmVp:ClearAllChildren()
+					entry.model.Parent = gpuWarmVp
+					AnimalVisualBuilder.FrameViewportCamera(gpuWarmVp, entry.model, {
+						fov = 30,
+						yawDeg = 30,
+						pitchDeg = 16,
+						fill = 0.95,
+						aspect = 1.0,
+					})
+					gpuWarmVp.Visible = true
+					task.wait()
+					if gpuWarmVp.Parent then
+						gpuWarmVp:ClearAllChildren()
+					end
+				elseif entry and entry.model then
+					entry.model:Destroy()
+				end
+			end
+			if gpuWarmVp.Parent then
+				gpuWarmVp.Visible = false
+				gpuWarmVp:ClearAllChildren()
+			end
+			gpuWarmRunning = false
+		end)
+	end
+
+	local function createEmptyGridTile(d: ItemDescriptor): GridTileRec
+		local btn = Instance.new("TextButton")
+		btn.Name = "Tile_" .. d.key
+		btn.BackgroundColor3 = Color3.fromRGB(30, 35, 48)
+		btn.BackgroundTransparency = 0.08
+		btn.Text = ""
+		btn.AutoButtonColor = false
+		btn.Visible = false
+		btn.Parent = invScroll
+		makeCorner(btn, 10)
+		local st = makeStroke(btn, 1.8, Color3.fromRGB(54, 64, 88))
+
+		local vpHolder = Instance.new("Frame")
+		vpHolder.Size = UDim2.fromScale(0.98, 0.98)
+		vpHolder.Position = UDim2.fromScale(0.01, 0.01)
+		vpHolder.BackgroundTransparency = 1
+		vpHolder.Interactable = false
+		vpHolder.Parent = btn
+
+		local dot = Instance.new("Frame")
+		dot.Size = UDim2.fromOffset(10, 10)
+		dot.Position = UDim2.new(1, -13, 0, 5)
+		dot.BackgroundColor3 = d.rarityCol
+		dot.Interactable = false
+		dot.ZIndex = 4
+		dot.Parent = btn
+		makeCorner(dot, 99)
+		makeStroke(dot, 1.3, Color3.fromRGB(12, 14, 18))
+
+		local badgeLbl = makeTextLabel(btn, "", UDim2.fromOffset(16, 16), UDim2.new(1, -18, 1, -18), Color3.fromRGB(255, 224, 96), 13, 1.3)
+		badgeLbl.Visible = false
+		badgeLbl.Interactable = false
+		badgeLbl.ZIndex = 5
+
+		local newRec: GridTileRec = {
+			btn = btn,
+			stroke = st,
+			vpHolder = vpHolder,
+			dot = dot,
+			badgeLbl = badgeLbl,
+			thumbSig = d.key,
+			thumbLoaded = false,
+			thumbLoading = false,
+			thumbGen = 0,
+			desc = d,
+		}
+		tilePool[d.key] = newRec
+		return newRec
+	end
+
+	local function isDescThumbInstant(d: ItemDescriptor): boolean
+		if d.iconAsset and d.iconAsset ~= "" then
+			return true
+		end
+		if d.kind == "Vehicle" and d.vehicleDef then
+			return AnimalVisualBuilder.IsVehicleViewportReady(d.vehicleDef)
+		end
+		return true
+	end
+
+	local function populateGridTileThumb(rec: GridTileRec, allowAsyncIfNotReady: boolean)
+		if destroyed or rec.thumbLoaded or rec.thumbLoading or not rec.btn.Parent then
+			return
+		end
+		local d = rec.desc
+		if d.iconAsset and d.iconAsset ~= "" then
+			populateItemThumb(rec.vpHolder, d)
+			rec.thumbLoaded = true
+			return
+		end
+		if allowAsyncIfNotReady and not isDescThumbInstant(d) then
+			rec.thumbLoading = true
+			rec.thumbGen += 1
+			local myGen = rec.thumbGen
+			task.spawn(function()
+				local ok, built = pcall(d.builder)
+				if destroyed or rec.thumbGen ~= myGen or not rec.btn.Parent then
+					if ok and built then
+						built:Destroy()
+					end
+					rec.thumbLoading = false
+					return
+				end
+				if ok and built then
+					mountViewportModel(rec.vpHolder, built)
+					rec.thumbLoaded = true
+				end
+				rec.thumbLoading = false
+			end)
+			return
+		end
+		populateItemThumb(rec.vpHolder, d)
+		rec.thumbLoaded = true
+	end
+
+	local handleInventoryTileTap: (d: ItemDescriptor) -> ()
+	local function getOrCreateGridTile(d: ItemDescriptor): GridTileRec
+		local rec = tilePool[d.key]
+		if rec then
+			return rec
+		end
+		local newRec = createEmptyGridTile(d)
+		bindInteractiveTile(newRec.btn, function()
+			return newRec.desc
+		end, nil, function()
+			handleInventoryTileTap(newRec.desc)
+		end)
+		return newRec
+	end
+
+	local vehiclesPrewarmStarted = false
+	local tilePrewarmSeq = 0
+	local invStreamSeq = 0
+
+	local function startVehicleCatalogPrewarm(ownedVehicles: { [string]: boolean }?)
+		if vehiclesPrewarmStarted or destroyed then
+			return
+		end
+		vehiclesPrewarmStarted = true
+		-- Prewarm owned vehicles first, then remaining shop vehicles in parallel (zero UI blocking)
+		local ordered: { Types.VehicleDefinition } = {}
+		for _, v in ipairs(VehicleConfig) do
+			if ownedVehicles and ownedVehicles[v.id] then
+				table.insert(ordered, v)
+			end
+		end
+		for _, v in ipairs(VehicleConfig) do
+			if not (ownedVehicles and ownedVehicles[v.id]) then
+				table.insert(ordered, v)
+			end
+		end
+		for _, v in ipairs(ordered) do
+			local vRef = v
+			task.spawn(function()
+				if destroyed then
+					return
+				end
+				local ok, clone = pcall(AnimalVisualBuilder.BuildViewportVehicleClone, vRef)
+				if ok and clone then
+					enqueueGpuWarm("Vehicle:" .. vRef.id, clone)
+				end
+			end)
+		end
+	end
+
+	local function scheduleBackgroundTilePrewarm(allList: { ItemDescriptor })
+		if destroyed or #allList == 0 then
+			return
+		end
+		tilePrewarmSeq += 1
+		local mySeq = tilePrewarmSeq
+
+		-- Prioritize Gear (Vehicles + Lassos), then Crates, then Rarest Pets (capped at 84 pre-built tiles)
+		local queue: { ItemDescriptor } = {}
+		local gearItems: { ItemDescriptor } = {}
+		local otherItems: { ItemDescriptor } = {}
+		for _, d in ipairs(allList) do
+			local existing = tilePool[d.key]
+			if not (existing and (existing.thumbLoaded or existing.thumbLoading)) then
+				if d.kind == "Vehicle" or d.kind == "Lasso" then
+					table.insert(gearItems, d)
+				else
+					table.insert(otherItems, d)
+				end
+			end
+		end
+		if #gearItems == 0 and #otherItems == 0 then
+			return
+		end
+		table.sort(otherItems, function(a, b)
+			if a.kind ~= b.kind then
+				return a.kind == "Crate"
+			end
+			if a.sortTier ~= b.sortTier then
+				return a.sortTier > b.sortTier
+			end
+			if math.abs(a.sortIncome - b.sortIncome) > 0.01 then
+				return a.sortIncome > b.sortIncome
+			end
+			return a.uid < b.uid
+		end)
+		for _, d in ipairs(gearItems) do
+			table.insert(queue, d)
+		end
+		local maxOthers = math.min(#otherItems, 84)
+		for i = 1, maxOthers do
+			table.insert(queue, otherItems[i])
+		end
+
+		task.spawn(function()
+			-- Tiny initial yield so login/join frame settles before gentle background tile warmup
+			task.wait(0.25)
+			local builtInSlice = 0
+			for _, d in ipairs(queue) do
+				if destroyed or mySeq ~= tilePrewarmSeq then
+					return
+				end
+				while invWindow.Visible and not destroyed and mySeq == tilePrewarmSeq do
+					task.wait(0.15)
+				end
+				if destroyed or mySeq ~= tilePrewarmSeq then
+					return
+				end
+				local rec = getOrCreateGridTile(d)
+				if not rec.thumbLoaded and not rec.thumbLoading then
+					populateGridTileThumb(rec, true)
+					builtInSlice += 1
+					if builtInSlice >= 2 then
+						builtInSlice = 0
+						task.wait(0.03)
+					end
+				end
+			end
+		end)
+	end
+
+	handleInventoryTileTap = function(d: ItemDescriptor)
 		if d.kind == "Lasso" then
 			Remotes.Get("EquipLasso"):FireServer(d.uid)
 			return
@@ -1545,11 +1844,30 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 
 			ui.desc = desc
 			if desc then
-				local lockStr = if desc.locked then "L" else "U"
-				local keyStr = desc.key .. "|" .. lockStr
+				-- Key on desc.key only (lock badge is an overlay; toggling lock must never destroy/rebuild the 3D ViewportFrame)
+				local keyStr = desc.key
 				if ui.renderKey ~= keyStr then
 					ui.renderKey = keyStr
-					populateItemThumb(ui.vpHolder, desc)
+					ui.thumbGen += 1
+					local myGen = ui.thumbGen
+					if isDescThumbInstant(desc) then
+						populateItemThumb(ui.vpHolder, desc)
+					else
+						ui.vpHolder:ClearAllChildren()
+						local dRef = desc
+						task.spawn(function()
+							local ok, built = pcall(dRef.builder)
+							if destroyed or ui.thumbGen ~= myGen or not ui.vpHolder.Parent then
+								if ok and built then
+									built:Destroy()
+								end
+								return
+							end
+							if ok and built then
+								mountViewportModel(ui.vpHolder, built)
+							end
+						end)
+					end
 				end
 				ui.dot.Visible = true
 				ui.dot.BackgroundColor3 = if desc.inPen then Color3.fromRGB(72, 248, 128) else desc.rarityCol
@@ -1565,6 +1883,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			else
 				if ui.renderKey ~= "" then
 					ui.renderKey = ""
+					ui.thumbGen += 1
 					ui.vpHolder:ClearAllChildren()
 				end
 				ui.dot.Visible = false
@@ -1572,6 +1891,10 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			end
 		end
 		updateSlotVisualSelection()
+		if profile then
+			startVehicleCatalogPrewarm(profile.ownedVehicles)
+			scheduleBackgroundTilePrewarm(allList)
+		end
 	end
 
 	renderInventoryFn = function()
@@ -1661,6 +1984,11 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 
 		invCountLbl.Text = tostring(#filtered)
 
+		invStreamSeq += 1
+		local myStreamSeq = invStreamSeq
+		local syncBudget = 12
+		local deferredTiles: { GridTileRec } = {}
+
 		for idx, d in ipairs(filtered) do
 			local pinned = false
 			for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
@@ -1671,60 +1999,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				end
 			end
 
-			local rec = tilePool[d.key]
-			if not rec then
-				local btn = Instance.new("TextButton")
-				btn.Name = "Tile_" .. d.key
-				btn.BackgroundColor3 = Color3.fromRGB(30, 35, 48)
-				btn.BackgroundTransparency = 0.08
-				btn.Text = ""
-				btn.AutoButtonColor = false
-				btn.Parent = invScroll
-				makeCorner(btn, 10)
-				local st = makeStroke(btn, 1.8, Color3.fromRGB(54, 64, 88))
-
-				local vpHolder = Instance.new("Frame")
-				vpHolder.Size = UDim2.fromScale(0.98, 0.98)
-				vpHolder.Position = UDim2.fromScale(0.01, 0.01)
-				vpHolder.BackgroundTransparency = 1
-				vpHolder.Interactable = false
-				vpHolder.Parent = btn
-
-				local dot = Instance.new("Frame")
-				dot.Size = UDim2.fromOffset(10, 10)
-				dot.Position = UDim2.new(1, -13, 0, 5)
-				dot.BackgroundColor3 = d.rarityCol
-				dot.Interactable = false
-				dot.ZIndex = 4
-				dot.Parent = btn
-				makeCorner(dot, 99)
-				makeStroke(dot, 1.3, Color3.fromRGB(12, 14, 18))
-
-				local badgeLbl = makeTextLabel(btn, "", UDim2.fromOffset(16, 16), UDim2.new(1, -18, 1, -18), Color3.fromRGB(255, 224, 96), 13, 1.3)
-				badgeLbl.Visible = false
-				badgeLbl.Interactable = false
-				badgeLbl.ZIndex = 5
-
-				local newRec: GridTileRec = {
-					btn = btn,
-					stroke = st,
-					vpHolder = vpHolder,
-					dot = dot,
-					badgeLbl = badgeLbl,
-					thumbSig = d.key,
-					desc = d,
-				}
-				tilePool[d.key] = newRec
-				rec = newRec
-				populateItemThumb(vpHolder, d)
-				bindInteractiveTile(btn, function()
-					return newRec.desc
-				end, nil, function()
-					handleInventoryTileTap(newRec.desc)
-				end)
-			end
-
-			local r = rec :: GridTileRec
+			local r = getOrCreateGridTile(d)
 			r.desc = d
 			r.btn.LayoutOrder = idx
 			r.btn.Visible = true
@@ -1744,6 +2019,34 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			else
 				r.badgeLbl.Visible = false
 			end
+
+			if not r.thumbLoaded and not r.thumbLoading then
+				if not isDescThumbInstant(d) then
+					-- Non-blocking async build for any Blender vehicle whose server template is still booting
+					populateGridTileThumb(r, true)
+				elseif syncBudget > 0 then
+					syncBudget -= 1
+					populateGridTileThumb(r, false)
+				else
+					table.insert(deferredTiles, r)
+				end
+			end
+		end
+
+		if #deferredTiles > 0 then
+			task.spawn(function()
+				for i, rec in ipairs(deferredTiles) do
+					if destroyed or myStreamSeq ~= invStreamSeq then
+						return
+					end
+					if rec.btn.Parent and not rec.thumbLoaded and not rec.thumbLoading then
+						populateGridTileThumb(rec, true)
+					end
+					if i % 6 == 0 then
+						task.wait()
+					end
+				end
+			end)
 		end
 	end
 
@@ -1761,7 +2064,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		updateSlotVisualSelection()
 	end)
 
-	-- Keyboard Hotbar 1..9 & Backquote (`) Backpack toggle
+	-- Keyboard Hotbar 1..9 & Backquote (`) / B Backpack toggle
 	UserInputService.InputBegan:Connect(function(inp, gp)
 		if gp or UserInputService:GetFocusedTextBox() ~= nil then
 			return
@@ -1770,7 +2073,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		if numSlot then
 			deps.playClickSFX()
 			activateSlot(numSlot)
-		elseif inp.KeyCode == Enum.KeyCode.Backquote then
+		elseif inp.KeyCode == Enum.KeyCode.Backquote or inp.KeyCode == Enum.KeyCode.B then
 			deps.playClickSFX()
 			hideTooltip()
 			deps.openModal(if deps.getCurrentModal() == "Inventory" then nil else "Inventory")
@@ -1834,6 +2137,15 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	end
 
 	local function destroyAll()
+		destroyed = true
+		tilePrewarmSeq += 1
+		invStreamSeq += 1
+		for _, entry in ipairs(gpuWarmQueue) do
+			if entry.model then
+				entry.model:Destroy()
+			end
+		end
+		table.clear(gpuWarmQueue)
 		hideTooltip()
 		destroyDragGhost()
 		if overlayGui.Parent then

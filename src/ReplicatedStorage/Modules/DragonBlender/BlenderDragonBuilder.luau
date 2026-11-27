@@ -266,6 +266,90 @@ local function buildRawTemplate(source: ModuleScript?): Model
 	local exactMinWheelY = math.huge
 	local boostIdx = 0
 
+	-- Pre-build all EditableMesh -> MeshPart assets concurrently (6-worker pool) so all 7 Blender vehicles
+	-- finish server startup prebuilding ~5-6x faster and never stall client inventory/shop thumbnails.
+	type MeshJob = {
+		jobKey: string,
+		groupName: string,
+		bucketKey: string,
+		payload: string,
+		wheelPivot: Vector3?,
+	}
+	local meshJobs: { MeshJob } = {}
+	for groupName, group in pairs(data) do
+		local rawP = group.p
+		local piv = Vector3.new(-rawP[1], rawP[2], -rawP[3])
+		local wheelPiv: Vector3? = if string.find(groupName, "Runic wheel", 1, true) then piv else nil
+		for bucketKey, payload in pairs(group.b) do
+			table.insert(meshJobs, {
+				jobKey = groupName .. "\0" .. bucketKey,
+				groupName = groupName,
+				bucketKey = bucketKey,
+				payload = payload,
+				wheelPivot = wheelPiv,
+			})
+		end
+	end
+
+	local prebuiltParts: { [string]: MeshPart } = {}
+	local prebuiltRadii: { [string]: number } = {}
+	local totalJobs = #meshJobs
+	if totalJobs > 0 then
+		local nextJobIdx = 1
+		local remaining = totalJobs
+		local firstErr: any = nil
+		local caller = coroutine.running()
+		local yielded = false
+		local workerCount = math.min(6, totalJobs)
+
+		for _ = 1, workerCount do
+			task.spawn(function()
+				while true do
+					local idx = nextJobIdx
+					if idx > totalJobs then
+						break
+					end
+					nextJobIdx = idx + 1
+					local job = meshJobs[idx]
+					if firstErr == nil then
+						local ok, part, rad = pcall(buildMeshPart, job.groupName, job.bucketKey, job.payload, job.wheelPivot)
+						if ok then
+							if part then
+								prebuiltParts[job.jobKey] = part
+								prebuiltRadii[job.jobKey] = rad or 0
+							end
+						elseif firstErr == nil then
+							firstErr = part
+						end
+					end
+					remaining -= 1
+					if remaining == 0 and yielded then
+						task.spawn(caller)
+					end
+				end
+			end)
+		end
+
+		if remaining > 0 then
+			yielded = true
+			coroutine.yield()
+		end
+		if firstErr ~= nil then
+			for _, p in pairs(prebuiltParts) do
+				p:Destroy()
+			end
+			error(firstErr)
+		end
+	end
+
+	local function takePrebuiltMesh(groupName: string, bucketKey: string): (MeshPart?, number)
+		local k = groupName .. "\0" .. bucketKey
+		local p = prebuiltParts[k]
+		local r = prebuiltRadii[k] or 0
+		prebuiltParts[k] = nil
+		return p, r
+	end
+
 	for groupName, group in pairs(data) do
 		local rawP = group.p
 		local piv = Vector3.new(-rawP[1], rawP[2], -rawP[3])
@@ -287,8 +371,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			wMod.PrimaryPart = wPivot
 
 			local thisWheelR = 0
-			for bucketKey, payload in pairs(group.b) do
-				local part, r = buildMeshPart(groupName, bucketKey, payload, piv)
+			for bucketKey, _ in pairs(group.b) do
+				local part, r = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = wheelName .. "_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -320,8 +404,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local cPivot = makePivotPart(cMod, "CoreHub", piv, Vector3.new(0.32, 0.32, 0.32))
 			cMod.PrimaryPart = cPivot
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = coreName .. "_Core_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -341,8 +425,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local ePivot = makePivotPart(eMod, "EngineHub", piv, Vector3.new(0.32, 0.32, 0.32))
 			eMod.PrimaryPart = ePivot
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = eName .. "_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -361,8 +445,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local cPiv = makePivotPart(cMod, "CoilPivot", piv, Vector3.new(0.28, 0.28, 0.28))
 			cMod.PrimaryPart = cPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = cMod.Name .. "_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -380,8 +464,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local rPiv = makePivotPart(rMod, "RotorPivot", piv, Vector3.new(0.28, 0.28, 0.28))
 			rMod.PrimaryPart = rPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "EngineRotor_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -398,8 +482,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local spPiv = makePivotPart(spMod, "SpoilerPivot", piv, Vector3.new(0.32, 0.32, 0.32))
 			spMod.PrimaryPart = spPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "RearSpoiler_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -416,8 +500,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local vPiv = makePivotPart(vMod, "VisorPivot", piv, Vector3.new(0.28, 0.28, 0.28))
 			vMod.PrimaryPart = vPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "LEDVisor_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -434,8 +518,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local bPiv = makePivotPart(bMod, "BrakePivot", piv, Vector3.new(0.24, 0.24, 0.24))
 			bMod.PrimaryPart = bPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "BrakeLights_" .. bucketKey
 					part:SetAttribute("BrakeLightPart", true)
@@ -450,8 +534,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local revPiv = makePivotPart(revMod, "ReversePivot", piv, Vector3.new(0.24, 0.24, 0.24))
 			revMod.PrimaryPart = revPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "ReverseLights_" .. bucketKey
 					part:SetAttribute("ReverseLightPart", true)
@@ -474,8 +558,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local sPivot = makePivotPart(sMod, "ShockPivot", piv, Vector3.new(0.32, 0.32, 0.32))
 			sMod.PrimaryPart = sPivot
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = sName .. "_Shock_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -496,8 +580,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local wingPiv = makePivotPart(wingMod, "WingPivot", piv)
 			wingMod.PrimaryPart = wingPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = wName .. "_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -514,8 +598,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local hPiv = makePivotPart(mHalo, "HaloPivot", Vector3.new(0, piv.Y, piv.Z))
 			mHalo.PrimaryPart = hPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "Halo_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then
@@ -533,8 +617,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local vPiv = makePivotPart(mVortex, "VortexPivot", Vector3.new(0, if source then piv.Y else 4.26, piv.Z))
 			mVortex.PrimaryPart = vPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "Vortex_" .. bucketKey
 					part:SetAttribute("MeshPulse", true)
@@ -546,8 +630,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			circle.Name = "GroundSigil"
 			circle.PrimaryPart = makePivotPart(circle, "CirclePivot", piv)
 			circle.Parent = mAnimations
-			for key, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, key, payload, nil)
+			for key, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, key)
 				if part then part.Parent = circle end
 			end
 		elseif string.find(groupName, "Apex", 1, true) then
@@ -559,8 +643,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local fPiv = makePivotPart(fSub, "FloatPivot", Vector3.new(0, piv.Y, piv.Z))
 			fSub.PrimaryPart = fPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "Crown_" .. bucketKey
 					part:SetAttribute("MeshPulse", true)
@@ -577,8 +661,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			local bPiv = makePivotPart(bSub, "RibbonPivot", piv)
 			bSub.PrimaryPart = bPiv
 
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = "Ribbon_" .. bucketKey
 					part.CastShadow = false
@@ -590,8 +674,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 		else
 			-- Static chassis assemblies: Obsidian coachwork, Open throne, Celestial engine, Single slot nozzle
 			local cleanTag = string.gsub(groupName, "[^A-Za-z0-9]+", "_")
-			for bucketKey, payload in pairs(group.b) do
-				local part = buildMeshPart(groupName, bucketKey, payload, nil)
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
 				if part then
 					part.Name = cleanTag .. "_" .. bucketKey
 					if string.sub(bucketKey, 1, 4) == "Neon" then

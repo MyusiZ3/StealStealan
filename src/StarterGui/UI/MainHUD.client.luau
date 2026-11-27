@@ -5024,7 +5024,7 @@ local function renderLassosModal()
 					img.Parent = previewFrame
 				else
 					setViewportThumbnail(previewFrame, function()
-						return AnimalVisualBuilder.BuildLassoModel(lassoRef, 1.35, true)
+						return AnimalVisualBuilder.BuildViewportLassoClone(lassoRef)
 					end)
 				end
 			end,
@@ -5146,9 +5146,23 @@ local function renderVehiclesModal()
 					makeCorner(badge, 6)
 					makeStroke(badge, 1.4, if isPrim then Color3.fromRGB(255, 196, 52) elseif isDiv then Color3.fromRGB(154, 240, 255) elseif isCos then Color3.fromRGB(48, 242, 255) elseif isInf then Color3.fromRGB(255, 134, 32) elseif isThu then Color3.fromRGB(255, 214, 28) elseif isCyb then Color3.fromRGB(38, 242, 255) else Color3.fromRGB(128, 204, 255))
 				end
-				setViewportThumbnail(thumbTarget, function()
-					return AnimalVisualBuilder.BuildVehicleModel(vRef, 1.0)
-				end, if isSpecial then { fov = 30, yawDeg = 34, pitchDeg = 18, fill = 0.94, aspect = 1.75 } else nil)
+				local camOpts = if isSpecial then { fov = 30, yawDeg = 34, pitchDeg = 18, fill = 0.94, aspect = 1.75 } else nil
+				if AnimalVisualBuilder.IsVehicleViewportReady(vRef) then
+					setViewportThumbnail(thumbTarget, function()
+						return AnimalVisualBuilder.BuildViewportVehicleClone(vRef)
+					end, camOpts)
+				else
+					task.spawn(function()
+						local built = AnimalVisualBuilder.BuildViewportVehicleClone(vRef)
+						if not thumbTarget.Parent then
+							built:Destroy()
+							return
+						end
+						setViewportThumbnail(thumbTarget, function()
+							return built
+						end, camOpts)
+					end)
+				end
 			end,
 			function()
 				local nowClk = os.clock()
