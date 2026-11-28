@@ -44,6 +44,32 @@ local liveGetters = {
 
 local penDropHandler: ((Player) -> ())? = nil
 local lastCashClaimTick: { [number]: number } = {}
+local lastPlotRemoteAt: { [number]: number } = {}
+local lastAllPlotsBroadcastAt = 0
+local allPlotsBroadcastScheduled = false
+local ALL_PLOTS_BROADCAST_INTERVAL = 0.12
+local HARD_MAX_CRATE_INVENTORY = 450
+
+local function checkPlotRateLimit(player: Player, minInterval: number): boolean
+	local uid = player.UserId
+	local now = os.clock()
+	if now - (lastPlotRemoteAt[uid] or 0) < minInterval then
+		return false
+	end
+	lastPlotRemoteAt[uid] = now
+	return true
+end
+
+local function countMapEntries(tbl: any): number
+	if type(tbl) ~= "table" then
+		return 0
+	end
+	local c = 0
+	for _ in pairs(tbl) do
+		c += 1
+	end
+	return c
+end
 
 function PlotService.RegisterLiveGetters(getters: typeof(liveGetters))
 	liveGetters = getters
@@ -121,6 +147,38 @@ function PlotService.GetMaxPenCapacity(player: Player, profile: Types.PlayerProf
 		maxCap += 1
 	end
 	return maxCap
+end
+
+function PlotService.GetMaxInventoryCapacity(player: Player): number
+	local maxInv = GameConfig.PEN.MAX_INVENTORY_FREE
+	if PassManager.OwnsPass(player, "ExtraZooCapacity") then
+		maxInv += GameConfig.PEN.MAX_INVENTORY_PASS_BONUS
+	end
+	return maxInv
+end
+
+function PlotService.GetPetInventoryCount(player: Player): number
+	local profile = DataService.GetProfile(player)
+	if not profile then
+		return 0
+	end
+	return countMapEntries(profile.inventoryAnimals)
+end
+
+function PlotService.GetCrateInventoryCount(player: Player): number
+	local profile = DataService.GetProfile(player)
+	if not profile then
+		return 0
+	end
+	return countMapEntries(profile.crateInventory)
+end
+
+function PlotService.IsCrateInventoryFull(player: Player): boolean
+	return PlotService.GetCrateInventoryCount(player) >= PlotService.GetMaxInventoryCapacity(player)
+end
+
+function PlotService.IsPetInventoryFull(player: Player): boolean
+	return PlotService.GetPetInventoryCount(player) >= PlotService.GetMaxInventoryCapacity(player)
 end
 
 function PlotService.GetPenUpgradeCost(profile: Types.PlayerProfileSchema): number
@@ -314,25 +372,51 @@ local function buildAllPlotsPayload()
 		ownerUserId: number,
 		ownerName: string,
 		ownerUsername: string,
-		roamingAnimals: { Types.AnimalInstance },
-		pendingCrates: { Types.CrateInstance },
+		roamingAnimals: { any },
+		pendingCrates: { any },
 	} } = {}
 
 	for i = 1, GameConfig.PLOT_COUNT do
 		local owner = plotOwners[i]
-		local list: { Types.AnimalInstance } = {}
-		local crates: { Types.CrateInstance } = {}
+		local list: { any } = {}
+		local crates: { any } = {}
 		if owner then
 			local prof = DataService.GetProfile(owner)
 			if prof then
 				for _, uid in ipairs(prof.roamingAnimalUids) do
 					local a = prof.inventoryAnimals[uid]
 					if a then
-						table.insert(list, a)
+						table.insert(list, {
+							uid = a.uid,
+							speciesId = a.speciesId,
+							sizeRatio = a.sizeRatio,
+							weightKg = a.weightKg,
+							mutation = a.mutation,
+							locked = a.locked,
+							acquiredAt = a.acquiredAt,
+							originSource = a.originSource,
+						})
 					end
 				end
+				local cIdx = 0
 				for _, c in pairs(prof.pendingCrates) do
-					table.insert(crates, c)
+					cIdx += 1
+					local spec = if typeof(c.speciesId) == "string" then AnimalConfig.GetById(c.speciesId) else nil
+					local varIdx = c.variantIdx or (if spec then ((spec.indexNumber % 3) + 1) else (((tonumber(c.placedSlot) or cIdx) - 1) % 3) + 1)
+					-- Sanitized crate DTO: hide speciesId, customSizeRatio, customMutation & internal metadata until unboxed
+					table.insert(crates, {
+						uid = c.uid,
+						biomeId = c.biomeId,
+						rarity = c.rarity,
+						variantIdx = varIdx,
+						unlockAt = c.unlockAt,
+						hatchDuration = c.hatchDuration,
+						placedSlot = c.placedSlot,
+						sizeScale = c.sizeScale,
+						localX = c.localX,
+						localZ = c.localZ,
+						originSource = c.originSource,
+					})
 				end
 			end
 		end
@@ -356,7 +440,23 @@ function PlotService.SendAllPlotsToPlayer(player: Player)
 end
 
 function PlotService.BroadcastAllPlotsSync()
-	Remotes.Get("AllPlotsSync"):FireAllClients(buildAllPlotsPayload())
+	local now = os.clock()
+	local elapsed = now - lastAllPlotsBroadcastAt
+	if elapsed >= ALL_PLOTS_BROADCAST_INTERVAL then
+		lastAllPlotsBroadcastAt = now
+		allPlotsBroadcastScheduled = false
+		Remotes.Get("AllPlotsSync"):FireAllClients(buildAllPlotsPayload())
+		return
+	end
+	if allPlotsBroadcastScheduled then
+		return
+	end
+	allPlotsBroadcastScheduled = true
+	task.delay(ALL_PLOTS_BROADCAST_INTERVAL - elapsed, function()
+		allPlotsBroadcastScheduled = false
+		lastAllPlotsBroadcastAt = os.clock()
+		Remotes.Get("AllPlotsSync"):FireAllClients(buildAllPlotsPayload())
+	end)
 end
 
 function PlotService.RegisterAnimalDiscovery(profile: Types.PlayerProfileSchema, speciesId: string, sizeRatio: number, mutation: Types.AnimalMutation)
@@ -451,6 +551,8 @@ function PlotService.AddCrateToInventory(
 		customMutation: Types.AnimalMutation?,
 		originSource: Types.ItemOriginSource?,
 		parentUids: { string }?,
+		bypassCap: boolean?,
+		suppressFullNotify: boolean?,
 	}?
 ): string?
 	local profile = DataService.GetProfile(player)
@@ -460,17 +562,37 @@ function PlotService.AddCrateToInventory(
 	if type(profile.crateInventory) ~= "table" then
 		profile.crateInventory = {}
 	end
+	local origin = if customStats and customStats.originSource then customStats.originSource else "Wild"
+	local bypassCap = (customStats ~= nil and customStats.bypassCap == true) or origin == "Admin" or origin == "Merge"
+	local curCrates = countMapEntries(profile.crateInventory)
+	local maxCap = PlotService.GetMaxInventoryCapacity(player)
+	if not bypassCap and curCrates >= maxCap then
+		if not (customStats and customStats.suppressFullNotify == true) then
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("Crate Backpack full (%d/%d)! Place & hatch crates in your Pen first.", curCrates, maxCap),
+				Color3.fromRGB(255, 196, 62)
+			)
+		end
+		return nil
+	end
+	if curCrates >= HARD_MAX_CRATE_INVENTORY and origin ~= "Admin" and not (customStats and customStats.bypassCap == true) then
+		return nil
+	end
 	local crateUid, serialNonce = DataService.MintUniqueId(profile)
 	DataService.RegisterUidOwner(crateUid, player.UserId, "CrateInv")
 	local dur = GameConfig.ComputeHatchSeconds(rarity, biomeId)
 	if liveGetters.isInstantUnbox(player) then
 		dur = 0
 	end
+	local spec = AnimalConfig.GetById(speciesId)
+	local varIdx = if spec then ((spec.indexNumber % 3) + 1) else 1
 	local rec: Types.InventoryCrate = {
 		uid = crateUid,
 		biomeId = biomeId,
 		rarity = rarity,
 		speciesId = speciesId,
+		variantIdx = varIdx,
 		sizeScale = sizeScale or GameConfig.ComputeCrateScale(rarity),
 		hatchDuration = dur,
 		acquiredAt = os.time(),
@@ -478,7 +600,7 @@ function PlotService.AddCrateToInventory(
 		customMutation = if customStats then customStats.customMutation else nil,
 		serialNonce = serialNonce,
 		mintedByUserId = player.UserId,
-		originSource = if customStats and customStats.originSource then customStats.originSource else "Wild",
+		originSource = origin,
 		parentUids = if customStats then customStats.parentUids else nil,
 	}
 	profile.crateInventory[crateUid] = rec
@@ -575,6 +697,7 @@ function PlotService.PlaceCrateInPen(player: Player, crateUid: string, targetLoc
 		biomeId = invCrate.biomeId,
 		rarity = invCrate.rarity,
 		speciesId = invCrate.speciesId,
+		variantIdx = invCrate.variantIdx,
 		unlockAt = os.time() + dur,
 		hatchDuration = dur,
 		placedSlot = freeSlot,
@@ -638,11 +761,14 @@ function PlotService.AddPendingCrate(player: Player, biomeId: string, rarity: Ty
 	end
 	local crateUid, serialNonce = DataService.MintUniqueId(profile)
 	DataService.RegisterUidOwner(crateUid, player.UserId, "PendingCrate")
+	local spec = AnimalConfig.GetById(speciesId)
+	local varIdx = if spec then ((spec.indexNumber % 3) + 1) else 1
 	local crate: Types.CrateInstance = {
 		uid = crateUid,
 		biomeId = biomeId,
 		rarity = rarity,
 		speciesId = speciesId,
+		variantIdx = varIdx,
 		unlockAt = os.time() + dur,
 		hatchDuration = dur,
 		placedSlot = freeSlot,
@@ -679,14 +805,14 @@ function PlotService.InstantUnboxPendingCrates(player: Player, maxCount: number?
 		local cr = profile.pendingCrates[uid]
 		if cr then
 			cr.unlockAt = 0
-			PlotService.OpenCrate(player, uid)
+			PlotService.OpenCrate(player, uid, true)
 			opened += 1
 		end
 	end
 	return opened
 end
 
-function PlotService.OpenCrate(player: Player, crateUid: string)
+function PlotService.OpenCrate(player: Player, crateUid: string, bypassCap: boolean?)
 	local profile = DataService.GetProfile(player)
 	if not profile then
 		return
@@ -709,6 +835,24 @@ function PlotService.OpenCrate(player: Player, crateUid: string)
 		Remotes.Get("NotifyClient"):FireClient(player, "Crate unlocks in " .. rem .. "s!", Color3.fromRGB(255, 206, 62))
 		return
 	end
+	if not bypassCap then
+		local autoSellMap = if type(profile.settings) == "table" then (profile.settings :: any).autoSellRarities else nil
+		local maybeAutoSold = type(autoSellMap) == "table"
+			and autoSellMap[crate.rarity] == true
+			and MissionConfig.IsAutoSellAllowedRarity(crate.rarity)
+			and (crate.customMutation == nil or crate.customMutation == "None")
+		local petCount = countMapEntries(profile.inventoryAnimals)
+		local maxPets = PlotService.GetMaxInventoryCapacity(player)
+		if not maybeAutoSold and petCount >= maxPets then
+			DataService.ReleaseTransactionLock(player.UserId, { crateUid })
+			Remotes.Get("NotifyClient"):FireClient(
+				player,
+				string.format("Pet Backpack full (%d/%d)! Sell or Fuse pets first.", petCount, maxPets),
+				Color3.fromRGB(255, 196, 62)
+			)
+			return
+		end
+	end
 	local revealPayload = {
 		crateUid = crateUid,
 		plotIndex = playerPlots[player.UserId] or 1,
@@ -729,7 +873,7 @@ function PlotService.OpenCrate(player: Player, crateUid: string)
 		local currentOpened = (player:GetAttribute("CratesOpened") or 0) + 1
 		player:SetAttribute("CratesOpened", currentOpened)
 
-		local targetSpeciesId = crate.speciesId
+		local targetSpeciesId = tostring(crate.speciesId or "")
 		local existingSpec = AnimalConfig.GetById(targetSpeciesId)
 		if not existingSpec or existingSpec.rarity ~= crate.rarity then
 			targetSpeciesId = AnimalConfig.RollSpeciesForRarity(crate.rarity, crate.biomeId).id
@@ -860,6 +1004,7 @@ end
 
 function PlotService.ReleasePlot(player: Player)
 	lastCashClaimTick[player.UserId] = nil
+	lastPlotRemoteAt[player.UserId] = nil
 	local idx = playerPlots[player.UserId]
 	if idx then
 		plotOwners[idx] = nil
@@ -1052,19 +1197,23 @@ function PlotService.Init()
 		PlotService.ClaimPenCoins(player)
 	end)
 	Remotes.Get("UpgradePen").OnServerEvent:Connect(function(player)
+		if not checkPlotRateLimit(player, 0.25) then return end
 		PlotService.UpgradePen(player)
 	end)
 	Remotes.Get("OpenPendingCrate").OnServerEvent:Connect(function(player, crateUid)
+		if not checkPlotRateLimit(player, 0.12) then return end
 		if typeof(crateUid) == "string" then
 			PlotService.OpenCrate(player, crateUid)
 		end
 	end)
 	Remotes.Get("PlaceCrateInPen").OnServerEvent:Connect(function(player, crateUid, localX, localZ)
+		if not checkPlotRateLimit(player, 0.15) then return end
 		if typeof(crateUid) == "string" and typeof(localX) == "number" and typeof(localZ) == "number" then
 			PlotService.PlaceCrateInPen(player, crateUid, localX, localZ)
 		end
 	end)
 	Remotes.Get("PlacePetInPen").OnServerEvent:Connect(function(player, animalUid, _localX, _localZ)
+		if not checkPlotRateLimit(player, 0.18) then return end
 		if typeof(animalUid) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile or not profile.inventoryAnimals[animalUid] then return end
@@ -1086,6 +1235,7 @@ function PlotService.Init()
 	end)
 
 	Remotes.Get("EquipAnimalToPen").OnServerEvent:Connect(function(player, animalUid)
+		if not checkPlotRateLimit(player, 0.18) then return end
 		if typeof(animalUid) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile or not profile.inventoryAnimals[animalUid] then return end
@@ -1103,6 +1253,7 @@ function PlotService.Init()
 	end)
 
 	Remotes.Get("UnequipPenAnimal").OnServerEvent:Connect(function(player, animalUid)
+		if not checkPlotRateLimit(player, 0.18) then return end
 		if typeof(animalUid) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then return end
@@ -1127,6 +1278,7 @@ function PlotService.Init()
 	end)
 
 	Remotes.Get("EquipBestAnimals").OnServerEvent:Connect(function(player)
+		if not checkPlotRateLimit(player, 0.50) then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then return end
 		local list: { { uid: string, income: number } } = {}
@@ -1171,6 +1323,7 @@ function PlotService.Init()
 
 	-- Rideable Animal Mount System
 	Remotes.Get("MountAnimal").OnServerEvent:Connect(function(player, animalUid)
+		if not checkPlotRateLimit(player, 0.25) then return end
 		if typeof(animalUid) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then return end

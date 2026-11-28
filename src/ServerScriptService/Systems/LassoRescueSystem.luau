@@ -85,7 +85,22 @@ local playerPullingCrateId: { [number]: string } = {}
 local playerTowedCrates: { [number]: { TowedCrateRecord } } = {}
 local claimedWorldTokens: { [string]: boolean } = {}
 local deliveringUsers: { [number]: boolean } = {}
+local lastFullNotifyAt: { [number]: number } = {}
+local lastDropCrateAt: { [number]: number } = {}
 local wavePhase: "OPEN" | "RESETTING" = "OPEN"
+
+local function isWithinAntiTeleportEnvelope(player: Player, currentPos: Vector3, rec: TowedCrateRecord, now: number): boolean
+	if AdminService.HasInstantPull(player) or player:GetAttribute("AdminSuperSpeed") == true then
+		return true
+	end
+	if currentPos.X ~= currentPos.X or currentPos.Y ~= currentPos.Y or currentPos.Z ~= currentPos.Z then
+		return false
+	end
+	local maxAllowedSpeed = (GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED + 50) * GameConfig.SPEED.ANTI_TELEPORT_TOLERANCE
+	local dt = math.max(0.5, now - rec.hookedAt)
+	local dist = (currentPos - rec.originPos).Magnitude
+	return (dist / dt) <= maxAllowedSpeed
+end
 local waveEndsAt = os.time() + 300
 local waveTotalSec = 300
 
@@ -439,6 +454,11 @@ function LassoRescueSystem.StartPull(player: Player, crateId: string)
 		Remotes.Get("NotifyClient"):FireClient(player, "Hands full! Cross into Safe Zone first!", Color3.fromRGB(255, 196, 62))
 		return
 	end
+	if PlotService.IsCrateInventoryFull(player) then
+		local maxCap = PlotService.GetMaxInventoryCapacity(player)
+		Remotes.Get("NotifyClient"):FireClient(player, string.format("Crate Backpack full (%d/%d)! Place & hatch crates in your Pen first.", maxCap, maxCap), Color3.fromRGB(255, 196, 62))
+		return
+	end
 
 	local char = player.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
@@ -538,6 +558,11 @@ function LassoRescueSystem.GrabExtractedCrate(player: Player, crateId: string)
 		Remotes.Get("NotifyClient"):FireClient(player, "Hands full! Cross into Safe Zone to bank crates into Inventory!", Color3.fromRGB(255, 196, 62))
 		return
 	end
+	if PlotService.IsCrateInventoryFull(player) then
+		local maxCap = PlotService.GetMaxInventoryCapacity(player)
+		Remotes.Get("NotifyClient"):FireClient(player, string.format("Crate Backpack full (%d/%d)! Place & hatch crates in your Pen first.", maxCap, maxCap), Color3.fromRGB(255, 196, 62))
+		return
+	end
 
 	-- Mark taken & remove from worldCrates atomically BEFORE inserting into playerTowedCrates
 	crate.isTaken = true
@@ -580,7 +605,16 @@ function LassoRescueSystem.DropPlayerCrates(player: Player, dropOrigin: Vector3)
 		return
 	end
 
+	local nowClk = os.clock()
 	for idx, rec in ipairs(list) do
+		-- Anti-teleport drop guard: if the player moved anomalously fast before dropping, return crate to original biome spawn instead of dropping at cheated dropOrigin
+		if not isWithinAntiTeleportEnvelope(player, dropOrigin, rec, nowClk) then
+			if wavePhase == "OPEN" then
+				spawnCrateAt(rec.biomeId, rec.originSpawnPos, rec.isOnboarding, rec.rarity, false, rec.speciesId, rec.customMutation, rec.customSizeRatio)
+			end
+			continue
+		end
+
 		local angle = (idx - 1) * 1.4
 		local dropX = math.clamp(dropOrigin.X + math.cos(angle) * 4, -85, 85)
 		local dropZ = math.max(GameConfig.WORLD.SAFE_ZONE_Z_MAX + 2, dropOrigin.Z + math.sin(angle) * 4)
@@ -641,7 +675,16 @@ function LassoRescueSystem.DropPlayerCrates(player: Player, dropOrigin: Vector3)
 			end
 			local pChar = picker.Character
 			local pHum = if pChar then pChar:FindFirstChildOfClass("Humanoid") else nil
-			if not pHum or pHum.Health <= 0 or pHum.PlatformStand then
+			local pRoot = if pChar then pChar:FindFirstChild("HumanoidRootPart") else nil
+			if not pHum or pHum.Health <= 0 or pHum.PlatformStand or not pRoot or not pRoot:IsA("BasePart") then
+				return
+			end
+			if (pRoot.Position - root.Position).Magnitude > 22 then
+				return
+			end
+			if PlotService.IsCrateInventoryFull(picker) then
+				local maxCap = PlotService.GetMaxInventoryCapacity(picker)
+				Remotes.Get("NotifyClient"):FireClient(picker, string.format("Crate Backpack full (%d/%d)! Hatch crates first.", maxCap, maxCap), Color3.fromRGB(255, 196, 62))
 				return
 			end
 			local pList = playerTowedCrates[picker.UserId] or {}
@@ -719,27 +762,19 @@ function LassoRescueSystem.TryDeliverToPen(player: Player, bypassSafeZone: boole
 
 	-- Velocity / Anti-Teleport envelope check across EVERY carried crate (accounts for Primordial Void Boost)
 	local profile = DataService.GetProfile(player)
-	local maxAllowedSpeed = (GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED + 50) * GameConfig.SPEED.ANTI_TELEPORT_TOLERANCE
-	if player:GetAttribute("AdminSuperSpeed") then
-		maxAllowedSpeed = 99999
-	end
-
-	if not AdminService.HasInstantPull(player) then
-		for _, rec in ipairs(list) do
-			local dt = math.max(0.5, now - rec.hookedAt)
-			local dist = (root.Position - rec.originPos).Magnitude
-			if (dist / dt) > maxAllowedSpeed then
-				deliveringUsers[uid] = nil
-				PoacherAISystem.ClearBiomeAggro(player, nil)
-				Remotes.Get("NotifyClient"):FireClient(player, "Delivery rejected (movement speed anomaly)!", Color3.fromRGB(255, 84, 84))
-				return
-			end
+	for _, rec in ipairs(list) do
+		if not isWithinAntiTeleportEnvelope(player, root.Position, rec, now) then
+			deliveringUsers[uid] = nil
+			PoacherAISystem.ClearBiomeAggro(player, nil)
+			Remotes.Get("NotifyClient"):FireClient(player, "Delivery rejected (movement speed anomaly)!", Color3.fromRGB(255, 84, 84))
+			return
 		end
 	end
 
 	local remaining: { TowedCrateRecord } = {}
 	local deliveredCount = 0
 	local lastDeliveredUid: string? = nil
+	local blockedByFull = false
 	for _, rec in ipairs(list) do
 		if not claimedWorldTokens[rec.worldToken] then
 			claimedWorldTokens[rec.worldToken] = true
@@ -747,12 +782,15 @@ function LassoRescueSystem.TryDeliverToPen(player: Player, bypassSafeZone: boole
 				customSizeRatio = rec.customSizeRatio,
 				customMutation = rec.customMutation,
 				originSource = "Wild",
+				bypassCap = bypassSafeZone == true,
+				suppressFullNotify = true,
 			})
 			if cUid then
 				deliveredCount += 1
 				lastDeliveredUid = cUid
 			else
 				claimedWorldTokens[rec.worldToken] = nil
+				blockedByFull = true
 				table.insert(remaining, rec)
 			end
 		end
@@ -760,6 +798,11 @@ function LassoRescueSystem.TryDeliverToPen(player: Player, bypassSafeZone: boole
 	if #remaining > 0 then
 		playerTowedCrates[uid] = remaining
 		syncPlayerTowAttributes(player)
+		if blockedByFull and (now - (lastFullNotifyAt[uid] or 0)) >= 2.5 then
+			lastFullNotifyAt[uid] = now
+			local maxCap = PlotService.GetMaxInventoryCapacity(player)
+			Remotes.Get("NotifyClient"):FireClient(player, string.format("Crate Backpack full (%d/%d)! Place & hatch crates in your Pen first.", maxCap, maxCap), Color3.fromRGB(255, 196, 62))
+		end
 	end
 	deliveringUsers[uid] = nil
 	if deliveredCount > 0 then
@@ -1316,16 +1359,41 @@ function LassoRescueSystem.Init()
 	end)
 
 	Remotes.Get("DropCarriedCrate").OnServerEvent:Connect(function(player)
-		local list = playerTowedCrates[player.UserId]
+		local uid = player.UserId
+		local nowClk = os.clock()
+		if nowClk - (lastDropCrateAt[uid] or 0) < 0.35 then
+			return
+		end
+		lastDropCrateAt[uid] = nowClk
+
+		local list = playerTowedCrates[uid]
 		if not list or #list == 0 then
 			return
 		end
-		if player:GetAttribute("FrozenByAdmin") == true or (tonumber(player:GetAttribute("StunnedUntil")) or 0) > os.clock() then
+		if player:GetAttribute("FrozenByAdmin") == true or (tonumber(player:GetAttribute("StunnedUntil")) or 0) > nowClk then
 			return
 		end
 		local char = player.Character
 		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-		local dropOrigin = if root and root:IsA("BasePart") then root.Position else Vector3.new(0, 1.5, GameConfig.WORLD.SAFE_ZONE_Z_MAX + 6)
+		if not root or not root:IsA("BasePart") then
+			return
+		end
+		local dropOrigin = root.Position
+		for _, rec in ipairs(list) do
+			if not isWithinAntiTeleportEnvelope(player, dropOrigin, rec, nowClk) then
+				-- Confiscate carried crates & return them to original biome spawn if teleported before dropping
+				playerTowedCrates[uid] = {}
+				syncPlayerTowAttributes(player)
+				PoacherAISystem.ClearBiomeAggro(player, nil)
+				if wavePhase == "OPEN" then
+					for _, r in ipairs(list) do
+						spawnCrateAt(r.biomeId, r.originSpawnPos, r.isOnboarding, r.rarity, false, r.speciesId, r.customMutation, r.customSizeRatio)
+					end
+				end
+				Remotes.Get("NotifyClient"):FireClient(player, "Drop rejected (movement speed anomaly)!", Color3.fromRGB(255, 84, 84))
+				return
+			end
+		end
 		LassoRescueSystem.DropPlayerCrates(player, dropOrigin)
 		PoacherAISystem.ClearBiomeAggro(player, nil)
 		Remotes.Get("NotifyClient"):FireClient(player, "Dropped carried crate(s)!", Color3.fromRGB(255, 214, 72))
@@ -1494,6 +1562,8 @@ function LassoRescueSystem.Init()
 		end
 		playerTowedCrates[player.UserId] = nil
 		deliveringUsers[player.UserId] = nil
+		lastFullNotifyAt[player.UserId] = nil
+		lastDropCrateAt[player.UserId] = nil
 	end)
 end
 

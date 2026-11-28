@@ -898,7 +898,7 @@ local function canModerateTarget(caller: Player, callerRank: number, target: Pla
 	return true, nil
 end
 
-local function filterBroadcastMessage(player: Player, rawText: string): string
+local function filterBroadcastMessage(player: Player, rawText: string): string?
 	local clean = string.sub(rawText, 1, 140)
 	local ok, filtered = pcall(function()
 		local res = TextService:FilterStringAsync(clean, player.UserId, Enum.TextFilterContext.PublicChat)
@@ -907,7 +907,8 @@ local function filterBroadcastMessage(player: Player, rawText: string): string
 	if ok and type(filtered) == "string" and #filtered > 0 then
 		return filtered
 	end
-	return clean
+	warn(string.format("[AdminSecurity] TextService filter failed for broadcast by %s (%d): %s", player.Name, player.UserId, tostring(filtered)))
+	return nil
 end
 
 local function getZoneTeleportCFrame(zoneId: string): CFrame
@@ -1342,12 +1343,21 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 		if adminPlayer then
 			local rec = verifiedRoles[adminPlayer.UserId] or refreshRoleCacheForPlayer(adminPlayer)
 			local tag = if rec.title == "Owner" then "📢 [OWNER " else "📢 [ADMIN "
-			filteredMsg = filterBroadcastMessage(adminPlayer, tostring(payload.message or "Hello Rangers!"))
+			local filtered = filterBroadcastMessage(adminPlayer, tostring(payload.message or "Hello Rangers!"))
+			if not filtered then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Broadcast diblokir: Roblox Text Filter sedang tidak tersedia. Coba lagi sebentar.", Color3.fromRGB(255, 96, 96))
+				return true, false
+			end
+			filteredMsg = filtered
 			bannerSender = tag .. adminPlayer.DisplayName .. "]: "
 			payload.filteredBanner = bannerSender .. filteredMsg
 		else
 			bannerSender = ""
-			filteredMsg = tostring(payload.filteredBanner or payload.message or "📢 [GLOBAL ADMIN BROADCAST]")
+			local relayed = payload.filteredBanner
+			if typeof(relayed) ~= "string" or #relayed == 0 then
+				return true, false
+			end
+			filteredMsg = string.sub(relayed, 1, 200)
 		end
 		local dur = math.clamp(math.floor(tonumber(payload.duration) or 8), 3, 30)
 		local col = Color3.fromRGB(255, 214, 62)
@@ -1542,8 +1552,19 @@ function AdminService.Init()
 						return
 					end
 				end
+				for _, entry in ipairs(AdminConfig.STATIC_ADMINS) do
+					if entry.userId == targetId and entry.rank >= rank then
+						Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Cannot ban an equal or higher rank admin.", Color3.fromRGB(255, 96, 96))
+						return
+					end
+				end
 				if targetId == adminPlayer.UserId or (game.CreatorType == Enum.CreatorType.User and targetId == game.CreatorId) then
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Cannot ban self or Game Creator.", Color3.fromRGB(255, 96, 96))
+					return
+				end
+				local offlineGrant = DataService.GetAdminRoleGrantByUserId(targetId)
+				if offlineGrant and offlineGrant.rank >= rank then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Cannot ban an equal or higher rank admin/owner.", Color3.fromRGB(255, 96, 96))
 					return
 				end
 			end
@@ -1938,23 +1959,25 @@ function AdminService.Init()
 			local cratesSnap = {}
 			if type(prof.crateInventory) == "table" then
 				for uid, cr in pairs(prof.crateInventory) do
-					local sp = AnimalConfig.GetById(cr.speciesId)
+					local spId = tostring(cr.speciesId or "")
+					local sp = if spId ~= "" then AnimalConfig.GetById(spId) else nil
 					table.insert(cratesSnap, {
 						uid = uid,
 						rarity = cr.rarity,
 						biomeId = cr.biomeId,
-						speciesName = if sp then sp.name else cr.speciesId,
+						speciesName = if sp then sp.name else spId,
 						location = "Backpack",
 					})
 				end
 			end
 			for uid, cr in pairs(prof.pendingCrates) do
-				local sp = AnimalConfig.GetById(cr.speciesId)
+				local spId = tostring(cr.speciesId or "")
+				local sp = if spId ~= "" then AnimalConfig.GetById(spId) else nil
 				table.insert(cratesSnap, {
 					uid = uid,
 					rarity = cr.rarity,
 					biomeId = cr.biomeId,
-					speciesName = if sp then sp.name else cr.speciesId,
+					speciesName = if sp then sp.name else spId,
 					location = "Pen",
 				})
 			end

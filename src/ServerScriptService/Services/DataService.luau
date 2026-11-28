@@ -7,6 +7,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 
 local Types = require(game.ReplicatedStorage.Shared.Types)
+local AnimalConfig = require(game.ReplicatedStorage.Config.AnimalConfig)
 local GameConfig = require(game.ReplicatedStorage.Config.GameConfig)
 local TrailConfig = require(game.ReplicatedStorage.Config.TrailConfig)
 local VehicleConfig = require(game.ReplicatedStorage.Config.VehicleConfig)
@@ -528,16 +529,30 @@ function DataService.CheckBan(userId: number): (boolean, string?)
 		end
 	end
 	if banStore then
-		local ok, data = pcall(function()
-			return (banStore :: DataStore):GetAsync("ban_" .. tostring(userId))
-		end)
-		if ok and type(data) == "table" then
-			if data.expiresAt == 0 or data.expiresAt > os.time() then
-				return true, tostring(data.reason or "Banned by Moderator")
+		local checkSucceeded = false
+		for attempt = 1, 3 do
+			local ok, data = pcall(function()
+				return (banStore :: DataStore):GetAsync("ban_" .. tostring(userId))
+			end)
+			if ok then
+				checkSucceeded = true
+				if type(data) == "table" then
+					if data.expiresAt == 0 or data.expiresAt > os.time() then
+						return true, tostring(data.reason or "Banned by Moderator")
+					end
+				end
+				break
+			elseif string.find(tostring(data), "StudioAccessToApisNotAllowed", 1, true) then
+				banStore = nil
+				playerStore = nil
+				checkSucceeded = true
+				break
 			end
-		elseif not ok and string.find(tostring(data), "StudioAccessToApisNotAllowed", 1, true) then
-			banStore = nil
-			playerStore = nil
+			task.wait(0.35 * attempt)
+		end
+		if banStore and not checkSucceeded then
+			warn(string.format("[DataService] CheckBan DataStore failure for userId %d — failing closed", userId))
+			return true, "Could not verify account status safely (DataStore busy). Please rejoin!"
 		end
 	end
 	return false, nil
@@ -590,6 +605,39 @@ function DataService.GetAdminRoleGrant(userId: number, username: string): AdminR
 			local recTitle = tostring(data.title or "")
 			local recRank = tonumber(data.rank) or 0
 			if recUid == userId and recName ~= "" and string.lower(recName) == string.lower(username) and (recTitle == "Owner" or recTitle == "Admin") and recRank >= 2 then
+				local grant: AdminRoleGrant = {
+					userId = recUid,
+					username = recName,
+					title = recTitle :: any,
+					rank = recRank,
+					grantedBy = tostring(data.grantedBy or "Owner"),
+					updatedAt = tonumber(data.updatedAt) or os.time(),
+				}
+				memoryAdminRoles[userId] = grant
+				return grant
+			end
+		elseif not ok and string.find(tostring(data), "StudioAccessToApisNotAllowed", 1, true) then
+			adminRoleStore = nil
+		end
+	end
+	return nil
+end
+
+function DataService.GetAdminRoleGrantByUserId(userId: number): AdminRoleGrant?
+	local cached = memoryAdminRoles[userId]
+	if cached then
+		return cached
+	end
+	if adminRoleStore then
+		local ok, data = pcall(function()
+			return (adminRoleStore :: DataStore):GetAsync("role_" .. tostring(userId))
+		end)
+		if ok and type(data) == "table" then
+			local recUid = tonumber(data.userId)
+			local recName = tostring(data.username or "")
+			local recTitle = tostring(data.title or "")
+			local recRank = tonumber(data.rank) or 0
+			if recUid == userId and recName ~= "" and (recTitle == "Owner" or recTitle == "Admin") and recRank >= 2 then
 				local grant: AdminRoleGrant = {
 					userId = recUid,
 					username = recName,
@@ -839,6 +887,111 @@ function DataService.ReleaseProfile(player: Player)
 	profiles[player.UserId] = nil
 end
 
+local function computeCrateVariantIdx(speciesId: any, fallback: number): number
+	if typeof(speciesId) == "string" and speciesId ~= "" then
+		local spec = AnimalConfig.GetById(speciesId)
+		if spec then
+			return (spec.indexNumber % 3) + 1
+		end
+	end
+	return ((math.max(1, fallback) - 1) % 3) + 1
+end
+
+local function buildClientProfilePayload(profile: Types.PlayerProfileSchema): { [string]: any }
+	-- Sanitize crateInventory: never replicate hidden speciesId, customSizeRatio, customMutation, or internal anti-dupe metadata
+	local safeCrateInv: { [string]: any } = {}
+	if type(profile.crateInventory) == "table" then
+		local idx = 0
+		for uid, cr in pairs(profile.crateInventory) do
+			idx += 1
+			safeCrateInv[uid] = {
+				uid = cr.uid,
+				biomeId = cr.biomeId,
+				rarity = cr.rarity,
+				variantIdx = cr.variantIdx or computeCrateVariantIdx(cr.speciesId, idx),
+				sizeScale = cr.sizeScale,
+				hatchDuration = cr.hatchDuration,
+				acquiredAt = cr.acquiredAt,
+				originSource = cr.originSource,
+			}
+		end
+	end
+
+	-- Sanitize pendingCrates: hide unhatched RNG outcomes until OpenCrate reveals them
+	local safePendingCrates: { [string]: any } = {}
+	if type(profile.pendingCrates) == "table" then
+		local idx = 0
+		for uid, cr in pairs(profile.pendingCrates) do
+			idx += 1
+			safePendingCrates[uid] = {
+				uid = cr.uid,
+				biomeId = cr.biomeId,
+				rarity = cr.rarity,
+				variantIdx = cr.variantIdx or computeCrateVariantIdx(cr.speciesId, tonumber(cr.placedSlot) or idx),
+				unlockAt = cr.unlockAt,
+				hatchDuration = cr.hatchDuration,
+				placedSlot = cr.placedSlot,
+				sizeScale = cr.sizeScale,
+				localX = cr.localX,
+				localZ = cr.localZ,
+				originSource = cr.originSource,
+			}
+		end
+	end
+
+	-- Sanitize inventoryAnimals: omit internal anti-dupe audit fields (serialNonce/mintedByUserId/parentUids)
+	local safeAnimals: { [string]: any } = {}
+	if type(profile.inventoryAnimals) == "table" then
+		for uid, a in pairs(profile.inventoryAnimals) do
+			safeAnimals[uid] = {
+				uid = a.uid,
+				speciesId = a.speciesId,
+				sizeRatio = a.sizeRatio,
+				weightKg = a.weightKg,
+				mutation = a.mutation,
+				locked = a.locked,
+				acquiredAt = a.acquiredAt,
+				originSource = a.originSource,
+			}
+		end
+	end
+
+	-- Whitelist ONLY client-needed profile fields (omits sessionLock, consumedUids, processedReceipts, saveVersion, revokedPasses, lastPendingProductKey, etc.)
+	return {
+		schemaVersion = profile.schemaVersion,
+		coins = profile.coins,
+		gems = profile.gems,
+		speedStat = profile.speedStat,
+		rebirths = profile.rebirths,
+		penCapacity = profile.penCapacity,
+		penUpgradeLevel = profile.penUpgradeLevel,
+		treadmillLevel = profile.treadmillLevel,
+		speedLadderTier = profile.speedLadderTier,
+		unclaimedPenCoins = profile.unclaimedPenCoins,
+		equippedLasso = profile.equippedLasso,
+		ownedLassos = profile.ownedLassos,
+		equippedTrail = profile.equippedTrail,
+		ownedTrails = profile.ownedTrails,
+		equippedVehicle = profile.equippedVehicle,
+		ownedVehicles = profile.ownedVehicles,
+		roamingAnimalUids = profile.roamingAnimalUids,
+		inventoryAnimals = safeAnimals,
+		crateInventory = safeCrateInv,
+		pendingCrates = safePendingCrates,
+		discoveredIndex = profile.discoveredIndex,
+		zoneIndexBonusesClaimed = profile.zoneIndexBonusesClaimed,
+		dailyReward = profile.dailyReward,
+		afkRewards = profile.afkRewards,
+		activeBoosts = profile.activeBoosts,
+		settings = profile.settings,
+		analyticsMeta = profile.analyticsMeta,
+		giftedPasses = profile.giftedPasses,
+		redeemedCodes = profile.redeemedCodes,
+		missions = profile.missions,
+		pendingOfflineCash = profile.pendingOfflineCash,
+	}
+end
+
 function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 	local profile = profiles[player.UserId]
 	if not profile then
@@ -878,7 +1031,7 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 			warn("[DataService] ProfileSyncHook error:", hookErr)
 		end
 	end
-	Remotes.Get("ProfileSync"):FireClient(player, profile)
+	Remotes.Get("ProfileSync"):FireClient(player, buildClientProfilePayload(profile))
 end
 
 function DataService.StartAutoSaveLoop()

@@ -529,8 +529,8 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		-- Crates
 		if type(profile.crateInventory) == "table" then
 			for uid, crate in pairs(profile.crateInventory) do
-				local sp = if crate.speciesId then AnimalConfig.GetById(crate.speciesId) else nil
-				local varIdx = if sp then ((sp.indexNumber % 3) + 1) else 1
+				local sp = if typeof(crate.speciesId) == "string" then AnimalConfig.GetById(crate.speciesId) else nil
+				local varIdx = tonumber(crate.variantIdx) or (if sp then ((sp.indexNumber % 3) + 1) else 1)
 				local cTitle = AnimalVisualBuilder.GetCrateVariantInfo(crate.biomeId, crate.rarity, varIdx)
 				local isMerged = (crate.originSource == "Merge")
 				local rarCol = (GameConfig.RARITY_COLORS :: any)[crate.rarity] or Color3.fromRGB(168, 182, 172)

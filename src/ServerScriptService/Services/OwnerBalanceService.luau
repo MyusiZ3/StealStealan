@@ -143,6 +143,46 @@ local function sanitizeSnapshot(raw: any, actorName: string): OwnerBalanceSnapsh
 	return out
 end
 
+local function buildPublicBalanceSnapshot(snap: OwnerBalanceSnapshot): { [string]: any }
+	-- Public read-only subset for regular clients (omits admin updatedBy & internal poacher/AI tuning)
+	local publicBiomes: { [string]: { recommendedSpeed: number, speedPenalty: number } } = {}
+	for id, entry in pairs(snap.biomes) do
+		publicBiomes[id] = {
+			recommendedSpeed = entry.recommendedSpeed,
+			speedPenalty = entry.speedPenalty,
+		}
+	end
+	return {
+		baseWalkSpeed = snap.baseWalkSpeed,
+		logScale = snap.logScale,
+		maxWalkSpeed = snap.maxWalkSpeed,
+		biomes = publicBiomes,
+	}
+end
+
+function OwnerBalanceService.SendSyncToPlayer(player: Player)
+	if not player or not player.Parent then
+		return
+	end
+	if AdminService.GetVerifiedRank(player) >= 3 then
+		Remotes.Get("OwnerBalanceSync"):FireClient(player, currentSnapshot)
+	else
+		Remotes.Get("OwnerBalanceSync"):FireClient(player, buildPublicBalanceSnapshot(currentSnapshot))
+	end
+end
+
+local function broadcastBalanceSync()
+	local publicSnap = buildPublicBalanceSnapshot(currentSnapshot)
+	local remote = Remotes.Get("OwnerBalanceSync")
+	for _, p in ipairs(Players:GetPlayers()) do
+		if AdminService.GetVerifiedRank(p) >= 3 then
+			remote:FireClient(p, currentSnapshot)
+		else
+			remote:FireClient(p, publicSnap)
+		end
+	end
+end
+
 local function applySnapshotToRuntime(snap: OwnerBalanceSnapshot)
 	currentSnapshot = snap
 	GameConfig.SPEED.BASE_WALK_SPEED = snap.baseWalkSpeed
@@ -173,8 +213,8 @@ local function applySnapshotToRuntime(snap: OwnerBalanceSnapshot)
 		end)
 	end
 
-	-- Broadcast read-only sync to all clients (updates MainHUD Biome Banner & Owner UI)
-	Remotes.Get("OwnerBalanceSync"):FireAllClients(currentSnapshot)
+	-- Broadcast read-only sync (full snapshot ONLY to Rank 3 Owners, sanitized public HUD subset to regular players)
+	broadcastBalanceSync()
 
 	-- Re-sync online players' speed metrics so WalkSpeed & EffectiveSpeedStat reflect immediately
 	for _, p in ipairs(Players:GetPlayers()) do
@@ -252,8 +292,8 @@ function OwnerBalanceService.GetSnapshot(): OwnerBalanceSnapshot
 end
 
 function OwnerBalanceService.OnPlayerJoined(player: Player)
-	-- Send read-only balance values to every client so MainHUD Biome Recommended Speed matches live config
-	Remotes.Get("OwnerBalanceSync"):FireClient(player, currentSnapshot)
+	-- Send read-only balance values (full to verified Owner, sanitized HUD subset to regular players)
+	OwnerBalanceService.SendSyncToPlayer(player)
 	-- Provision Owner Balance Panel EXCLUSIVELY to verified Rank >= 3 Owners
 	task.spawn(function()
 		provisionOwnerUI(player)

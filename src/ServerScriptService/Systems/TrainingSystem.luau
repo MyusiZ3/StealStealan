@@ -107,9 +107,10 @@ function TrainingSystem.ComputeSpeedMetrics(player: Player, profile: any): (numb
 	local baseMult, totalMult, vehMult, trailMult, mountMult, _, effectiveRunMult = computeBaseAndTotalMultiplier(player, profile)
 	local displayedSpeed = math.floor(profile.speedStat * effectiveRunMult + 0.5)
 	local baseStep = GameConfig.GetTreadmillBaseStep(profile.treadmillLevel)
-	local stepGain = math.max(1, math.floor(baseStep * totalMult))
+	-- Treadmill step gain strictly uses baseMult (NEVER Vehicle/Pet rideMult!)
+	local stepGain = math.max(1, math.floor(baseStep * baseMult))
 	player:SetAttribute("StepGainPerPulse", stepGain)
-	player:SetAttribute("StepSpeedMultiplier", totalMult)
+	player:SetAttribute("StepSpeedMultiplier", baseMult)
 	return displayedSpeed, baseMult, totalMult, vehMult, trailMult, mountMult
 end
 
@@ -117,8 +118,8 @@ local function computeSpeedGainPerPulse(player: Player): (number, number)
 	local profile = DataService.GetProfile(player)
 	if not profile then return 0, 1.0 end
 	local base = GameConfig.GetTreadmillBaseStep(profile.treadmillLevel)
-	local _, totalMult = computeBaseAndTotalMultiplier(player, profile)
-	return base * totalMult, totalMult
+	local baseMult = computeBaseAndTotalMultiplier(player, profile)
+	return base * baseMult, baseMult
 end
 
 function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number): number
@@ -219,19 +220,31 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 end
 
 local lastVehicleBoostAt: { [number]: number } = {}
+local lastMovementStateAt: { [number]: number } = {}
+local lastTreadmillStateAt: { [number]: number } = {}
 
 function TrainingSystem.Init()
 	DataService.RegisterSpeedMetricsGetter(TrainingSystem.ComputeSpeedMetrics)
 
 	Players.PlayerRemoving:Connect(function(p)
 		lastVehicleBoostAt[p.UserId] = nil
+		lastMovementStateAt[p.UserId] = nil
+		lastTreadmillStateAt[p.UserId] = nil
 	end)
 
 	Remotes.Get("SetMovementState").OnServerEvent:Connect(function(player, stateKey, stateVal)
 		if typeof(stateKey) ~= "string" or typeof(stateVal) ~= "boolean" then
 			return
 		end
+		local nowClk = os.clock()
+		if nowClk - (lastMovementStateAt[player.UserId] or 0) < 0.15 then
+			return
+		end
+		lastMovementStateAt[player.UserId] = nowClk
 		if stateKey == "SlowMode" or stateKey == "IsRidingVehicle" then
+			if (player:GetAttribute(stateKey) == true) == stateVal then
+				return
+			end
 			local char = player.Character
 			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
@@ -383,17 +396,22 @@ function TrainingSystem.Init()
 
 	Remotes.Get("TreadmillState").OnServerEvent:Connect(function(player, wantsJoin)
 		if typeof(wantsJoin) ~= "boolean" then return end
+		local uid = player.UserId
+		local nowClk = os.clock()
+		if nowClk - (lastTreadmillStateAt[uid] or 0) < 0.25 then
+			return
+		end
+		lastTreadmillStateAt[uid] = nowClk
 		if not wantsJoin then
-			local uid = player.UserId
 			treadmillEnteredAt[uid] = nil
 			activeBubbleOffer[uid] = nil
 			nextBubbleSpawnAt[uid] = nil
 			player:SetAttribute("OnTreadmill", false)
-			treadmillCooldownUntil[uid] = os.clock() + 2.0
+			treadmillCooldownUntil[uid] = nowClk + 2.0
 			Remotes.Get("TreadmillState"):FireClient(player, false, nil)
 			if treadmillSyncDirty[uid] then
 				treadmillSyncDirty[uid] = nil
-				lastTreadmillFullSync[uid] = os.clock()
+				lastTreadmillFullSync[uid] = nowClk
 				DataService.SyncProfile(player, true)
 			end
 		end
@@ -503,7 +521,7 @@ function TrainingSystem.Init()
 						end
 					end
 
-					if doTrainingTick and (isOn or inZone) then
+					if doTrainingTick and isOn then
 						local profile = DataService.GetProfile(player)
 						if profile then
 							local rawGain, totalMult = computeSpeedGainPerPulse(player)

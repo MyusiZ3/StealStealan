@@ -20,6 +20,17 @@ local AnalyticsTracker = require(script.Parent.AnalyticsTracker)
 local EconomyService = {}
 
 local rebirthLocks: { [number]: number } = {}
+local lastEcoActionAt: { [number]: number } = {}
+
+local function checkEcoRateLimit(player: Player, minInterval: number): boolean
+	local uid = player.UserId
+	local now = os.clock()
+	if now - (lastEcoActionAt[uid] or 0) < minInterval then
+		return false
+	end
+	lastEcoActionAt[uid] = now
+	return true
+end
 
 local function findById(list: { any }, id: string): any?
 	for _, item in ipairs(list) do
@@ -38,6 +49,7 @@ end
 
 function EconomyService.Init()
 	Remotes.Get("BuyLasso").OnServerEvent:Connect(function(player, lassoId)
+		if not checkEcoRateLimit(player, 0.15) then return end
 		if typeof(lassoId) ~= "string" then
 			Remotes.Get("NotifyClient"):FireClient(player, "Invalid Lasso selection!", Color3.fromRGB(255, 86, 86))
 			return
@@ -49,6 +61,9 @@ function EconomyService.Init()
 			return
 		end
 		if profile.ownedLassos[lassoId] then
+			if profile.equippedLasso == lassoId then
+				return
+			end
 			profile.equippedLasso = lassoId
 			DataService.SyncProfile(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
@@ -72,6 +87,7 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("EquipLasso").OnServerEvent:Connect(function(player, lassoId)
+		if not checkEcoRateLimit(player, 0.15) then return end
 		if typeof(lassoId) ~= "string" then return end
 		local def = findById(LassoConfig, lassoId)
 		local profile = DataService.GetProfile(player)
@@ -93,6 +109,7 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("BuyTrail").OnServerEvent:Connect(function(player, trailId)
+		if not checkEcoRateLimit(player, 0.15) then return end
 		if typeof(trailId) ~= "string" then
 			Remotes.Get("NotifyClient"):FireClient(player, "Invalid Trail selection!", Color3.fromRGB(255, 86, 86))
 			return
@@ -104,6 +121,9 @@ function EconomyService.Init()
 			return
 		end
 		if profile.ownedTrails[trailId] then
+			if profile.equippedTrail == trailId then
+				return
+			end
 			profile.equippedTrail = trailId
 			DataService.SyncProfile(player)
 			PlotService.RefreshPlotBoardVisuals(player)
@@ -132,6 +152,7 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("EquipTrail").OnServerEvent:Connect(function(player, trailId)
+		if not checkEcoRateLimit(player, 0.15) then return end
 		if typeof(trailId) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then
@@ -155,6 +176,7 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("BuyVehicle").OnServerEvent:Connect(function(player, vehicleId)
+		if not checkEcoRateLimit(player, 0.15) then return end
 		if typeof(vehicleId) ~= "string" then
 			Remotes.Get("NotifyClient"):FireClient(player, "Invalid Vehicle selection!", Color3.fromRGB(255, 86, 86))
 			return
@@ -169,6 +191,9 @@ function EconomyService.Init()
 			profile.ownedVehicles = { StarterATV = true }
 		end
 		if profile.ownedVehicles[vehicleId] then
+			if profile.equippedVehicle == vehicleId then
+				return
+			end
 			profile.equippedVehicle = vehicleId
 			DataService.SyncProfile(player)
 			PlotService.RefreshPlotBoardVisuals(player)
@@ -196,6 +221,7 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("EquipVehicle").OnServerEvent:Connect(function(player, vehicleId)
+		if not checkEcoRateLimit(player, 0.15) then return end
 		if typeof(vehicleId) ~= "string" then return end
 		local def = findById(VehicleConfig, vehicleId)
 		local profile = DataService.GetProfile(player)
@@ -218,10 +244,12 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("UpgradeTreadmill").OnServerEvent:Connect(function(player)
+		if not checkEcoRateLimit(player, 0.25) then return end
 		PlotService.UpgradeTreadmill(player)
 	end)
 
 	Remotes.Get("ToggleLockAnimal").OnServerEvent:Connect(function(player, animalUid)
+		if not checkEcoRateLimit(player, 0.15) then return end
 		if typeof(animalUid) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then return end
@@ -240,6 +268,7 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("SellAnimal").OnServerEvent:Connect(function(player, animalUid)
+		if not checkEcoRateLimit(player, 0.15) then return end
 		if typeof(animalUid) ~= "string" or animalUid == "" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then return end
@@ -305,6 +334,7 @@ function EconomyService.Init()
 	end
 
 	Remotes.Get("ClaimIndexReward").OnServerEvent:Connect(function(player, speciesId)
+		if not checkEcoRateLimit(player, 0.20) then return end
 		if typeof(speciesId) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		local spec = AnimalConfig.GetById(speciesId)
@@ -335,6 +365,7 @@ function EconomyService.Init()
 	end)
 
 	Remotes.Get("ClaimAllIndexRewards").OnServerEvent:Connect(function(player)
+		if not checkEcoRateLimit(player, 0.45) then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then return end
 		local totalCoins = 0
@@ -430,6 +461,7 @@ function EconomyService.Init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		rebirthLocks[player.UserId] = nil
+		lastEcoActionAt[player.UserId] = nil
 	end)
 end
 

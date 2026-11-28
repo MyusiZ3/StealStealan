@@ -26,7 +26,7 @@ local pendingPurchaseIntent: { [number]: { [number]: { prodKey: string, at: numb
 local lastPromptAt: { [number]: number } = {}
 
 local rewardCallbacks: {
-	addCrateToInventory: ((Player, string, Types.AnimalRarity, string, number?, { customSizeRatio: number?, customMutation: Types.AnimalMutation?, originSource: Types.ItemOriginSource? }?) -> string?)?,
+	addCrateToInventory: ((Player, string, Types.AnimalRarity, string, number?, { customSizeRatio: number?, customMutation: Types.AnimalMutation?, originSource: Types.ItemOriginSource?, bypassCap: boolean? }?) -> string?)?,
 	instantUnboxCrates: ((Player, number?) -> number)?,
 	spawnCrateRain: (() -> ())?,
 	syncActiveBuffs: (() -> ())?,
@@ -515,6 +515,7 @@ local function grantShopCrateProduct(
 			customSizeRatio = nil,
 			customMutation = customMut,
 			originSource = "Wild",
+			bypassCap = true,
 		})
 		if uid then
 			grantedCount += 1
@@ -828,6 +829,7 @@ local function grantRewardBundle(player: Player, profile: Types.PlayerProfileSch
 		grantedCrateUid = rewardCallbacks.addCrateToInventory(player, entry.biomeId, entry.rarity, entry.speciesId, sc, {
 			customSizeRatio = bonusSize,
 			originSource = "Wild",
+			bypassCap = true,
 		})
 		table.insert(parts, tostring(entry.rarity) .. " Crate")
 	end

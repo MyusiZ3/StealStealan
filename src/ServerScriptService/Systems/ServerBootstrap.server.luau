@@ -266,7 +266,7 @@ Remotes.Get("RequestInitialSync").OnServerEvent:Connect(function(player)
 		DataService.SyncProfile(player, true)
 		PlotService.SendAllPlotsToPlayer(player)
 		PassManager.SendOfflineCashOffer(player)
-		Remotes.Get("OwnerBalanceSync"):FireClient(player, OwnerBalanceService.GetSnapshot())
+		OwnerBalanceService.SendSyncToPlayer(player)
 	else
 		pendingInitialSync[player.UserId] = true
 	end
@@ -337,8 +337,9 @@ Remotes.Get("SetHeldItem").OnServerEvent:Connect(function(player, itemType, item
 		if crate then
 			player:SetAttribute("HeldItemType", "Crate")
 			player:SetAttribute("HeldItemId", itemId)
-			player:SetAttribute("HeldItemSpecies", crate.speciesId or "")
-			player:SetAttribute("HeldItemMutation", crate.customMutation or "")
+			-- Do NOT replicate hidden crate speciesId or customMutation before unboxing!
+			player:SetAttribute("HeldItemSpecies", "")
+			player:SetAttribute("HeldItemMutation", "")
 			player:SetAttribute("HeldItemBiome", crate.biomeId)
 			player:SetAttribute("HeldItemRarity", crate.rarity)
 			player:SetAttribute("HeldItemScale", crate.sizeScale or 1)

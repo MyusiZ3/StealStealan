@@ -128,6 +128,7 @@ local function deliverMissionCrates(player: Player, prodKey: string, count: numb
 		local spec = AnimalConfig.RollSpeciesForRarity(rar, biomeId)
 		local uid = PlotService.AddCrateToInventory(player, biomeId, rar, spec.id, nil, {
 			originSource = "Wild",
+			bypassCap = true,
 		})
 		if uid then
 			delivered += 1

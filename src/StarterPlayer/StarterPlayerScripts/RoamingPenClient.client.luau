@@ -438,8 +438,8 @@ local function rebuildEntities(forceReset: boolean?)
 							end
 							local slotIdx = tonumber(crate.placedSlot) or idx
 							local sc = tonumber(crate.sizeScale) or GameConfig.ComputeCrateScale(crate.rarity)
-							local crateSpec = AnimalConfig.GetById(crate.speciesId)
-							local variantIdx = if crateSpec then ((crateSpec.indexNumber % 3) + 1) else ((slotIdx % 3) + 1)
+							local crateSpec = if typeof(crate.speciesId) == "string" then AnimalConfig.GetById(crate.speciesId) else nil
+							local variantIdx = tonumber(crate.variantIdx) or (if crateSpec then ((crateSpec.indexNumber % 3) + 1) else ((slotIdx % 3) + 1))
 							local crateTitle = AnimalVisualBuilder.GetCrateVariantInfo(crate.biomeId, crate.rarity, variantIdx)
 							local crateModel = AnimalVisualBuilder.BuildCrateModel(crate.rarity, crate.biomeId, sc, {
 								isBuried = false,

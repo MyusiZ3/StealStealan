@@ -181,6 +181,7 @@ local function deliverShopCrate(player: Player, productKey: string, count: numbe
 		local spec = AnimalConfig.RollSpeciesForRarity(rar, biomeId)
 		local uid = PlotService.AddCrateToInventory(player, biomeId, rar, spec.id, nil, {
 			originSource = "Wild",
+			bypassCap = true,
 		})
 		if uid then
 			delivered += 1
@@ -207,12 +208,15 @@ local function grantCodeReward(player: Player, profile: Types.PlayerProfileSchem
 		return true, "+" .. FormatUtil.Number(gain) .. " Speed"
 	elseif rType == "LuckyCage" then
 		local cnt = deliverShopCrate(player, "LuckyCage1x", amt)
+		if cnt <= 0 then
+			return false, "Could not deliver Lucky Cage reward!"
+		end
 		if entry.code == "RELEASE" then
 			local bonus = MonetizationConfig.ComputeCashPackAmount(50000, profile.rebirths, profile.penUpgradeLevel)
 			profile.coins += bonus
-			return cnt > 0, string.format("%dx Lucky Cage + $%s Cash", cnt, FormatUtil.Number(bonus))
+			return true, string.format("%dx Lucky Cage + $%s Cash", cnt, FormatUtil.Number(bonus))
 		end
-		return cnt > 0, string.format("%dx Lucky Cage", cnt)
+		return true, string.format("%dx Lucky Cage", cnt)
 	elseif rType == "UltraLuckyCage" then
 		local cnt = deliverShopCrate(player, "UltraLuckyCage1x", amt)
 		return cnt > 0, string.format("%dx Ultra Lucky Cage", cnt)
@@ -249,6 +253,9 @@ function PromoCodeService.CreateLiveCode(
 	passKey: string?,
 	createdBy: string
 ): (boolean, string)
+	if #rawCode > 64 then
+		return false, "Code must be 2–24 letters/numbers!"
+	end
 	local norm = normalizeCode(rawCode)
 	if #norm < 2 or #norm > 24 then
 		return false, "Code must be 2–24 letters/numbers!"
@@ -300,6 +307,9 @@ function PromoCodeService.CreateLiveCode(
 end
 
 function PromoCodeService.DeleteLiveCode(rawCode: string): (boolean, string)
+	if #rawCode > 64 then
+		return false, "Invalid promo code!"
+	end
 	local norm = normalizeCode(rawCode)
 	if not liveCodes[norm] then
 		if BUILTIN_CODES[norm] then
@@ -340,6 +350,10 @@ function PromoCodeService.Redeem(player: Player, rawCode: string)
 	end
 	lastRedeemAt[player.UserId] = nowClk
 
+	if #rawCode > 64 then
+		Remotes.Get("NotifyClient"):FireClient(player, "Invalid promo code!", Color3.fromRGB(255, 96, 96))
+		return
+	end
 	local norm = normalizeCode(rawCode)
 	if #norm < 2 or #norm > 24 then
 		Remotes.Get("NotifyClient"):FireClient(player, "Invalid promo code!", Color3.fromRGB(255, 96, 96))
