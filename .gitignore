@@ -16,3 +16,20 @@ Thumbs.db
 
 # Agent skills (local tooling)
 .agents/skills/
+
+# External asset packs & raw 3D / binary assets
+treadmill skill + asset pack/
+assets/
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.mtl
+*.blend
+*.blend1
+
+# Temp / logs / caches
+*.log
+.tmp_*
+__pycache__/
+node_modules/
