@@ -4,6 +4,8 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 Remotes.InitServer()
@@ -28,6 +30,16 @@ task.spawn(function()
 	end)
 	if not ok then
 		warn("[ServerBootstrap] DivineSeraphBuilder prebuild skipped:", err)
+	end
+end)
+
+task.spawn(function()
+	local ok, err = pcall(function()
+		local ACGBuilder = require(ReplicatedStorage.Modules.AncientCelestialGuardianBuilder)
+		ACGBuilder.PrebuildServerTemplate()
+	end)
+	if not ok then
+		warn("[ServerBootstrap] AncientCelestialGuardianBuilder prebuild skipped:", err)
 	end
 end)
 
@@ -104,9 +116,12 @@ local FuseMergeSystem = require(Systems.FuseMergeSystem)
 
 local sessionStartTimes: { [number]: number } = {}
 local pendingInitialSync: { [number]: boolean } = {}
+local pendingAfkTreadmill: { [number]: boolean } = {}
 local lastInitialSyncAt: { [number]: number } = {}
 local lastSettingsAt: { [number]: number } = {}
+local settingsSaveGen: { [number]: number } = {}
 local lastHeldItemAt: { [number]: number } = {}
+local lastAfkReconnectAt: { [number]: number } = {}
 
 -- Initialize Services & Systems
 PassManager.Init()
@@ -168,6 +183,16 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	sessionStartTimes[player.UserId] = os.time()
+	-- Detect server-trusted AFK Auto-Reconnect via DataStore timestamp (never trust spoofable client TeleportData alone!)
+	local afkAt = tonumber((profile :: any).afkReconnectAt) or 0
+	if afkAt > 0 then
+		(profile :: any).afkReconnectAt = nil
+	end
+	if afkAt > 0 and (os.time() - afkAt) <= 120 then
+		pendingAfkTreadmill[player.UserId] = true
+	else
+		pendingAfkTreadmill[player.UserId] = nil
+	end
 	PassManager.OnProfileLoaded(player)
 	MissionService.EnsureState(player)
 	AnalyticsTracker.LogOnboardingStep(player, 1, "JoinedExperience")
@@ -233,16 +258,29 @@ local function onPlayerAdded(player: Player)
 				ch:Destroy()
 			end
 		end)
-		-- Ensure HumanoidRootPart exists cleanly and place at player's Base without delayed Hub flicker
+		-- Ensure HumanoidRootPart exists cleanly and place at Treadmill (if AFK reconnected) or Base Spawn (normal join)
 		if not character:FindFirstChild("HumanoidRootPart") then
 			character:WaitForChild("HumanoidRootPart", 5)
 		end
-		PlotService.TeleportPlayerToPlot(player)
-		task.defer(function()
-			if character.Parent then
+		if pendingAfkTreadmill[player.UserId] then
+			pendingAfkTreadmill[player.UserId] = nil
+			if not TrainingSystem.PlacePlayerOnTreadmill(player) then
 				PlotService.TeleportPlayerToPlot(player)
+			else
+				task.defer(function()
+					if character.Parent and player:GetAttribute("OnTreadmill") ~= true then
+						TrainingSystem.PlacePlayerOnTreadmill(player)
+					end
+				end)
 			end
-		end)
+		else
+			PlotService.TeleportPlayerToPlot(player)
+			task.defer(function()
+				if character.Parent then
+					PlotService.TeleportPlayerToPlot(player)
+				end
+			end)
+		end
 	end
 
 	player.CharacterAdded:Connect(onCharacterAdded)
@@ -258,7 +296,7 @@ end
 
 Remotes.Get("RequestInitialSync").OnServerEvent:Connect(function(player)
 	local now = os.clock()
-	if now - (lastInitialSyncAt[player.UserId] or 0) < 0.4 then
+	if now - (lastInitialSyncAt[player.UserId] or 0) < 0.05 then
 		return
 	end
 	lastInitialSyncAt[player.UserId] = now
@@ -290,6 +328,10 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 	if type(newSettings.hideOtherAnimals) == "boolean" then profile.settings.hideOtherAnimals = newSettings.hideOtherAnimals end
 	if type(newSettings.hideOwnAnimals) == "boolean" then profile.settings.hideOwnAnimals = newSettings.hideOwnAnimals end
 	if type(newSettings.lowVFX) == "boolean" then profile.settings.lowVFX = newSettings.lowVFX end
+	if type(newSettings.compactPetSize) == "boolean" then (profile.settings :: any).compactPetSize = newSettings.compactPetSize end
+	if type(newSettings.disableVFX) == "boolean" then (profile.settings :: any).disableVFX = newSettings.disableVFX end
+	if type(newSettings.showPetNames) == "boolean" then (profile.settings :: any).showPetNames = newSettings.showPetNames end
+	if type(newSettings.nightMode) == "boolean" then (profile.settings :: any).nightMode = newSettings.nightMode end
 	if type(newSettings.hatchCutsceneEnabled) == "boolean" then profile.settings.hatchCutsceneEnabled = newSettings.hatchCutsceneEnabled end
 	if type(newSettings.depthOfFieldEnabled) == "boolean" then profile.settings.depthOfFieldEnabled = newSettings.depthOfFieldEnabled end
 	if type(newSettings.autoUnboxEnabled) == "boolean" then profile.settings.autoUnboxEnabled = newSettings.autoUnboxEnabled end
@@ -309,6 +351,14 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 		end
 	end
 	DataService.SyncProfile(player)
+	local uid = player.UserId
+	local gen = (settingsSaveGen[uid] or 0) + 1
+	settingsSaveGen[uid] = gen
+	task.delay(1.5, function()
+		if settingsSaveGen[uid] == gen and player.Parent and DataService.GetProfile(player) then
+			DataService.SaveProfile(player, false)
+		end
+	end)
 end)
 
 Remotes.Get("SetHeldItem").OnServerEvent:Connect(function(player, itemType, itemId)
@@ -378,11 +428,42 @@ Remotes.Get("SetHeldItem").OnServerEvent:Connect(function(player, itemType, item
 	player:SetAttribute("HeldItemMerged", false)
 end)
 
+Remotes.Get("AfkReconnect").OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (lastAfkReconnectAt[player.UserId] or 0) < 30 then
+		return
+	end
+	lastAfkReconnectAt[player.UserId] = now
+	if RunService:IsStudio() then
+		TrainingSystem.PlacePlayerOnTreadmill(player)
+		return
+	end
+	local prof = DataService.GetProfile(player)
+	if prof then
+		(prof :: any).afkReconnectAt = os.time()
+	end
+	DataService.SaveProfile(player, false)
+	local opts = Instance.new("TeleportOptions")
+	opts:SetTeleportData({
+		afkReconnect = true,
+		ts = os.time(),
+	})
+	local ok, err = pcall(function()
+		TeleportService:TeleportAsync(game.PlaceId, { player }, opts)
+	end)
+	if not ok then
+		warn("[ServerBootstrap] AFK reconnect teleport failed:", err)
+	end
+end)
+
 Players.PlayerRemoving:Connect(function(player)
 	pendingInitialSync[player.UserId] = nil
+	pendingAfkTreadmill[player.UserId] = nil
 	lastInitialSyncAt[player.UserId] = nil
 	lastSettingsAt[player.UserId] = nil
+	settingsSaveGen[player.UserId] = nil
 	lastHeldItemAt[player.UserId] = nil
+	lastAfkReconnectAt[player.UserId] = nil
 	local started = sessionStartTimes[player.UserId]
 	if started then
 		AnalyticsTracker.LogCustom(player, "SessionEnd", os.time() - started)

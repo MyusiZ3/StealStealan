@@ -992,6 +992,26 @@ local function buildClientProfilePayload(profile: Types.PlayerProfileSchema): { 
 	}
 end
 
+--- Apply shared Rebirth reset (increments rebirths, dismounts treadmill, resets Cash & Treadmill Lv.1, fires VFX).
+function DataService.ApplyRebirthReset(player: Player, profile: Types.PlayerProfileSchema)
+	profile.rebirths += 1
+	if player:GetAttribute("OnTreadmill") == true then
+		player:SetAttribute("OnTreadmill", false)
+		Remotes.Get("TreadmillState"):FireClient(player, false, nil)
+	end
+	profile.coins = 0
+	profile.unclaimedPenCoins = 0
+	profile.treadmillLevel = 1
+	player:SetAttribute("Coins", 0)
+	player:SetAttribute("Rebirths", profile.rebirths)
+	player:SetAttribute("TreadmillLevel", 1)
+	Remotes.Get("PlayWorldVFX"):FireAllClients({
+		kind = "RebirthAscend",
+		userId = player.UserId,
+		rebirths = profile.rebirths,
+	})
+end
+
 function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 	local profile = profiles[player.UserId]
 	if not profile then
@@ -1003,6 +1023,7 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 	local displayedSpeed, baseMult, totalMult, vehMult, trailMult, mountMult = computeSpeedMetricsFallback(player, profile)
 	player:SetAttribute("Coins", profile.coins)
 	player:SetAttribute("Rebirths", profile.rebirths)
+	player:SetAttribute("TreadmillLevel", math.clamp(math.floor(tonumber(profile.treadmillLevel) or 1), 1, GameConfig.TREADMILL.MAX_LEVEL))
 	player:SetAttribute("SpeedLadderTier", math.clamp(math.floor(tonumber(profile.speedLadderTier) or 0), 0, 6))
 	player:SetAttribute("EquippedTrail", profile.equippedTrail or "")
 	player:SetAttribute("EquippedVehicle", profile.equippedVehicle or "StarterATV")
@@ -1012,6 +1033,16 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 	player:SetAttribute("TrailSpeedMult", trailMult)
 	player:SetAttribute("VehicleSpeedMult", vehMult)
 	player:SetAttribute("MountSpeedMult", mountMult)
+	if type(profile.settings) == "table" then
+		local st: any = profile.settings
+		player:SetAttribute("Setting_compactPetSize", st.compactPetSize == true)
+		player:SetAttribute("Setting_disableVFX", st.disableVFX == true)
+		player:SetAttribute("Setting_showPetNames", st.showPetNames ~= false)
+		player:SetAttribute("Setting_nightMode", st.nightMode == true)
+		player:SetAttribute("Setting_lowVFX", st.lowVFX == true)
+		player:SetAttribute("Setting_hideOwnAnimals", st.hideOwnAnimals == true)
+		player:SetAttribute("Setting_hideOtherAnimals", st.hideOtherAnimals == true)
+	end
 	player:SetAttribute(
 		"ActiveRideMode",
 		if player:GetAttribute("IsRidingVehicle") == true

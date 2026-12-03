@@ -56,6 +56,7 @@ local EVENT_NAMES = {
 	"TrainingTapOrb",
 	"SetMovementState",
 	"TreadmillState",
+	"AfkReconnect",
 	-- Settings, Daily, AFK & Sync
 	"UpdateSettings",
 	"ClaimDailyReward",
