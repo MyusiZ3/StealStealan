@@ -32,6 +32,7 @@ type BubbleOffer = {
 
 local treadmillCooldownUntil: { [number]: number } = {}
 local treadmillEnteredAt: { [number]: number } = {}
+local treadmillSnapCF: { [number]: CFrame } = {}
 local lastTreadmillFullSync: { [number]: number } = {}
 local treadmillSyncDirty: { [number]: boolean } = {}
 local bubbleBoostUntil: { [number]: number } = {}
@@ -146,30 +147,33 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 	local ridingPet, _, mountWalkBonus, mountRarityIdx = getMountedPetStats(player, profile)
 	local effectiveSpeedStat = profile.speedStat * effectiveRunMult
 
-	-- Steeper log10 stat curve + scaled ride bonuses so higher Speed & higher Vehicle/Pet tiers feel distinctly faster!
+	-- Balanced log10 stat curve + scaled ride bonuses aligned to anti-glitch 215 WS ceiling
 	local statBonus = if effectiveSpeedStat > 0
 		then math.log10(1 + effectiveSpeedStat) * GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE
 		else 0
-	local trailWalkBonus = if trailMult > 1 then math.log10(trailMult) * 5.0 else 0
-	local vehicleBonus = if ridingVehicle then (vehicleDef.baseSpeedBonus * 0.35) else 0
+	local trailWalkBonus = if trailMult > 1 then math.log10(trailMult) * 3.5 else 0
+	local vehicleBonus = if ridingVehicle then (vehicleDef.baseSpeedBonus * 0.25) else 0
 	local boostUntil = tonumber(player:GetAttribute("VehicleBoostUntil")) or 0
 	local isBoosting = ridingVehicle and (vehicleDef.boostSpeedBonus ~= nil) and (Workspace:GetServerTimeNow() < boostUntil)
-	local boostBonus = if isBoosting then (vehicleDef.boostSpeedBonus or 0) else 0
-	local mountBonus = if ridingPet then (mountWalkBonus * 0.45) else 0
+	local boostBonus = if isBoosting then math.min(30, (vehicleDef.boostSpeedBonus or 0) * 0.78) else 0
+	local mountBonus = if ridingPet then (mountWalkBonus * 0.32) else 0
 	local total = GameConfig.SPEED.BASE_WALK_SPEED + statBonus + trailWalkBonus + vehicleBonus + mountBonus + boostBonus
 
-	-- Biome Speed Scaling (NO artificial slow once player meets/exceeds biome recommendedSpeed!
-	-- Under-leveled players feel Zone Drag + scaled terrain resistance; mastered players get full speed + overdrive.)
+	-- Biome Speed Scaling with smooth 45-stud border ramp (prevents jarring 1-stud snap at biome edges)
 	local biomeFactor = 1.0
 	if zPos > GameConfig.WORLD.SAFE_ZONE_Z_MAX then
 		for _, biome in ipairs(BiomeConfig) do
 			if zPos >= biome.zStart and zPos <= biome.zEnd then
-				biomeFactor = GameConfig.ComputeBiomeSpeedFactor(effectiveSpeedStat, biome.recommendedSpeed)
+				local rawFactor = GameConfig.ComputeBiomeSpeedFactor(effectiveSpeedStat, biome.recommendedSpeed)
+				local borderBlend = math.clamp((zPos - biome.zStart) / 45, 0.20, 1.0)
+				biomeFactor = if rawFactor < 1.0
+					then (1.0 - (1.0 - rawFactor) * borderBlend)
+					else rawFactor
 				total *= biomeFactor
 				if effectiveSpeedStat < biome.recommendedSpeed and not (ridingVehicle and vehicleDef.ignoresTerrainPenalty) then
 					-- Smoothly fades terrain penalty from full (1 decade below) to 0% as player approaches recommendedSpeed
 					local ratio = math.max(1e-6, effectiveSpeedStat / math.max(1, biome.recommendedSpeed))
-					local underFrac = math.clamp(-math.log10(ratio), 0, 1)
+					local underFrac = math.clamp(-math.log10(ratio), 0, 1) * borderBlend
 					total *= (1 - biome.speedPenalty * underFrac)
 				end
 				break
@@ -177,19 +181,19 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 		end
 	end
 
-	-- Dynamic Crate Carry Weight Penalty (scales with physical crate size + contained pet KG; higher-tier vehicles relieve weight!)
+	-- Dynamic Crate Carry Weight Penalty (scales with crate size, pet KG, & high-rarity heaviness; high-tier vehicles relieve up to 48%)
 	local rawWeightPen = tonumber(player:GetAttribute("TowedCrateWeightPenalty")) or 0
 	local appliedWeightPen = 0
 	if rawWeightPen > 0 then
 		local relief = if ridingVehicle
-			then math.clamp((vehicleDef.tier - 1) * (GameConfig.SPEED.VEHICLE_TOW_RELIEF_PER_TIER or 0.07), 0, 0.42)
-			elseif ridingPet then math.clamp((mountRarityIdx - 1) * 0.025, 0, 0.30)
+			then math.clamp((vehicleDef.tier - 1) * (GameConfig.SPEED.VEHICLE_TOW_RELIEF_PER_TIER or 0.06), 0, 0.48)
+			elseif ridingPet then math.clamp((mountRarityIdx - 1) * 0.028, 0, 0.34)
 			else 0
-		appliedWeightPen = math.clamp(rawWeightPen * (1 - relief), 0, GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY or 0.45)
+		appliedWeightPen = math.clamp(rawWeightPen * (1 - relief), 0, GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY or 0.62)
 		total *= (1 - appliedWeightPen)
 	end
 
-	-- Tiered WalkSpeed ceiling: Foot (~198) < Pet Mount (208..288) < Vehicle Tier 1..7 (211..320) + Void Boost (+38)
+	-- Tiered WalkSpeed ceiling: Foot (~112) < Pet Mount (120..172) < Vehicle Tier 1..13 (116..215) + Void Boost (+30)
 	local tierCap = if ridingVehicle
 		then GameConfig.ComputeTierWalkSpeedCap("Vehicle", vehicleDef.tier)
 		elseif ridingPet then GameConfig.ComputeTierWalkSpeedCap("Pet", mountRarityIdx)
@@ -220,27 +224,127 @@ function TrainingSystem.ComputeEffectiveWalkSpeed(player: Player, zPos: number):
 end
 
 local lastVehicleBoostAt: { [number]: number } = {}
-local lastMovementStateAt: { [number]: number } = {}
+local lastMovementStateAt: { [string]: number } = {}
 local lastTreadmillStateAt: { [number]: number } = {}
+
+local function computeServerTreadmillSnapCF(player: Player, hum: Humanoid, root: BasePart, treadPad: BasePart, treadAnchor: Instance?): (CFrame, number?)
+	local snapCF = if treadAnchor and treadAnchor:IsA("BasePart")
+		then treadAnchor.CFrame
+		else (treadPad.CFrame * CFrame.new(0, 3.0, 0))
+	local beltY = if treadAnchor then treadAnchor:GetAttribute("BeltSurfaceY") else nil
+	local finalCF = snapCF
+	if type(beltY) == "number" then
+		local cleanHip = if hum.RigType == Enum.HumanoidRigType.R6
+			then 0
+			else math.clamp(tonumber(player:GetAttribute("StandingHipHeight")) or hum.HipHeight, 1.4, 2.6)
+		local footOffset = if hum.RigType == Enum.HumanoidRigType.R6 then 3.0 else (cleanHip + root.Size.Y * 0.5)
+		local rotOnly = snapCF - snapCF.Position
+		finalCF = CFrame.new(snapCF.Position.X, beltY + footOffset, snapCF.Position.Z) * rotOnly
+	end
+	return finalCF, if type(beltY) == "number" then beltY else nil
+end
+
+local function releasePlayerFromTreadmillServer(player: Player, stepBehind: boolean)
+	local uid = player.UserId
+	local exitCF = treadmillSnapCF[uid]
+	treadmillSnapCF[uid] = nil
+	treadmillEnteredAt[uid] = nil
+	activeBubbleOffer[uid] = nil
+	nextBubbleSpawnAt[uid] = nil
+	player:SetAttribute("OnTreadmill", false)
+
+	local char = player.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") then
+		root.Anchored = false
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		if stepBehind and exitCF then
+			root.CFrame = exitCF * CFrame.new(0, 0.5, 7.8)
+		end
+	end
+end
+
+function TrainingSystem.PlacePlayerOnTreadmill(player: Player): boolean
+	if not player or not player.Parent then
+		return false
+	end
+	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if not hum or not root or not root:IsA("BasePart") then
+		return false
+	end
+	local plotIdx = PlotService.GetPlayerPlotIndex(player)
+	local plotModel = if plotIdx then PlotService.GetPlotModel(plotIdx) else nil
+	local treadPad = if plotModel then plotModel:FindFirstChild("TreadmillPad") else nil
+	local treadAnchor = if plotModel then plotModel:FindFirstChild("TreadmillStandAnchor") else nil
+	if not treadPad or not treadPad:IsA("BasePart") then
+		return false
+	end
+
+	local now = os.clock()
+	treadmillCooldownUntil[player.UserId] = 0
+	treadmillEnteredAt[player.UserId] = now
+	player:SetAttribute("OnTreadmill", true)
+
+	if player:GetAttribute("IsRidingVehicle") == true then
+		player:SetAttribute("IsRidingVehicle", false)
+		Remotes.Get("SpawnVehicle"):FireClient(player, false)
+	end
+	if tostring(player:GetAttribute("MountedAnimalUid") or "") ~= "" then
+		player:SetAttribute("MountedAnimalUid", "")
+		player:SetAttribute("MountedAnimalId", "")
+		player:SetAttribute("MountedAnimalMutation", "None")
+		player:SetAttribute("MountedAnimalSize", 1)
+		player:SetAttribute("MountedAnimalSpeedBonus", 0)
+		player:SetAttribute("MountedAnimalSpeedMult", 1)
+	end
+
+	local finalCF, beltY = computeServerTreadmillSnapCF(player, hum, root, treadPad, treadAnchor)
+	treadmillSnapCF[player.UserId] = finalCF
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	root.CFrame = finalCF
+	root.Anchored = true
+	activeBubbleOffer[player.UserId] = nil
+	nextBubbleSpawnAt[player.UserId] = now + math.random(5, 8)
+	Remotes.Get("TreadmillState"):FireClient(player, true, finalCF, beltY)
+
+	-- Follow-up fire once joining client's LocalScripts finish initializing after AFK reconnect
+	task.delay(1.4, function()
+		if player.Parent and player:GetAttribute("OnTreadmill") == true and treadmillSnapCF[player.UserId] then
+			Remotes.Get("TreadmillState"):FireClient(player, true, treadmillSnapCF[player.UserId], beltY)
+		end
+	end)
+	return true
+end
 
 function TrainingSystem.Init()
 	DataService.RegisterSpeedMetricsGetter(TrainingSystem.ComputeSpeedMetrics)
 
 	Players.PlayerRemoving:Connect(function(p)
 		lastVehicleBoostAt[p.UserId] = nil
-		lastMovementStateAt[p.UserId] = nil
+		lastMovementStateAt[tostring(p.UserId) .. ":SlowMode"] = nil
+		lastMovementStateAt[tostring(p.UserId) .. ":IsRidingVehicle"] = nil
 		lastTreadmillStateAt[p.UserId] = nil
+		treadmillSnapCF[p.UserId] = nil
+		treadmillEnteredAt[p.UserId] = nil
 	end)
 
 	Remotes.Get("SetMovementState").OnServerEvent:Connect(function(player, stateKey, stateVal)
 		if typeof(stateKey) ~= "string" or typeof(stateVal) ~= "boolean" then
 			return
 		end
-		local nowClk = os.clock()
-		if nowClk - (lastMovementStateAt[player.UserId] or 0) < 0.15 then
+		if stateKey ~= "SlowMode" and stateKey ~= "IsRidingVehicle" then
 			return
 		end
-		lastMovementStateAt[player.UserId] = nowClk
+		local nowClk = os.clock()
+		local throttleKey = tostring(player.UserId) .. ":" .. stateKey
+		if nowClk - (lastMovementStateAt[throttleKey] or 0) < 0.05 then
+			return
+		end
+		lastMovementStateAt[throttleKey] = nowClk
 		if stateKey == "SlowMode" or stateKey == "IsRidingVehicle" then
 			if (player:GetAttribute(stateKey) == true) == stateVal then
 				return
@@ -403,10 +507,7 @@ function TrainingSystem.Init()
 		end
 		lastTreadmillStateAt[uid] = nowClk
 		if not wantsJoin then
-			treadmillEnteredAt[uid] = nil
-			activeBubbleOffer[uid] = nil
-			nextBubbleSpawnAt[uid] = nil
-			player:SetAttribute("OnTreadmill", false)
+			releasePlayerFromTreadmillServer(player, true)
 			treadmillCooldownUntil[uid] = nowClk + 2.0
 			Remotes.Get("TreadmillState"):FireClient(player, false, nil)
 			if treadmillSyncDirty[uid] then
@@ -432,7 +533,13 @@ function TrainingSystem.Init()
 			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 			local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
 			if hum and root and root:IsA("BasePart") then
-				hum.WalkSpeed = TrainingSystem.ComputeEffectiveWalkSpeed(player, root.Position.Z)
+				local targetWs = TrainingSystem.ComputeEffectiveWalkSpeed(player, root.Position.Z)
+				local curWs = hum.WalkSpeed
+				if math.abs(targetWs - curWs) > 0.25 then
+					hum.WalkSpeed = curWs + (targetWs - curWs) * math.min(1, dt * 8)
+				else
+					hum.WalkSpeed = targetWs
+				end
 
 				local plotIdx = PlotService.GetPlayerPlotIndex(player)
 				local plotModel = if plotIdx then PlotService.GetPlotModel(plotIdx) else nil
@@ -474,21 +581,20 @@ function TrainingSystem.Init()
 								DataService.SyncProfile(player, true)
 								PlotService.RefreshPlotBoardVisuals(player)
 							end
-							local snapCF = if treadAnchor and treadAnchor:IsA("BasePart")
-								then treadAnchor.CFrame
-								else (treadPad.CFrame * CFrame.new(0, 3.0, 0))
-							local beltY = if treadAnchor then treadAnchor:GetAttribute("BeltSurfaceY") else nil
+							local finalCF, beltY = computeServerTreadmillSnapCF(player, hum, root, treadPad, treadAnchor)
+							treadmillSnapCF[player.UserId] = finalCF
+							root.AssemblyLinearVelocity = Vector3.zero
+							root.AssemblyAngularVelocity = Vector3.zero
+							root.CFrame = finalCF
+							root.Anchored = true
 							activeBubbleOffer[player.UserId] = nil
-							nextBubbleSpawnAt[player.UserId] = now + math.random(15, 22)
-							Remotes.Get("TreadmillState"):FireClient(player, true, snapCF, beltY)
+							nextBubbleSpawnAt[player.UserId] = now + math.random(5, 8)
+							Remotes.Get("TreadmillState"):FireClient(player, true, finalCF, beltY)
 							isOn = true
 						end
 					elseif isOn and not inExitZone and (now - (treadmillEnteredAt[player.UserId] or 0)) >= 0.85 then
-						treadmillEnteredAt[player.UserId] = nil
-						activeBubbleOffer[player.UserId] = nil
-						nextBubbleSpawnAt[player.UserId] = nil
 						treadmillCooldownUntil[player.UserId] = now + 2.0
-						player:SetAttribute("OnTreadmill", false)
+						releasePlayerFromTreadmillServer(player, false)
 						Remotes.Get("TreadmillState"):FireClient(player, false, nil)
 						isOn = false
 						if treadmillSyncDirty[player.UserId] then
@@ -496,6 +602,10 @@ function TrainingSystem.Init()
 							lastTreadmillFullSync[player.UserId] = now
 							DataService.SyncProfile(player, true)
 						end
+					elseif not isOn and treadmillSnapCF[player.UserId] ~= nil then
+						-- Safety unanchor if OnTreadmill was cleared externally (e.g. teleport / admin / respawn)
+						treadmillSnapCF[player.UserId] = nil
+						root.Anchored = false
 					end
 
 					if isOn then
@@ -507,7 +617,7 @@ function TrainingSystem.Init()
 						end
 						local nextAt = nextBubbleSpawnAt[uid]
 						if nextAt and now >= nextAt and not curOffer then
-							nextBubbleSpawnAt[uid] = now + math.random(10, 16)
+							nextBubbleSpawnAt[uid] = now + math.random(9, 14)
 							local chosenMult = ({ 2, 3, 4 })[math.random(1, 3)]
 							local chosenDur = math.random(4, 5)
 							local token = HttpService:GenerateGUID(false)

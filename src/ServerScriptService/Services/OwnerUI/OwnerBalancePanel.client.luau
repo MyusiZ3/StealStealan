@@ -69,19 +69,16 @@ else
 end
 
 -- Standalone Toggle Button positioned cleanly left of OWNER (F2) button
-local toggleBtn = Instance.new("TextButton")
+local toggleBtn = Instance.new("ImageButton")
 toggleBtn.Name = "OwnerBalanceToggleBtn"
 toggleBtn.AnchorPoint = Vector2.new(1, 0)
-toggleBtn.Size = UDim2.fromOffset(136, 32)
-toggleBtn.Position = UDim2.new(1, -152, 0, 10)
-toggleBtn.BackgroundColor3 = Color3.fromRGB(38, 92, 168)
-toggleBtn.Text = "⚖️ BALANCE (F4)"
-toggleBtn.TextColor3 = Color3.new(1, 1, 1)
-toggleBtn.Font = Enum.Font.FredokaOne
-toggleBtn.TextSize = 14
+toggleBtn.Size = UDim2.fromOffset(146, 46)
+toggleBtn.Position = UDim2.new(1, -166, 0, 8)
+toggleBtn.BackgroundTransparency = 1
+toggleBtn.Image = "rbxassetid://129141966442408"
+toggleBtn.ScaleType = Enum.ScaleType.Fit
+toggleBtn.AutoButtonColor = true
 toggleBtn.Parent = gui
-Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
-addStroke(toggleBtn, 1.8, C.Gold)
 local toggleScale = Instance.new("UIScale")
 toggleScale.Name = "ResponsiveScale"
 toggleScale.Parent = toggleBtn
@@ -145,7 +142,7 @@ do
 		local tScale = math.clamp(math.min(vp.X / 1100, vp.Y / 560), 0.56, 1.05)
 		toggleScale.Scale = tScale
 		if not toggleBtnDragged then
-			toggleBtn.Position = UDim2.new(1, -math.round(140 * tScale) - 12, 0, 10)
+			toggleBtn.Position = UDim2.new(1, -math.round(154 * tScale) - 12, 0, 8)
 		else
 			task.defer(clampToggleToViewport)
 		end
@@ -275,7 +272,7 @@ titleLbl.Size = UDim2.new(1, -60, 0, 28)
 titleLbl.Position = UDim2.fromOffset(14, 8)
 titleLbl.BackgroundTransparency = 1
 titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-titleLbl.Text = "⚖️ OWNER SPEED & BIOME BALANCE TUNER"
+titleLbl.Text = "⚖️ OWNER BALANCE TUNER"
 titleLbl.TextColor3 = C.Gold
 titleLbl.Font = Enum.Font.FredokaOne
 titleLbl.TextSize = 18
@@ -369,12 +366,14 @@ type BiomeInputRefs = {
 	previewLbl: TextLabel,
 }
 
+local hatchBoxes: { [string]: TextBox } = {}
+local lastHatchSeconds: { [string]: number } = {}
 local globalBoxes: { [string]: TextBox } = {}
 local biomeBoxes: { [string]: BiomeInputRefs } = {}
 local useChaseRatioCap = GameConfig.SPEED.USE_CHASE_RATIO_CAP == true
 local capToggleBtn: TextButton? = nil
 
-local function mkField(parent: Instance, labelText: string, defaultText: string, widthScale: number, isPureDots: boolean, onEdit: () -> ()): TextBox
+local function mkField(parent: Instance, labelText: string, defaultText: string, widthScale: number, isPureDots: boolean, onEdit: (() -> ())?): TextBox
 	local wrap = Instance.new("Frame")
 	wrap.Size = UDim2.new(widthScale, -4, 0, 44)
 	wrap.BackgroundTransparency = 1
@@ -418,7 +417,7 @@ local function mkField(parent: Instance, labelText: string, defaultText: string,
 			end
 		end
 		formatting = false
-		onEdit()
+		if onEdit then onEdit() end
 	end)
 	return tb
 end
@@ -504,7 +503,7 @@ do
 
 	local card = Instance.new("Frame")
 	card.LayoutOrder = 2
-	card.Size = UDim2.new(1, 0, 0, 114)
+	card.Size = UDim2.new(1, 0, 0, 164)
 	card.BackgroundColor3 = C.CardBg
 	card.Parent = body
 	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
@@ -567,6 +566,20 @@ do
 	globalBoxes.guardChasePct = mkField(row2, "Cap Guard %Rec", tostring(math.floor(((tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72) * 100) + 0.5)), 0.24, false, computeLivePreview)
 	globalBoxes.bossChasePct = mkField(row2, "Cap Boss %Rec", tostring(math.floor(((tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80) * 100) + 0.5)), 0.24, false, computeLivePreview)
 	refreshCapToggleVisual()
+
+	local row3 = Instance.new("Frame")
+	row3.Size = UDim2.new(1, 0, 0, 44)
+	row3.Position = UDim2.fromOffset(0, 102)
+	row3.BackgroundTransparency = 1
+	row3.Parent = card
+	local rl3 = Instance.new("UIListLayout")
+	rl3.FillDirection = Enum.FillDirection.Horizontal
+	rl3.Padding = UDim.new(0, 6)
+	rl3.Parent = row3
+
+	globalBoxes.biomeDragStrength = mkField(row3, "Biome Drag (0.1-1.5)", tostring(GameConfig.SPEED.BIOME_DRAG_STRENGTH), 0.333, false, computeLivePreview)
+	globalBoxes.biomeDragMinPct = mkField(row3, "Drag Floor % (10-80)", tostring(math.floor(((tonumber(GameConfig.SPEED.BIOME_DRAG_MIN_MULT) or 0.24) * 100) + 0.5)), 0.333, false, computeLivePreview)
+	globalBoxes.maxTowWeightPct = mkField(row3, "Max Crate Slow % (15-80)", tostring(math.floor(((tonumber(GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY) or 0.62) * 100) + 0.5)), 0.333, false, computeLivePreview)
 end
 
 -- Build Section 2: Per-Biome Cards
@@ -656,15 +669,57 @@ do
 	end
 end
 
+do
+	local header = Instance.new("TextLabel")
+	header.LayoutOrder = 4 + #BiomeConfig
+	header.Size = UDim2.new(1, 0, 0, 34)
+	header.BackgroundTransparency = 1
+	header.Text = "DURASI HATCH CAGE PER RARITY\nDetik dasar (2–604.800), sebelum pengali biome."
+	header.TextColor3 = C.Cyan
+	header.Font = Enum.Font.GothamBold
+	header.TextSize = 12
+	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.Parent = body
+
+	local row: Frame
+	local defaults = GameConfig.UNBOX_SECONDS :: { [string]: number }
+	for index, rarity in ipairs(GameConfig.RARITY_ORDER) do
+		if (index - 1) % 3 == 0 then
+			row = Instance.new("Frame")
+			row.LayoutOrder = header.LayoutOrder + index
+			row.Size = UDim2.new(1, 0, 0, 44)
+			row.BackgroundTransparency = 1
+			row.Parent = body
+			local layout = Instance.new("UIListLayout")
+			layout.FillDirection = Enum.FillDirection.Horizontal
+			layout.Parent = row
+		end
+		lastHatchSeconds[rarity] = defaults[rarity]
+		hatchBoxes[rarity] = mkField(row, rarity, tostring(defaults[rarity]), 1 / 3, true)
+	end
+end
+
 local function loadSnapshotIntoInputs(snap: any)
 	if type(snap) ~= "table" then return end
 	if type(snap.baseWalkSpeed) == "number" then globalBoxes.baseWalkSpeed.Text = tostring(snap.baseWalkSpeed) end
 	if type(snap.logScale) == "number" then globalBoxes.logScale.Text = tostring(snap.logScale) end
 	if type(snap.maxWalkSpeed) == "number" then globalBoxes.maxWalkSpeed.Text = tostring(snap.maxWalkSpeed) end
+	if type(snap.biomeDragStrength) == "number" then globalBoxes.biomeDragStrength.Text = tostring(snap.biomeDragStrength) end
+	if type(snap.biomeDragMinMult) == "number" then globalBoxes.biomeDragMinPct.Text = tostring(math.floor(snap.biomeDragMinMult * 100 + 0.5)) end
+	if type(snap.maxTowWeightPenalty) == "number" then globalBoxes.maxTowWeightPct.Text = tostring(math.floor(snap.maxTowWeightPenalty * 100 + 0.5)) end
 	if type(snap.useChaseRatioCap) == "boolean" then useChaseRatioCap = snap.useChaseRatioCap end
 	refreshCapToggleVisual()
 	if type(snap.guardChaseRatio) == "number" then globalBoxes.guardChasePct.Text = tostring(math.floor(snap.guardChaseRatio * 100 + 0.5)) end
 	if type(snap.bossChaseRatio) == "number" then globalBoxes.bossChasePct.Text = tostring(math.floor(snap.bossChaseRatio * 100 + 0.5)) end
+	if type(snap.hatchSeconds) == "table" then
+		for rarity, box in pairs(hatchBoxes) do
+			local seconds = snap.hatchSeconds[rarity]
+			if type(seconds) == "number" then
+				lastHatchSeconds[rarity] = seconds
+				box.Text = tostring(seconds)
+			end
+		end
+	end
 	if type(snap.biomes) == "table" then
 		for _, b in ipairs(BiomeConfig) do
 			local entry = snap.biomes[b.id]
@@ -712,10 +767,21 @@ saveBtn.MouseButton1Click:Connect(function()
 			}
 		end
 	end
+	local hatchSeconds: { [string]: number } = {}
+	for rarity, box in pairs(hatchBoxes) do
+		local seconds = FormatUtil.ParsePureInteger(box.Text)
+		if seconds and seconds ~= lastHatchSeconds[rarity] then
+			hatchSeconds[rarity] = seconds
+		end
+	end
 	Remotes.Get("OwnerBalanceCommand"):FireServer("SaveConfig", {
+		hatchSeconds = hatchSeconds,
 		baseWalkSpeed = parseDecimal(globalBoxes.baseWalkSpeed.Text, GameConfig.SPEED.BASE_WALK_SPEED),
 		logScale = parseDecimal(globalBoxes.logScale.Text, GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE),
 		maxWalkSpeed = parseDecimal(globalBoxes.maxWalkSpeed.Text, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED),
+		biomeDragStrength = math.clamp(parseDecimal(globalBoxes.biomeDragStrength.Text, GameConfig.SPEED.BIOME_DRAG_STRENGTH), 0.1, 1.5),
+		biomeDragMinMult = math.clamp(parseDecimal(globalBoxes.biomeDragMinPct.Text, 24) / 100, 0.10, 0.80),
+		maxTowWeightPenalty = math.clamp(parseDecimal(globalBoxes.maxTowWeightPct.Text, 62) / 100, 0.15, 0.80),
 		useChaseRatioCap = useChaseRatioCap,
 		guardChaseRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.50),
 		bossChaseRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.60),
@@ -737,7 +803,7 @@ end)
 
 UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then return end
-	if input.KeyCode == Enum.KeyCode.F4 then
+	if input.KeyCode == Enum.KeyCode.F1 or input.KeyCode == Enum.KeyCode.F4 then
 		frame.Visible = not frame.Visible
 		if frame.Visible then
 			Remotes.Get("OwnerBalanceCommand"):FireServer("RequestSync", {})

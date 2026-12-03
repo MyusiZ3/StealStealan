@@ -12,8 +12,20 @@ local GameConfig = {
 		MAX_CAPACITY_FREE = 20,
 		MAX_CAPACITY_PASS_BONUS = 5,
 		MAX_PLACED_CRATES = 30,
-		UPGRADE_BASE_COST = 600,
-		UPGRADE_GROWTH = 3.2,
+		CAPACITY_COSTS = {
+			600, -- Capacity 9
+			1_920, -- Capacity 10
+			6_144, -- Capacity 11
+			25_000, -- Capacity 12
+			160_000, -- Capacity 13
+			1_500_000, -- Capacity 14
+			30_000_000, -- Capacity 15
+			1_500_000_000, -- Capacity 16
+			7_500_000_000_000, -- Capacity 17
+			12_000_000_000_000_000, -- Capacity 18
+			150_000_000_000_000_000_000, -- Capacity 19
+			100_000_000_000_000_000_000_000_000, -- Capacity 20
+		},
 		INCOME_BONUS_PER_LEVEL = 0.10, -- +10% pen income per upgrade level
 		MAX_INVENTORY_FREE = 80,
 		MAX_INVENTORY_PASS_BONUS = 50,
@@ -41,18 +53,18 @@ local GameConfig = {
 			125000,  -- Lv. 12 (Primordial MAX)
 		},
 		LEVEL_COSTS = {
-			0,              -- Lv. 1 (Starter)
-			400,            -- Lv. 1 -> 2
-			2500,           -- Lv. 2 -> 3
-			18000,          -- Lv. 3 -> 4
-			140000,         -- Lv. 4 -> 5
-			1200000,        -- Lv. 5 -> 6
-			12000000,       -- Lv. 6 -> 7
-			125000000,      -- Lv. 7 -> 8
-			1500000000,     -- Lv. 8 -> 9
-			20000000000,    -- Lv. 9 -> 10
-			300000000000,   -- Lv. 10 -> 11
-			5000000000000,  -- Lv. 11 -> 12
+			0, -- Level 1
+			400, -- Level 2
+			2_500, -- Level 3
+			18_000, -- Level 4
+			140_000, -- Level 5
+			2_500_000, -- Level 6
+			100_000_000, -- Level 7
+			25_000_000_000, -- Level 8
+			12_000_000_000_000, -- Level 9
+			30_000_000_000_000_000, -- Level 10
+			900_000_000_000_000_000_000, -- Level 11
+			50_000_000_000_000_000_000_000_000, -- Level 12
 		},
 	},
 
@@ -62,24 +74,24 @@ local GameConfig = {
 		MAX_Z = 3750,
 	},
 
-	-- Movement & Anti-Cheat (Stretched Sx-Sp Log Curve, Biome Safe-Speed Scaling, & Crate Tow Weight)
+	-- Movement & Anti-Cheat (Anti-Glitch 215 WS Cap, Stronger Biome Drag, & High-Rarity Crate Tow Weight)
 	SPEED = {
 		BASE_WALK_SPEED = 18,
 		SLOW_MODE_MULTIPLIER = 0.40,
-		-- Stretched log10 curve across 10^1 .. 10^24 (Sp) so 500B (~107 WS) and 20 Sx (~188 WS foot / 320 WS car) feel distinctly different!
-		STAT_TO_WALKSPEED_LOG_SCALE = 7.6,
-		MAX_EFFECTIVE_WALKSPEED = 320,
-		FOOT_CAP_RATIO = 0.62, -- On-foot ceiling (~198 at 320 master cap, reached smoothly at Sx-Sp)
-		PET_CAP_MIN_RATIO = 0.65, -- Common Pet ceiling (~208)
-		PET_CAP_MAX_RATIO = 0.90, -- Primordial Pet ceiling (~288)
-		VEHICLE_TIER_CAP_RATIOS = { 0.56, 0.61, 0.65, 0.68, 0.72, 0.75, 0.79, 0.83, 0.86, 0.90, 0.93, 0.97, 1.00 }, -- Tier 1..13 (179..320)
-		BIOME_DRAG_STRENGTH = 0.35, -- Zone drag per log10 decade below biome recommendedSpeed
-		BIOME_DRAG_MIN_MULT = 0.42, -- Minimum drag floor when far below recommendedSpeed
-		BIOME_OVERDRIVE_PER_DECADE = 0.035, -- Smooth speed bonus per decade above recommendedSpeed
-		BIOME_OVERDRIVE_MAX = 0.12, -- Max +12% overdrive in mastered biomes
-		-- Crate tow weight penalty (based on physical crate sizeScale + contained pet weightKg)
-		MAX_TOW_WEIGHT_PENALTY = 0.45, -- Max -45% combined carry slow across stacked crates
-		VEHICLE_TOW_RELIEF_PER_TIER = 0.07, -- Higher vehicle tiers relieve up to 42% of carried crate weight
+		-- Balanced log10 curve across 10^1 .. 10^24 (Sp) within an anti-glitch 215 WS ceiling
+		STAT_TO_WALKSPEED_LOG_SCALE = 5.4,
+		MAX_EFFECTIVE_WALKSPEED = 215,
+		FOOT_CAP_RATIO = 0.52, -- On-foot ceiling (~112 WS, prevents wall-clipping & keeps Vehicles/Mounts meaningful)
+		PET_CAP_MIN_RATIO = 0.56, -- Common Pet ceiling (~120 WS)
+		PET_CAP_MAX_RATIO = 0.80, -- Primordial Pet ceiling (~172 WS)
+		VEHICLE_TIER_CAP_RATIOS = { 0.54, 0.58, 0.62, 0.66, 0.70, 0.74, 0.78, 0.82, 0.86, 0.90, 0.94, 0.97, 1.00 }, -- Tier 1..13 (116..215 WS)
+		BIOME_DRAG_STRENGTH = 0.58, -- Stronger zone drag per log10 decade below biome recommendedSpeed
+		BIOME_DRAG_MIN_MULT = 0.24, -- Minimum drag floor when far below recommendedSpeed
+		BIOME_OVERDRIVE_PER_DECADE = 0.04, -- Smooth speed bonus per decade above recommendedSpeed
+		BIOME_OVERDRIVE_MAX = 0.14, -- Max +14% overdrive in mastered biomes
+		-- Crate tow weight penalty (physical crate sizeScale + pet weightKg + high-rarity heaviness)
+		MAX_TOW_WEIGHT_PENALTY = 0.62, -- Max -62% carry slow so Cosmic-Primordial crates stay dangerous until Safe Zone
+		VEHICLE_TOW_RELIEF_PER_TIER = 0.06, -- Higher vehicle tiers relieve up to 48% of carried crate weight
 		USE_CHASE_RATIO_CAP = false,
 		GUARD_CHASE_RATIO = 0.72,
 		BOSS_CHASE_RATIO = 0.80,
@@ -320,6 +332,10 @@ local GameConfig = {
 		hideOtherAnimals = false,
 		hideOwnAnimals = false,
 		lowVFX = false,
+		compactPetSize = false,
+		disableVFX = false,
+		showPetNames = true,
+		nightMode = false,
 		graphicsQuality = "Medium",
 		hatchCutsceneEnabled = true,
 		depthOfFieldEnabled = true,
@@ -521,14 +537,32 @@ function GameConfig.ComputeTierWalkSpeedCap(mode: "Foot" | "Pet" | "Vehicle", ti
 	return math.max(36, math.floor(masterCap * footR + 0.5))
 end
 
--- Per-crate carry slowdown driven by physical crate sizeScale (0.68..3.05) + contained pet weightKg.
--- Small Micro crate (~4 kg, 0.72x) -> ~4-5% slow; Colossal Primordial (~4,000 kg, 3.0x) -> ~30% slow.
-function GameConfig.ComputeCrateTowWeightPenalty(sizeScale: number, petWeightKg: number): number
+local RARITY_TOW_WEIGHT_BONUS: { [string]: number } = {
+	Common = 0.00,
+	Uncommon = 0.01,
+	Rare = 0.02,
+	Epic = 0.03,
+	Legendary = 0.05,
+	Mythic = 0.08,
+	Cosmic = 0.14,
+	Secret = 0.18,
+	Divine = 0.22,
+	Eternal = 0.26,
+	Omega = 0.30,
+	Infinity = 0.34,
+	Singularity = 0.38,
+	Primordial = 0.44,
+}
+
+-- Per-crate carry slowdown driven by physical crate sizeScale (0.68..3.05), pet weightKg, and rarity.
+-- High-rarity crates (Cosmic..Primordial) remain noticeably heavy all the way back through Biome C-A unless using high-tier Vehicles.
+function GameConfig.ComputeCrateTowWeightPenalty(sizeScale: number, petWeightKg: number, rarity: string?): number
 	local sc = math.max(0.5, tonumber(sizeScale) or 1.0)
 	local kg = math.max(0, tonumber(petWeightKg) or 10)
-	local sizeTerm = math.clamp((sc - 0.65) * 0.085, 0.02, 0.22)
-	local kgTerm = math.clamp(math.log10(1 + kg) * 0.030, 0.01, 0.12)
-	return math.clamp(sizeTerm + kgTerm, 0.04, 0.30)
+	local sizeTerm = math.clamp((sc - 0.65) * 0.085, 0.02, 0.20)
+	local kgTerm = math.clamp(math.log10(1 + kg) * 0.032, 0.01, 0.13)
+	local rarityBonus = if rarity then (RARITY_TOW_WEIGHT_BONUS[rarity] or 0) else 0
+	return math.clamp(sizeTerm + kgTerm + rarityBonus, 0.04, 0.58)
 end
 
 -- Canonical WalkSpeed curve shared by TrainingSystem (Player) & PoacherAISystem (Biome Guards/Bosses)

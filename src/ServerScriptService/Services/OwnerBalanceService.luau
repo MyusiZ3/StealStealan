@@ -41,10 +41,14 @@ export type OwnerBalanceSnapshot = {
 	baseWalkSpeed: number,
 	logScale: number,
 	maxWalkSpeed: number,
+	biomeDragStrength: number?,
+	biomeDragMinMult: number?,
+	maxTowWeightPenalty: number?,
 	useChaseRatioCap: boolean,
 	guardChaseRatio: number,
 	bossChaseRatio: number,
 	biomes: { [string]: BiomeBalanceEntry },
+	hatchSeconds: { [string]: number },
 	updatedAt: number,
 	updatedBy: string,
 }
@@ -54,11 +58,15 @@ local DEFAULT_CONFIG: OwnerBalanceSnapshot = {
 	baseWalkSpeed = GameConfig.SPEED.BASE_WALK_SPEED,
 	logScale = GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE,
 	maxWalkSpeed = GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED,
+	biomeDragStrength = GameConfig.SPEED.BIOME_DRAG_STRENGTH,
+	biomeDragMinMult = GameConfig.SPEED.BIOME_DRAG_MIN_MULT,
+	maxTowWeightPenalty = GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY,
 	useChaseRatioCap = GameConfig.SPEED.USE_CHASE_RATIO_CAP == true,
 	guardChaseRatio = tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72,
 	bossChaseRatio = tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80,
 	biomes = {},
 	updatedAt = 0,
+	hatchSeconds = table.clone(GameConfig.UNBOX_SECONDS :: { [string]: number }),
 	updatedBy = "Default",
 }
 for _, b in ipairs(BiomeConfig) do
@@ -76,11 +84,15 @@ local currentSnapshot: OwnerBalanceSnapshot = {
 	baseWalkSpeed = DEFAULT_CONFIG.baseWalkSpeed,
 	logScale = DEFAULT_CONFIG.logScale,
 	maxWalkSpeed = DEFAULT_CONFIG.maxWalkSpeed,
+	biomeDragStrength = DEFAULT_CONFIG.biomeDragStrength,
+	biomeDragMinMult = DEFAULT_CONFIG.biomeDragMinMult,
+	maxTowWeightPenalty = DEFAULT_CONFIG.maxTowWeightPenalty,
 	useChaseRatioCap = DEFAULT_CONFIG.useChaseRatioCap,
 	guardChaseRatio = DEFAULT_CONFIG.guardChaseRatio,
 	bossChaseRatio = DEFAULT_CONFIG.bossChaseRatio,
 	biomes = {},
 	updatedAt = 0,
+	hatchSeconds = table.clone(DEFAULT_CONFIG.hatchSeconds),
 	updatedBy = "Default",
 }
 for id, entry in pairs(DEFAULT_CONFIG.biomes) do
@@ -114,13 +126,22 @@ local function sanitizeSnapshot(raw: any, actorName: string): OwnerBalanceSnapsh
 		baseWalkSpeed = math.floor(clampFinite(src.baseWalkSpeed, 10, 60, currentSnapshot.baseWalkSpeed) * 10 + 0.5) / 10,
 		logScale = math.floor(clampFinite(src.logScale, 2.0, 25.0, currentSnapshot.logScale) * 100 + 0.5) / 100,
 		maxWalkSpeed = math.floor(clampFinite(src.maxWalkSpeed, 60, 450, currentSnapshot.maxWalkSpeed) + 0.5),
+		biomeDragStrength = math.floor(clampFinite(src.biomeDragStrength, 0.1, 1.5, currentSnapshot.biomeDragStrength or GameConfig.SPEED.BIOME_DRAG_STRENGTH) * 100 + 0.5) / 100,
+		biomeDragMinMult = math.floor(clampFinite(src.biomeDragMinMult, 0.10, 0.80, currentSnapshot.biomeDragMinMult or GameConfig.SPEED.BIOME_DRAG_MIN_MULT) * 100 + 0.5) / 100,
+		maxTowWeightPenalty = math.floor(clampFinite(src.maxTowWeightPenalty, 0.15, 0.80, currentSnapshot.maxTowWeightPenalty or GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY) * 100 + 0.5) / 100,
 		useChaseRatioCap = useCap,
 		guardChaseRatio = math.floor(clampFinite(src.guardChaseRatio, 0.25, 1.50, currentSnapshot.guardChaseRatio) * 100 + 0.5) / 100,
 		bossChaseRatio = math.floor(clampFinite(src.bossChaseRatio, 0.25, 1.60, currentSnapshot.bossChaseRatio) * 100 + 0.5) / 100,
 		biomes = {},
+		hatchSeconds = {},
 		updatedAt = os.time(),
 		updatedBy = actorName,
 	}
+
+	local rawHatch = if type(src.hatchSeconds) == "table" then src.hatchSeconds else {}
+	for _, rarity in ipairs(GameConfig.RARITY_ORDER) do
+		out.hatchSeconds[rarity] = math.round(clampFinite(rawHatch[rarity], 2, 604800, currentSnapshot.hatchSeconds[rarity]))
+	end
 
 	local rawBiomes = if type(src.biomes) == "table" then src.biomes else {}
 	for _, b in ipairs(BiomeConfig) do
@@ -156,6 +177,9 @@ local function buildPublicBalanceSnapshot(snap: OwnerBalanceSnapshot): { [string
 		baseWalkSpeed = snap.baseWalkSpeed,
 		logScale = snap.logScale,
 		maxWalkSpeed = snap.maxWalkSpeed,
+		biomeDragStrength = snap.biomeDragStrength,
+		biomeDragMinMult = snap.biomeDragMinMult,
+		maxTowWeightPenalty = snap.maxTowWeightPenalty,
 		biomes = publicBiomes,
 	}
 end
@@ -185,9 +209,22 @@ end
 
 local function applySnapshotToRuntime(snap: OwnerBalanceSnapshot)
 	currentSnapshot = snap
+	local hatchSeconds = GameConfig.UNBOX_SECONDS :: { [string]: number }
+	for rarity, seconds in pairs(snap.hatchSeconds) do
+		hatchSeconds[rarity] = seconds
+	end
 	GameConfig.SPEED.BASE_WALK_SPEED = snap.baseWalkSpeed
 	GameConfig.SPEED.STAT_TO_WALKSPEED_LOG_SCALE = snap.logScale
 	GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED = snap.maxWalkSpeed
+	if type(snap.biomeDragStrength) == "number" then
+		GameConfig.SPEED.BIOME_DRAG_STRENGTH = snap.biomeDragStrength
+	end
+	if type(snap.biomeDragMinMult) == "number" then
+		GameConfig.SPEED.BIOME_DRAG_MIN_MULT = snap.biomeDragMinMult
+	end
+	if type(snap.maxTowWeightPenalty) == "number" then
+		GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY = snap.maxTowWeightPenalty
+	end
 	GameConfig.SPEED.USE_CHASE_RATIO_CAP = snap.useChaseRatioCap == true
 	GameConfig.SPEED.GUARD_CHASE_RATIO = snap.guardChaseRatio
 	GameConfig.SPEED.BOSS_CHASE_RATIO = snap.bossChaseRatio

@@ -498,10 +498,10 @@ local MonetizationConfig = {
 
 		SkipRebirth = {
 			id = 0,
-			name = "Skip Rebirth (Keep Stats!)",
+			name = "Skip Rebirth (Bypass Req!)",
 			priceRobux = 22,
 			priceTier = "Tier_22",
-			description = "Instantly Rebirth and keep your Cash, Treadmill & Stats!",
+			description = "Instantly Rebirth bypassing Speed & Cash requirements (still resets Cash & Treadmill Lv.1)!",
 		},
 		DoubleOfflineCash = {
 			id = 3735458917,
