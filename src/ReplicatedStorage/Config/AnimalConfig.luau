@@ -156,6 +156,7 @@ local LIST: { Types.AnimalSpeciesDefinition } = {
 	makeSpec(82, "AstralNebulaLynx", "Astral Nebula Lynx", "VolcanicJungle", "Singularity", 4500000000000000000000, 46.0, Color3.fromRGB(28, 34, 78), Color3.fromRGB(48, 214, 255), Color3.fromRGB(248, 148, 232), "Feline"),
 	makeSpec(83, "FaeLaceDragon", "Fae Lacewing Dragon", "VolcanicJungle", "Primordial", 28000000000000000000000, 240.0, Color3.fromRGB(232, 52, 162), Color3.fromRGB(52, 92, 232), Color3.fromRGB(245, 192, 68), "Reptile"),
 	makeSpec(84, "VharazhulCataclysm", "VHARAZHUL, God of the First Cataclysm", "VolcanicJungle", "Primordial", 95000000000000000000000, 1850.0, Color3.fromRGB(188, 24, 34), Color3.fromRGB(238, 192, 68), Color3.fromRGB(92, 255, 72), "Reptile"),
+	makeSpec(86, "AncientCelestialGuardian", "Ancient Celestial Guardian", "VolcanicJungle", "Primordial", 55000000000000000000000, 520.0, Color3.fromRGB(244, 242, 252), Color3.fromRGB(224, 72, 255), Color3.fromRGB(255, 204, 72), "Reptile"),
 }
 
 AnimalConfig.ALL = LIST
@@ -186,6 +187,24 @@ function AnimalConfig.GetByBiome(biomeId: string): { Types.AnimalSpeciesDefiniti
 	return out
 end
 
+local speciesRng = Random.new()
+local lastRolledSpeciesByKey: { [string]: string } = {}
+
+local function pickFromPoolAntiRepeat(pool: { Types.AnimalSpeciesDefinition }, key: string): Types.AnimalSpeciesDefinition
+	if #pool == 1 then
+		lastRolledSpeciesByKey[key] = pool[1].id
+		return pool[1]
+	end
+	local lastId = lastRolledSpeciesByKey[key]
+	local pick = pool[speciesRng:NextInteger(1, #pool)]
+	if lastId and pick.id == lastId then
+		-- Re-roll once to reduce streaks while keeping fair uniform randomness across all species
+		pick = pool[speciesRng:NextInteger(1, #pool)]
+	end
+	lastRolledSpeciesByKey[key] = pick.id
+	return pick
+end
+
 function AnimalConfig.RollSpeciesForRarity(rarity: Types.AnimalRarity, preferredBiomeId: string?): Types.AnimalSpeciesDefinition
 	local biomeMatches: { Types.AnimalSpeciesDefinition } = {}
 	local allMatches: { Types.AnimalSpeciesDefinition } = {}
@@ -198,10 +217,10 @@ function AnimalConfig.RollSpeciesForRarity(rarity: Types.AnimalRarity, preferred
 		end
 	end
 	if #biomeMatches > 0 then
-		return biomeMatches[math.random(1, #biomeMatches)]
+		return pickFromPoolAntiRepeat(biomeMatches, tostring(rarity) .. ":" .. tostring(preferredBiomeId))
 	end
 	if #allMatches > 0 then
-		return allMatches[math.random(1, #allMatches)]
+		return pickFromPoolAntiRepeat(allMatches, tostring(rarity) .. ":ALL")
 	end
 	local reqTier = GameConfig.GetRarityTier(rarity)
 	local best = LIST[1]
@@ -287,7 +306,7 @@ function AnimalConfig.RollSpeciesForBiome(
 	end
 
 	local matching = allowedByRarity[chosenRarity] or pool
-	return matching[math.random(1, #matching)]
+	return pickFromPoolAntiRepeat(matching, tostring(chosenRarity) .. ":" .. tostring(biomeId))
 end
 
 function AnimalConfig.RollSizeRatio(giantBonusMult: number?, sizeBracketOverrides: { [string]: number }?): number

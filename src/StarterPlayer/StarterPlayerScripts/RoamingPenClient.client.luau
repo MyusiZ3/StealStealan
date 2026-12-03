@@ -30,6 +30,11 @@ type PetAIState = "Idle" | "Walk" | "Run" | "Fly" | "Play" | "Sit" | "Sleep" | "
 type RoamingEntity = {
 	uid: string,
 	plotIndex: number,
+	speciesId: string,
+	rawSizeRatio: number,
+	speciesBaseScale: number,
+	isColossus: boolean,
+	appliedScale: number,
 	model: Model,
 	root: BasePart,
 	rootRelToPivot: CFrame,
@@ -57,6 +62,9 @@ type RoamingEntity = {
 	topY: number,
 	halfZ: number,
 	footBotRel: number,
+	rarityLabel: TextLabel?,
+	shortName: string,
+	rarityName: string,
 }
 
 type PlacedCrateVisual = {
@@ -85,7 +93,15 @@ local function isClientInstantUnbox(isOwnPlot: boolean): boolean
 end
 
 local currentPlotsPayload: any = {}
-local currentSettings: Types.PlayerSettings = GameConfig.DEFAULT_SETTINGS
+local currentSettings: Types.PlayerSettings = table.clone(GameConfig.DEFAULT_SETTINGS) :: any
+do
+	for _, k in ipairs({ "hideOwnAnimals", "hideOtherAnimals", "lowVFX", "compactPetSize", "disableVFX", "showPetNames" }) do
+		local attrVal = localPlayer:GetAttribute("Setting_" .. k)
+		if type(attrVal) == "boolean" then
+			(currentSettings :: any)[k] = attrVal
+		end
+	end
+end
 local activeEntities: { RoamingEntity } = {}
 local activeEntitiesByUid: { [string]: RoamingEntity } = {}
 local activePlacedCrates: { PlacedCrateVisual } = {}
@@ -259,11 +275,122 @@ local function computePenCrateSlotLocalPos(slotIndex: number, localX: number?, l
 	return Vector3.new(x, topY, z)
 end
 
+local function computeTargetPenVisualScale(rawSizeRatio: number, speciesBaseScale: number, isColossus: boolean, compactPet: boolean, titanicActive: boolean): number
+	if compactPet then
+		return if isColossus then 0.62 else math.min(0.85, 0.85 * math.min(speciesBaseScale, 1.0))
+	elseif titanicActive then
+		return math.max(rawSizeRatio * 2.1, 2.8) * speciesBaseScale
+	end
+	return rawSizeRatio * speciesBaseScale
+end
+
+local SHORT_NAME_FILLERS: { [string]: boolean } = {
+	ancient = true,
+	imperial = true,
+	elder = true,
+	grand = true,
+	great = true,
+	prime = true,
+	supreme = true,
+	whispering = true,
+	luminous = true,
+	mystic = true,
+	radiant = true,
+	abyssal = true,
+	golden = true,
+	royal = true,
+	wild = true,
+	giant = true,
+	little = true,
+	mini = true,
+	baby = true,
+	the = true,
+}
+
+local function getShortPetMainName(rawName: string): string
+	local s = string.gsub(rawName, "[,:%-–%(].*$", "")
+	s = string.match(s, "^%s*(.-)%s*$") or rawName
+	if s == "" then
+		s = rawName
+	end
+	if s == string.upper(s) and string.match(s, "%a") ~= nil then
+		s = string.gsub(string.lower(s), "(%a)([%w']*)", function(first: string, rest: string)
+			return string.upper(first) .. rest
+		end)
+	end
+	local words: { string } = {}
+	for w in string.gmatch(s, "%S+") do
+		table.insert(words, w)
+	end
+	while #words >= 3 and SHORT_NAME_FILLERS[string.lower(words[1])] do
+		table.remove(words, 1)
+	end
+	if #words >= 3 then
+		words = { words[#words - 1], words[#words] }
+	end
+	local res = table.concat(words, " ")
+	if #res > 18 and #words >= 2 then
+		res = words[#words]
+	end
+	if #res > 18 then
+		res = string.sub(res, 1, 18)
+	end
+	return res
+end
+
+local function formatPetHeaderText(shortName: string, rarityName: string, showNames: boolean): string
+	if showNames and shortName ~= "" then
+		return string.format("%s [%s]", shortName, rarityName)
+	end
+	return rarityName
+end
+
+local function applyInPlaceSettingsToEntities()
+	local vfxOff = (currentSettings.lowVFX == true) or ((currentSettings :: any).disableVFX == true)
+	local compactPet = ((currentSettings :: any).compactPetSize == true)
+	local showNames = ((currentSettings :: any).showPetNames ~= false)
+	local titanicActive = Workspace:GetAttribute("TitanicZooActive") == true
+	for _, ent in ipairs(activeEntities) do
+		if ent.model and ent.model.Parent then
+			if ent.rarityLabel and ent.rarityLabel.Parent then
+				ent.rarityLabel.Text = formatPetHeaderText(ent.shortName, ent.rarityName, showNames)
+			end
+			local targetScale = computeTargetPenVisualScale(ent.rawSizeRatio, ent.speciesBaseScale, ent.isColossus, compactPet, titanicActive)
+			if math.abs(targetScale - ent.appliedScale) > 0.01 then
+				ent.appliedScale = targetScale
+				pcall(function()
+					ent.model:ScaleTo(math.clamp(targetScale, 0.15, 6.0))
+				end)
+				ent.footBotRel = AnimalVisualBuilder.GetModelVerticalBounds(ent.model)
+				ent.rootRelToPivot = ent.model:GetPivot():ToObjectSpace(ent.root.CFrame)
+			end
+			for _, vfxInst in ipairs(ent.vfxInstances) do
+				if vfxInst.Parent then
+					(vfxInst :: any).Enabled = (not vfxOff) and (not ent.vfxCulled)
+				end
+			end
+			if ent.highlight and ent.highlight.Parent and vfxOff then
+				ent.highlight.Enabled = false
+			end
+			for _, orb in ipairs(ent.orbitParts) do
+				if orb.part.Parent then
+					orb.part.Transparency = if vfxOff then 1 else 0
+				end
+			end
+		end
+	end
+end
+
 local function rebuildEntities(forceReset: boolean?)
-	local hideSig = tostring(currentSettings.hideOwnAnimals) .. "|" .. tostring(currentSettings.hideOtherAnimals) .. "|" .. tostring(currentSettings.lowVFX)
-	if forceReset or hideSig ~= lastAnimalHideSig then
+	local vfxOff = (currentSettings.lowVFX == true) or ((currentSettings :: any).disableVFX == true)
+	local compactPet = ((currentSettings :: any).compactPetSize == true)
+	local titanicActive = Workspace:GetAttribute("TitanicZooActive") == true
+	local hideSig = tostring(currentSettings.hideOwnAnimals) .. "|" .. tostring(currentSettings.hideOtherAnimals)
+	if hideSig ~= lastAnimalHideSig then
 		lastAnimalHideSig = hideSig
 		clearAllEntities()
+	elseif forceReset then
+		applyInPlaceSettingsToEntities()
 	end
 
 	local gw = Workspace:FindFirstChild("GameWorld")
@@ -309,10 +436,11 @@ local function rebuildEntities(forceReset: boolean?)
 								end
 								local vpMod = VoxelPets.GetSpeciesModule(animal.speciesId)
 								local speciesBaseScale = if vpMod and vpMod.DefaultScale then vpMod.DefaultScale else 1.0
-								local titanicActive = Workspace:GetAttribute("TitanicZooActive") == true
-								local baseRatio = if titanicActive then math.max(animal.sizeRatio * 2.1, 2.8) else animal.sizeRatio
-								local visualSizeRatio = baseRatio * speciesBaseScale
-								local model = AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, visualSizeRatio, animal.mutation, currentSettings.lowVFX)
+								local isColossus = (vpMod ~= nil and vpMod.Archetype == "CataclysmColossus")
+								local visualSizeRatio = computeTargetPenVisualScale(animal.sizeRatio, speciesBaseScale, isColossus, compactPet, titanicActive)
+								-- Always keep articulated Motor6D rigs alive even in Low/Disable VFX (only particles/highlights are disabled below)
+								local model = AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, visualSizeRatio, animal.mutation, false)
+								model:SetAttribute("_BuildBaseScale", visualSizeRatio)
 								model.Name = string.format("P%d_%s_%s", plotData.plotIndex, animal.speciesId, string.sub(animal.uid, 1, 6))
 
 								local root = model.PrimaryPart :: BasePart
@@ -320,18 +448,23 @@ local function rebuildEntities(forceReset: boolean?)
 								local _, boxSz = model:GetBoundingBox()
 								local minAboveRoot = (boxSz.Y - root.Size.Y * 0.5) + 1.15
 								local bb = Instance.new("BillboardGui")
-								bb.Size = UDim2.fromOffset(170, 44)
+								bb.Size = UDim2.fromOffset(230, 44)
 								bb.StudsOffset = Vector3.new(0, math.max(3.6 * visualSizeRatio, minAboveRoot), 0)
 								bb.MaxDistance = 65
 								bb.Parent = root
 
-								local lbl = Instance.new("TextLabel")
-								lbl.Size = UDim2.fromScale(1, 1)
-								lbl.BackgroundTransparency = 1
-								local mutPrefix = if animal.mutation ~= "None" then ("[" .. animal.mutation .. "] ") else ""
+								local rarityName = if spec then tostring(spec.rarity) else "Common"
+								local shortName = getShortPetMainName(if spec then spec.name else animal.speciesId)
+								local showNames = ((currentSettings :: any).showPetNames ~= false)
 								local inc = AnimalConfig.ComputeIncomePerSec(animal)
-								lbl.Text = string.format("%s%s (%.2fx)\n$%s/s", mutPrefix, spec and spec.name or animal.speciesId, animal.sizeRatio, FormatUtil.Number(inc))
-								lbl.TextColor3 = (GameConfig.MUTATIONS[animal.mutation] and GameConfig.MUTATIONS[animal.mutation].color) or Color3.new(1, 1, 1)
+
+								local lbl = Instance.new("TextLabel")
+								lbl.Name = "RarityLabel"
+								lbl.Size = UDim2.fromScale(1, 0.58)
+								lbl.Position = UDim2.fromScale(0, 0)
+								lbl.BackgroundTransparency = 1
+								lbl.Text = formatPetHeaderText(shortName, rarityName, showNames)
+								lbl.TextColor3 = GameConfig.RARITY_COLORS[rarityName] or Color3.new(1, 1, 1)
 								lbl.Font = Enum.Font.FredokaOne
 								lbl.TextScaled = true
 								lbl.Parent = bb
@@ -342,6 +475,21 @@ local function rebuildEntities(forceReset: boolean?)
 								if spec and GameConfig.IsCosmicOrAbove(spec.rarity) then
 									RarityEffects.ApplyTextEffect(lbl, spec.rarity)
 								end
+
+								local cashLbl = Instance.new("TextLabel")
+								cashLbl.Name = "CashPerSecLabel"
+								cashLbl.Size = UDim2.fromScale(0.86, 0.36)
+								cashLbl.Position = UDim2.fromScale(0.07, 0.60)
+								cashLbl.BackgroundTransparency = 1
+								cashLbl.Text = "$" .. FormatUtil.Number(inc) .. "/s"
+								cashLbl.TextColor3 = Color3.fromRGB(108, 255, 132)
+								cashLbl.Font = Enum.Font.FredokaOne
+								cashLbl.TextScaled = true
+								cashLbl.Parent = bb
+								local cashSt = Instance.new("UIStroke")
+								cashSt.Thickness = 2.0
+								cashSt.Color = Color3.fromRGB(10, 12, 16)
+								cashSt.Parent = cashLbl
 
 								local footBotRel = AnimalVisualBuilder.GetModelVerticalBounds(model)
 								local startLocal = randomLocalPaddockPos(paddockTopY, paddockHalfZ)
@@ -359,24 +507,34 @@ local function rebuildEntities(forceReset: boolean?)
 											table.insert(rainbowParts, d)
 										end
 										if d:GetAttribute("OrbitRing") == true then
-											table.insert(entOrbits, {
-												part = d,
-												radius = tonumber(d:GetAttribute("OrbitRadius")) or 1.8,
-												phase = tonumber(d:GetAttribute("OrbitPhase")) or 0,
-												y = tonumber(d:GetAttribute("OrbitY")) or 2.2,
-											})
+											if vfxOff then
+												d.Transparency = 1
+											else
+												table.insert(entOrbits, {
+													part = d,
+													radius = tonumber(d:GetAttribute("OrbitRadius")) or 1.8,
+													phase = tonumber(d:GetAttribute("OrbitPhase")) or 0,
+													y = tonumber(d:GetAttribute("OrbitY")) or 2.2,
+												})
+											end
 										elseif d ~= root and d.Anchored then
 											hasExtraAnchored = true
 										end
 									elseif d:IsA("Highlight") then
 										-- Managed separately under a strict global GPU Highlight cap (<= 12 nearest pets)
 										d.Enabled = false
-										entHighlight = d
+										if not vfxOff then
+											entHighlight = d
+										end
 									elseif
 										(d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("PointLight"))
 										and (d :: any).Enabled == true
 									then
-										table.insert(entVfx, d)
+										if vfxOff then
+											(d :: any).Enabled = false
+										else
+											table.insert(entVfx, d)
+										end
 									end
 								end
 
@@ -386,6 +544,11 @@ local function rebuildEntities(forceReset: boolean?)
 								local newEnt: RoamingEntity = {
 									uid = animal.uid,
 									plotIndex = plotData.plotIndex,
+									speciesId = animal.speciesId,
+									rawSizeRatio = animal.sizeRatio,
+									speciesBaseScale = speciesBaseScale,
+									isColossus = isColossus,
+									appliedScale = visualSizeRatio,
 									model = model,
 									root = root,
 									rootRelToPivot = rootRelToPivot,
@@ -413,6 +576,9 @@ local function rebuildEntities(forceReset: boolean?)
 									topY = paddockTopY,
 									halfZ = paddockHalfZ,
 									footBotRel = footBotRel,
+									rarityLabel = lbl,
+									shortName = shortName,
+									rarityName = rarityName,
 								}
 								pickRandomPetState(newEnt, initNow)
 								-- Stagger initial switch times across pets in the same cage
@@ -1202,10 +1368,25 @@ Remotes.Get("PlayWorldVFX").OnClientEvent:Connect(function(vfxType, data)
 end)
 
 -- Instant local toggle (settings UI sets these attrs) so pets & cutscenes update without waiting for server sync.
-local PET_VIEW_KEYS = { "hideOwnAnimals", "hideOtherAnimals" }
+local PET_VIEW_KEYS = { "hideOwnAnimals", "hideOtherAnimals", "compactPetSize", "disableVFX", "lowVFX", "showPetNames" }
 local CUTSCENE_VIEW_KEY = "hatchCutsceneEnabled"
 local function overrideAttr(key: string): string
 	return "LocalOverride_" .. key
+end
+local function serverSettingAttr(key: string): string
+	return "Setting_" .. key
+end
+
+for _, key in ipairs(PET_VIEW_KEYS) do
+	localPlayer:GetAttributeChangedSignal(serverSettingAttr(key)):Connect(function()
+		local srvVal = localPlayer:GetAttribute(serverSettingAttr(key))
+		local ov = localPlayer:GetAttribute(overrideAttr(key))
+		if type(srvVal) == "boolean" and ov == nil and (currentSettings :: any)[key] ~= srvVal then
+			currentSettings = table.clone(currentSettings)
+			;(currentSettings :: any)[key] = srvVal
+			rebuildEntities(true)
+		end
+	end)
 end
 
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
@@ -1232,6 +1413,8 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		local changed = (currentSettings.hideOtherAnimals ~= merged.hideOtherAnimals)
 			or (currentSettings.hideOwnAnimals ~= merged.hideOwnAnimals)
 			or (currentSettings.lowVFX ~= merged.lowVFX)
+			or ((currentSettings :: any).compactPetSize ~= (merged :: any).compactPetSize)
+			or ((currentSettings :: any).disableVFX ~= (merged :: any).disableVFX)
 		currentSettings = merged
 		if changed then
 			rebuildEntities(true)
@@ -1368,7 +1551,7 @@ RunService.Stepped:Connect(function(_, dt: number)
 					end
 				end
 
-				if stepPenCrateAnim and not currentSettings.lowVFX then
+				if stepPenCrateAnim and not currentSettings.lowVFX and not ((currentSettings :: any).disableVFX == true) then
 					if crDist <= 85 then
 						if rem <= 0 then
 							cr.atRest = false
@@ -1398,7 +1581,7 @@ RunService.Stepped:Connect(function(_, dt: number)
 	if #activeEntities == 0 then return end
 
 	local curQuality = tostring((currentSettings :: any).graphicsQuality or "Medium")
-	local isLowQ = (curQuality == "Low") or (currentSettings.lowVFX == true)
+	local isLowQ = (curQuality == "Low") or (currentSettings.lowVFX == true) or ((currentSettings :: any).disableVFX == true)
 	local petCullDist = if isLowQ then 135 elseif curQuality == "Medium" then 185 else 220
 	local petFarDist = if isLowQ then 65 elseif curQuality == "Medium" then 95 else 110
 
@@ -1520,22 +1703,32 @@ RunService.Stepped:Connect(function(_, dt: number)
 				continue
 			end
 
-			if isVoxelRig then
-				local rigInterval = if entDist <= 55 then 0 elseif entDist <= 110 then (1 / 30) else (1 / 15)
+			if (isVoxelRig or ent.model:GetAttribute("LegacyRig") == true) and entDist <= 85 then
+				local isMovingState = (ent.aiState == "Walk" or ent.aiState == "Run" or ent.aiState == "Fly" or ent.aiState == "Play" or ent.aiState == "HappyJump" or ent.aiState == "Roar")
+				local rigInterval = if entDist <= 40 then (if isMovingState then (1 / 24) else (1 / 12)) else (1 / 12)
 				ent.rigAccum += dt
-				if rigInterval == 0 or ent.rigAccum >= rigInterval then
+				if ent.rigAccum >= rigInterval then
 					ent.rigAccum = 0
-					local rigMode: VoxelPets.AnimMode = if ent.aiState == "Fly" or ent.flyAlt > 0.35
-						then "Fly"
-						elseif ent.aiState == "Run" and isMoving then "Ride"
-						elseif ent.aiState == "Walk" and isMoving then "Walk"
-						elseif ent.aiState == "Sit" then "Sit"
-						elseif ent.aiState == "Sleep" then "Sleep"
-						elseif ent.aiState == "Roar" then "Roar"
-						elseif ent.aiState == "HappyJump" then "HappyJump"
-						elseif ent.aiState == "Play" then "StressTest"
-						else "Idle"
-					VoxelPets.StepRig(ent.model, rigMode, now, ent.phase)
+					if isVoxelRig then
+						local rigMode: VoxelPets.AnimMode = if ent.aiState == "Fly" or ent.flyAlt > 0.35
+							then "Fly"
+							elseif ent.aiState == "Run" and isMoving then "Ride"
+							elseif ent.aiState == "Walk" and isMoving then "Walk"
+							elseif ent.aiState == "Sit" then "Sit"
+							elseif ent.aiState == "Sleep" then "Sleep"
+							elseif ent.aiState == "Roar" then "Roar"
+							elseif ent.aiState == "HappyJump" then "HappyJump"
+							elseif ent.aiState == "Play" then "StressTest"
+							else "Idle"
+						VoxelPets.StepRig(ent.model, rigMode, now, ent.phase)
+					else
+						local legMode = if ent.aiState == "Fly" or ent.flyAlt > 0.35
+							then "Fly"
+							elseif ent.aiState == "Run" and isMoving then "Run"
+							elseif ent.aiState == "Walk" and isMoving then "Walk"
+							else "Idle"
+						AnimalVisualBuilder.StepLegacyRig(ent.model, legMode, now, ent.phase)
+					end
 				end
 			end
 
@@ -1545,7 +1738,7 @@ RunService.Stepped:Connect(function(_, dt: number)
 				elseif ent.aiState == "Roar" then math.sin(now * 2.4 + ent.phase) * 0.14
 				else 0
 			local worldCF = computeEntityGroundCFrame(ent.plotIndex, ent.paddockCF, ent.pos.X, ent.topY, ent.pos.Z, hopY, ent.yaw + extraYaw, ent.footBotRel)
-			if ent.isScrambled and not currentSettings.lowVFX then
+			if ent.isScrambled and not currentSettings.lowVFX and not ((currentSettings :: any).disableVFX == true) then
 				worldCF = worldCF * CFrame.new(math.sin(now * 38 + ent.phase) * 0.08, 0, math.cos(now * 43) * 0.08)
 			end
 			if ent.fastRootMove and ent.root.Parent then
@@ -1555,7 +1748,7 @@ RunService.Stepped:Connect(function(_, dt: number)
 			else
 				ent.model:PivotTo(worldCF)
 			end
-			if #ent.orbitParts > 0 and not currentSettings.lowVFX and entDist <= petCullDist then
+			if #ent.orbitParts > 0 and not currentSettings.lowVFX and not ((currentSettings :: any).disableVFX == true) and entDist <= petCullDist then
 				local basePiv = worldCF
 				for _, orb in ipairs(ent.orbitParts) do
 					if orb.part.Parent then

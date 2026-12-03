@@ -345,14 +345,13 @@ local function attachMutationOrnaments(model: Model, root: Part, s: number, prof
 	end
 end
 
-function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: number, mutation: Types.AnimalMutation, lowVFX: boolean?): Model
-	local spec = AnimalConfig.GetById(speciesId) or AnimalConfig.ALL[1]
-	if VoxelPets.IsVoxelRigSpecies(spec.id) then
-		return VoxelPets.Build(spec.id, sizeRatio, mutation, lowVFX)
-	end
+local bakedLegacyTemplates: { [string]: Model } = {}
+local bakedLegacyOrder: { string } = {}
+local MAX_BAKED_LEGACY_TEMPLATES = 96
+
+local function buildFreshLegacyAnimalModel(spec: Types.AnimalSpeciesDefinition, s: number, mutation: Types.AnimalMutation, lowVFX: boolean?): Model
 	local primaryCol, secondaryCol, mat, transparency, prof = resolveMutationStyle(spec, mutation)
 	local accentMat = if prof.accentNeon then Enum.Material.SmoothPlastic else mat
-	local s = math.clamp(sizeRatio, 0.42, 6.0)
 
 	local model = Instance.new("Model")
 	model.Name = "Animal_" .. spec.id
@@ -368,30 +367,66 @@ function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: numb
 	model.WorldPivot = CFrame.new(0, 0, 0)
 
 	-- 4 Blocky Legs
+	local isAnimatedLegacy = (lowVFX ~= true)
+	local legNames = { "LegFLJoint", "LegFRJoint", "LegBLJoint", "LegBRJoint" }
 	local legOffsets = {
 		Vector3.new(-0.7 * s, 0.45 * s, -0.9 * s),
 		Vector3.new(0.7 * s, 0.45 * s, -0.9 * s),
 		Vector3.new(-0.7 * s, 0.45 * s, 0.9 * s),
 		Vector3.new(0.7 * s, 0.45 * s, 0.9 * s),
 	}
+	local function attachLegacyMotor(jointName: string, p0: BasePart, p1: BasePart, worldPivot: Vector3)
+		p1.Anchored = false
+		p1.Massless = true
+		local pivotCF = CFrame.new(worldPivot)
+		local m = Instance.new("Motor6D")
+		m.Name = jointName
+		m.Part0 = p0
+		m.Part1 = p1
+		m.C0 = p0.CFrame:ToObjectSpace(pivotCF)
+		m.C1 = p1.CFrame:ToObjectSpace(pivotCF)
+		m:SetAttribute("BaseC0", m.C0)
+		m.Parent = p0
+	end
+	local function weldLegacyPart(p0: BasePart, p1: BasePart)
+		p1.Anchored = false
+		p1.Massless = true
+		local wc = Instance.new("WeldConstraint")
+		wc.Part0 = p0
+		wc.Part1 = p1
+		wc.Parent = p1
+	end
+
 	for idx, off in ipairs(legOffsets) do
 		local leg = makeBox("Leg_" .. idx, Vector3.new(0.55 * s, 0.9 * s, 0.55 * s), CFrame.new(off), secondaryCol, accentMat, model)
 		leg.Transparency = transparency
+		if isAnimatedLegacy then
+			attachLegacyMotor(legNames[idx], root, leg, Vector3.new(off.X, 0.88 * s, off.Z))
+		end
 	end
 
 	-- Head & Snout (facing -Z forward)
 	local headSize = if spec.shapeStyle == "Bear" then Vector3.new(2.0 * s, 1.8 * s, 1.8 * s) else Vector3.new(1.7 * s, 1.5 * s, 1.6 * s)
 	local head = makeBox("Head", headSize, CFrame.new(0, 2.15 * s, -1.45 * s), primaryCol, mat, model)
 	head.Transparency = transparency
+	if isAnimatedLegacy then
+		attachLegacyMotor("HeadJoint", root, head, Vector3.new(0, 1.78 * s, -1.05 * s))
+	end
 
 	local snoutColor = if spec.shapeStyle == "Bird" then Color3.fromRGB(255, 186, 48) else secondaryCol
 	local snoutSize = if spec.shapeStyle == "Bird" then Vector3.new(0.6 * s, 0.45 * s, 0.9 * s) else Vector3.new(1.0 * s, 0.65 * s, 0.7 * s)
 	local snout = makeBox("Snout", snoutSize, CFrame.new(0, 1.9 * s, -2.35 * s), snoutColor, accentMat, model)
 	snout.Transparency = transparency
+	if isAnimatedLegacy then
+		weldLegacyPart(head, snout)
+	end
 
 	-- Cute Eyes
 	for _, ex in { -0.45 * s, 0.45 * s } do
-		makeBox("Eye", Vector3.new(0.28 * s, 0.34 * s, 0.2 * s), CFrame.new(ex, 2.35 * s, -2.26 * s), spec.eyeColor, Enum.Material.Neon, model)
+		local eye = makeBox("Eye", Vector3.new(0.28 * s, 0.34 * s, 0.2 * s), CFrame.new(ex, 2.35 * s, -2.26 * s), spec.eyeColor, Enum.Material.Neon, model)
+		if isAnimatedLegacy then
+			weldLegacyPart(head, eye)
+		end
 	end
 
 	-- Silhouette Details (Ears, Antlers, Wings, or Tail)
@@ -399,28 +434,54 @@ function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: numb
 		for _, ex in { -0.58 * s, 0.58 * s } do
 			local ear = makeBox("Ear", Vector3.new(0.4 * s, 0.65 * s, 0.35 * s), CFrame.new(ex, 3.15 * s, -1.3 * s), secondaryCol, accentMat, model)
 			ear.Transparency = transparency
+			if isAnimatedLegacy then
+				weldLegacyPart(head, ear)
+			end
 		end
 		local tail = makeBox("Tail", Vector3.new(0.55 * s, 0.55 * s, 1.2 * s), CFrame.new(0, 1.6 * s, 1.8 * s) * CFrame.Angles(math.rad(25), 0, 0), secondaryCol, accentMat, model)
 		tail.Transparency = transparency
+		if isAnimatedLegacy then
+			attachLegacyMotor("Tail1Joint", root, tail, Vector3.new(0, 1.45 * s, 1.32 * s))
+		end
 	elseif spec.shapeStyle == "Hooved" then
 		for _, ex in { -0.6 * s, 0.6 * s } do
-			makeBox("Horn", Vector3.new(0.26 * s, 0.95 * s, 0.26 * s), CFrame.new(ex, 3.25 * s, -1.2 * s) * CFrame.Angles(0, 0, math.rad(if ex < 0 then 14 else -14)), secondaryCol, accentMat, model)
+			local horn = makeBox("Horn", Vector3.new(0.26 * s, 0.95 * s, 0.26 * s), CFrame.new(ex, 3.25 * s, -1.2 * s) * CFrame.Angles(0, 0, math.rad(if ex < 0 then 14 else -14)), secondaryCol, accentMat, model)
+			if isAnimatedLegacy then
+				weldLegacyPart(head, horn)
+			end
 		end
 	elseif spec.shapeStyle == "Bird" then
-		for _, wx in { -1.3 * s, 1.3 * s } do
+		for idx, wx in ipairs({ -1.3 * s, 1.3 * s }) do
 			local wing = makeBox("Wing", Vector3.new(0.45 * s, 1.1 * s, 1.8 * s), CFrame.new(wx, 1.45 * s, 0), secondaryCol, accentMat, model)
 			wing.Transparency = transparency
+			if isAnimatedLegacy then
+				attachLegacyMotor(if idx == 1 then "WingLJoint" else "WingRJoint", root, wing, Vector3.new(if idx == 1 then -1.08 * s else 1.08 * s, 1.75 * s, 0))
+			end
 		end
 	elseif spec.shapeStyle == "Reptile" then
 		local tail = makeBox("Tail", Vector3.new(0.8 * s, 0.55 * s, 1.9 * s), CFrame.new(0, 1.0 * s, 2.1 * s), secondaryCol, accentMat, model)
 		tail.Transparency = transparency
+		if isAnimatedLegacy then
+			attachLegacyMotor("Tail1Joint", root, tail, Vector3.new(0, 1.05 * s, 1.32 * s))
+		end
 		for sp = -0.5, 0.7, 0.6 do
-			makeBox("Ridge", Vector3.new(0.35 * s, 0.4 * s, 0.4 * s), CFrame.new(0, 2.15 * s, sp * s), secondaryCol, accentMat, model)
+			local ridge = makeBox("Ridge", Vector3.new(0.35 * s, 0.4 * s, 0.4 * s), CFrame.new(0, 2.15 * s, sp * s), secondaryCol, accentMat, model)
+			if isAnimatedLegacy then
+				weldLegacyPart(root, ridge)
+			end
 		end
 	end
 
 	-- Distinct 3D geometric ornaments on body for mutated species (visible in Viewport AND World!)
 	attachMutationOrnaments(model, root, s, prof, secondaryCol)
+	if isAnimatedLegacy then
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") and desc ~= root and desc.Anchored and desc:GetAttribute("OrbitRing") ~= true then
+				weldLegacyPart(root, desc)
+			end
+		end
+		model:SetAttribute("LegacyRig", true)
+	end
 
 	-- Subtle Body VFX for world animals (ParticleEmitter + Soft Highlight; no stacking PointLights in pens!)
 	if not lowVFX and mutation ~= "None" then
@@ -456,13 +517,135 @@ function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: numb
 	return model
 end
 
+function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: number, mutation: Types.AnimalMutation, lowVFX: boolean?): Model
+	local spec = AnimalConfig.GetById(speciesId) or AnimalConfig.ALL[1]
+	if VoxelPets.IsVoxelRigSpecies(spec.id) then
+		return VoxelPets.Build(spec.id, sizeRatio, mutation, lowVFX)
+	end
+	local s = math.clamp(sizeRatio, 0.42, 6.0)
+	if RunService:IsClient() then
+		local key = spec.id .. "|" .. tostring(mutation) .. "|" .. (if lowVFX == true then "S" else "D")
+		local tpl = bakedLegacyTemplates[key]
+		if not tpl then
+			tpl = buildFreshLegacyAnimalModel(spec, 1.0, mutation, lowVFX)
+			tpl:SetAttribute("BakedTemplate", true)
+			cacheTemplateBounded(bakedLegacyTemplates, bakedLegacyOrder, MAX_BAKED_LEGACY_TEMPLATES, key, tpl)
+		end
+		local cloned = tpl:Clone()
+		cloned:SetAttribute("SizeRatio", s)
+		if math.abs(s - 1.0) > 0.001 then
+			cloned:ScaleTo(s)
+		end
+		return cloned
+	end
+	return buildFreshLegacyAnimalModel(spec, s, mutation, lowVFX)
+end
+
+type LegacyRigCacheEntry = {
+	joints: { [string]: { motor: Motor6D, baseC0: CFrame } },
+}
+local legacyRigCache: { [Model]: LegacyRigCacheEntry } = setmetatable({}, { __mode = "k" }) :: any
+
+function AnimalVisualBuilder.StepLegacyRig(model: Model, mode: string, now: number, phase: number?)
+	if not model or not model.Parent then
+		return
+	end
+	local entry = legacyRigCache[model]
+	if not entry then
+		local joints: { [string]: { motor: Motor6D, baseC0: CFrame } } = {}
+		local root = model.PrimaryPart
+		if root then
+			for _, d in ipairs(root:GetChildren()) do
+				if d:IsA("Motor6D") then
+					local baseAttr = d:GetAttribute("BaseC0")
+					joints[d.Name] = {
+						motor = d,
+						baseC0 = if typeof(baseAttr) == "CFrame" then baseAttr else d.C0,
+					}
+				end
+			end
+		end
+		entry = { joints = joints }
+		legacyRigCache[model] = entry
+	end
+
+	local scale = model:GetScale()
+	local ph = phase or 0
+	local isMove = (mode == "Walk" or mode == "Run" or mode == "Ride")
+	local isFast = (mode == "Run" or mode == "Ride")
+	local isFly = (mode == "Fly")
+	local freq = if isFast then 10.5 elseif mode == "Walk" then 7.2 elseif isFly then 8.0 else 2.4
+	local u = now * freq + ph
+
+	local flD = CFrame.identity
+	local frD = CFrame.identity
+	local blD = CFrame.identity
+	local brD = CFrame.identity
+	local headD = CFrame.identity
+	local tailD = CFrame.identity
+	local wingLD = CFrame.identity
+	local wingRD = CFrame.identity
+
+	if isMove then
+		local amp = if isFast then 0.56 else 0.42
+		local sA = math.sin(u) * amp
+		local sB = -sA
+		flD = CFrame.Angles(sA, 0, 0)
+		brD = CFrame.Angles(sA, 0, 0)
+		frD = CFrame.Angles(sB, 0, 0)
+		blD = CFrame.Angles(sB, 0, 0)
+		headD = CFrame.Angles(math.sin(u * 2) * 0.06, math.sin(u) * 0.08, 0)
+		tailD = CFrame.Angles(0.08, math.sin(u) * 0.28, 0)
+		local wf = math.sin(u * 1.5) * 0.28
+		wingLD = CFrame.Angles(0, 0, -0.18 - wf)
+		wingRD = CFrame.Angles(0, 0, 0.18 + wf)
+	elseif isFly then
+		local flap = math.sin(u) * 0.65
+		flD = CFrame.Angles(-0.55, 0, 0)
+		frD = CFrame.Angles(-0.55, 0, 0)
+		blD = CFrame.Angles(-0.62, 0, 0)
+		brD = CFrame.Angles(-0.62, 0, 0)
+		headD = CFrame.Angles(0.08 + math.sin(u) * 0.05, 0, 0)
+		tailD = CFrame.Angles(0.12, math.sin(u * 0.7) * 0.22, 0)
+		wingLD = CFrame.Angles(0, 0, -0.25 - flap)
+		wingRD = CFrame.Angles(0, 0, 0.25 + flap)
+	else
+		local br = math.sin(u)
+		headD = CFrame.Angles(br * 0.05, math.sin(u * 0.5) * 0.12, 0)
+		tailD = CFrame.Angles(0, math.sin(u * 1.1) * 0.16, 0)
+		local wf = math.sin(u) * 0.10
+		wingLD = CFrame.Angles(0, 0, -wf)
+		wingRD = CFrame.Angles(0, 0, wf)
+	end
+
+	local deltas: { [string]: CFrame } = {
+		LegFLJoint = flD,
+		LegFRJoint = frD,
+		LegBLJoint = blD,
+		LegBRJoint = brD,
+		HeadJoint = headD,
+		Tail1Joint = tailD,
+		WingLJoint = wingLD,
+		WingRJoint = wingRD,
+	}
+	for jName, j in pairs(entry.joints) do
+		local m = j.motor
+		if m.Parent then
+			local base = j.baseC0
+			local baseScaled = if math.abs(scale - 1) >= 0.001 then (CFrame.new(base.Position * scale) * base.Rotation) else base
+			local d = deltas[jName]
+			m.C0 = if d then (baseScaled * d) else baseScaled
+		end
+	end
+end
+
 local viewportAnimalTemplates: { [string]: Model } = {}
 local viewportAnimalOrder: { string } = {}
-local MAX_VIEWPORT_ANIMAL_TEMPLATES = 120
+local MAX_VIEWPORT_ANIMAL_TEMPLATES = 320
 
 local viewportCrateTemplates: { [string]: Model } = {}
 local viewportCrateOrder: { string } = {}
-local MAX_VIEWPORT_CRATE_TEMPLATES = 45
+local MAX_VIEWPORT_CRATE_TEMPLATES = 96
 
 local viewportVehicleTemplates: { [string]: Model } = {}
 local viewportVehicleBuilding: { [string]: boolean } = {}
@@ -470,7 +653,7 @@ local viewportLassoTemplates: { [string]: Model } = {}
 
 local viewportCameraCache: { [string]: CFrame } = {}
 local viewportCameraOrder: { string } = {}
-local MAX_VIEWPORT_CAMERA_CACHE = 500
+local MAX_VIEWPORT_CAMERA_CACHE = 800
 
 local BLENDER_VEHICLE_PREFAB_BY_KEY: { [string]: string } = {
 	RallySport = "RallySportTemplate",

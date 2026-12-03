@@ -263,7 +263,7 @@ type ReelCardSpec = {
 type HeroPetState = {
 	model: Model,
 	isVoxel: boolean,
-	animMode: "Idle" | "Fly",
+	animMode: string,
 	scaleUsed: number,
 	petHeight: number,
 	orbitBaseDist: number,
@@ -424,11 +424,12 @@ local function spawnLiveHeroPet(
 
 	local isVoxel = (clonedPet:GetAttribute("VoxelRig") == true)
 	local archetype = tostring(clonedPet:GetAttribute("Archetype") or "")
-	local animMode: "Idle" | "Fly" = if (archetype == "WingedDrake" or archetype == "EasternSerpent" or archetype == "AquaticPlesiosaur")
-		then "Fly"
+	local animMode: string = if speciesId == "AncientCelestialGuardian"
+		then "Spawn"
+		elseif (archetype == "WingedDrake" or archetype == "EasternSerpent" or archetype == "AquaticPlesiosaur") then "Fly"
 		else "Idle"
 	if isVoxel then
-		VoxelPets.StepRig(clonedPet, animMode, animElapsed, 0)
+		VoxelPets.StepRig(clonedPet, animMode :: any, animElapsed, 0)
 	end
 
 	local _, petBoxSz = clonedPet:GetBoundingBox()
@@ -2134,7 +2135,11 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		local function stepHeroPetLive(camPos: Vector3, lookPos: Vector3, petState: HeroPetState)
 			local pEl = os.clock() - petAnimT0
 			if petState.isVoxel then
-				VoxelPets.StepRig(petState.model, petState.animMode, pEl, 0)
+				local stepMode = petState.animMode
+				if params.speciesId == "AncientCelestialGuardian" and pEl >= 1.15 then
+					stepMode = "Mount"
+				end
+				VoxelPets.StepRig(petState.model, stepMode :: any, pEl, 0)
 			end
 			local bob = math.sin(pEl * 2.6) * 0.22
 			local swayTilt = if petState.isVoxel then 0 else math.sin(pEl * 2.8) * 0.05

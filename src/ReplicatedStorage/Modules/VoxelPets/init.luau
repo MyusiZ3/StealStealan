@@ -183,14 +183,27 @@ function VoxelPets.EnsureMeshTemplatesLoaded()
 	end
 end
 
-function VoxelPets.Build(speciesId: string, sizeRatio: number, mutation: Types.AnimalMutation?, lowVFX: boolean?, includeAnimSaves: boolean?): Model
-	local mod = registry[speciesId] or registry[orderedIds[1]]
-	assert(mod, "[VoxelPets] No registered species available for: " .. tostring(speciesId))
+local BAKED_TEMPLATE_CAP = 96
+local bakedWorldTemplates: { [string]: Model } = {}
+local bakedTemplateOrder: { string } = {}
 
-	local mut: Types.AnimalMutation = (mutation or "None") :: Types.AnimalMutation
+local function storeBakedTemplate(key: string, tpl: Model)
+	if bakedWorldTemplates[key] then
+		return
+	end
+	if #bakedTemplateOrder >= BAKED_TEMPLATE_CAP then
+		local oldest = table.remove(bakedTemplateOrder, 1)
+		if oldest and bakedWorldTemplates[oldest] then
+			bakedWorldTemplates[oldest]:Destroy()
+			bakedWorldTemplates[oldest] = nil
+		end
+	end
+	bakedWorldTemplates[key] = tpl
+	table.insert(bakedTemplateOrder, key)
+end
+
+local function buildFreshSpeciesModel(mod: SpeciesModule, s: number, mut: Types.AnimalMutation, isStatic: boolean, includeAnimSaves: boolean?): Model
 	local spec = AnimalConfig.GetById(mod.Id)
-	local s = math.clamp(sizeRatio or 1.0, 0.42, 6.0)
-	local isStatic = (lowVFX == true)
 	local ctx = RigCore.MakeMutContext(mut)
 
 	local model = Instance.new("Model")
@@ -228,6 +241,38 @@ function VoxelPets.Build(speciesId: string, sizeRatio: number, mutation: Types.A
 	end
 
 	return model
+end
+
+function VoxelPets.Build(speciesId: string, sizeRatio: number, mutation: Types.AnimalMutation?, lowVFX: boolean?, includeAnimSaves: boolean?): Model
+	local mod = registry[speciesId] or registry[orderedIds[1]]
+	assert(mod, "[VoxelPets] No registered species available for: " .. tostring(speciesId))
+
+	local mut: Types.AnimalMutation = (mutation or "None") :: Types.AnimalMutation
+	local s = math.clamp(sizeRatio or 1.0, 0.42, 6.0)
+	local isStatic = (lowVFX == true)
+
+	-- Client-side baked template cache: build canonical 1.0x rig once, then fast C++ Clone() + ScaleTo(s)
+	-- Skip AncientCelestialGuardian (already uses its own EditableMesh template) and AnimSaves builds.
+	local canBake = RunService:IsClient()
+		and mod.Id ~= "AncientCelestialGuardian"
+		and includeAnimSaves ~= true
+	if canBake then
+		local key = mod.Id .. "|" .. mut .. "|" .. (if isStatic then "S" else "D")
+		local tpl = bakedWorldTemplates[key]
+		if not tpl then
+			tpl = buildFreshSpeciesModel(mod, 1.0, mut, isStatic, false)
+			tpl:SetAttribute("BakedTemplate", true)
+			storeBakedTemplate(key, tpl)
+		end
+		local cloned = tpl:Clone()
+		cloned:SetAttribute("SizeRatio", s)
+		if math.abs(s - 1.0) > 0.001 then
+			cloned:ScaleTo(s)
+		end
+		return cloned
+	end
+
+	return buildFreshSpeciesModel(mod, s, mut, isStatic, includeAnimSaves)
 end
 
 type CachedRigState = {
@@ -272,7 +317,7 @@ local function getRigState(model: Model): CachedRigState
 	end
 	local st: CachedRigState = {
 		joints = map,
-		sizeRatio = tonumber(model:GetAttribute("SizeRatio")) or 1.0,
+		sizeRatio = if model:GetAttribute("BakedTemplate") == true then 1.0 else (tonumber(model:GetAttribute("SizeRatio")) or 1.0),
 		archetype = resolveArchetype(model),
 		lastAppliedScale = -1,
 	}
@@ -307,6 +352,14 @@ end
 function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: number?)
 	if not model or not model.Parent then
 		return
+	end
+	local spId = model:GetAttribute("SpeciesId")
+	if type(spId) == "string" then
+		local spMod = registry[spId]
+		if spMod and type((spMod :: any).StepRig) == "function" then
+			(spMod :: any).StepRig(model, mode, now, phase)
+			return
+		end
 	end
 	local st = getRigState(model)
 	local modelScale = model:GetScale()
@@ -343,28 +396,18 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 	local deltas = AnimArchetypes.SamplePoseDeltas(mode, u, effScale, archetype)
 	local joints = st.joints
 
-	if RunService:IsRunning() then
-		-- Fast path: mutate ONLY Motor6D.Transform so Roblox never rebuilds the 200+ part rigid assembly every frame!
-		if math.abs(modelScale - st.lastAppliedScale) >= 0.001 then
-			st.lastAppliedScale = modelScale
-			for _, entry in pairs(joints) do
-				if entry.motor.Parent then
-					entry.motor.C0 = scaleCFramePos(entry.baseC0, modelScale)
-				end
-			end
-		end
-		for jName, entry in pairs(joints) do
-			if entry.motor.Parent then
-				entry.motor.Transform = deltas[jName] or IDENTITY_CF
-			end
-		end
-	else
-		-- Edit-mode / static fallback where physics Transform step isn't running
-		for jName, entry in pairs(joints) do
-			if entry.motor.Parent then
+	local scaleChanged = math.abs(modelScale - st.lastAppliedScale) >= 0.001
+	st.lastAppliedScale = modelScale
+	for jName, entry in pairs(joints) do
+		local m = entry.motor
+		if m.Parent then
+			local d = deltas[jName]
+			if d ~= nil or scaleChanged or m.C0 ~= scaleCFramePos(entry.baseC0, modelScale) then
 				local baseScaled = scaleCFramePos(entry.baseC0, modelScale)
-				local d = deltas[jName]
-				entry.motor.C0 = if d then (baseScaled * d) else baseScaled
+				m.C0 = if d then (baseScaled * d) else baseScaled
+			end
+			if m.Transform ~= IDENTITY_CF then
+				m.Transform = IDENTITY_CF
 			end
 		end
 	end

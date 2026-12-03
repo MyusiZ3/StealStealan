@@ -29,8 +29,29 @@ if equippedVehicleId == "" then
 	equippedVehicleId = "StarterATV"
 end
 local isRidingVehicle = false
-local lowVFXEnabled = false
+local lowVFXEnabled = localPlayer:GetAttribute("Setting_lowVFX") == true
+local disableVFXEnabled = localPlayer:GetAttribute("Setting_disableVFX") == true
+local compactPetSizeEnabled = localPlayer:GetAttribute("Setting_compactPetSize") == true
 local defaultHipHeight = 2.0
+
+local function stripModelVFX(model: Model)
+	for _, d in ipairs(model:GetDescendants()) do
+		if
+			d:IsA("ParticleEmitter")
+			or d:IsA("Trail")
+			or d:IsA("Beam")
+			or d:IsA("Fire")
+			or d:IsA("Smoke")
+			or d:IsA("Sparkles")
+			or d:IsA("PointLight")
+			or d:IsA("SpotLight")
+			or d:IsA("SurfaceLight")
+			or d:IsA("Highlight")
+		then
+			(d :: any).Enabled = false
+		end
+	end
+end
 
 type PlayerTrailState = {
 	trailId: string,
@@ -65,7 +86,32 @@ type RemoteVehicleState = {
 	rayAccum: number,
 	cachedGroundY: number?,
 }
+type RemoteMountState = {
+	player: Player,
+	uid: string,
+	speciesId: string,
+	mutation: string,
+	sizeRatio: number,
+	model: Model,
+	botRel: number,
+	isWinged: boolean,
+	isVoxelRig: boolean,
+	flightPhase: number,
+	anchor: Attachment?,
+	rootJoint: Motor6D?,
+	rootRelPivot: CFrame,
+	legacyAnchorRelPivot: CFrame,
+	lastLook: Vector3,
+	smoothPitch: number,
+	smoothBank: number,
+	rayAccum: number,
+	cachedGroundY: number?,
+}
 local remoteVehicleStates: { [Player]: RemoteVehicleState } = {}
+local remoteVehicleGen: { [Player]: number } = {}
+local remoteMountStates: { [Player]: RemoteMountState } = {}
+local remoteMountGen: { [Player]: number } = {}
+local remoteSyncReconcileAccum = 0
 local lastLocalBoostPress = 0
 local activeMountModel: Model? = nil
 local mountBotRel = 0
@@ -438,6 +484,7 @@ local function isPrimordialVehicleDef(def: Types.VehicleDefinition): boolean
 end
 
 local function clearRemoteVehicle(p: Player, playDespawn: boolean?)
+	remoteVehicleGen[p] = (remoteVehicleGen[p] or 0) + 1
 	local rv = remoteVehicleStates[p]
 	if not rv then
 		return
@@ -447,6 +494,18 @@ local function clearRemoteVehicle(p: Player, playDespawn: boolean?)
 		PrimordialVehicleController.Unregister(p, playDespawn == true)
 	elseif rv.model.Parent then
 		rv.model:Destroy()
+	end
+end
+
+local function clearRemoteMount(p: Player)
+	remoteMountGen[p] = (remoteMountGen[p] or 0) + 1
+	local rm = remoteMountStates[p]
+	if not rm then
+		return
+	end
+	remoteMountStates[p] = nil
+	if rm.model.Parent then
+		rm.model:Destroy()
 	end
 end
 
@@ -469,21 +528,43 @@ local function syncRemoteVehicle(p: Player)
 	end
 
 	clearRemoteVehicle(p, false)
+	local myGen = (remoteVehicleGen[p] or 0) + 1
+	remoteVehicleGen[p] = myGen
+
 	local def = findVehicleDef(vehId)
 	local isPrim = isPrimordialVehicleDef(def)
 	local m = AnimalVisualBuilder.BuildVehicleModel(def, 1.0, {
 		forViewport = false,
-		lowVFX = lowVFXEnabled,
+		lowVFX = lowVFXEnabled or disableVFXEnabled,
 	})
+	if disableVFXEnabled then
+		stripModelVFX(m)
+	end
+	-- Guard against yielding BuildVehicleModel finishing after dismount/remount/leave
+	local curChar = p.Character
+	local curRoot = if curChar then curChar:FindFirstChild("HumanoidRootPart") else nil
+	if
+		remoteVehicleGen[p] ~= myGen
+		or not p.Parent
+		or p:GetAttribute("IsRidingVehicle") ~= true
+		or not curChar
+		or not curChar.Parent
+		or not curRoot
+		or not curRoot:IsA("BasePart")
+	then
+		m:Destroy()
+		return
+	end
+
 	m.Name = "RemoteVehicle_" .. p.Name
 	local botRel = if isPrim then 0 else AnimalVisualBuilder.GetModelVerticalBounds(m)
 	m.Parent = Workspace
 
-	local flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	local flatLook = Vector3.new(curRoot.CFrame.LookVector.X, 0, curRoot.CFrame.LookVector.Z)
 	flatLook = if flatLook.Magnitude > 0.05 then flatLook.Unit else Vector3.new(0, 0, -1)
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	local estGroundY = root.Position.Y - ((if hum and hum.HipHeight > 0.2 then hum.HipHeight else 2.2) + root.Size.Y * 0.5)
-	local initPos = Vector3.new(root.Position.X, estGroundY - botRel, root.Position.Z)
+	local hum = curChar:FindFirstChildOfClass("Humanoid")
+	local estGroundY = curRoot.Position.Y - ((if hum and hum.HipHeight > 0.2 then hum.HipHeight else 2.2) + curRoot.Size.Y * 0.5)
+	local initPos = Vector3.new(curRoot.Position.X, estGroundY - botRel, curRoot.Position.Z)
 	local initCF = CFrame.lookAt(initPos, initPos + flatLook)
 	if isPrim then
 		local seatOffsetZ = tonumber(m:GetAttribute("SeatOffsetZ")) or -0.45
@@ -504,9 +585,116 @@ local function syncRemoteVehicle(p: Player)
 	}
 end
 
+local function syncRemoteMount(p: Player)
+	if p == localPlayer then
+		return
+	end
+	local char = p.Character
+	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local uid = tostring(p:GetAttribute("MountedAnimalUid") or "")
+	if uid == "" or not char or not char.Parent or not root or not root:IsA("BasePart") then
+		clearRemoteMount(p)
+		return
+	end
+
+	local speciesId = tostring(p:GetAttribute("MountedAnimalId") or "Capybara")
+	local mutation = tostring(p:GetAttribute("MountedAnimalMutation") or "Normal")
+	local rawSizeRatio = tonumber(p:GetAttribute("MountedAnimalSize")) or 1.0
+	local sizeRatio = if compactPetSizeEnabled then 0.85 else rawSizeRatio
+	local existing = remoteMountStates[p]
+	if
+		existing
+		and existing.uid == uid
+		and existing.speciesId == speciesId
+		and existing.mutation == mutation
+		and math.abs(existing.sizeRatio - sizeRatio) < 0.01
+		and existing.model.Parent
+	then
+		return
+	end
+
+	clearRemoteMount(p)
+	local myGen = (remoteMountGen[p] or 0) + 1
+	remoteMountGen[p] = myGen
+
+	local vpMod = VoxelPets.GetSpeciesModule(speciesId)
+	local isColossus = (vpMod ~= nil and vpMod.Archetype == "CataclysmColossus")
+	local isWingedVoxel = (
+		vpMod ~= nil
+		and (
+			vpMod.Archetype == "WingedDrake"
+			or vpMod.Archetype == "CataclysmColossus"
+			or vpMod.Archetype == "EasternSerpent"
+			or vpMod.Archetype == "AquaticPlesiosaur"
+		)
+	)
+	local spec = AnimalConfig.GetById(speciesId)
+	local keepRig = VoxelPets.IsVoxelRigSpecies(speciesId)
+	local isLegacyBird = (not keepRig) and (spec ~= nil and spec.shapeStyle == "Bird")
+	local isWinged = isWingedVoxel or isLegacyBird
+
+	local mountScale = if compactPetSizeEnabled
+		then (if isColossus then 0.62 else 0.80)
+		elseif isColossus then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
+		else math.clamp(sizeRatio * 0.88, 0.80, 1.85)
+	local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, mountScale, mutation :: any, false)
+	if disableVFXEnabled then
+		stripModelVFX(m)
+	end
+	local curChar = p.Character
+	local curRoot = if curChar then curChar:FindFirstChild("HumanoidRootPart") else nil
+	if
+		remoteMountGen[p] ~= myGen
+		or not p.Parent
+		or tostring(p:GetAttribute("MountedAnimalUid") or "") ~= uid
+		or not curChar
+		or not curChar.Parent
+		or not curRoot
+		or not curRoot:IsA("BasePart")
+	then
+		m:Destroy()
+		return
+	end
+
+	m.Name = "RemoteMount_" .. p.Name
+	local anchor, _, botRel = AnimalVisualBuilder.AttachMountAnchor(m, isWinged)
+	local rJoint = if m.PrimaryPart then m.PrimaryPart:FindFirstChild("RootJoint") else nil
+	local rootRelPivot = if m.PrimaryPart then m.PrimaryPart.PivotOffset:Inverse() else CFrame.identity
+	local legacyAnchorRelPivot = m:GetPivot():ToObjectSpace(anchor.WorldCFrame)
+	m.Parent = Workspace
+
+	local flatLook = Vector3.new(curRoot.CFrame.LookVector.X, 0, curRoot.CFrame.LookVector.Z)
+	flatLook = if flatLook.Magnitude > 0.05 then flatLook.Unit else Vector3.new(0, 0, -1)
+
+	remoteMountStates[p] = {
+		player = p,
+		uid = uid,
+		speciesId = speciesId,
+		mutation = mutation,
+		sizeRatio = sizeRatio,
+		model = m,
+		botRel = botRel,
+		isWinged = isWinged,
+		isVoxelRig = (m:GetAttribute("VoxelRig") == true),
+		flightPhase = 0,
+		anchor = anchor,
+		rootJoint = if rJoint and rJoint:IsA("Motor6D") then rJoint else nil,
+		rootRelPivot = rootRelPivot,
+		legacyAnchorRelPivot = legacyAnchorRelPivot,
+		lastLook = flatLook,
+		smoothPitch = 0,
+		smoothBank = 0,
+		rayAccum = 1,
+		cachedGroundY = nil,
+	}
+end
+
 local function cleanupPlayerTracking(p: Player)
 	clearPlayerTrailFX(p)
 	clearRemoteVehicle(p, false)
+	clearRemoteMount(p)
+	remoteVehicleGen[p] = nil
+	remoteMountGen[p] = nil
 	local conns = playerConns[p]
 	if conns then
 		for _, c in ipairs(conns) do
@@ -528,7 +716,8 @@ local function setupPlayerTracking(p: Player)
 		if p.Parent and p.Character == ch then
 			applyTrailToPlayer(p, ch)
 			if p ~= localPlayer then
-				syncRemoteVehicle(p)
+				task.spawn(syncRemoteVehicle, p)
+				task.spawn(syncRemoteMount, p)
 			end
 		end
 	end))
@@ -536,6 +725,7 @@ local function setupPlayerTracking(p: Player)
 		clearPlayerTrailFX(p)
 		if p ~= localPlayer then
 			clearRemoteVehicle(p, false)
+			clearRemoteMount(p)
 		end
 	end))
 	if p ~= localPlayer then
@@ -545,16 +735,22 @@ local function setupPlayerTracking(p: Player)
 			end
 		end))
 		table.insert(conns, p:GetAttributeChangedSignal("IsRidingVehicle"):Connect(function()
-			syncRemoteVehicle(p)
+			task.spawn(syncRemoteVehicle, p)
 		end))
 		table.insert(conns, p:GetAttributeChangedSignal("EquippedVehicle"):Connect(function()
-			syncRemoteVehicle(p)
+			task.spawn(syncRemoteVehicle, p)
 		end))
+		for _, attrName in ipairs({ "MountedAnimalUid", "MountedAnimalId", "MountedAnimalMutation", "MountedAnimalSize" }) do
+			table.insert(conns, p:GetAttributeChangedSignal(attrName):Connect(function()
+				task.spawn(syncRemoteMount, p)
+			end))
+		end
 	end
 	if p.Character then
 		task.spawn(applyTrailToPlayer, p, p.Character)
 		if p ~= localPlayer then
 			task.spawn(syncRemoteVehicle, p)
+			task.spawn(syncRemoteMount, p)
 		end
 	end
 end
@@ -885,8 +1081,11 @@ local function buildVehicleVisual(): Model
 	local isPrim = isPrimordialVehicleDef(def)
 	local m = AnimalVisualBuilder.BuildVehicleModel(def, 1.0, {
 		forViewport = false,
-		lowVFX = lowVFXEnabled,
+		lowVFX = lowVFXEnabled or disableVFXEnabled,
 	})
+	if disableVFXEnabled then
+		stripModelVFX(m)
+	end
 	m.Name = if isPrim then def.id else "ActiveRangerVehicle"
 	activeVehicleIsPrimordial = isPrim
 	vehicleBotRel = if isPrim then 0 else AnimalVisualBuilder.GetModelVerticalBounds(m)
@@ -956,10 +1155,14 @@ local function rebuildMountVisual()
 	mountIsWinged = isWingedVoxel or isLegacyBird
 	mountFlightPhase = 0
 
-	local mountScale = if isColossus
-		then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
+	local mountScale = if compactPetSizeEnabled
+		then (if isColossus then 0.62 else 0.80)
+		elseif isColossus then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
 		else math.clamp(sizeRatio * 0.88, 0.80, 1.85)
-	local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, mountScale, mutation :: any, not keepRig)
+	local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, mountScale, mutation :: any, false)
+	if disableVFXEnabled then
+		stripModelVFX(m)
+	end
 	m.Name = "MountedAnimal"
 	local anchor, anchorAboveFeet, botRel = AnimalVisualBuilder.AttachMountAnchor(m, mountIsWinged)
 	mountBotRel = botRel
@@ -1143,16 +1346,80 @@ local function rebuildTowedCrateVisuals()
 	end
 end
 
+local function refreshAllMountsAndVehiclesForSettings()
+	if tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
+		rebuildMountVisual()
+	end
+	if isRidingVehicle then
+		setRidingVehicle(true)
+	end
+	for _, rp in ipairs(Players:GetPlayers()) do
+		if rp ~= localPlayer then
+			if remoteMountStates[rp] then
+				clearRemoteMount(rp)
+				task.spawn(syncRemoteMount, rp)
+			end
+			if remoteVehicleStates[rp] then
+				clearRemoteVehicle(rp, false)
+				task.spawn(syncRemoteVehicle, rp)
+			end
+		end
+	end
+end
+
+local function applyClientVFXAndSizeSettings(nextLow: boolean, nextDisable: boolean, nextCompact: boolean)
+	local vfxChanged = (nextLow ~= lowVFXEnabled) or (nextDisable ~= disableVFXEnabled)
+	local sizeChanged = (nextCompact ~= compactPetSizeEnabled)
+	lowVFXEnabled = nextLow
+	disableVFXEnabled = nextDisable
+	compactPetSizeEnabled = nextCompact
+	if vfxChanged then
+		PrimordialVehicleController.SetLowVFX(lowVFXEnabled or disableVFXEnabled)
+		applyAllTrackedPlayerTrails()
+		scheduleHeldRebuild()
+	end
+	if vfxChanged or sizeChanged then
+		refreshAllMountsAndVehiclesForSettings()
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_compactPetSize"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_compactPetSize")
+	if type(ov) == "boolean" then
+		applyClientVFXAndSizeSettings(lowVFXEnabled, disableVFXEnabled, ov)
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_disableVFX"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_disableVFX")
+	if type(ov) == "boolean" then
+		applyClientVFXAndSizeSettings(lowVFXEnabled or ov, ov, compactPetSizeEnabled)
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("Setting_compactPetSize"):Connect(function()
+	if localPlayer:GetAttribute("LocalOverride_compactPetSize") == nil then
+		local v = localPlayer:GetAttribute("Setting_compactPetSize") == true
+		applyClientVFXAndSizeSettings(lowVFXEnabled, disableVFXEnabled, v)
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("Setting_disableVFX"):Connect(function()
+	if localPlayer:GetAttribute("LocalOverride_disableVFX") == nil then
+		local v = localPlayer:GetAttribute("Setting_disableVFX") == true
+		applyClientVFXAndSizeSettings(lowVFXEnabled or v, v, compactPetSizeEnabled)
+	end
+end)
+
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) ~= "table" then return end
 	if type(profile.settings) == "table" then
-		local nextLow = (profile.settings.lowVFX == true) or (profile.settings.graphicsQuality == "Low")
-		if nextLow ~= lowVFXEnabled then
-			lowVFXEnabled = nextLow
-			PrimordialVehicleController.SetLowVFX(lowVFXEnabled)
-			applyAllTrackedPlayerTrails()
-			scheduleHeldRebuild()
-		end
+		local ovDisable = localPlayer:GetAttribute("LocalOverride_disableVFX")
+		local ovCompact = localPlayer:GetAttribute("LocalOverride_compactPetSize")
+		local nextDisable = if type(ovDisable) == "boolean" then ovDisable else ((profile.settings :: any).disableVFX == true)
+		local nextCompact = if type(ovCompact) == "boolean" then ovCompact else ((profile.settings :: any).compactPetSize == true)
+		local nextLow = (profile.settings.lowVFX == true) or (profile.settings.graphicsQuality == "Low") or nextDisable
+		applyClientVFXAndSizeSettings(nextLow, nextDisable, nextCompact)
 	end
 	if profile.equippedLasso and profile.equippedLasso ~= equippedLassoId then
 		equippedLassoId = profile.equippedLasso
@@ -1371,6 +1638,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 				remoteCount += 1
 			end
 		end
+		for _, rm in pairs(remoteMountStates) do
+			if rm.model.Parent then
+				remoteCount += 1
+			end
+		end
 		if
 			char ~= lastFilterChar
 			or activeVehicleModel ~= lastFilterVeh
@@ -1390,6 +1662,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 			for _, cm in ipairs(towedCrateVisuals) do table.insert(rayIgnoreList, cm) end
 			for _, rv in pairs(remoteVehicleStates) do
 				if rv.model.Parent then table.insert(rayIgnoreList, rv.model) end
+			end
+			for _, rm in pairs(remoteMountStates) do
+				if rm.model.Parent then table.insert(rayIgnoreList, rm.model) end
 			end
 			groundRayParams.FilterDescendantsInstances = rayIgnoreList
 		end
@@ -1433,12 +1708,23 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local horizSpeed = Vector3.new(vel.X, 0, vel.Z).Magnitude
 		local isVoxelRig = (activeMountModel:GetAttribute("VoxelRig") == true)
 		if isVoxelRig then
-			if mountIsWinged then
+			local mountSp = activeMountModel:GetAttribute("SpeciesId")
+			local onTread = (localPlayer:GetAttribute("OnTreadmill") == true)
+			if mountSp == "AncientCelestialGuardian" and onTread then
+				VoxelPets.StepRig(activeMountModel, "Treadmill" :: any, now, 0)
+			elseif mountIsWinged then
 				mountFlightPhase += dt * (if horizSpeed > 2 then 1.40 else 0.92)
 				VoxelPets.StepRig(activeMountModel, "Fly", mountFlightPhase, 0)
 			else
 				VoxelPets.StepRig(activeMountModel, if horizSpeed > 2 then "Ride" else "Idle", now, 0)
 			end
+		elseif activeMountModel:GetAttribute("LegacyRig") == true then
+			AnimalVisualBuilder.StepLegacyRig(
+				activeMountModel,
+				if mountIsWinged then "Fly" elseif horizSpeed > 2 then "Ride" else "Idle",
+				now,
+				0
+			)
 		end
 
 		local groundY, flatLook = resolveGroundAndLook()
@@ -1547,6 +1833,129 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
+	-- Centralized multiplayer mounted pet visuals & animations for remote players
+	local nowRemote = os.clock()
+	for rp, rm in pairs(remoteMountStates) do
+		local rChar = rp.Character
+		local rRoot = if rChar then rChar:FindFirstChild("HumanoidRootPart") else nil
+		if not rp.Parent or not rChar or not rRoot or not rRoot:IsA("BasePart") or not rm.model.Parent then
+			clearRemoteMount(rp)
+			continue
+		end
+		local rHum = rChar:FindFirstChildOfClass("Humanoid")
+		local rVel = rRoot.AssemblyLinearVelocity
+		local rHorizSpeed = Vector3.new(rVel.X, 0, rVel.Z).Magnitude
+		if rm.isVoxelRig then
+			local onTread = (rp:GetAttribute("OnTreadmill") == true)
+			if rm.speciesId == "AncientCelestialGuardian" and onTread then
+				VoxelPets.StepRig(rm.model, "Treadmill" :: any, nowRemote, 0)
+			elseif rm.isWinged then
+				rm.flightPhase += dt * (if rHorizSpeed > 2 then 1.40 else 0.92)
+				VoxelPets.StepRig(rm.model, "Fly", rm.flightPhase, 0)
+			else
+				VoxelPets.StepRig(rm.model, if rHorizSpeed > 2 then "Ride" else "Idle", nowRemote, 0)
+			end
+		elseif rm.model:GetAttribute("LegacyRig") == true then
+			AnimalVisualBuilder.StepLegacyRig(
+				rm.model,
+				if rm.isWinged then "Fly" elseif rHorizSpeed > 2 then "Ride" else "Idle",
+				nowRemote,
+				0
+			)
+		end
+
+		local rLook = Vector3.new(rRoot.CFrame.LookVector.X, 0, rRoot.CFrame.LookVector.Z)
+		rLook = if rLook.Magnitude > 0.05 then rLook.Unit else rm.lastLook
+		local signedCrossY = rm.lastLook:Cross(rLook).Y
+		rm.lastLook = rLook
+
+		local targetPitch = if rm.isVoxelRig
+			then (if rm.isWinged and rHorizSpeed > 2 then math.clamp(-rHorizSpeed * 0.0022, -0.18, -0.05) else 0)
+			elseif rm.isWinged then (-0.24 + (if rHorizSpeed > 2 then -0.08 else math.sin(nowRemote * 3) * 0.04))
+			elseif rHorizSpeed > 2 then math.sin(nowRemote * 11) * 0.1
+			else 0
+		local targetBank = if rm.isWinged
+			then math.clamp(-signedCrossY / math.max(dt, 0.016) * 0.06, -0.26, 0.26)
+			else 0
+		local rAlpha = math.min(1, dt * 8)
+		rm.smoothPitch += (targetPitch - rm.smoothPitch) * rAlpha
+		rm.smoothBank += (targetBank - rm.smoothBank) * rAlpha
+
+		local rMountRot = CFrame.lookAt(Vector3.zero, rLook) * CFrame.Angles(rm.smoothPitch, 0, rm.smoothBank)
+		local anchorOffWorld: Vector3
+		if rm.isVoxelRig and rm.rootJoint and rm.anchor then
+			local anchorRelPivot = rm.rootRelPivot * (rm.rootJoint.C0 * rm.rootJoint.Transform * rm.rootJoint.C1:Inverse()) * rm.anchor.CFrame
+			anchorOffWorld = (rMountRot * anchorRelPivot).Position
+		elseif rm.anchor then
+			anchorOffWorld = (rMountRot * rm.legacyAnchorRelPivot).Position
+		else
+			local hoverBob = if rm.isWinged then math.sin(nowRemote * 3.5) * 0.22 else 0
+			anchorOffWorld = Vector3.new(0, -rm.botRel - hoverBob, 0)
+		end
+
+		local seatDropY = 1.05
+		local targetSeatPos = Vector3.new(rRoot.Position.X, rRoot.Position.Y - seatDropY, rRoot.Position.Z)
+		local pivotPos = targetSeatPos - anchorOffWorld
+		if not rm.isWinged then
+			local r6Leg = if rHum and rHum.RigType == Enum.HumanoidRigType.R6 then 2.0 else 0
+			local rHip = if rHum and rHum.HipHeight > 0.2 then rHum.HipHeight else 2.2
+			local rGroundY = rRoot.Position.Y - (rHip + rRoot.Size.Y * 0.5 + r6Leg)
+			if (rRoot.Position - activeCamPos).Magnitude <= 120 then
+				rm.rayAccum += dt
+				if rm.rayAccum >= 0.08 or rm.cachedGroundY == nil then
+					rm.rayAccum = 0
+					remoteRayList[1] = rChar
+					remoteRayList[2] = rm.model
+					remoteRayParams.FilterDescendantsInstances = remoteRayList
+					local rRes = Workspace:Raycast(rRoot.Position + Vector3.new(0, 2.0, 0), Vector3.new(0, -16, 0), remoteRayParams)
+					if rRes and rRes.Instance.CanCollide then
+						rm.cachedGroundY = rRes.Position.Y
+					else
+						rm.cachedGroundY = nil
+					end
+				end
+				if rm.cachedGroundY ~= nil then
+					rGroundY = math.max(rm.cachedGroundY, rGroundY)
+				end
+			end
+			pivotPos = Vector3.new(pivotPos.X, math.max(pivotPos.Y, rGroundY - rm.botRel - 0.15), pivotPos.Z)
+		end
+		rm.model:PivotTo(CFrame.new(pivotPos) * rMountRot)
+	end
+
+	-- Self-healing 2 Hz reconciliation for remote vehicles & mounted pets (handles StreamingEnabled stream-in & join races)
+	remoteSyncReconcileAccum += dt
+	if remoteSyncReconcileAccum >= 0.5 then
+		remoteSyncReconcileAccum = 0
+		for _, rp in ipairs(Players:GetPlayers()) do
+			if rp ~= localPlayer then
+				local rChar = rp.Character
+				local rRoot = if rChar then rChar:FindFirstChild("HumanoidRootPart") else nil
+				if rChar and rChar.Parent and rRoot and rRoot:IsA("BasePart") then
+					if rp:GetAttribute("IsRidingVehicle") == true then
+						local vehId = tostring(rp:GetAttribute("EquippedVehicle") or "StarterATV")
+						local rv = remoteVehicleStates[rp]
+						if not rv or not rv.model.Parent or rv.vehicleId ~= vehId then
+							task.spawn(syncRemoteVehicle, rp)
+						end
+					elseif remoteVehicleStates[rp] then
+						clearRemoteVehicle(rp, false)
+					end
+
+					local mUid = tostring(rp:GetAttribute("MountedAnimalUid") or "")
+					if mUid ~= "" then
+						local rm = remoteMountStates[rp]
+						if not rm or not rm.model.Parent or rm.uid ~= mUid then
+							task.spawn(syncRemoteMount, rp)
+						end
+					elseif remoteMountStates[rp] then
+						clearRemoteMount(rp)
+					end
+				end
+			end
+		end
+	end
+
 	-- Position grabbed crates OVERHEAD via zero-cost Motor6D.Transform (no 60 FPS Model:PivotTo BVH thrashing!)
 	local isTread = localPlayer:GetAttribute("OnTreadmill") == true
 	if #towedCrateMotors > 0 then
@@ -1577,7 +1986,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local dist = (stRoot.Position - camPos).Magnitude
 			local trailMoving = false
 			local isRunning = false
-			if dist <= 160 then
+			if (not disableVFXEnabled) and dist <= 160 then
 				local v = stRoot.AssemblyLinearVelocity
 				local horizSpeed = math.sqrt(v.X * v.X + v.Z * v.Z)
 				local onTread = p:GetAttribute("OnTreadmill") == true
