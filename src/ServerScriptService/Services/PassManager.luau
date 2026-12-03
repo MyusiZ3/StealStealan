@@ -460,17 +460,94 @@ function PassManager.OwnerRestoreAllPasses(target: Player): (boolean, number)
 	return true, count
 end
 
-function PassManager.GetFriendBoost(player: Player): number
-	local count = 0
-	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player then
-			local ok, isFriend = pcall(player.IsFriendsWith, player, other.UserId)
-			if ok and isFriend then
-				count += 1
+local friendBoostCache: { [number]: number } = {}
+local friendCountCache: { [number]: number } = {}
+local friendPairCache: { [string]: boolean } = {}
+local friendRefreshRunning = false
+local friendRefreshQueued = false
+
+local function friendPairKey(uidA: number, uidB: number): string
+	if uidA < uidB then
+		return tostring(uidA) .. ":" .. tostring(uidB)
+	end
+	return tostring(uidB) .. ":" .. tostring(uidA)
+end
+
+local function checkPlayersAreFriends(pA: Player, pB: Player): boolean
+	if pA == pB or pA.UserId <= 0 or pB.UserId <= 0 then
+		return false
+	end
+	local key = friendPairKey(pA.UserId, pB.UserId)
+	local okA, resA = pcall(pA.IsFriendsWith, pA, pB.UserId)
+	if okA then
+		friendPairCache[key] = (resA == true)
+		return resA == true
+	end
+	local okB, resB = pcall(pB.IsFriendsWith, pB, pA.UserId)
+	if okB then
+		friendPairCache[key] = (resB == true)
+		return resB == true
+	end
+	return friendPairCache[key] == true
+end
+
+function PassManager.RefreshAllFriendBoosts()
+	if friendRefreshRunning then
+		friendRefreshQueued = true
+		return
+	end
+	friendRefreshRunning = true
+	repeat
+		friendRefreshQueued = false
+		local online = Players:GetPlayers()
+		local counts: { [number]: number } = {}
+		for _, p in ipairs(online) do
+			counts[p.UserId] = 0
+		end
+		for i = 1, #online do
+			local pA = online[i]
+			for j = i + 1, #online do
+				local pB = online[j]
+				if pA.Parent and pB.Parent and checkPlayersAreFriends(pA, pB) then
+					counts[pA.UserId] = (counts[pA.UserId] or 0) + 1
+					counts[pB.UserId] = (counts[pB.UserId] or 0) + 1
+				end
 			end
 		end
+		for _, p in ipairs(online) do
+			if p.Parent then
+				local cnt = counts[p.UserId] or 0
+				local boost = math.min(GameConfig.ECONOMY.MAX_FRIEND_BOOST, cnt * GameConfig.ECONOMY.FRIEND_BOOST_PER_FRIEND)
+				local prevBoost = friendBoostCache[p.UserId]
+				local prevCount = friendCountCache[p.UserId]
+				friendCountCache[p.UserId] = cnt
+				friendBoostCache[p.UserId] = boost
+				if p:GetAttribute("FriendCount") ~= cnt then
+					p:SetAttribute("FriendCount", cnt)
+				end
+				if p:GetAttribute("FriendBoost") ~= boost then
+					p:SetAttribute("FriendBoost", boost)
+				end
+				if prevBoost ~= boost or prevCount ~= cnt then
+					if rewardCallbacks.refreshPlotVisuals then
+						pcall(rewardCallbacks.refreshPlotVisuals, p)
+					end
+					if DataService.GetProfile(p) then
+						DataService.SyncProfile(p, true)
+					end
+				end
+			end
+		end
+	until not friendRefreshQueued
+	friendRefreshRunning = false
+end
+
+function PassManager.GetFriendBoost(player: Player): number
+	local cached = friendBoostCache[player.UserId]
+	if cached ~= nil then
+		return cached
 	end
-	return math.min(GameConfig.ECONOMY.MAX_FRIEND_BOOST, count * GameConfig.ECONOMY.FRIEND_BOOST_PER_FRIEND)
+	return tonumber(player:GetAttribute("FriendBoost")) or 0
 end
 
 function PassManager.GetServerLuckMultiplier(): number
@@ -500,7 +577,9 @@ local function grantShopCrateProduct(
 	local totalMutLuck = (mutationMult or 1.0) * PassManager.GetPersonalMutationLuckMultiplier(player) * PassManager.GetServerLuckMultiplier()
 	for _ = 1, math.max(1, count) do
 		local rarity = rollWeightedRarity(dropTable)
-		local spec = AnimalConfig.RollSpeciesForRarity(rarity, biomeId)
+		-- Roll uniformly across all biomes for this rarity so Shop crates (e.g. PrimordialCage1x)
+		-- don't lock to single-species VolcanicJungle slots!
+		local spec = AnimalConfig.RollSpeciesForRarity(rarity, nil)
 		local sc = GameConfig.ComputeCrateScale(rarity, 1.35)
 		local customMut: Types.AnimalMutation? = nil
 		if guaranteedMutation then
@@ -626,11 +705,15 @@ local function grantProductByKey(player: Player, profile: Types.PlayerProfileSch
 		Remotes.Get("GlobalEventBanner"):FireAllClients("☄️ " .. player.DisplayName .. " summoned a COSMIC CRATE RAIN across all Biomes!", Color3.fromRGB(168, 96, 255), 9)
 		return true
 	elseif prodKey == "SkipRebirth" then
-		profile.rebirths += 1
+		DataService.ApplyRebirthReset(player, profile)
 		if rewardCallbacks.refreshLeaderboards then
 			task.spawn(rewardCallbacks.refreshLeaderboards)
 		end
-		Remotes.Get("NotifyClient"):FireClient(player, string.format("SKIPPED REBIRTH #%d (Kept All Cash, Treadmill & Stats!)", profile.rebirths), Color3.fromRGB(255, 118, 224))
+		Remotes.Get("NotifyClient"):FireClient(
+			player,
+			string.format("SKIPPED REBIRTH #%d! Coins & Treadmill reset — Permanent +%d%% Cash Bonus!", profile.rebirths, profile.rebirths * 75),
+			Color3.fromRGB(255, 118, 224)
+		)
 		return true
 	elseif prodKey == "StarterPack" then
 		local alreadyOwned = profile.ownedLassos.TaserTether and profile.ownedVehicles.MudBuggy and profile.ownedTrails.SparkTrail
@@ -994,22 +1077,53 @@ end
 
 function PassManager.Init()
 	Players.PlayerAdded:Connect(function(player)
+		player:SetAttribute("FriendCount", 0)
+		player:SetAttribute("FriendBoost", 0)
 		task.spawn(syncPassAttributes, player)
+		task.spawn(PassManager.RefreshAllFriendBoosts)
 	end)
 	for _, player in ipairs(Players:GetPlayers()) do
+		player:SetAttribute("FriendCount", friendCountCache[player.UserId] or 0)
+		player:SetAttribute("FriendBoost", friendBoostCache[player.UserId] or 0)
 		task.spawn(syncPassAttributes, player)
 	end
+	task.spawn(PassManager.RefreshAllFriendBoosts)
+	task.spawn(function()
+		while true do
+			task.wait(25)
+			if #Players:GetPlayers() >= 2 then
+				PassManager.RefreshAllFriendBoosts()
+			end
+		end
+	end)
+
+	local lastRewardRemoteAt: { [number]: number } = {}
+	local function checkRewardRateLimit(player: Player, cooldown: number): boolean
+		local nowClk = os.clock()
+		if nowClk - (lastRewardRemoteAt[player.UserId] or 0) < cooldown then
+			return false
+		end
+		lastRewardRemoteAt[player.UserId] = nowClk
+		return true
+	end
+	Players.PlayerRemoving:Connect(function(p)
+		lastRewardRemoteAt[p.UserId] = nil
+	end)
 
 	Remotes.Get("ClaimDailyReward").OnServerEvent:Connect(function(player)
+		if not checkRewardRateLimit(player, 0.35) then return end
 		PassManager.ClaimDailyReward(player)
 	end)
 	Remotes.Get("ClaimAfkGift").OnServerEvent:Connect(function(player, tierIdx)
+		if not checkRewardRateLimit(player, 0.25) then return end
 		PassManager.ClaimAfkGift(player, tonumber(tierIdx) or 0)
 	end)
 	Remotes.Get("ClaimAllAfkGifts").OnServerEvent:Connect(function(player)
+		if not checkRewardRateLimit(player, 0.40) then return end
 		PassManager.ClaimAllAfkGifts(player)
 	end)
 	Remotes.Get("ResetAfkCycle").OnServerEvent:Connect(function(player)
+		if not checkRewardRateLimit(player, 0.45) then return end
 		PassManager.ResetAfkCycle(player)
 	end)
 
@@ -1045,7 +1159,8 @@ function PassManager.Init()
 			return
 		end
 		local cost = MonetizationConfig.ComputeCashPotionCost(def.cashCostBase, profile.rebirths)
-		if profile.coins < cost then
+		local curCoins = tonumber(profile.coins) or 0
+		if curCoins ~= curCoins or curCoins < cost then
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
 				string.format("Need $%s Cash for %s!", FormatUtil.Number(cost), def.name),
@@ -1053,7 +1168,7 @@ function PassManager.Init()
 			)
 			return
 		end
-		profile.coins -= cost
+		profile.coins = math.max(0, curCoins - cost)
 		grantPersonalBoost(player, profile, def.boostKey, def.durationSeconds or 900)
 		DataService.SyncProfile(player, true)
 		Remotes.Get("NotifyClient"):FireClient(
@@ -1399,6 +1514,15 @@ function PassManager.Init()
 		lastPromptAt[player.UserId] = nil
 		lastCashBoostAt[player.UserId] = nil
 		lastOfflineClaimAt[player.UserId] = nil
+		friendBoostCache[player.UserId] = nil
+		friendCountCache[player.UserId] = nil
+		local uidStr = tostring(player.UserId)
+		for k in pairs(friendPairCache) do
+			if string.find(k, uidStr, 1, true) then
+				friendPairCache[k] = nil
+			end
+		end
+		task.defer(PassManager.RefreshAllFriendBoosts)
 	end)
 end
 

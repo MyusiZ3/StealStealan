@@ -66,6 +66,7 @@ type TowedCrateRecord = {
 	customSizeRatio: number,
 	customMutation: Types.AnimalMutation?,
 	hookedAt: number,
+	peakAllowedSpeed: number?,
 	originPos: Vector3,
 	originSpawnPos: Vector3,
 	isOnboarding: boolean,
@@ -87,7 +88,16 @@ local claimedWorldTokens: { [string]: boolean } = {}
 local deliveringUsers: { [number]: boolean } = {}
 local lastFullNotifyAt: { [number]: number } = {}
 local lastDropCrateAt: { [number]: number } = {}
+local flyViolationAccum: { [number]: number } = {}
+local lastFlyCheckAt: { [number]: number } = {}
 local wavePhase: "OPEN" | "RESETTING" = "OPEN"
+
+local function computePlayerCurrentSpeedAllowance(player: Player): number
+	local actualWs = tonumber(player:GetAttribute("ActualWalkSpeed")) or GameConfig.SPEED.BASE_WALK_SPEED
+	local boostUntil = tonumber(player:GetAttribute("VehicleBoostUntil")) or 0
+	local boostPad = if Workspace:GetServerTimeNow() < boostUntil + 1.0 then 36 else 0
+	return math.clamp(actualWs + boostPad, GameConfig.SPEED.BASE_WALK_SPEED, GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED + 45)
+end
 
 local function isWithinAntiTeleportEnvelope(player: Player, currentPos: Vector3, rec: TowedCrateRecord, now: number): boolean
 	if AdminService.HasInstantPull(player) or player:GetAttribute("AdminSuperSpeed") == true then
@@ -96,10 +106,13 @@ local function isWithinAntiTeleportEnvelope(player: Player, currentPos: Vector3,
 	if currentPos.X ~= currentPos.X or currentPos.Y ~= currentPos.Y or currentPos.Z ~= currentPos.Z then
 		return false
 	end
-	local maxAllowedSpeed = (GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED + 50) * GameConfig.SPEED.ANTI_TELEPORT_TOLERANCE
+	local globalCeiling = (GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED + 45) * GameConfig.SPEED.ANTI_TELEPORT_TOLERANCE
+	local curAllow = computePlayerCurrentSpeedAllowance(player)
+	local peakWs = math.max(rec.peakAllowedSpeed or curAllow, curAllow)
+	local playerCeiling = math.min(globalCeiling, (peakWs + 26) * GameConfig.SPEED.ANTI_TELEPORT_TOLERANCE)
 	local dt = math.max(0.5, now - rec.hookedAt)
 	local dist = (currentPos - rec.originPos).Magnitude
-	return (dist / dt) <= maxAllowedSpeed
+	return (dist / dt) <= playerCeiling
 end
 local waveEndsAt = os.time() + 300
 local waveTotalSec = 300
@@ -171,9 +184,8 @@ local function announceWaveResetBatch(headerText: string, crates: { WorldCrate }
 	end
 	if #eligible == 0 then return end
 	local function scoreCrate(c: WorldCrate): number
-		local pts = (GameConfig.RARITY_WAVE_POINTS :: any)[c.rarity] or 1
-		local mutBonus = if c.customMutation and c.customMutation ~= "None" then 4.5 else 0
-		return pts + mutBonus
+		-- Score purely by public rarity (never factor hidden mutation into ordering!)
+		return (GameConfig.RARITY_WAVE_POINTS :: any)[c.rarity] or 1
 	end
 
 	-- Pick the best crate from each biome first for zone variety (up to 5 lines), then fill remaining slots
@@ -206,11 +218,6 @@ local function announceWaveResetBatch(headerText: string, crates: { WorldCrate }
 	end
 
 	table.sort(chosen, function(a, b)
-		local aMut = if a.customMutation and a.customMutation ~= "None" then 1 else 0
-		local bMut = if b.customMutation and b.customMutation ~= "None" then 1 else 0
-		if aMut ~= bMut then
-			return aMut < bMut
-		end
 		return scoreCrate(a) > scoreCrate(b)
 	end)
 
@@ -238,7 +245,7 @@ local function syncPlayerTowAttributes(player: Player)
 		local baseKg = if spec then spec.baseWeightKg else 12
 		local petKg = math.floor(baseKg * math.pow(math.max(0.45, rec.customSizeRatio), 2.2) * 10 + 0.5) / 10
 		totalWeightKg += petKg
-		totalWeightPenalty += GameConfig.ComputeCrateTowWeightPenalty(rec.sizeScale, petKg)
+		totalWeightPenalty += GameConfig.ComputeCrateTowWeightPenalty(rec.sizeScale, petKg, rec.rarity)
 		table.insert(visualList, {
 			b = rec.biomeId,
 			r = rec.rarity,
@@ -333,7 +340,8 @@ local function spawnCrateAt(
 		then math.clamp(forcedSizeRatio, 0.4, 12.0)
 		elseif isOnboarding then 1.0
 		else AnimalConfig.RollSizeRatio(AdminService.GetGiantSizeMultiplier(), AdminService.GetSizeBracketOverrides())
-	local sizeScale = GameConfig.ComputeCrateScale(rarity, preSizeRatio)
+	-- Wild crate visual size & variant are randomized/rarity-only so ESP cannot peek hidden pet species or Giant/Colossal size before unboxing!
+	local sizeScale = GameConfig.ComputeCrateScale(rarity)
 	local mutLuck = PassManager.GetServerLuckMultiplier() * AdminService.GetMutationLuckMultiplier()
 	local preMutation: Types.AnimalMutation = if forcedMutation
 		then forcedMutation
@@ -343,7 +351,7 @@ local function spawnCrateAt(
 	local resistance = if isOnboarding then 180 else biome.crateBaseResistance * resMult
 
 	local id = HttpService:GenerateGUID(false)
-	local variantIdx = (spec.indexNumber % 3) + 1
+	local variantIdx = math.random(1, 3)
 	local crateTitle = AnimalVisualBuilder.GetCrateVariantInfo(biomeId, rarity, variantIdx)
 	local model = AnimalVisualBuilder.BuildBuriedCrate(rarity, biomeId, sizeScale, variantIdx)
 	model.Name = "Crate_" .. id
@@ -356,7 +364,53 @@ local function spawnCrateAt(
 	model:SetAttribute("Resistance", resistance)
 	-- Mutation hidden on wild biome crates until unboxed at player pen!
 	model:SetAttribute("Mutation", "None")
+	if spec.id == "AncientCelestialGuardian" then
+		model:SetAttribute("WildVFXTag", "CelestialGuardian")
+	end
 	model:PivotTo(CFrame.new(spawnPos))
+
+	if spec.id == "AncientCelestialGuardian" then
+		local portal = Instance.new("Part")
+		portal.Name = "CelestialSpawnPortal"
+		portal.Shape = Enum.PartType.Cylinder
+		portal.Size = Vector3.new(0.14, 9.5 * sizeScale, 9.5 * sizeScale)
+		portal.CFrame = CFrame.new(spawnPos + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		portal.Color = Color3.fromRGB(145, 42, 255)
+		portal.Material = Enum.Material.Neon
+		portal.Transparency = 0.28
+		portal.Anchored = true
+		portal.CanCollide = false
+		portal.CanQuery = false
+		portal.CanTouch = false
+		portal.CastShadow = false
+		portal.Parent = model
+
+		local portalLight = Instance.new("PointLight")
+		portalLight.Color = Color3.fromRGB(224, 72, 255)
+		portalLight.Brightness = 2.6
+		portalLight.Range = 22
+		portalLight.Parent = portal
+
+		local portalPe = Instance.new("ParticleEmitter")
+		portalPe.Name = "CosmicSpawnParticles"
+		portalPe.Texture = "rbxassetid://14032952906"
+		portalPe.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 68, 240)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(165, 42, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 204, 72)),
+		})
+		portalPe.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.45),
+			NumberSequenceKeypoint.new(0.5, 0.8),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		portalPe.Lifetime = NumberRange.new(0.8, 1.4)
+		portalPe.Speed = NumberRange.new(2.5, 5.5)
+		portalPe.SpreadAngle = Vector2.new(30, 30)
+		portalPe.Rate = 24
+		portalPe.LightEmission = 1
+		portalPe.Parent = portal
+	end
 
 	-- Clean 1-Line Floating Rarity Label (Common, Epic, Mythic, etc.; mutation is revealed on hatch)
 	local root = model.PrimaryPart :: BasePart
@@ -578,6 +632,7 @@ function LassoRescueSystem.GrabExtractedCrate(player: Player, crateId: string)
 		customSizeRatio = crate.customSizeRatio or 1.0,
 		customMutation = crate.customMutation,
 		hookedAt = os.clock(),
+		peakAllowedSpeed = computePlayerCurrentSpeedAllowance(player),
 		originPos = cRoot.Position,
 		originSpawnPos = crate.spawnPos,
 		isOnboarding = isOnboard,
@@ -696,8 +751,9 @@ function LassoRescueSystem.DropPlayerCrates(player: Player, dropOrigin: Vector3)
 			droppedCrates[dropId] = nil
 			model:Destroy()
 
-			-- Refresh hookedAt timestamp for anti-teleport check on pickup
+			-- Refresh hookedAt timestamp & per-player speed allowance for anti-teleport check on pickup
 			rec.hookedAt = os.clock()
+			rec.peakAllowedSpeed = computePlayerCurrentSpeedAllowance(picker)
 			rec.originPos = dropPos
 			table.insert(pList, rec)
 			playerTowedCrates[picker.UserId] = pList
@@ -1241,15 +1297,23 @@ function LassoRescueSystem.Init()
 					resetSpawningDone = false
 					broadcastWaveState()
 
-					-- Safely bring players back inside Safe Zone (banking carried crates!) & clear old field crates
+					-- Safely bring players back inside Safe Zone; only auto-bank crates if already near the Safe Zone gate (prevents last-second deep-biome free-bank exploit!)
 					for _, p in ipairs(Players:GetPlayers()) do
 						LassoRescueSystem.CancelPull(p)
-						if playerTowedCrates[p.UserId] and #playerTowedCrates[p.UserId] > 0 then
-							LassoRescueSystem.TryDeliverToPen(p, true)
-						end
-						PoacherAISystem.ClearBiomeAggro(p, nil)
 						local char = p.Character
 						local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+						local pList = playerTowedCrates[p.UserId]
+						if pList and #pList > 0 then
+							local nearSafeGate = hrp ~= nil and hrp:IsA("BasePart") and hrp.Position.Z <= GameConfig.WORLD.SAFE_ZONE_Z_MAX + 45
+							if nearSafeGate then
+								LassoRescueSystem.TryDeliverToPen(p, true)
+							else
+								playerTowedCrates[p.UserId] = {}
+								syncPlayerTowAttributes(p)
+								Remotes.Get("NotifyClient"):FireClient(p, "Wave reset! Unbanked crate(s) deep in the biomes were lost.", Color3.fromRGB(255, 132, 92))
+							end
+						end
+						PoacherAISystem.ClearBiomeAggro(p, nil)
 						if hrp and hrp:IsA("BasePart") and hrp.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX - 2 then
 							safeTeleportToSafeZone(p, Vector3.new(math.random(-8, 8), 4.5, 134), "Gate closed for biome reset! Returning to Safe Zone...")
 						end
@@ -1539,15 +1603,63 @@ function LassoRescueSystem.Init()
 			end
 		end
 
-		-- Auto-store carried crates when player crosses into Safe Zone!
+		-- Auto-store carried crates on Safe Zone entry + track per-player speed allowance + anti-flyhack altitude guard
+		local gw = Workspace:FindFirstChild("GameWorld")
+		local biomesFolder = if gw then gw:FindFirstChild("Biomes") else nil
 		for uid, list in pairs(playerTowedCrates) do
 			if #list > 0 then
 				local p = Players:GetPlayerByUserId(uid)
 				local char = if p then p.Character else nil
 				local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-				if p and root and root:IsA("BasePart") and root.Position.Z <= GameConfig.WORLD.SAFE_ZONE_Z_MAX - 2 then
-					LassoRescueSystem.TryDeliverToPen(p)
+				if p and root and root:IsA("BasePart") then
+					local curAllow = computePlayerCurrentSpeedAllowance(p)
+					for _, rec in ipairs(list) do
+						if curAllow > (rec.peakAllowedSpeed or 0) then
+							rec.peakAllowedSpeed = curAllow
+						end
+					end
+					if root.Position.Z <= GameConfig.WORLD.SAFE_ZONE_Z_MAX - 2 then
+						flyViolationAccum[uid] = nil
+						LassoRescueSystem.TryDeliverToPen(p)
+					elseif
+						root.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 4
+						and not AdminService.HasGodMode(p)
+						and not AdminService.HasInstantPull(p)
+						and p:GetAttribute("AdminSuperSpeed") ~= true
+						and (nowClk - (lastFlyCheckAt[uid] or 0)) >= 0.25
+					then
+						local checkDt = math.min(0.6, nowClk - (lastFlyCheckAt[uid] or nowClk))
+						lastFlyCheckAt[uid] = nowClk
+						local rayTargets: { Instance } = { Workspace.Terrain }
+						if biomesFolder then
+							table.insert(rayTargets, biomesFolder)
+						end
+						biomeGroundRayParams.FilterDescendantsInstances = rayTargets
+						local hit = Workspace:Raycast(root.Position, Vector3.new(0, -140, 0), biomeGroundRayParams)
+						local isFlying = if hit then ((root.Position.Y - hit.Position.Y) > 26) else (root.Position.Y > 48)
+						if isFlying then
+							local nextAccum = (flyViolationAccum[uid] or 0) + math.max(0.25, checkDt)
+							flyViolationAccum[uid] = nextAccum
+							if nextAccum >= 1.5 then
+								flyViolationAccum[uid] = nil
+								local confiscated = list
+								playerTowedCrates[uid] = {}
+								syncPlayerTowAttributes(p)
+								PoacherAISystem.ClearBiomeAggro(p, nil)
+								if wavePhase == "OPEN" then
+									for _, r in ipairs(confiscated) do
+										spawnCrateAt(r.biomeId, r.originSpawnPos, r.isOnboarding, r.rarity, false, r.speciesId, r.customMutation, r.customSizeRatio)
+									end
+								end
+								Remotes.Get("NotifyClient"):FireClient(p, "Carried crate confiscated (altitude/flight anomaly detected)!", Color3.fromRGB(255, 84, 84))
+							end
+						else
+							flyViolationAccum[uid] = 0
+						end
+					end
 				end
+			else
+				flyViolationAccum[uid] = nil
 			end
 		end
 	end)
@@ -1564,6 +1676,8 @@ function LassoRescueSystem.Init()
 		deliveringUsers[player.UserId] = nil
 		lastFullNotifyAt[player.UserId] = nil
 		lastDropCrateAt[player.UserId] = nil
+		flyViolationAccum[player.UserId] = nil
+		lastFlyCheckAt[player.UserId] = nil
 	end)
 end
 

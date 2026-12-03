@@ -158,8 +158,9 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 	if crateUid then
 		player:SetAttribute("HeldItemType", "Crate")
 		player:SetAttribute("HeldItemId", crateUid)
-		player:SetAttribute("HeldItemSpecies", chosenSpec.id)
-		player:SetAttribute("HeldItemMutation", rolledMut)
+		-- Never leak unhatched merge speciesId or rolledMutation before the crate is placed & unboxed!
+		player:SetAttribute("HeldItemSpecies", "")
+		player:SetAttribute("HeldItemMutation", "")
 		player:SetAttribute("HeldItemBiome", chosenSpec.biomeId)
 		player:SetAttribute("HeldItemRarity", chosenSpec.rarity)
 		player:SetAttribute("HeldItemScale", crateScale)
@@ -169,15 +170,13 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 			kind = "MergeBurst",
 			userId = player.UserId,
 			rarity = chosenSpec.rarity,
-			mutation = rolledMut,
 			scale = crateScale,
 		})
 
-		local mutText = if rolledMut ~= "None" then ("[" .. rolledMut .. "] ") else ""
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
-			string.format("⚡ MERGE CRATE IN HAND! %s%s (+%d%% Size / %.1fkg) — place in Pen to hatch!", mutText, chosenSpec.name, fMeta.sizeGainPct, fMeta.expectedKg),
-			GameConfig.MUTATIONS[rolledMut].color
+			string.format("⚡ MERGE CRATE IN HAND! [%s] (+%d%% Size) — place in Pen to hatch & reveal!", chosenSpec.rarity, fMeta.sizeGainPct),
+			GameConfig.RARITY_COLORS[chosenSpec.rarity] or Color3.fromRGB(255, 214, 72)
 		)
 	end
 end

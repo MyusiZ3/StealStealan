@@ -69,8 +69,9 @@ function EconomyService.Init()
 			Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. def.name .. "!", Color3.fromRGB(84, 245, 148))
 			return
 		end
-		if profile.coins < def.cost then
-			local short = def.cost - profile.coins
+		local curCoins = tonumber(profile.coins) or 0
+		if curCoins ~= curCoins or curCoins < def.cost then
+			local short = math.max(0, def.cost - (if curCoins == curCoins then curCoins else 0))
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
 				string.format("Not enough Cash! Need $%s more for %s ($%s)", FormatUtil.Number(short), def.name, FormatUtil.Number(def.cost)),
@@ -78,7 +79,7 @@ function EconomyService.Init()
 			)
 			return
 		end
-		profile.coins -= def.cost
+		profile.coins = math.max(0, curCoins - def.cost)
 		profile.ownedLassos[lassoId] = true
 		profile.equippedLasso = lassoId
 		AnalyticsTracker.LogEconomy(player, false, "Coins", def.cost, profile.coins, "Shop", "Lasso_" .. lassoId)
@@ -130,8 +131,9 @@ function EconomyService.Init()
 			Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. def.name .. "!", Color3.fromRGB(0, 224, 255))
 			return
 		end
-		if profile.coins < def.cost then
-			local short = def.cost - profile.coins
+		local curCoins = tonumber(profile.coins) or 0
+		if curCoins ~= curCoins or curCoins < def.cost then
+			local short = math.max(0, def.cost - (if curCoins == curCoins then curCoins else 0))
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
 				string.format("Not enough Cash! Need $%s more for %s ($%s)", FormatUtil.Number(short), def.name, FormatUtil.Number(def.cost)),
@@ -139,7 +141,7 @@ function EconomyService.Init()
 			)
 			return
 		end
-		profile.coins -= def.cost
+		profile.coins = math.max(0, curCoins - def.cost)
 		profile.ownedTrails[trailId] = true
 		profile.equippedTrail = trailId
 		AnalyticsTracker.LogEconomy(player, false, "Coins", def.cost, profile.coins, "Shop", "Trail_" .. trailId)
@@ -411,7 +413,13 @@ function EconomyService.Init()
 			return
 		end
 		local reqSpeed, reqCoins = EconomyService.GetRebirthRequirements(profile.rebirths)
-		if profile.speedStat < reqSpeed and profile.coins < reqCoins then
+		local curSpd = tonumber(profile.speedStat) or 0
+		local curCoins = tonumber(profile.coins) or 0
+		if curSpd ~= curSpd or curCoins ~= curCoins then
+			rebirthLocks[player.UserId] = nil
+			return
+		end
+		if curSpd < reqSpeed and curCoins < reqCoins then
 			rebirthLocks[player.UserId] = nil
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
@@ -436,22 +444,11 @@ function EconomyService.Init()
 			)
 			return
 		end
-		profile.rebirths += 1
-		-- Rebirth resets wallet coins, unclaimed Pen Collector cash, AND Treadmill level back to Lv.1 (preserves Speed, Pets, Crates, Tools, and Pen Capacity!)
-		profile.coins = 0
-		profile.unclaimedPenCoins = 0
-		profile.treadmillLevel = 1
-		player:SetAttribute("Coins", 0)
-		player:SetAttribute("Rebirths", profile.rebirths)
+		DataService.ApplyRebirthReset(player, profile)
 		PlotService.RefreshPlotBoardVisuals(player)
 		DataService.SyncProfile(player)
 		task.spawn(DataService.SaveProfile, player)
 		task.spawn(LeaderboardService.RefreshGlobalLeaderboards)
-		Remotes.Get("PlayWorldVFX"):FireAllClients({
-			kind = "RebirthAscend",
-			userId = player.UserId,
-			rebirths = profile.rebirths,
-		})
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
 			string.format("REBIRTH %d COMPLETE! Coins & Treadmill reset — Permanent +%d%% Cash Bonus!", profile.rebirths, profile.rebirths * 75),

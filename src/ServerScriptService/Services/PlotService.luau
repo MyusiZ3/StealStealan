@@ -182,7 +182,9 @@ function PlotService.IsPetInventoryFull(player: Player): boolean
 end
 
 function PlotService.GetPenUpgradeCost(profile: Types.PlayerProfileSchema): number
-	return math.floor(GameConfig.PEN.UPGRADE_BASE_COST * math.pow(GameConfig.PEN.UPGRADE_GROWTH, profile.penUpgradeLevel - 1))
+	local costs = GameConfig.PEN.CAPACITY_COSTS
+	local index = math.clamp(math.floor(profile.penUpgradeLevel), 1, #costs)
+	return costs[index]
 end
 
 local function getTrailCashBonus(trailId: string): number
@@ -1033,8 +1035,9 @@ function PlotService.UpgradeTreadmill(player: Player)
 		return
 	end
 	local cost = GameConfig.GetTreadmillUpgradeCost(curLv) or 400
-	if prof.coins < cost then
-		local short = cost - prof.coins
+	local curCoins = tonumber(prof.coins) or 0
+	if curCoins ~= curCoins or curCoins < cost then
+		local short = math.max(0, cost - (if curCoins == curCoins then curCoins else 0))
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
 			string.format("Not enough Cash! Need $%s more to Upgrade Treadmill ($%s)", FormatUtil.Number(short), FormatUtil.Number(cost)),
@@ -1042,7 +1045,7 @@ function PlotService.UpgradeTreadmill(player: Player)
 		)
 		return
 	end
-	prof.coins -= cost
+	prof.coins = math.max(0, curCoins - cost)
 	prof.treadmillLevel = curLv + 1
 	PlotService.RefreshPlotBoardVisuals(player)
 	DataService.SyncProfile(player, true)
@@ -1155,8 +1158,9 @@ function PlotService.UpgradePen(player: Player)
 		return
 	end
 	local cost = PlotService.GetPenUpgradeCost(profile)
-	if profile.coins < cost then
-		local short = cost - profile.coins
+	local curCoins = tonumber(profile.coins) or 0
+	if curCoins ~= curCoins or curCoins < cost then
+		local short = math.max(0, cost - (if curCoins == curCoins then curCoins else 0))
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
 			string.format("Not enough Cash! Need $%s more to Upgrade Pen ($%s)", FormatUtil.Number(short), FormatUtil.Number(cost)),
@@ -1164,7 +1168,7 @@ function PlotService.UpgradePen(player: Player)
 		)
 		return
 	end
-	profile.coins -= cost
+	profile.coins = math.max(0, curCoins - cost)
 	profile.penCapacity += 1
 	profile.penUpgradeLevel += 1
 	AnalyticsTracker.LogEconomy(player, false, "Coins", cost, profile.coins, "Upgrade", "PenCapacity_" .. tostring(profile.penCapacity))
@@ -1194,6 +1198,7 @@ function PlotService.Init()
 	bindPlotPrompts()
 
 	Remotes.Get("ClaimPenCoins").OnServerEvent:Connect(function(player)
+		if not checkPlotRateLimit(player, 0.25) then return end
 		PlotService.ClaimPenCoins(player)
 	end)
 	Remotes.Get("UpgradePen").OnServerEvent:Connect(function(player)

@@ -578,14 +578,16 @@ function PoacherAISystem.Init()
 							local char = player.Character
 							local pRoot = if char then char:FindFirstChild("HumanoidRootPart") else nil
 							if pRoot and pRoot:IsA("BasePart") and pRoot.Position.Z > GameConfig.WORLD.SAFE_ZONE_Z_MAX + 2 then
+								local xzDist = Vector2.new(pRoot.Position.X - ag.root.Position.X, pRoot.Position.Z - ag.root.Position.Z).Magnitude
 								local dy = math.abs(pRoot.Position.Y - ag.hitbox.Position.Y)
-								local maxDy = ag.hitbox.Size.Y * 0.5 + 2.5
+								local maxDy = if xzDist <= ag.catchRadius + 1.5
+									then (ag.hitbox.Size.Y * 0.5 + 14.0)
+									else (ag.hitbox.Size.Y * 0.5 + 2.5)
 								if dy <= maxDy then
 									local localHit = ag.hitbox.CFrame:PointToObjectSpace(pRoot.Position)
 									local inBox = math.abs(localHit.X) <= (ag.hitbox.Size.X * 0.5)
 										and math.abs(localHit.Z) <= (ag.hitbox.Size.Z * 0.5)
 										and math.abs(localHit.Y) <= (ag.hitbox.Size.Y * 0.5 + 0.5)
-									local xzDist = Vector2.new(pRoot.Position.X - ag.root.Position.X, pRoot.Position.Z - ag.root.Position.Z).Magnitude
 									if inBox or xzDist <= ag.catchRadius then
 										tryCatchPlayer(ag, player, now)
 									end
