@@ -61,10 +61,12 @@ local uiState = {
 	spawnerMaxRatio = 2.20,
 	spawnerQty = 5,
 	spawnerArea = "Default",
+	spawnerUseSpecies = false,
+	spawnerSpeciesId = "AncientCelestialGuardian",
 	-- Tab 2: Give Player
 	giveMode = "CrateInv", -- "CrateInv" | "PenCrate" | "DirectPet"
 	giveRarity = "Primordial",
-	giveUseSpecies = true,
+	giveUseSpecies = false,
 	giveSpeciesId = AnimalConfig.ALL[#AnimalConfig.ALL].id,
 	giveMutation = "Rainbow",
 	giveMinRatio = 2.0,
@@ -172,20 +174,17 @@ else
 	gui.Parent = playerGui
 end
 
-local toggleBtn = Instance.new("TextButton")
+local toggleBtn = Instance.new("ImageButton")
 toggleBtn.Name = "AdminToggleButton"
 toggleBtn.AnchorPoint = Vector2.new(1, 0)
-toggleBtn.Size = UDim2.fromOffset(132, 32)
-toggleBtn.Position = UDim2.new(1, -12, 0, 10)
-toggleBtn.BackgroundColor3 = C.AccentPink
-toggleBtn.Text = "ADMIN (F2)"
-toggleBtn.TextColor3 = Color3.new(1, 1, 1)
-toggleBtn.Font = Enum.Font.FredokaOne
-toggleBtn.TextSize = 15
+toggleBtn.Size = UDim2.fromOffset(146, 46)
+toggleBtn.Position = UDim2.new(1, -12, 0, 8)
+toggleBtn.BackgroundTransparency = 1
+toggleBtn.Image = "rbxassetid://71749064693669"
+toggleBtn.ScaleType = Enum.ScaleType.Fit
+toggleBtn.AutoButtonColor = true
 toggleBtn.Visible = false
 toggleBtn.Parent = gui
-Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
-addStroke(toggleBtn, 1.8, Color3.fromRGB(12, 14, 20))
 local toggleScale = Instance.new("UIScale")
 toggleScale.Name = "ResponsiveScale"
 toggleScale.Parent = toggleBtn
@@ -907,6 +906,34 @@ local function buildSpawnerTab()
 		renderAdminPanel(true)
 	end)
 
+	local spawnerToggleRow = Instance.new("Frame")
+	spawnerToggleRow.Size = UDim2.new(1, 0, 0, 32)
+	spawnerToggleRow.BackgroundTransparency = 1
+	spawnerToggleRow.LayoutOrder = nextOrder()
+	spawnerToggleRow.Parent = optCard
+	local stg = Instance.new("UIGridLayout")
+	stg.CellSize = UDim2.new(0.492, 0, 1, 0)
+	stg.CellPadding = UDim2.new(0.015, 0, 0, 0)
+	stg.Parent = spawnerToggleRow
+
+	mkBtn(spawnerToggleRow, if uiState.spawnerUseSpecies then ("☑️ Lock Species: " .. uiState.spawnerSpeciesId) else "☐ Random Species by Rarity", if uiState.spawnerUseSpecies then C.AccentPurple else C.TabIdle, UDim2.fromScale(1, 1), function()
+		uiState.spawnerUseSpecies = not uiState.spawnerUseSpecies
+		renderAdminPanel(true)
+	end)
+	mkBtn(spawnerToggleRow, "🐉 Spawn Ancient Celestial Guardian (Near)", Color3.fromRGB(168, 52, 245), UDim2.fromScale(1, 1), function()
+		fireAdmin("BatchSpawnWorldCrates", {
+			rarities = { { rarity = "Primordial", pct = 100 } },
+			mutation = uiState.spawnerMutation,
+			mutationChancePct = uiState.spawnerMutationPct,
+			minWeightRatio = uiState.spawnerMinRatio,
+			maxWeightRatio = uiState.spawnerMaxRatio,
+			quantity = 1,
+			area = if uiState.spawnerArea == "Default" then "NearAdmin" else uiState.spawnerArea,
+			useSelectedSpecies = true,
+			speciesId = "AncientCelestialGuardian",
+		})
+	end)
+
 	local scopeStr = if uiState.scope == "AllServers" then "🌐 ALL SERVERS" else "📍 THIS SERVER"
 	mkBtn(optCard, "🚀 SPAWN WORLD CRATES [" .. scopeStr .. "]", C.AccentGreen, UDim2.new(1, 0, 0, 34), function()
 		uiState.spawnerMutationPct = math.clamp(tonumber(mutPctBox.Text) or uiState.spawnerMutationPct, 0, 100)
@@ -931,6 +958,8 @@ local function buildSpawnerTab()
 			maxWeightRatio = uiState.spawnerMaxRatio,
 			quantity = uiState.spawnerQty,
 			area = uiState.spawnerArea,
+			useSelectedSpecies = uiState.spawnerUseSpecies,
+			speciesId = uiState.spawnerSpeciesId,
 		})
 	end).LayoutOrder = nextOrder()
 end
@@ -3068,8 +3097,6 @@ Remotes.Get("AdminStateSync").OnClientEvent:Connect(function(state)
 	local rank = tonumber(state.rank) or 0
 	local isOwner = (state.title == "Owner") or rank >= 3
 	toggleBtn.Visible = rank >= 2
-	toggleBtn.Text = if isOwner then "👑 OWNER (F2)" else "🛡️ ADMIN (F2)"
-	toggleBtn.BackgroundColor3 = if isOwner then Color3.fromRGB(202, 138, 4) else C.AccentPink
 	title.Text = if isOwner then "👑 OWNER PANEL" else "🛡️ ADMIN PANEL"
 	title.TextColor3 = if isOwner then Color3.fromRGB(255, 214, 72) else Color3.fromRGB(244, 114, 182)
 	fStroke.Color = if isOwner then Color3.fromRGB(161, 110, 24) else Color3.fromRGB(190, 48, 96)

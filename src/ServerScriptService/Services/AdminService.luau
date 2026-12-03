@@ -941,9 +941,9 @@ local function resolveCrateSpecies(biomeId: string, rarity: string, requestedSpe
 		end
 	end
 	if #exact > 0 then
-		return exact[math.random(1, #exact)]
+		return AnimalConfig.RollSpeciesForRarity(rarity :: any, biomeId)
 	elseif #sameRarity > 0 then
-		return sameRarity[math.random(1, #sameRarity)]
+		return AnimalConfig.RollSpeciesForRarity(rarity :: any, nil)
 	end
 	return AnimalConfig.RollSpeciesForBiome(biomeId, 1.0, nil)
 end
@@ -1025,6 +1025,13 @@ local function executeBatchWorldSpawn(payload: any, originAdmin: Player?): numbe
 	local minR = math.clamp(tonumber(payload.minWeightRatio) or 0.85, 0.40, 10.0)
 	local maxR = math.clamp(tonumber(payload.maxWeightRatio) or 1.35, minR, 12.0)
 	local area = tostring(payload.area or "Default")
+	local forcedSpeciesArg: string? = nil
+	if payload.useSelectedSpecies == true and type(payload.speciesId) == "string" and payload.speciesId ~= "" then
+		local spSpec = AnimalConfig.GetById(payload.speciesId)
+		if spSpec then
+			forcedSpeciesArg = spSpec.id
+		end
+	end
 
 	-- Pre-map rarities -> matching biomes for "Default" area
 	local biomesByRarity: { [string]: { string } } = {}
@@ -1093,7 +1100,25 @@ local function executeBatchWorldSpawn(payload: any, originAdmin: Player?): numbe
 			end
 		end
 
-		if worldSpawnerCallback(biomeId, chosenRarity :: Types.AnimalRarity, nil, nearPos, chosenMut, szRatio) then
+		local finalRarity = chosenRarity
+		local finalSpeciesArg = forcedSpeciesArg
+		if finalSpeciesArg then
+			local forcedSpec = AnimalConfig.GetById(finalSpeciesArg)
+			if forcedSpec then
+				finalRarity = forcedSpec.rarity
+				if area == "Default" or area == "" then
+					biomeId = forcedSpec.biomeId
+				end
+			end
+		elseif area == "Default" or area == "" or area == "NearAdmin" then
+			-- Roll uniformly across ALL species of chosenRarity (avoids biasing Primordial 50% toward AlpinePeaks' 1 species)
+			local rolledSpec = AnimalConfig.RollSpeciesForRarity(finalRarity :: Types.AnimalRarity, nil)
+			finalSpeciesArg = rolledSpec.id
+			if area == "Default" or area == "" then
+				biomeId = rolledSpec.biomeId
+			end
+		end
+		if worldSpawnerCallback(biomeId, finalRarity :: Types.AnimalRarity, finalSpeciesArg, nearPos, chosenMut, szRatio) then
 			spawnedCount += 1
 		end
 	end
