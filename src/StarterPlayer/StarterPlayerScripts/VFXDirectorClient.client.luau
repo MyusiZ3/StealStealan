@@ -9,20 +9,31 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CinematicVFX = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("CinematicVFX"))
 local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
 
+local localPlayer = Players.LocalPlayer
 local lowVFX = false
+local disableVFX = false
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_disableVFX"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_disableVFX")
+	if type(ov) == "boolean" then
+		disableVFX = ov
+	end
+end)
 
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) == "table" and type(profile.settings) == "table" then
 		lowVFX = (profile.settings.lowVFX == true)
+		local ov = localPlayer:GetAttribute("LocalOverride_disableVFX")
+		disableVFX = if type(ov) == "boolean" then ov else ((profile.settings :: any).disableVFX == true)
 	end
 end)
 
 CinematicVFX.BindWildCrateAuras(function()
-	return lowVFX
+	return lowVFX or disableVFX
 end)
 
 Remotes.Get("PlayWorldVFX").OnClientEvent:Connect(function(payload)
-	if type(payload) ~= "table" then
+	if disableVFX or type(payload) ~= "table" then
 		return
 	end
 	local kind = payload.kind

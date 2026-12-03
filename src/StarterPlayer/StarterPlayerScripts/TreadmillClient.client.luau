@@ -73,6 +73,7 @@ local function ensureHopOffUI()
 	sg.Name = "TreadmillOverlay"
 	sg.ResetOnSpawn = false
 	sg.IgnoreGuiInset = true
+	sg.DisplayOrder = 25
 	sg.Enabled = false
 	sg.Parent = playerGui
 
@@ -365,10 +366,26 @@ local BUBBLE_TIER_STYLES: { [number]: { topC: Color3, botC: Color3, accentText: 
 	},
 }
 
+local serverDisableVFX = false
+Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
+	if type(profile) == "table" and type(profile.settings) == "table" then
+		serverDisableVFX = ((profile.settings :: any).disableVFX == true)
+	end
+end)
+
+local function isPotatoVFXOff(): boolean
+	local ov = localPlayer:GetAttribute("LocalOverride_disableVFX")
+	if type(ov) == "boolean" then
+		return ov
+	end
+	return serverDisableVFX
+end
+
 local function spawnSpeedBubble(token: string, serverMult: number, serverDur: number)
-	if not onTreadmill then return end
+	if not onTreadmill and localPlayer:GetAttribute("OnTreadmill") ~= true then return end
 	ensureHopOffUI()
 	if not hopOffGui then return end
+	hopOffGui.Enabled = true
 	destroyActiveBubble()
 
 	local chosenMult = if (serverMult == 2 or serverMult == 3 or serverMult == 4) then serverMult else 3
@@ -574,34 +591,36 @@ local function startTreadmillAnim()
 		activeRunTrack = track
 	end
 
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Name = "TreadmillSparks"
-	sparks.Rate = 18
-	sparks.Lifetime = NumberRange.new(0.25, 0.45)
-	sparks.Speed = NumberRange.new(4, 9)
-	sparks.Color = ColorSequence.new(Color3.fromRGB(64, 224, 255), Color3.fromRGB(255, 255, 255))
-	sparks.Size = NumberSequence.new(0.4, 0)
-	sparks.EmissionDirection = Enum.NormalId.Back
-	sparks.Parent = root
-	footSparkEmitter = sparks
+	if not isPotatoVFXOff() then
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "TreadmillSparks"
+		sparks.Rate = 18
+		sparks.Lifetime = NumberRange.new(0.25, 0.45)
+		sparks.Speed = NumberRange.new(4, 9)
+		sparks.Color = ColorSequence.new(Color3.fromRGB(64, 224, 255), Color3.fromRGB(255, 255, 255))
+		sparks.Size = NumberSequence.new(0.4, 0)
+		sparks.EmissionDirection = Enum.NormalId.Back
+		sparks.Parent = root
+		footSparkEmitter = sparks
 
-	local wind = Instance.new("ParticleEmitter")
-	wind.Name = "BoostWindStreaks"
-	wind.Rate = 40
-	wind.Lifetime = NumberRange.new(0.18, 0.34)
-	wind.Speed = NumberRange.new(24, 36)
-	wind.SpreadAngle = Vector2.new(18, 18)
-	wind.Squash = NumberSequence.new(-2.4)
-	wind.Size = NumberSequence.new(0.22, 0.04)
-	wind.Color = ColorSequence.new(Color3.fromRGB(142, 248, 255), Color3.fromRGB(255, 255, 255))
-	wind.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
-	wind.LightEmission = 0.65
-	wind.EmissionDirection = Enum.NormalId.Back
-	wind.Enabled = false
-	wind.Parent = root
-	windStreakEmitter = wind
+		local wind = Instance.new("ParticleEmitter")
+		wind.Name = "BoostWindStreaks"
+		wind.Rate = 40
+		wind.Lifetime = NumberRange.new(0.18, 0.34)
+		wind.Speed = NumberRange.new(24, 36)
+		wind.SpreadAngle = Vector2.new(18, 18)
+		wind.Squash = NumberSequence.new(-2.4)
+		wind.Size = NumberSequence.new(0.22, 0.04)
+		wind.Color = ColorSequence.new(Color3.fromRGB(142, 248, 255), Color3.fromRGB(255, 255, 255))
+		wind.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+		wind.LightEmission = 0.65
+		wind.EmissionDirection = Enum.NormalId.Back
+		wind.Enabled = false
+		wind.Parent = root
+		windStreakEmitter = wind
+	end
 
-	if isBoostActive() then
+	if isBoostActive() and not isPotatoVFXOff() then
 		startSpeedRushVFX()
 	end
 end
@@ -1040,6 +1059,19 @@ localPlayer.CharacterAdded:Connect(function(char)
 	local hum = char:WaitForChild("Humanoid", 5)
 	if hum and hum:IsA("Humanoid") then
 		standingHipHeight = hum.HipHeight
+	end
+end)
+
+-- AFK Auto-Reconnect before Roblox's 20-minute idle kick: reconnects directly onto the player's Treadmill
+local lastAfkReconnectAt = 0
+localPlayer.Idled:Connect(function(idleSeconds: number)
+	if idleSeconds >= 1080 then
+		local nowClk = os.clock()
+		if nowClk - lastAfkReconnectAt < 60 then
+			return
+		end
+		lastAfkReconnectAt = nowClk
+		Remotes.Get("AfkReconnect"):FireServer()
 	end
 end)
 if localPlayer.Character then

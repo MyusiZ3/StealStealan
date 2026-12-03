@@ -153,6 +153,38 @@ local BIOME_VFX_COLORS: { [string]: Color3 } = {
 	VolcanicJungle = Color3.fromRGB(255, 118, 42),
 }
 
+local nightModeEnabled = (localPlayer:GetAttribute("Setting_nightMode") == true)
+
+local function applyDayNightLighting(isNight: boolean)
+	nightModeEnabled = isNight
+	pcall(function()
+		if isNight then
+			Lighting.ClockTime = 22.8
+			Lighting.Brightness = 0.85
+			Lighting.ExposureCompensation = 0.08
+			Lighting.Ambient = Color3.fromRGB(58, 72, 108)
+			Lighting.OutdoorAmbient = Color3.fromRGB(72, 90, 134)
+		else
+			Lighting.ClockTime = 14.8
+			Lighting.Brightness = 1.85
+			Lighting.ExposureCompensation = -0.06
+			Lighting.Ambient = Color3.fromRGB(108, 124, 146)
+			Lighting.OutdoorAmbient = Color3.fromRGB(128, 148, 174)
+		end
+	end)
+	if isNight then
+		atmosphere.Color = Color3.fromRGB(36, 48, 86)
+		atmosphere.Decay = Color3.fromRGB(22, 30, 58)
+		terrainClouds.Color = Color3.fromRGB(78, 92, 128)
+		colorCorr.Brightness = -0.04
+	else
+		atmosphere.Color = Color3.fromRGB(196, 230, 255)
+		atmosphere.Decay = Color3.fromRGB(164, 206, 246)
+		terrainClouds.Color = Color3.fromRGB(244, 249, 255)
+		colorCorr.Brightness = -0.02
+	end
+end
+
 local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 	currentQuality = quality
 	forceRefreshCull = true
@@ -172,7 +204,7 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 			Workspace.Terrain.WaterReflectance = 0
 		end)
 		colorCorr.Enabled = true
-		colorCorr.Brightness = -0.02
+		colorCorr.Brightness = if nightModeEnabled then -0.04 else -0.02
 		colorCorr.Contrast = 0.06
 		colorCorr.Saturation = 0.08
 		-- Keep BloomEffect enabled with Intensity=0 so Roblox doesn't fall back to strong default Neon bloom
@@ -201,7 +233,7 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 			Workspace.Terrain.WaterReflectance = 0.35
 		end)
 		colorCorr.Enabled = true
-		colorCorr.Brightness = -0.02
+		colorCorr.Brightness = if nightModeEnabled then -0.04 else -0.02
 		colorCorr.Contrast = 0.06
 		colorCorr.Saturation = 0.14
 		bloom.Enabled = true
@@ -229,7 +261,7 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 			Workspace.Terrain.WaterReflectance = 0.65
 		end)
 		colorCorr.Enabled = true
-		colorCorr.Brightness = -0.02
+		colorCorr.Brightness = if nightModeEnabled then -0.04 else -0.02
 		colorCorr.Contrast = 0.06
 		colorCorr.Saturation = 0.18
 		bloom.Enabled = true
@@ -249,6 +281,7 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 end
 
 applyGraphicsQuality("Medium")
+applyDayNightLighting(nightModeEnabled)
 
 local function reconcileOverride(attrName: string, serverVal: any)
 	local ov = localPlayer:GetAttribute(attrName)
@@ -262,10 +295,51 @@ local function reconcileOverride(attrName: string, serverVal: any)
 	return serverVal
 end
 
+local disableVFXEnabled = false
+
+local function applyPotatoVFXSweep(disabled: boolean)
+	local gw = Workspace:FindFirstChild("GameWorld")
+	local targets: { Instance } = { Lighting }
+	if gw then
+		table.insert(targets, gw)
+	end
+	for _, rootInst in ipairs(targets) do
+		for _, d in ipairs(rootInst:GetDescendants()) do
+			if
+				d:IsA("ParticleEmitter")
+				or d:IsA("Trail")
+				or d:IsA("Beam")
+				or d:IsA("Fire")
+				or d:IsA("Smoke")
+				or d:IsA("Sparkles")
+				or d:IsA("BloomEffect")
+				or d:IsA("SunRaysEffect")
+			then
+				local vfxInst: any = d
+				if disabled then
+					if d:GetAttribute("_OrigVfxEnabled") == nil then
+						d:SetAttribute("_OrigVfxEnabled", vfxInst.Enabled == true)
+					end
+					vfxInst.Enabled = false
+				else
+					local orig = d:GetAttribute("_OrigVfxEnabled")
+					if type(orig) == "boolean" then
+						vfxInst.Enabled = orig
+						d:SetAttribute("_OrigVfxEnabled", nil)
+					end
+				end
+			end
+		end
+	end
+end
+
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) == "table" and type(profile.settings) == "table" then
 		local prevLow = lowVFXEnabled
-		lowVFXEnabled = (profile.settings.lowVFX == true)
+		local prevDisable = disableVFXEnabled
+		local serverDisable = ((profile.settings :: any).disableVFX == true)
+		disableVFXEnabled = reconcileOverride("LocalOverride_disableVFX", serverDisable) == true
+		lowVFXEnabled = (profile.settings.lowVFX == true) or disableVFXEnabled
 		local serverQ = profile.settings.graphicsQuality
 		local serverDof = ((profile.settings :: any).depthOfFieldEnabled ~= false)
 		local nextQ = reconcileOverride("LocalOverride_graphicsQuality", serverQ)
@@ -277,6 +351,44 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		elseif lowVFXEnabled ~= prevLow then
 			forceRefreshCull = true
 		end
+		if disableVFXEnabled ~= prevDisable then
+			applyPotatoVFXSweep(disableVFXEnabled)
+			forceRefreshCull = true
+		end
+		local serverNight = ((profile.settings :: any).nightMode == true)
+		local nextNight = reconcileOverride("LocalOverride_nightMode", serverNight) == true
+		if nextNight ~= nightModeEnabled then
+			applyDayNightLighting(nextNight)
+		end
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_nightMode"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_nightMode")
+	if type(ov) == "boolean" and ov ~= nightModeEnabled then
+		applyDayNightLighting(ov)
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("Setting_nightMode"):Connect(function()
+	if localPlayer:GetAttribute("LocalOverride_nightMode") ~= nil then
+		return
+	end
+	local val = (localPlayer:GetAttribute("Setting_nightMode") == true)
+	if val ~= nightModeEnabled then
+		applyDayNightLighting(val)
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_disableVFX"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_disableVFX")
+	if type(ov) == "boolean" and ov ~= disableVFXEnabled then
+		disableVFXEnabled = ov
+		if ov then
+			lowVFXEnabled = true
+		end
+		applyPotatoVFXSweep(disableVFXEnabled)
+		forceRefreshCull = true
 	end
 end)
 

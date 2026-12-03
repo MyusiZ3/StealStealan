@@ -63,6 +63,7 @@ export type ItemDescriptor = {
 	isEquipped: boolean,
 	tooltip: TooltipInfo,
 	iconAsset: string?,
+	thumbKey: string?,
 	vehicleDef: Types.VehicleDefinition?,
 	builder: () -> Model?,
 }
@@ -118,10 +119,41 @@ local function makeTextLabel(parent: Instance, text: string, size: UDim2, pos: U
 	return lbl
 end
 
-local function mountViewportModel(holder: Instance, m: Model)
+local viewportFrameTemplates: { [string]: ViewportFrame } = {}
+local viewportFrameOrder: { string } = {}
+local MAX_VIEWPORT_FRAME_TEMPLATES = 360
+
+local function cacheViewportFrameTemplate(key: string, vp: ViewportFrame)
+	if viewportFrameTemplates[key] ~= nil then
+		return
+	end
+	viewportFrameTemplates[key] = vp
+	table.insert(viewportFrameOrder, key)
+	while #viewportFrameOrder > MAX_VIEWPORT_FRAME_TEMPLATES do
+		local oldest = table.remove(viewportFrameOrder, 1)
+		if oldest then
+			local oldVp = viewportFrameTemplates[oldest]
+			viewportFrameTemplates[oldest] = nil
+			if oldVp then
+				oldVp:Destroy()
+			end
+		end
+	end
+end
+
+local function cloneCachedViewportInto(holder: Instance, templateVp: ViewportFrame)
 	for _, ch in ipairs(holder:GetChildren()) do
 		ch:Destroy()
 	end
+	local vp = templateVp:Clone()
+	local cam = vp:FindFirstChildOfClass("Camera")
+	if cam then
+		vp.CurrentCamera = cam
+	end
+	vp.Parent = holder
+end
+
+local function buildViewportFrameForModel(m: Model): ViewportFrame
 	local vp = Instance.new("ViewportFrame")
 	vp.Size = UDim2.fromScale(1, 1)
 	vp.BackgroundTransparency = 1
@@ -129,7 +161,6 @@ local function mountViewportModel(holder: Instance, m: Model)
 	vp.Ambient = Color3.fromRGB(200, 210, 224)
 	vp.LightColor = Color3.fromRGB(255, 250, 240)
 	vp.LightDirection = Vector3.new(-1, -1, -1)
-	vp.Parent = holder
 
 	-- Static anchored preview parts render directly inside ViewportFrame with zero WorldModel physics broadphase cost
 	m.Parent = vp
@@ -141,18 +172,49 @@ local function mountViewportModel(holder: Instance, m: Model)
 		fill = 0.95,
 		aspect = 1.0,
 	})
+	return vp
 end
 
-local function populateViewportThumb(holder: Instance, builder: () -> Model?)
+local function mountViewportModel(holder: Instance, m: Model, thumbKey: string?)
+	if thumbKey and thumbKey ~= "" and viewportFrameTemplates[thumbKey] == nil then
+		local tplVp = buildViewportFrameForModel(m)
+		cacheViewportFrameTemplate(thumbKey, tplVp)
+		if holder.Parent then
+			cloneCachedViewportInto(holder, tplVp)
+		end
+		return
+	end
+	for _, ch in ipairs(holder:GetChildren()) do
+		ch:Destroy()
+	end
+	local vp = buildViewportFrameForModel(m)
+	vp.Parent = holder
+end
+
+local function populateViewportThumb(holder: Instance, builder: () -> Model?, thumbKey: string?)
+	if thumbKey and thumbKey ~= "" then
+		local cachedVp = viewportFrameTemplates[thumbKey]
+		if cachedVp then
+			if holder.Parent then
+				cloneCachedViewportInto(holder, cachedVp)
+			end
+			return
+		end
+	end
 	local ok, m = pcall(builder)
 	if not ok or not m then
 		return
 	end
 	if not holder.Parent then
-		m:Destroy()
+		if thumbKey and thumbKey ~= "" and viewportFrameTemplates[thumbKey] == nil then
+			local tplVp = buildViewportFrameForModel(m)
+			cacheViewportFrameTemplate(thumbKey, tplVp)
+		else
+			m:Destroy()
+		end
 		return
 	end
-	mountViewportModel(holder, m)
+	mountViewportModel(holder, m, thumbKey)
 end
 
 local function populateItemThumb(holder: Instance, desc: ItemDescriptor)
@@ -173,7 +235,7 @@ local function populateItemThumb(holder: Instance, desc: ItemDescriptor)
 		img.Parent = holder
 		return
 	end
-	populateViewportThumb(holder, desc.builder)
+	populateViewportThumb(holder, desc.builder, desc.thumbKey)
 end
 
 local function buildOrangeBackpackIcon(parent: Instance)
@@ -562,6 +624,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 					builder = function()
 						return AnimalVisualBuilder.BuildViewportCrateClone(crRef.rarity, crRef.biomeId, varIdx)
 					end,
+					thumbKey = "Crate:" .. tostring(crate.rarity) .. "|" .. tostring(crate.biomeId) .. "|" .. tostring(varIdx),
 				}
 				table.insert(list, desc)
 				byKey[desc.key] = desc
@@ -623,6 +686,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				builder = function()
 					return AnimalVisualBuilder.BuildViewportAnimalClone(anRef.speciesId, anRef.mutation)
 				end,
+				thumbKey = "Pet:" .. tostring(animal.speciesId) .. "|" .. mut,
 			}
 			table.insert(list, desc)
 			byKey[desc.key] = desc
@@ -662,6 +726,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 					builder = function()
 						return AnimalVisualBuilder.BuildViewportLassoClone(lRef)
 					end,
+					thumbKey = "Lasso:" .. l.id,
 				}
 				table.insert(list, desc)
 				byKey[desc.key] = desc
@@ -706,6 +771,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 					builder = function()
 						return AnimalVisualBuilder.BuildViewportVehicleClone(vRef)
 					end,
+					thumbKey = "Vehicle:" .. v.id,
 				}
 				table.insert(list, desc)
 				byKey[desc.key] = desc
@@ -942,6 +1008,12 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			dragGhost:Destroy()
 			dragGhost = nil
 		end
+		-- Sweep any stray/orphaned drag ghost frames left behind by race/cancel edge cases
+		for _, child in ipairs(overlayGui:GetChildren()) do
+			if child.Name == "DragThumbGhost" then
+				child:Destroy()
+			end
+		end
 		for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
 			local ui = hotbarSlots[s]
 			if ui then
@@ -949,6 +1021,15 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				ui.stroke.Thickness = if s == selectedSlot then 2.8 else 1.8
 			end
 		end
+	end
+
+	local function cancelActiveDrag()
+		activeDrag = nil
+		if invScroll then
+			invScroll.ScrollingEnabled = true
+		end
+		hideTooltip()
+		destroyDragGhost()
 	end
 
 	local function isScreenPtInObj(screenPt: Vector2, obj: GuiObject, padPx: number): boolean
@@ -1014,6 +1095,10 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			if not isMouse and not isTouch then
 				return
 			end
+			-- Always clear any lingering drag state/ghost before starting a new interaction
+			if activeDrag or dragGhost then
+				cancelActiveDrag()
+			end
 			local d = getDesc()
 			if not d then
 				if fromSlot then
@@ -1063,6 +1148,12 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			end
 		elseif inp.UserInputType ~= Enum.UserInputType.MouseMovement then
 			return
+		else
+			-- If mouse button was released outside Roblox window / over core UI, InputEnded may never fire
+			if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				cancelActiveDrag()
+				return
+			end
 		end
 
 		local loc = if activeDrag.isTouch
@@ -1074,9 +1165,11 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			if activeDrag.desc.kind ~= "Crate" and activeDrag.desc.kind ~= "Pet" then
 				return
 			end
+			destroyDragGhost()
 			activeDrag.dragging = true
 			hideTooltip()
 
+			local dragRef = activeDrag
 			local gf = Instance.new("Frame")
 			gf.Name = "DragThumbGhost"
 			gf.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1094,18 +1187,45 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			vpH.Position = UDim2.fromScale(0.02, 0.02)
 			vpH.BackgroundTransparency = 1
 			vpH.Parent = gf
-			populateViewportThumb(vpH, activeDrag.desc.builder)
+			-- Register dragGhost BEFORE populateViewportThumb so any cancel during build destroys it cleanly
 			dragGhost = gf
+			populateViewportThumb(vpH, dragRef.desc.builder)
+			if destroyed or activeDrag ~= dragRef or not dragRef.dragging or dragGhost ~= gf then
+				gf:Destroy()
+				if dragGhost == gf then
+					dragGhost = nil
+				end
+				return
+			end
 		end
 
-		if activeDrag.dragging and dragGhost then
+		if activeDrag and activeDrag.dragging and dragGhost then
 			dragGhost.Position = UDim2.fromOffset(loc.X, loc.Y)
 			highlightDropTarget(findHoveredCustomSlot(loc))
 		end
 	end)
 
+	UserInputService.WindowFocusReleased:Connect(function()
+		if activeDrag or dragGhost then
+			cancelActiveDrag()
+		end
+	end)
+
+	invWindow:GetPropertyChangedSignal("Visible"):Connect(function()
+		if not invWindow.Visible and (activeDrag or dragGhost) then
+			cancelActiveDrag()
+		end
+	end)
+
 	UserInputService.InputEnded:Connect(function(inp)
 		if not activeDrag then
+			if dragGhost and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+				destroyDragGhost()
+			end
+			return
+		end
+		if inp.UserInputState == Enum.UserInputState.Cancel then
+			cancelActiveDrag()
 			return
 		end
 		if activeDrag.isTouch then
@@ -1617,7 +1737,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 					return
 				end
 				if ok and built then
-					mountViewportModel(rec.vpHolder, built)
+					mountViewportModel(rec.vpHolder, built, d.thumbKey)
 					rec.thumbLoaded = true
 				end
 				rec.thumbLoading = false
@@ -1645,6 +1765,9 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 
 	local vehiclesPrewarmStarted = false
 	local tilePrewarmSeq = 0
+	local tilePrewarmRunning = false
+	local tilePrewarmQueue: { ItemDescriptor } = {}
+	local tilePrewarmQueuedKeys: { [string]: boolean } = {}
 	local invStreamSeq = 0
 
 	local function startVehicleCatalogPrewarm(ownedVehicles: { [string]: boolean }?)
@@ -1682,16 +1805,13 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		if destroyed or #allList == 0 then
 			return
 		end
-		tilePrewarmSeq += 1
-		local mySeq = tilePrewarmSeq
 
-		-- Prioritize Gear (Vehicles + Lassos), then Crates, then Rarest Pets (capped at 84 pre-built tiles)
-		local queue: { ItemDescriptor } = {}
+		-- Append newly-unbuilt items to persistent prewarm queue without cancelling in-flight work on ProfileSync
 		local gearItems: { ItemDescriptor } = {}
 		local otherItems: { ItemDescriptor } = {}
 		for _, d in ipairs(allList) do
 			local existing = tilePool[d.key]
-			if not (existing and (existing.thumbLoaded or existing.thumbLoading)) then
+			if not tilePrewarmQueuedKeys[d.key] and not (existing and (existing.thumbLoaded or existing.thumbLoading)) then
 				if d.kind == "Vehicle" or d.kind == "Lasso" then
 					table.insert(gearItems, d)
 				else
@@ -1715,37 +1835,48 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			return a.uid < b.uid
 		end)
 		for _, d in ipairs(gearItems) do
-			table.insert(queue, d)
+			tilePrewarmQueuedKeys[d.key] = true
+			table.insert(tilePrewarmQueue, d)
 		end
-		local maxOthers = math.min(#otherItems, 84)
+		local maxOthers = math.min(#otherItems, 140)
 		for i = 1, maxOthers do
-			table.insert(queue, otherItems[i])
+			local d = otherItems[i]
+			tilePrewarmQueuedKeys[d.key] = true
+			table.insert(tilePrewarmQueue, d)
 		end
 
+		if tilePrewarmRunning then
+			return
+		end
+		tilePrewarmRunning = true
+		local mySeq = tilePrewarmSeq
+
 		task.spawn(function()
-			-- Tiny initial yield so login/join frame settles before gentle background tile warmup
-			task.wait(0.25)
-			local builtInSlice = 0
-			for _, d in ipairs(queue) do
-				if destroyed or mySeq ~= tilePrewarmSeq then
-					return
-				end
+			-- Brief initial yield only once on first launch so login frame settles
+			task.wait(0.12)
+			local sliceStart = os.clock()
+			while not destroyed and mySeq == tilePrewarmSeq and #tilePrewarmQueue > 0 do
 				while invWindow.Visible and not destroyed and mySeq == tilePrewarmSeq do
-					task.wait(0.15)
+					task.wait(0.1)
+					sliceStart = os.clock()
 				end
 				if destroyed or mySeq ~= tilePrewarmSeq then
-					return
+					break
 				end
-				local rec = getOrCreateGridTile(d)
-				if not rec.thumbLoaded and not rec.thumbLoading then
-					populateGridTileThumb(rec, true)
-					builtInSlice += 1
-					if builtInSlice >= 2 then
-						builtInSlice = 0
-						task.wait(0.03)
+				local d = table.remove(tilePrewarmQueue, 1)
+				if d then
+					tilePrewarmQueuedKeys[d.key] = nil
+					local rec = getOrCreateGridTile(d)
+					if not rec.thumbLoaded and not rec.thumbLoading then
+						populateGridTileThumb(rec, true)
+					end
+					if os.clock() - sliceStart >= 0.0022 then
+						task.wait()
+						sliceStart = os.clock()
 					end
 				end
 			end
+			tilePrewarmRunning = false
 		end)
 	end
 
@@ -1986,7 +2117,8 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 
 		invStreamSeq += 1
 		local myStreamSeq = invStreamSeq
-		local syncBudget = 12
+		local syncStart = os.clock()
+		local syncCount = 0
 		local deferredTiles: { GridTileRec } = {}
 
 		for idx, d in ipairs(filtered) do
@@ -2024,8 +2156,8 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				if not isDescThumbInstant(d) then
 					-- Non-blocking async build for any Blender vehicle whose server template is still booting
 					populateGridTileThumb(r, true)
-				elseif syncBudget > 0 then
-					syncBudget -= 1
+				elseif syncCount < 24 and (syncCount < 10 or (os.clock() - syncStart) < 0.0045) then
+					syncCount += 1
 					populateGridTileThumb(r, false)
 				else
 					table.insert(deferredTiles, r)
@@ -2035,15 +2167,17 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 
 		if #deferredTiles > 0 then
 			task.spawn(function()
-				for i, rec in ipairs(deferredTiles) do
+				local sliceStart = os.clock()
+				for _, rec in ipairs(deferredTiles) do
 					if destroyed or myStreamSeq ~= invStreamSeq then
 						return
 					end
 					if rec.btn.Parent and not rec.thumbLoaded and not rec.thumbLoading then
 						populateGridTileThumb(rec, true)
 					end
-					if i % 6 == 0 then
+					if os.clock() - sliceStart >= 0.004 then
 						task.wait()
+						sliceStart = os.clock()
 					end
 				end
 			end)
@@ -2147,7 +2281,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		end
 		table.clear(gpuWarmQueue)
 		hideTooltip()
-		destroyDragGhost()
+		cancelActiveDrag()
 		if overlayGui.Parent then
 			overlayGui:Destroy()
 		end

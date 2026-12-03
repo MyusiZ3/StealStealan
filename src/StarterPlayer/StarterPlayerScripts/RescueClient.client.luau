@@ -352,8 +352,49 @@ local function updateBeam(cratePos: Vector3?)
 	end
 	if digVfxPart then
 		digVfxPart.Position = Vector3.new(cratePos.X, math.max(0.4, cratePos.Y - 0.6), cratePos.Z)
-		if digSparkEmitter then
-			digSparkEmitter.Color = ColorSequence.new(lassoCol, Color3.new(1, 1, 1))
+		local activeRar = tostring(localPlayer:GetAttribute("ActivePullRarity") or "")
+		local activeTag = tostring(localPlayer:GetAttribute("ActivePullVFXTag") or "")
+		if activeTag == "CelestialGuardian" or activeRar == "Primordial" then
+			if digSparkEmitter then
+				local pulse = 0.5 + 0.5 * math.sin(os.clock() * 11)
+				digSparkEmitter.Rate = math.floor(30 + pulse * 36)
+				digSparkEmitter.Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 76, 240)),
+					ColorSequenceKeypoint.new(0.5, Color3.fromRGB(170, 56, 255)),
+					ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 204, 72)),
+				})
+			end
+			-- Rhythmic capture resistance ring expansion
+			local ringPart = digVfxPart:FindFirstChild("CelestialCapturePulseRing")
+			if not ringPart then
+				local rp = Instance.new("Part")
+				rp.Name = "CelestialCapturePulseRing"
+				rp.Shape = Enum.PartType.Cylinder
+				rp.Color = Color3.fromRGB(224, 68, 255)
+				rp.Material = Enum.Material.Neon
+				rp.Anchored = true
+				rp.CanCollide = false
+				rp.CanQuery = false
+				rp.CanTouch = false
+				rp.CastShadow = false
+				rp.Parent = digVfxPart
+				ringPart = rp
+			end
+			if ringPart and ringPart:IsA("BasePart") then
+				local wave = (os.clock() * 2.2) % 1
+				local dia = 3.2 + wave * 7.5
+				ringPart.Size = Vector3.new(0.14, dia, dia)
+				ringPart.Transparency = 0.15 + wave * 0.82
+				ringPart.CFrame = CFrame.new(cratePos.X, math.max(0.45, cratePos.Y - 0.35), cratePos.Z) * CFrame.Angles(0, 0, math.rad(90))
+			end
+		else
+			if digSparkEmitter then
+				digSparkEmitter.Color = ColorSequence.new(lassoCol, Color3.new(1, 1, 1))
+			end
+			local oldRing = digVfxPart:FindFirstChild("CelestialCapturePulseRing")
+			if oldRing then
+				oldRing:Destroy()
+			end
 		end
 	end
 end
@@ -406,6 +447,11 @@ Remotes.Get("PullProgressSync").OnClientEvent:Connect(function(data)
 		isPullActive = true
 		activeCratePos = data.cratePos
 		localPlayer:SetAttribute("ClientPullingCrate", true)
+		localPlayer:SetAttribute("ActivePullRarity", tostring(data.rarity or ""))
+		local gw = Workspace:FindFirstChild("GameWorld")
+		local cratesFolder = if gw then gw:FindFirstChild("ActiveCrates") else nil
+		local crateInst = if cratesFolder and data.crateId then cratesFolder:FindFirstChild("Crate_" .. tostring(data.crateId)) else nil
+		localPlayer:SetAttribute("ActivePullVFXTag", if crateInst then tostring(crateInst:GetAttribute("WildVFXTag") or "") else "")
 		updatePullLayout()
 		activePullGui.Enabled = true
 		local weak = data.tooWeak == true

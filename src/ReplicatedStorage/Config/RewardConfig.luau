@@ -4,7 +4,7 @@
 
 local Types = require(script.Parent.Parent.Shared.Types)
 
-export type RewardIconKey = "Cash" | "Speed" | "Crate" | "Gift" | "OpChest" | "Rebirth" | "Shop" | "Index" | "Daily" | "Invite" | "Pets"
+export type RewardIconKey = "Cash" | "Speed" | "Crate" | "Gift" | "OpChest" | "Rebirth" | "Shop" | "Index" | "Daily" | "Invite" | "Pets" | "Quests" | "Codes"
 export type CardThemeKey = "Blue" | "Purple" | "Gold" | "Rainbow"
 
 export type DailyRewardDef = {
@@ -50,6 +50,8 @@ RewardConfig.ICONS = {
 	OpChest = "rbxassetid://70939742912427",
 	Invite = "rbxassetid://138556563514908",
 	Pets = "rbxassetid://105637248758271",
+	Quests = "rbxassetid://127923399803599",
+	Codes = "rbxassetid://93445977737395",
 }
 
 RewardConfig.DAILY = {
