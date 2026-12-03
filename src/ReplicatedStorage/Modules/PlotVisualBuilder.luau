@@ -927,12 +927,13 @@ function PlotVisualBuilder.BuildTreadmillTier(plotModel: Model, plotCF: CFrame, 
 			d.CanTouch = false
 		end
 	end
-	treadModel.Parent = plotModel
 	pcall(function()
 		treadModel:ScaleTo(treadScale)
 	end)
+	treadModel.Parent = plotModel
 
-	local beltSurfaceY = surfaceY + 1.325 * treadScale
+	local beltHeight = if lv == 10 then 1.59 elseif lv == 11 then 2.11 else 1.325
+	local beltSurfaceY = surfaceY + beltHeight * treadScale
 
 	-- Non-colliding floor marker so the treadmill never blocks players walking over it
 	local beltCollider = makePart({

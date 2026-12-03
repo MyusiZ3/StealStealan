@@ -5,6 +5,9 @@
 -- and LV 8-12 SpecialEffects (zero external asset IDs).
 
 local VoxelTreadmillBuilder = {}
+local CosmicPortalBuilder = require(script.Parent:WaitForChild("CosmicPortalBuilder"))
+local TwinDragonBuilder = require(script.Parent:WaitForChild("TwinDragonBuilder"))
+local PrimordialFangBuilder = require(script.Parent:WaitForChild("PrimordialFangBuilder"))
 
 export type TreadmillDef = {
 	level: number,
@@ -346,6 +349,13 @@ end
 
 function VoxelTreadmillBuilder.Build(level: number, originCF: CFrame?): Model
 	local lv = math.clamp(math.floor(level), 1, 12)
+	if lv == 10 then
+		return CosmicPortalBuilder.Build(originCF)
+	elseif lv == 11 then
+		return TwinDragonBuilder.Build(originCF)
+	elseif lv == 12 then
+		return PrimordialFangBuilder.Build(originCF)
+	end
 	local def = DEFS[lv]
 
 	local model = Instance.new("Model")
