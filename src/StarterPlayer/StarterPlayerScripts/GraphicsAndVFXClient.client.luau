@@ -154,9 +154,56 @@ local BIOME_VFX_COLORS: { [string]: Color3 } = {
 }
 
 local nightModeEnabled = (localPlayer:GetAttribute("Setting_nightMode") == true)
+local activeWorldWeather: string = tostring(Workspace:GetAttribute("WorldWeather") or "Clear")
 
 local function applyDayNightLighting(isNight: boolean)
 	nightModeEnabled = isNight
+	local w = activeWorldWeather
+	if w == "BloodMoon" then
+		pcall(function()
+			Lighting.ClockTime = 23.2
+			Lighting.Brightness = 0.95
+			Lighting.ExposureCompensation = 0.06
+			Lighting.Ambient = Color3.fromRGB(120, 42, 48)
+			Lighting.OutdoorAmbient = Color3.fromRGB(148, 52, 58)
+		end)
+		atmosphere.Color = Color3.fromRGB(112, 24, 34)
+		atmosphere.Decay = Color3.fromRGB(62, 14, 24)
+		terrainClouds.Color = Color3.fromRGB(142, 44, 52)
+		colorCorr.Brightness = -0.02
+		colorCorr.TintColor = Color3.fromRGB(255, 214, 214)
+		return
+	elseif w == "Aurora" then
+		pcall(function()
+			Lighting.ClockTime = 21.6
+			Lighting.Brightness = 1.05
+			Lighting.ExposureCompensation = 0.08
+			Lighting.Ambient = Color3.fromRGB(52, 118, 128)
+			Lighting.OutdoorAmbient = Color3.fromRGB(68, 146, 158)
+		end)
+		atmosphere.Color = Color3.fromRGB(48, 186, 178)
+		atmosphere.Decay = Color3.fromRGB(24, 62, 98)
+		terrainClouds.Color = Color3.fromRGB(110, 225, 215)
+		colorCorr.Brightness = -0.01
+		colorCorr.TintColor = Color3.fromRGB(224, 255, 248)
+		return
+	elseif w == "VoidStorm" then
+		pcall(function()
+			Lighting.ClockTime = 0.4
+			Lighting.Brightness = 0.92
+			Lighting.ExposureCompensation = 0.06
+			Lighting.Ambient = Color3.fromRGB(84, 52, 132)
+			Lighting.OutdoorAmbient = Color3.fromRGB(104, 64, 162)
+		end)
+		atmosphere.Color = Color3.fromRGB(74, 38, 136)
+		atmosphere.Decay = Color3.fromRGB(36, 18, 72)
+		terrainClouds.Color = Color3.fromRGB(108, 68, 164)
+		colorCorr.Brightness = -0.03
+		colorCorr.TintColor = Color3.fromRGB(236, 218, 255)
+		return
+	end
+
+	colorCorr.TintColor = Color3.new(1, 1, 1)
 	pcall(function()
 		if isNight then
 			Lighting.ClockTime = 22.8
@@ -184,6 +231,14 @@ local function applyDayNightLighting(isNight: boolean)
 		colorCorr.Brightness = -0.02
 	end
 end
+
+Workspace:GetAttributeChangedSignal("WorldWeather"):Connect(function()
+	local nextW = tostring(Workspace:GetAttribute("WorldWeather") or "Clear")
+	if nextW ~= activeWorldWeather then
+		activeWorldWeather = nextW
+		applyDayNightLighting(nightModeEnabled)
+	end
+end)
 
 local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 	currentQuality = quality

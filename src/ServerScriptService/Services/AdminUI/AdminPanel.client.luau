@@ -12,6 +12,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local WorkspaceService = game:GetService("Workspace")
 
@@ -93,6 +94,18 @@ local uiState = {
 	promoAmountText = "100000",
 	promoHoursText = "0",
 	promoPassKey = "VIP",
+	-- New Owner Ops state: Giveaway, Weather, Offline Lookup/Wipe, Server Lock, Soft-Shutdown, Audit Logs
+	giveawayRewardType = "MythicCage",
+	giveawayAmountText = "1",
+	giveawayNote = "",
+	weatherDuration = 180,
+	offlineUserIdText = "",
+	wipeConfirmUntil = 0,
+	wipeBanConfirmUntil = 0,
+	shutdownConfirmUntil = 0,
+	serverLockReasonInput = "Server is locked by Owner for maintenance/recording.",
+	shutdownReasonInput = "Game Update! Migrating everyone to a fresh server...",
+	auditFilter = "All", -- "All" | "Security" | "Admin"
 	removePassTargetInput = "",
 	removePassSelectedKey = "ALL",
 	-- Admin Feature #4: Inventory Inspector
@@ -648,6 +661,168 @@ local function mkChipRow(parent: Instance, items: { { id: string, label: string,
 end
 
 local renderAdminPanel: (boolean?) -> ()
+
+-- ============================================================================
+-- SPECTATE & OWNER FREECAM CONTROLLERS (Client Camera Utilities)
+-- ============================================================================
+local spectatingUserId: number? = nil
+local freecamActive = false
+local freecamConn: RBXScriptConnection? = nil
+local freecamCF = CFrame.new()
+local freecamYaw = 0
+local freecamPitch = 0
+local freecamSavedAnchored: boolean? = nil
+
+local camOverlayPill = Instance.new("TextButton")
+camOverlayPill.Name = "AdminCamOverlayPill"
+camOverlayPill.AnchorPoint = Vector2.new(0.5, 0)
+camOverlayPill.Position = UDim2.new(0.5, 0, 0, 12)
+camOverlayPill.Size = UDim2.fromOffset(310, 32)
+camOverlayPill.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+camOverlayPill.TextColor3 = Color3.fromRGB(255, 214, 72)
+camOverlayPill.Font = Enum.Font.GothamBlack
+camOverlayPill.TextSize = 12
+camOverlayPill.Visible = false
+camOverlayPill.ZIndex = 90
+camOverlayPill.Parent = gui
+Instance.new("UICorner", camOverlayPill).CornerRadius = UDim.new(0, 16)
+addStroke(camOverlayPill, 1.8, Color3.fromRGB(255, 214, 72))
+
+local function stopSpectate()
+	spectatingUserId = nil
+	if not freecamActive then
+		camOverlayPill.Visible = false
+		local cam = WorkspaceService.CurrentCamera
+		local char = localPlayer.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if cam and hum then
+			cam.CameraType = Enum.CameraType.Custom
+			cam.CameraSubject = hum
+		end
+	end
+end
+
+local function stopFreecam()
+	if not freecamActive then return end
+	freecamActive = false
+	if freecamConn then
+		freecamConn:Disconnect()
+		freecamConn = nil
+	end
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	local char = localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if hrp and hrp:IsA("BasePart") and freecamSavedAnchored ~= nil then
+		hrp.Anchored = freecamSavedAnchored
+	end
+	freecamSavedAnchored = nil
+	local cam = WorkspaceService.CurrentCamera
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if cam and hum then
+		cam.CameraType = Enum.CameraType.Custom
+		cam.CameraSubject = hum
+	end
+	camOverlayPill.Visible = false
+end
+
+local function startSpectate(targetUid: number)
+	if freecamActive then
+		stopFreecam()
+	end
+	local target = Players:GetPlayerByUserId(targetUid)
+	if not target or target == localPlayer then
+		stopSpectate()
+		return
+	end
+	local char = target.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local cam = WorkspaceService.CurrentCamera
+	if not cam or not hum then
+		return
+	end
+	spectatingUserId = targetUid
+	cam.CameraType = Enum.CameraType.Custom
+	cam.CameraSubject = hum
+	camOverlayPill.Text = "👁️ Spectating " .. target.Name .. " — Click to Exit"
+	camOverlayPill.Visible = true
+end
+
+local function toggleFreecam()
+	if freecamActive then
+		stopFreecam()
+		return
+	end
+	stopSpectate()
+	local cam = WorkspaceService.CurrentCamera
+	if not cam then return end
+	freecamActive = true
+	freecamCF = cam.CFrame
+	local rx, ry, _ = freecamCF:ToEulerAnglesYXZ()
+	freecamPitch = rx
+	freecamYaw = ry
+	local char = localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if hrp and hrp:IsA("BasePart") then
+		freecamSavedAnchored = hrp.Anchored
+		hrp.Anchored = true
+	end
+	cam.CameraType = Enum.CameraType.Scriptable
+	camOverlayPill.Text = "🎥 FREECAM (WASD/QE + RMB) — Click to Exit"
+	camOverlayPill.Visible = true
+
+	freecamConn = RunService.RenderStepped:Connect(function(dt: number)
+		local c = WorkspaceService.CurrentCamera
+		if not freecamActive or not c then
+			stopFreecam()
+			return
+		end
+		if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+			local delta = UserInputService:GetMouseDelta()
+			freecamYaw -= delta.X * 0.004
+			freecamPitch = math.clamp(freecamPitch - delta.Y * 0.004, -1.45, 1.45)
+		else
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		end
+		local rotCF = CFrame.fromEulerAnglesYXZ(freecamPitch, freecamYaw, 0)
+		local move = Vector3.zero
+		if UserInputService:GetFocusedTextBox() == nil then
+			if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += Vector3.new(0, 0, -1) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.S) then move += Vector3.new(0, 0, 1) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.A) then move += Vector3.new(-1, 0, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += Vector3.new(1, 0, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.E) then move += Vector3.new(0, 1, 0) end
+			if UserInputService:IsKeyDown(Enum.KeyCode.Q) then move += Vector3.new(0, -1, 0) end
+		end
+		local speed = if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then 180 elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then 25 else 75
+		if move.Magnitude > 0 then
+			move = move.Unit * speed * dt
+		end
+		local nextPos = freecamCF.Position + rotCF:VectorToWorldSpace(move)
+		freecamCF = CFrame.new(nextPos) * rotCF
+		c.CFrame = freecamCF
+	end)
+end
+
+camOverlayPill.MouseButton1Click:Connect(function()
+	if freecamActive then
+		stopFreecam()
+	else
+		stopSpectate()
+	end
+	if frame.Visible then
+		renderAdminPanel(true)
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+	if spectatingUserId == p.UserId then
+		stopSpectate()
+		if frame.Visible then
+			renderAdminPanel(true)
+		end
+	end
+end)
 
 local function addTargetPlayerBar(parent: Instance)
 	local card = mkCard(nil, parent)
@@ -1399,6 +1574,103 @@ local MEGAPHONE_COLORS: { { name: string, col: Color3, rgb: { number } } } = {
 }
 
 local function buildEventsTab()
+	-- Live Weather / Sky Atmosphere Event (Owner Rank 3)
+	local curWeather = tostring(adminState.activeWeather or "Clear")
+	local curWeatherRem = tonumber(adminState.activeWeatherRemaining) or 0
+	mkSection(string.format("🌤️ Live Weather & Sky Event (%s) — Active: %s%s", uiState.scope, curWeather, if curWeatherRem > 0 then (" (" .. tostring(curWeatherRem) .. "s)") else ""), content)
+	local wCard = mkCard(nil, content)
+	local wv = Instance.new("UIListLayout")
+	wv.Padding = UDim.new(0, 6)
+	wv.Parent = wCard
+
+	local wDurRow = Instance.new("Frame")
+	wDurRow.Size = UDim2.new(1, 0, 0, 24)
+	wDurRow.BackgroundTransparency = 1
+	wDurRow.Parent = wCard
+	local wdl = Instance.new("UIListLayout")
+	wdl.FillDirection = Enum.FillDirection.Horizontal
+	wdl.Padding = UDim.new(0, 5)
+	wdl.Parent = wDurRow
+	for _, sec in ipairs({ 60, 180, 300, 600 }) do
+		local sel = (uiState.weatherDuration == sec)
+		mkBtn(wDurRow, tostring(sec) .. "s", if sel then C.AccentCyan else C.TabIdle, UDim2.fromOffset(58, 22), function()
+			uiState.weatherDuration = sec
+			renderAdminPanel(true)
+		end)
+	end
+
+	local wGrid = Instance.new("Frame")
+	wGrid.Size = UDim2.new(1, 0, 0, 32)
+	wGrid.BackgroundTransparency = 1
+	wGrid.Parent = wCard
+	local wgl = Instance.new("UIGridLayout")
+	wgl.CellSize = UDim2.new(0.242, 0, 0, 30)
+	wgl.CellPadding = UDim2.new(0.01, 0, 0, 4)
+	wgl.Parent = wGrid
+	for _, wDef in ipairs({
+		{ id = "Clear", label = "☀️ Clear", col = C.TabIdle },
+		{ id = "BloodMoon", label = "🩸 BloodMoon (3xMut)", col = Color3.fromRGB(185, 34, 48) },
+		{ id = "Aurora", label = "🌌 Aurora (1.5xSize)", col = Color3.fromRGB(28, 156, 146) },
+		{ id = "VoidStorm", label = "⚡ VoidStorm (2xLuck)", col = Color3.fromRGB(118, 52, 212) },
+	}) do
+		local isAct = (curWeather == wDef.id)
+		local wb = mkBtn(wGrid, (if isAct then "★ " else "") .. wDef.label, wDef.col, UDim2.fromOffset(0, 0), function()
+			fireAdmin("SetWeatherEvent", { weatherId = wDef.id, durationSeconds = uiState.weatherDuration })
+		end)
+		wb.TextSize = 10
+	end
+
+	-- Global Giveaway Drop to ALL Online Players (This Server / All Servers)
+	mkSection("🎁 Global Giveaway Drop — Gift EVERYONE (" .. uiState.scope .. ")", content)
+	local gvCard = mkCard(nil, content)
+	local gvv = Instance.new("UIListLayout")
+	gvv.Padding = UDim.new(0, 6)
+	gvv.Parent = gvCard
+
+	addChipGrid(gvCard, {
+		{ id = "Cash", label = "💵 Cash" },
+		{ id = "Speed", label = "⚡ Speed" },
+		{ id = "LuckyCage", label = "📦 Legendary" },
+		{ id = "MythicCage", label = "🌟 Mythic" },
+		{ id = "UltraLuckyCage", label = "🌌 Cosmic" },
+		{ id = "PrimordialCage", label = "👑 Primordial" },
+		{ id = "CashPotion15m", label = "🧪 2x Cash" },
+		{ id = "SpeedPotion15m", label = "🧪 2x Speed" },
+		{ id = "RainbowPotion15m", label = "🧪 2x Rainbow" },
+	}, uiState.giveawayRewardType, function(id)
+		uiState.giveawayRewardType = id
+		if id == "Cash" then
+			uiState.giveawayAmountText = "1000000"
+		elseif id == "Speed" then
+			uiState.giveawayAmountText = "50000"
+		else
+			uiState.giveawayAmountText = "1"
+		end
+		renderAdminPanel(true)
+	end, 5)
+
+	local gvRow = Instance.new("Frame")
+	gvRow.Size = UDim2.new(1, 0, 0, 28)
+	gvRow.BackgroundTransparency = 1
+	gvRow.Parent = gvCard
+	local gvAmt = mkInput(gvRow, uiState.giveawayAmountText, "Amount / Qty (1-5 cages)", UDim2.new(0.28, -4, 1, 0))
+	gvAmt:GetPropertyChangedSignal("Text"):Connect(function()
+		uiState.giveawayAmountText = gvAmt.Text
+	end)
+	local gvNote = mkInput(gvRow, uiState.giveawayNote, "Optional banner note (e.g. 1K Likes!)", UDim2.new(0.44, -4, 1, 0))
+	gvNote.Position = UDim2.fromScale(0.28, 0)
+	gvNote:GetPropertyChangedSignal("Text"):Connect(function()
+		uiState.giveawayNote = gvNote.Text
+	end)
+	mkBtn(gvRow, "🎁 Gift All", C.AccentGreen, UDim2.new(0.28, 0, 1, 0), function()
+		local amt = tonumber(string.gsub(gvAmt.Text, "[^%d%.]", "")) or 1
+		fireAdmin("GlobalGiveaway", {
+			rewardType = uiState.giveawayRewardType,
+			amount = amt,
+			note = gvNote.Text,
+		})
+	end).Position = UDim2.fromScale(0.72, 0)
+
 	-- Admin Feature #2: Global Broadcast Megaphone (This Server / All Servers + Banner + Chat)
 	mkSection("📢 Global Broadcast Megaphone (" .. uiState.scope .. ")", content)
 	local bcCard = mkCard(nil, content)
@@ -1615,6 +1887,15 @@ local function buildModTab()
 			fireAdmin(qa.a, { targetUserId = uiState.selectedTargetUserId })
 		end)
 	end
+	local isSpecTarget = (spectatingUserId ~= nil and spectatingUserId == uiState.selectedTargetUserId)
+	mkBtn(g1, if isSpecTarget then "Stop Spectate" else "👁️ Spectate", if isSpecTarget then C.AccentAmber else Color3.fromRGB(118, 72, 232), UDim2.fromOffset(0, 0), function()
+		if isSpecTarget or spectatingUserId ~= nil then
+			stopSpectate()
+		else
+			startSpectate(uiState.selectedTargetUserId)
+		end
+		renderAdminPanel(true)
+	end)
 
 	-- Zone Teleport Row
 	local zRow = Instance.new("Frame")
@@ -1881,6 +2162,79 @@ local function buildModTab()
 		hintLbl.TextXAlignment = Enum.TextXAlignment.Left
 		hintLbl.Parent = inspCard
 	end
+
+	-- Offline Player Lookup & Wipe (Owner Rank 3 Only — reads/resets DataStore by UserId)
+	if isOwner then
+		mkSection("🔍 Offline Player Lookup & Account Wipe (DataStore by UserId)", content)
+		local offCard = mkCard(nil, content)
+		local offv = Instance.new("UIListLayout")
+		offv.Padding = UDim.new(0, 6)
+		offv.Parent = offCard
+
+		local offRow1 = Instance.new("Frame")
+		offRow1.Size = UDim2.new(1, 0, 0, 28)
+		offRow1.BackgroundTransparency = 1
+		offRow1.Parent = offCard
+		local offInit = if uiState.offlineUserIdText ~= "" then uiState.offlineUserIdText else tostring(uiState.selectedTargetUserId)
+		local offUidIn = mkInput(offRow1, offInit, "Target UserId (online or offline)", UDim2.new(0.46, -4, 1, 0))
+		offUidIn:GetPropertyChangedSignal("Text"):Connect(function()
+			uiState.offlineUserIdText = offUidIn.Text
+		end)
+		mkBtn(offRow1, "🔍 Lookup DataStore", C.AccentCyan, UDim2.new(0.54, 0, 1, 0), function()
+			local n = tonumber(offUidIn.Text)
+			if n and n > 0 then
+				fireAdmin("InspectOfflineProfile", { targetUserId = math.floor(n) })
+			end
+		end).Position = UDim2.fromScale(0.46, 0)
+
+		if inspectSnapshot and inspectSnapshot.isOffline ~= nil then
+			local statusLbl = Instance.new("TextLabel")
+			statusLbl.Size = UDim2.new(1, 0, 0, 18)
+			statusLbl.BackgroundTransparency = 1
+			statusLbl.Text = string.format(
+				"Role: %s | Crates: %d | Banned: %s%s",
+				tostring(inspectSnapshot.roleTitle or "Player"),
+				tonumber(inspectSnapshot.totalCrates) or 0,
+				if inspectSnapshot.isBanned then "YES" else "NO",
+				if inspectSnapshot.isBanned and tostring(inspectSnapshot.banReason or "") ~= "" then (" (" .. tostring(inspectSnapshot.banReason) .. ")") else ""
+			)
+			statusLbl.TextColor3 = if inspectSnapshot.isBanned then C.AccentRed else C.AccentGreen
+			statusLbl.Font = Enum.Font.GothamBold
+			statusLbl.TextSize = 11
+			statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+			statusLbl.Parent = offCard
+		end
+
+		local offRow2 = Instance.new("Frame")
+		offRow2.Size = UDim2.new(1, 0, 0, 28)
+		offRow2.BackgroundTransparency = 1
+		offRow2.Parent = offCard
+		local nowClk = os.clock()
+		local wipeArmed = nowClk < uiState.wipeConfirmUntil
+		mkBtn(offRow2, if wipeArmed then "⚠️ CLICK AGAIN TO WIPE" else "🗑️ Wipe Profile Data", if wipeArmed then C.AccentRed else Color3.fromRGB(168, 72, 42), UDim2.new(0.49, -3, 1, 0), function()
+			local n = tonumber(offUidIn.Text)
+			if not n or n <= 0 then return end
+			if os.clock() < uiState.wipeConfirmUntil then
+				uiState.wipeConfirmUntil = 0
+				fireAdmin("WipeOfflineProfile", { targetUserId = math.floor(n), alsoBan = false })
+			else
+				uiState.wipeConfirmUntil = os.clock() + 5
+			end
+			renderAdminPanel(true)
+		end)
+		local wipeBanArmed = nowClk < uiState.wipeBanConfirmUntil
+		mkBtn(offRow2, if wipeBanArmed then "💀 CONFIRM WIPE + BAN" else "💀 Wipe + Perm Ban", if wipeBanArmed then Color3.fromRGB(220, 24, 48) else C.AccentRed, UDim2.new(0.51, 0, 1, 0), function()
+			local n = tonumber(offUidIn.Text)
+			if not n or n <= 0 then return end
+			if os.clock() < uiState.wipeBanConfirmUntil then
+				uiState.wipeBanConfirmUntil = 0
+				fireAdmin("WipeOfflineProfile", { targetUserId = math.floor(n), alsoBan = true })
+			else
+				uiState.wipeBanConfirmUntil = os.clock() + 5
+			end
+			renderAdminPanel(true)
+		end).Position = UDim2.fromScale(0.49, 0)
+	end
 end
 
 -- ============================================================================
@@ -1910,6 +2264,12 @@ local function buildToolsTab()
 				fireAdmin("ToggleSelfTool", { tool = tDef.key })
 			end)
 		end
+	end
+	if isOwner then
+		mkBtn(card, (if freecamActive then "✅ " else "🎥 ") .. "Owner Freecam", if freecamActive then C.AccentCyan else C.TabIdle, UDim2.fromOffset(0, 0), function()
+			toggleFreecam()
+			renderAdminPanel(true)
+		end)
 	end
 
 	if not isOwner then
@@ -2947,6 +3307,122 @@ local function buildCosmeticsTab()
 end
 
 -- ============================================================================
+-- TAB 9: OWNER SERVER OPS (Server Lock, Soft-Shutdown, & Security/Admin Logs)
+-- ============================================================================
+local function buildServerOpsTab()
+	-- 1. Server Lock
+	local isLocked = (adminState.serverLocked == true)
+	mkSection("🔒 Server Lock (Blocks Non-Admin Joins on This Server)", content)
+	local lockCard = mkCard(nil, content)
+	local lv = Instance.new("UIListLayout")
+	lv.Padding = UDim.new(0, 6)
+	lv.Parent = lockCard
+
+	local lockRow = Instance.new("Frame")
+	lockRow.Size = UDim2.new(1, 0, 0, 28)
+	lockRow.BackgroundTransparency = 1
+	lockRow.Parent = lockCard
+	local lockIn = mkInput(lockRow, uiState.serverLockReasonInput, "Kick message for locked server...", UDim2.new(0.68, -6, 1, 0))
+	lockIn:GetPropertyChangedSignal("Text"):Connect(function()
+		uiState.serverLockReasonInput = lockIn.Text
+	end)
+	mkBtn(lockRow, if isLocked then "🔓 Unlock Server" else "🔒 Lock Server", if isLocked then C.AccentGreen else C.AccentAmber, UDim2.new(0.32, 0, 1, 0), function()
+		fireAdmin("SetServerLock", { locked = not isLocked, reason = lockIn.Text })
+	end).Position = UDim2.fromScale(0.68, 0)
+
+	-- 2. Soft-Shutdown / Migrate Update
+	mkSection("🔄 Soft-Shutdown / Auto-Migrate Update (" .. uiState.scope .. ")", content)
+	local sdCard = mkCard(nil, content)
+	local sdv = Instance.new("UIListLayout")
+	sdv.Padding = UDim.new(0, 6)
+	sdv.Parent = sdCard
+
+	local sdRow = Instance.new("Frame")
+	sdRow.Size = UDim2.new(1, 0, 0, 28)
+	sdRow.BackgroundTransparency = 1
+	sdRow.Parent = sdCard
+	local sdIn = mkInput(sdRow, uiState.shutdownReasonInput, "Update countdown banner message...", UDim2.new(0.62, -6, 1, 0))
+	sdIn:GetPropertyChangedSignal("Text"):Connect(function()
+		uiState.shutdownReasonInput = sdIn.Text
+	end)
+	local sdArmed = os.clock() < uiState.shutdownConfirmUntil
+	mkBtn(sdRow, if sdArmed then "⚠️ CONFIRM MIGRATE (10s)" else "🔄 Soft-Shutdown (10s)", if sdArmed then C.AccentRed else Color3.fromRGB(196, 86, 36), UDim2.new(0.38, 0, 1, 0), function()
+		if os.clock() < uiState.shutdownConfirmUntil then
+			uiState.shutdownConfirmUntil = 0
+			fireAdmin("TriggerSoftShutdown", { reason = sdIn.Text })
+		else
+			uiState.shutdownConfirmUntil = os.clock() + 5
+		end
+		renderAdminPanel(true)
+	end).Position = UDim2.fromScale(0.62, 0)
+
+	-- 3. Security & Admin Audit Log Viewer
+	mkSection("📜 Security & Admin Audit Logs (Last 80 Events)", content)
+	local logCard = mkCard(nil, content)
+	local logv = Instance.new("UIListLayout")
+	logv.Padding = UDim.new(0, 5)
+	logv.Parent = logCard
+
+	local filterRow = Instance.new("Frame")
+	filterRow.Size = UDim2.new(1, 0, 0, 24)
+	filterRow.BackgroundTransparency = 1
+	filterRow.Parent = logCard
+	local fl = Instance.new("UIListLayout")
+	fl.FillDirection = Enum.FillDirection.Horizontal
+	fl.Padding = UDim.new(0, 5)
+	fl.Parent = filterRow
+	for _, fId in ipairs({ "All", "Security", "Admin" }) do
+		local sel = (uiState.auditFilter == fId)
+		local col = if fId == "Security" then C.AccentRed elseif fId == "Admin" then C.AccentAmber else C.AccentBlue
+		mkBtn(filterRow, fId, if sel then col else C.TabIdle, UDim2.fromOffset(78, 22), function()
+			uiState.auditFilter = fId
+			renderAdminPanel(true)
+		end)
+	end
+
+	local logs = adminState.auditLogs or {}
+	local shown = 0
+	for _, entry in ipairs(logs) do
+		if type(entry) == "table" and (uiState.auditFilter == "All" or entry.kind == uiState.auditFilter) then
+			shown += 1
+			if shown > 35 then break end
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, 0, 0, 24)
+			row.BackgroundColor3 = C.InputBg
+			row.Parent = logCard
+			Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
+			addPad(row, 8, 0)
+
+			local tSec = tonumber(entry.ts) or 0
+			local dtTbl = os.date("!*t", tSec)
+			local timeStr = string.format("%02d:%02d:%02d", dtTbl.hour, dtTbl.min, dtTbl.sec)
+			local isSec = (entry.kind == "Security")
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 11
+			lbl.TextTruncate = Enum.TextTruncate.AtEnd
+			lbl.TextColor3 = if isSec then Color3.fromRGB(255, 118, 128) else Color3.fromRGB(255, 222, 118)
+			lbl.Text = string.format("[%s] [%s] %s — %s", timeStr, tostring(entry.kind), tostring(entry.actor), tostring(entry.detail))
+			lbl.Parent = row
+		end
+	end
+	if shown == 0 then
+		local emptyLbl = Instance.new("TextLabel")
+		emptyLbl.Size = UDim2.new(1, 0, 0, 20)
+		emptyLbl.BackgroundTransparency = 1
+		emptyLbl.Text = "No matching audit logs yet — server is quiet & clean."
+		emptyLbl.TextColor3 = C.TextMuted
+		emptyLbl.Font = Enum.Font.Gotham
+		emptyLbl.TextSize = 11
+		emptyLbl.TextXAlignment = Enum.TextXAlignment.Left
+		emptyLbl.Parent = logCard
+	end
+end
+
+-- ============================================================================
 -- MASTER RENDERER & EVENTS
 -- ============================================================================
 renderAdminPanel = function(preserveScroll: boolean?)
@@ -3004,6 +3480,8 @@ renderAdminPanel = function(preserveScroll: boolean?)
 		buildGamePassTab()
 	elseif uiState.activeTab == "Cosmetics" then
 		buildCosmeticsTab()
+	elseif uiState.activeTab == "Server" then
+		buildServerOpsTab()
 	end
 
 	if preserveScroll then
@@ -3037,6 +3515,7 @@ local tabs: { { id: string, label: string, ownerOnly: boolean? } } = {
 	{ id = "Tools", label = "🛠️ Tools" },
 	{ id = "GamePass", label = "🎫 Pass", ownerOnly = true },
 	{ id = "Cosmetics", label = "✨ VFX", ownerOnly = true },
+	{ id = "Server", label = "🛡️ Ops", ownerOnly = true },
 }
 for i, t in ipairs(tabs) do
 	local b = Instance.new("TextButton")

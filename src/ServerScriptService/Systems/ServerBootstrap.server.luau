@@ -170,6 +170,11 @@ local function onPlayerAdded(player: Player)
 		player:Kick("Banned: " .. tostring(reason))
 		return
 	end
+	local isLocked, lockReason = AdminService.IsServerLockedFor(player)
+	if isLocked then
+		player:Kick(lockReason or "Server is currently locked by Owner.")
+		return
+	end
 
 	local profile, loadErr = DataService.LoadProfile(player)
 	if not profile then

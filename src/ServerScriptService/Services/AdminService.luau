@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
+local TeleportService = game:GetService("TeleportService")
 local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
@@ -63,6 +64,72 @@ local semiRngPity = {
 	ultraEvery = 25,
 }
 local forcedWildMutation: string = "Random"
+
+export type AuditLogEntry = {
+	ts: number,
+	kind: "Security" | "Admin",
+	actor: string,
+	detail: string,
+}
+
+local MAX_AUDIT_LOGS = 80
+local auditLogs: { AuditLogEntry } = {}
+local serverLocked = false
+local serverLockReason = "Server is locked by Owner for maintenance/recording."
+local softShutdownRunning = false
+local activeWeather: "Clear" | "BloodMoon" | "Aurora" | "VoidStorm" = "Clear"
+local activeWeatherEndsAt = 0
+
+local WEATHER_DEFS: { [string]: { title: string, desc: string, color: Color3, hex: string } } = {
+	Clear = {
+		title = "CLEAR SKIES",
+		desc = "Normal sanctuary skies restored.",
+		color = Color3.fromRGB(148, 210, 255),
+		hex = "#94D2FF",
+	},
+	BloodMoon = {
+		title = "🩸 BLOOD MOON RISING!",
+		desc = "3x Mutation Luck across all Biomes!",
+		color = Color3.fromRGB(255, 62, 76),
+		hex = "#FF3E4C",
+	},
+	Aurora = {
+		title = "🌌 AURORA BOREALIS!",
+		desc = "1.5x Giant Pet Size across all Biomes!",
+		color = Color3.fromRGB(64, 245, 210),
+		hex = "#40F5D2",
+	},
+	VoidStorm = {
+		title = "⚡ VOID STORM!",
+		desc = "2x Rare Crate Luck across all Biomes!",
+		color = Color3.fromRGB(168, 92, 255),
+		hex = "#A85CFF",
+	},
+}
+
+function AdminService.LogSecurityEvent(kind: "Security" | "Admin", actorName: string, detail: string)
+	local entry: AuditLogEntry = {
+		ts = os.time(),
+		kind = kind,
+		actor = string.sub(tostring(actorName or "System"), 1, 32),
+		detail = string.sub(tostring(detail or ""), 1, 140),
+	}
+	table.insert(auditLogs, 1, entry)
+	while #auditLogs > MAX_AUDIT_LOGS do
+		table.remove(auditLogs)
+	end
+end
+
+function AdminService.IsServerLockedFor(player: Player): (boolean, string?)
+	if not serverLocked then
+		return false, nil
+	end
+	local rec = verifyPlayerRole(player)
+	if rec.rank >= 2 then
+		return false, nil
+	end
+	return true, serverLockReason
+end
 
 local selfTools: { [number]: {
 	godMode: boolean,
@@ -592,6 +659,8 @@ end
 local function syncEventWorldAttributes()
 	Workspace:SetAttribute("InstantUnboxParty", AdminService.IsEventActive("InstantUnboxParty"))
 	Workspace:SetAttribute("TitanicZooActive", AdminService.IsEventActive("TitanicZoo"))
+	Workspace:SetAttribute("WorldWeather", activeWeather)
+	Workspace:SetAttribute("WorldWeatherEndsAt", activeWeatherEndsAt)
 end
 
 local function refreshAllPlayersEconomy()
@@ -620,12 +689,16 @@ function AdminService.GetRarityLuckMultiplier(): number
 	local mult = liveTuners.rarityLuckMult
 	if AdminService.IsEventActive("SuperLuck5x") then mult *= 5.0 end
 	if AdminService.IsEventActive("CrateRain") then mult *= 2.0 end
+	if activeWeather == "VoidStorm" and (activeWeatherEndsAt == 0 or os.time() < activeWeatherEndsAt) then
+		mult *= 2.0
+	end
 	return mult
 end
 
 function AdminService.GetMutationLuckMultiplier(): number
 	local eventMult = if AdminService.IsEventActive("MutationParty100x") then 100.0 else 1.0
-	return liveTuners.mutationLuckMult * eventMult
+	local weatherMult = if activeWeather == "BloodMoon" and (activeWeatherEndsAt == 0 or os.time() < activeWeatherEndsAt) then 3.0 else 1.0
+	return liveTuners.mutationLuckMult * eventMult * weatherMult
 end
 
 function AdminService.GetRarityWeightOverrides(): { [string]: number }?
@@ -645,12 +718,16 @@ function AdminService.GetSizeBracketOverrides(): { [string]: number }?
 end
 
 function AdminService.GetGiantSizeMultiplier(): number
+	local base = 1.0
 	if AdminService.IsEventActive("MutationParty100x") then
-		return 12.0
+		base = 12.0
 	elseif AdminService.IsEventActive("TitanicZoo") then
-		return 2.5
+		base = 2.5
 	end
-	return 1.0
+	if activeWeather == "Aurora" and (activeWeatherEndsAt == 0 or os.time() < activeWeatherEndsAt) then
+		base *= 1.5
+	end
+	return base
 end
 
 function AdminService.GetResistanceMultiplier(): number
@@ -863,6 +940,11 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			players = if rec.rank >= 3 then playerListOwner else playerList,
 			promoCodes = if rec.rank >= 3 then ownerPromoCodes else nil,
 			cosmeticsCatalog = if rec.rank >= 3 then ownerCosmeticsCatalog else nil,
+			serverLocked = if rec.rank >= 3 then serverLocked else nil,
+			serverLockReason = if rec.rank >= 3 then serverLockReason else nil,
+			activeWeather = activeWeather,
+			activeWeatherRemaining = if activeWeather ~= "Clear" and activeWeatherEndsAt > now then (activeWeatherEndsAt - now) else 0,
+			auditLogs = if rec.rank >= 3 then auditLogs else nil,
 		})
 	end
 
@@ -1436,6 +1518,160 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			end
 		end
 		return true, false
+	elseif action == "SetWeatherEvent" then
+		if rank < 3 then
+			return false, false
+		end
+		local wId = tostring(payload.weatherId or "Clear")
+		local def = WEATHER_DEFS[wId]
+		if not def then
+			return false, false
+		end
+		local dur = math.floor(isFiniteNonNeg(tonumber(payload.durationSeconds) or 180, 3600) or 180)
+		activeWeather = wId :: any
+		activeWeatherEndsAt = if wId == "Clear" or dur <= 0 then 0 else (os.time() + dur)
+		syncEventWorldAttributes()
+		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
+		AdminService.LogSecurityEvent("Admin", actor, string.format("Weather -> %s (%ds)", wId, dur))
+		if wId ~= "Clear" then
+			Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("%s — %s (%ds)", def.title, def.desc, dur), def.color, 8)
+			Remotes.Get("ServerChatAnnounce"):FireAllClients({
+				text = string.format("[WEATHER] %s triggered %s — %s", actor, def.title, def.desc),
+				colorHex = def.hex,
+				kind = "Weather",
+			})
+		else
+			Remotes.Get("GlobalEventBanner"):FireAllClients("☀️ Clear skies restored by Owner!", def.color, 4)
+		end
+		return true, true
+	elseif action == "GlobalGiveaway" then
+		if rank < 3 then
+			return false, false
+		end
+		local rType = tostring(payload.rewardType or "")
+		local rawAmt = isFiniteNonNeg(tonumber(payload.amount) or 1, 1e30) or 1
+		local note = string.sub(tostring(payload.note or ""), 1, 80)
+		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
+		local validTypes: { [string]: boolean } = {
+			Cash = true,
+			Speed = true,
+			LuckyCage = true,
+			UltraLuckyCage = true,
+			MythicCage = true,
+			PrimordialCage = true,
+			CashPotion15m = true,
+			SpeedPotion15m = true,
+			RainbowPotion15m = true,
+		}
+		if not validTypes[rType] then
+			return false, false
+		end
+
+		local rewardLabel = rType
+		local grantedCount = 0
+		local nowUnix = os.time()
+		for _, p in ipairs(Players:GetPlayers()) do
+			local prof = DataService.GetProfile(p)
+			if prof then
+				if rType == "Cash" then
+					local amt = math.max(1, math.floor(rawAmt))
+					prof.coins += amt
+					rewardLabel = "$" .. FormatUtil.Number(amt) .. " Cash"
+				elseif rType == "Speed" then
+					local amt = math.max(1, math.floor(rawAmt))
+					prof.speedStat += amt
+					rewardLabel = "+" .. FormatUtil.Number(amt) .. " Speed"
+				elseif rType == "CashPotion15m" or rType == "SpeedPotion15m" or rType == "RainbowPotion15m" then
+					local bKey = if rType == "CashPotion15m" then "Cash2x" elseif rType == "SpeedPotion15m" then "Speed2x" else "Rainbow2x"
+					local dur = 900 * math.clamp(math.floor(rawAmt), 1, 8)
+					if type(prof.activeBoosts) ~= "table" then
+						prof.activeBoosts = {}
+					end
+					local nextExp = math.max(nowUnix, tonumber((prof.activeBoosts :: any)[bKey]) or 0) + dur
+					;(prof.activeBoosts :: any)[bKey] = nextExp
+					p:SetAttribute("PersonalBoost_" .. bKey, nextExp)
+					rewardLabel = string.format("%s (%dm)", rType, math.floor(dur / 60))
+				else
+					local cnt = math.clamp(math.floor(rawAmt), 1, 5)
+					local targetRarity: Types.AnimalRarity = if rType == "PrimordialCage"
+						then "Primordial"
+						elseif rType == "MythicCage" then "Mythic"
+						elseif rType == "UltraLuckyCage" then "Cosmic"
+						else "Legendary"
+					for _ = 1, cnt do
+						local sp = AnimalConfig.RollSpeciesForRarity(targetRarity, nil)
+						PlotService.AddCrateToInventory(p, sp.biomeId, sp.rarity, sp.id, GameConfig.ComputeCrateScale(sp.rarity), {
+							originSource = "Admin",
+							bypassCap = true,
+						})
+					end
+					rewardLabel = string.format("%dx %s", cnt, rType)
+				end
+				PlotService.RefreshPlotBoardVisuals(p)
+				DataService.SyncProfile(p, true)
+				grantedCount += 1
+			end
+		end
+		AdminService.LogSecurityEvent("Admin", actor, string.format("Giveaway %s -> %d players", rewardLabel, grantedCount))
+		local bannerMsg = string.format("🎁 OWNER GIVEAWAY! %s gifted EVERYONE %s!%s", actor, rewardLabel, if note ~= "" then (" (" .. note .. ")") else "")
+		Remotes.Get("GlobalEventBanner"):FireAllClients(bannerMsg, Color3.fromRGB(255, 214, 72), 9)
+		Remotes.Get("ServerChatAnnounce"):FireAllClients({
+			text = bannerMsg,
+			colorHex = "#FFD648",
+			kind = "Giveaway",
+		})
+		return true, true
+	elseif action == "TriggerSoftShutdown" then
+		if rank < 3 or softShutdownRunning then
+			return false, false
+		end
+		softShutdownRunning = true
+		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
+		local msgText = string.sub(tostring(payload.reason or "Game Update! Migrating everyone to a fresh server..."), 1, 100)
+		AdminService.LogSecurityEvent("Admin", actor, "Triggered Soft-Shutdown: " .. msgText)
+		serverLocked = true
+		serverLockReason = "Server updating — please rejoin fresh server!"
+		Remotes.Get("GlobalEventBanner"):FireAllClients("🔄 SOFT-SHUTDOWN (10s): " .. msgText, Color3.fromRGB(255, 168, 48), 10)
+		Remotes.Get("ServerChatAnnounce"):FireAllClients({
+			text = "[UPDATE] " .. msgText .. " Teleporting in 10 seconds (data auto-saved)!",
+			colorHex = "#FFA830",
+			kind = "System",
+		})
+		task.spawn(function()
+			for sec = 9, 1, -1 do
+				task.wait(1)
+				if sec <= 5 then
+					Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("🔄 Migrating server in %ds... Saving data!", sec), Color3.fromRGB(255, 118, 56), 2)
+				end
+			end
+			task.wait(1)
+			local targets = Players:GetPlayers()
+			for _, p in ipairs(targets) do
+				DataService.SaveProfile(p, false)
+			end
+			if RunService:IsStudio() then
+				for _, p in ipairs(targets) do
+					Remotes.Get("NotifyClient"):FireClient(p, "[Studio] Soft-Shutdown simulated (all profiles saved, Teleport skipped in Studio).", Color3.fromRGB(84, 245, 148))
+				end
+				serverLocked = false
+				softShutdownRunning = false
+				AdminService.SyncAdminState(nil)
+				return
+			end
+			if #targets > 0 then
+				local okTp, errTp = pcall(function()
+					TeleportService:TeleportAsync(game.PlaceId, targets)
+				end)
+				if not okTp then
+					warn("[AdminService] SoftShutdown TeleportAsync failed:", errTp)
+					for _, p in ipairs(targets) do
+						p:Kick("Server updated! Please rejoin.")
+					end
+				end
+			end
+			softShutdownRunning = false
+		end)
+		return true, true
 	end
 	return false, false
 end
@@ -1500,11 +1736,13 @@ function AdminService.Init()
 		local rank = AdminService.GetVerifiedRank(adminPlayer)
 		if rank < 2 then
 			warn(string.format("[AdminSecurity] Blocked unauthorized AdminCommand '%s' from %s (%d)", action, adminPlayer.Name, adminPlayer.UserId))
+			AdminService.LogSecurityEvent("Security", adminPlayer.Name, "Blocked unauthorized AdminCommand: " .. action)
 			stripAdminUI(adminPlayer)
 			return
 		end
 		if rank < 3 and not ADMIN_RANK2_ALLOWED_ACTIONS[action] then
 			warn(string.format("[AdminSecurity] Blocked Owner-only AdminCommand '%s' from Rank %d Admin %s (%d)", action, rank, adminPlayer.Name, adminPlayer.UserId))
+			AdminService.LogSecurityEvent("Security", adminPlayer.Name, "Blocked Rank-2 attempt on Owner cmd: " .. action)
 			Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required! Admin role is limited to Moderation & Inspection.", Color3.fromRGB(255, 96, 96))
 			return
 		end
@@ -1541,6 +1779,7 @@ function AdminService.Init()
 			elseif char then
 				char:BreakJoints()
 			end
+			AdminService.LogSecurityEvent("Admin", adminPlayer.Name, "Killed " .. target.Name)
 			Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Killed " .. target.Name, Color3.fromRGB(255, 96, 96))
 
 		elseif action == "Kick" then
@@ -1554,6 +1793,7 @@ function AdminService.Init()
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(err), Color3.fromRGB(255, 96, 96))
 				return
 			end
+			AdminService.LogSecurityEvent("Admin", adminPlayer.Name, "Kicked " .. target.Name)
 			target:Kick(string.sub(tostring(payload.reason or "Kicked by Server Admin"), 1, 120))
 
 		elseif action == "Ban" then
@@ -1596,6 +1836,7 @@ function AdminService.Init()
 			local dur = math.floor(isFiniteNonNeg(tonumber(payload.durationSeconds) or 0, 315360000) or 0)
 			local reason = string.sub(tostring(payload.reason or "Banned by Admin"), 1, 140)
 			DataService.BanUser(targetId, dur, reason, adminPlayer.Name)
+			AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("Banned %d (%s): %s", targetId, if dur > 0 then FormatUtil.Time(dur) else "PERM", reason))
 			Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Banned UserId %d (%s)", targetId, if dur > 0 then FormatUtil.Time(dur) else "PERMANENT"), Color3.fromRGB(255, 96, 96))
 
 		elseif action == "Unban" then
@@ -2581,6 +2822,135 @@ function AdminService.Init()
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "World crate spawn failed!", Color3.fromRGB(255, 96, 96))
 			end
 
+		elseif action == "SetServerLock" then
+			local nextLock = payload.locked == true
+			local customReason = string.gsub(tostring(payload.reason or ""), "^%s*(.-)%s*$", "%1")
+			serverLocked = nextLock
+			if customReason ~= "" then
+				serverLockReason = string.sub(customReason, 1, 120)
+			end
+			AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("ServerLock -> %s", if serverLocked then "LOCKED" else "UNLOCKED"))
+			Remotes.Get("NotifyClient"):FireClient(
+				adminPlayer,
+				if serverLocked then ("🔒 Server LOCKED for non-admins!") else ("🔓 Server UNLOCKED!"),
+				if serverLocked then Color3.fromRGB(255, 168, 48) else Color3.fromRGB(84, 245, 148)
+			)
+
+		elseif action == "InspectOfflineProfile" then
+			local targetId = tonumber(payload.targetUserId)
+			if not targetId or targetId <= 0 then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Provide a valid positive UserId!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			targetId = math.floor(targetId)
+			task.spawn(function()
+				local data, statusOrErr = DataService.InspectOfflineProfile(targetId)
+				if not data then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(statusOrErr or "Lookup failed"), Color3.fromRGB(255, 96, 96))
+					return
+				end
+				local isBanned, banReason = DataService.CheckBan(targetId)
+				local roleGrant = DataService.GetAdminRoleGrantByUserId(targetId)
+				local petsCount, cratesCount = 0, 0
+				local petsSnap = {}
+				if type(data.inventoryAnimals) == "table" then
+					for uid, a in pairs(data.inventoryAnimals) do
+						petsCount += 1
+						if #petsSnap < 25 and type(a) == "table" then
+							local sp = AnimalConfig.GetById(tostring(a.speciesId or ""))
+							local inc = if sp then AnimalConfig.ComputeIncomePerSec({
+								uid = uid,
+								speciesId = sp.id,
+								sizeRatio = tonumber(a.sizeRatio) or 1,
+								weightKg = tonumber(a.weightKg) or sp.baseWeightKg,
+								mutation = tostring(a.mutation or "None") :: any,
+								locked = a.locked == true,
+								acquiredAt = 0,
+							}) else 0
+							table.insert(petsSnap, {
+								uid = uid,
+								speciesName = if sp then sp.name else tostring(a.speciesId or "Pet"),
+								rarity = if sp then sp.rarity else "Common",
+								mutation = tostring(a.mutation or "None"),
+								sizeRatio = tonumber(a.sizeRatio) or 1,
+								income = inc,
+								isRoaming = false,
+								locked = a.locked == true,
+							})
+						end
+					end
+				end
+				if type(data.crateInventory) == "table" then
+					for _ in pairs(data.crateInventory) do cratesCount += 1 end
+				end
+				if type(data.pendingCrates) == "table" then
+					for _ in pairs(data.pendingCrates) do cratesCount += 1 end
+				end
+				local resolvedName = "UserId " .. tostring(targetId)
+				pcall(function()
+					resolvedName = Players:GetNameFromUserIdAsync(targetId)
+				end)
+				Remotes.Get("AdminInspectSync"):FireClient(adminPlayer, {
+					isOffline = (statusOrErr == "OFFLINE"),
+					targetUserId = targetId,
+					targetName = resolvedName .. (if statusOrErr == "OFFLINE" then " [OFFLINE]" else " [ONLINE]"),
+					coins = tonumber(data.coins) or 0,
+					speedStat = tonumber(data.speedStat) or 0,
+					rebirths = tonumber(data.rebirths) or 0,
+					totalPets = petsCount,
+					totalCrates = cratesCount,
+					isBanned = isBanned,
+					banReason = banReason or "",
+					roleTitle = if roleGrant then roleGrant.title else "Player",
+					pets = petsSnap,
+					crates = {},
+				})
+				AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("Inspected %s (%d)", statusOrErr or "OFFLINE", targetId))
+			end)
+
+		elseif action == "WipeOfflineProfile" then
+			local targetId = tonumber(payload.targetUserId)
+			if not targetId or targetId <= 0 then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Provide a valid positive UserId!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			targetId = math.floor(targetId)
+			if targetId == adminPlayer.UserId or (game.CreatorType == Enum.CreatorType.User and targetId == game.CreatorId) then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Cannot wipe self or Game Creator!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			for _, entry in ipairs(AdminConfig.ROOT_OWNERS) do
+				if entry.userId == targetId then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Cannot wipe Root Owner!", Color3.fromRGB(255, 96, 96))
+					return
+				end
+			end
+			local alsoBan = payload.alsoBan == true
+			task.spawn(function()
+				local targetOnline = Players:GetPlayerByUserId(targetId)
+				local okWipe, msgWipe = false, ""
+				if targetOnline then
+					DataService.ResetProfileData(targetOnline)
+					PlotService.RefreshPlotBoardVisuals(targetOnline)
+					PlotService.BroadcastAllPlotsSync()
+					okWipe, msgWipe = true, "Online player profile wiped!"
+				else
+					okWipe, msgWipe = DataService.WipeOfflineProfile(targetId)
+				end
+				if alsoBan then
+					DataService.BanUser(targetId, 0, "Account wiped & permanently banned by Owner", adminPlayer.Name)
+				end
+				if okWipe then
+					AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("Wiped profile %d%s", targetId, if alsoBan then " (+PERM BAN)" else ""))
+				end
+				Remotes.Get("NotifyClient"):FireClient(
+					adminPlayer,
+					string.format("Wipe %d: %s%s", targetId, msgWipe, if alsoBan then " + Banned!" else ""),
+					if okWipe then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 96, 96)
+				)
+				AdminService.SyncAdminState(adminPlayer)
+			end)
+
 		elseif action == "ToggleSelfTool" then
 			local key = tostring(payload.tool or "")
 			if rank < 3 and not ADMIN_RANK2_ALLOWED_SELF_TOOLS[key] then
@@ -2660,6 +3030,14 @@ function AdminService.Init()
 				else
 					hasActiveTimed = true
 				end
+			end
+
+			if activeWeather ~= "Clear" and activeWeatherEndsAt > 0 and unixNow >= activeWeatherEndsAt then
+				activeWeather = "Clear"
+				activeWeatherEndsAt = 0
+				anyExpired = true
+			elseif activeWeather ~= "Clear" and activeWeatherEndsAt > unixNow then
+				hasActiveTimed = true
 			end
 
 			local serverLuckNow = PassManager.GetServerLuckRemainingSeconds() > 0

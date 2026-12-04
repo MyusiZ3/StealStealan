@@ -384,6 +384,7 @@ function OwnerBalanceService.Init()
 		if rank < 3 then
 			stripOwnerUI(player)
 			warn(string.format("[OwnerBalanceService] Blocked unauthorized OwnerBalanceCommand from %s (%d, rank=%d)", player.Name, player.UserId, rank))
+			AdminService.LogSecurityEvent("Security", player.Name, "Blocked unauthorized OwnerBalanceCommand: " .. tostring(action))
 			return
 		end
 

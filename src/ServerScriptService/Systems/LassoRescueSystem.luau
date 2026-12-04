@@ -822,6 +822,7 @@ function LassoRescueSystem.TryDeliverToPen(player: Player, bypassSafeZone: boole
 		if not isWithinAntiTeleportEnvelope(player, root.Position, rec, now) then
 			deliveringUsers[uid] = nil
 			PoacherAISystem.ClearBiomeAggro(player, nil)
+			AdminService.LogSecurityEvent("Security", player.Name, "Rejected crate delivery (speed/teleport anomaly)")
 			Remotes.Get("NotifyClient"):FireClient(player, "Delivery rejected (movement speed anomaly)!", Color3.fromRGB(255, 84, 84))
 			return
 		end
@@ -1454,6 +1455,7 @@ function LassoRescueSystem.Init()
 						spawnCrateAt(r.biomeId, r.originSpawnPos, r.isOnboarding, r.rarity, false, r.speciesId, r.customMutation, r.customSizeRatio)
 					end
 				end
+				AdminService.LogSecurityEvent("Security", player.Name, "Rejected crate drop (speed/teleport anomaly)")
 				Remotes.Get("NotifyClient"):FireClient(player, "Drop rejected (movement speed anomaly)!", Color3.fromRGB(255, 84, 84))
 				return
 			end
@@ -1651,6 +1653,7 @@ function LassoRescueSystem.Init()
 										spawnCrateAt(r.biomeId, r.originSpawnPos, r.isOnboarding, r.rarity, false, r.speciesId, r.customMutation, r.customSizeRatio)
 									end
 								end
+								AdminService.LogSecurityEvent("Security", p.Name, "Confiscated crate (flyhack/altitude anomaly)")
 								Remotes.Get("NotifyClient"):FireClient(p, "Carried crate confiscated (altitude/flight anomaly detected)!", Color3.fromRGB(255, 84, 84))
 							end
 						else

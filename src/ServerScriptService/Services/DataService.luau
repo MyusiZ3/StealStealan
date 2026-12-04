@@ -737,6 +737,73 @@ function DataService.UpdateOfflinePassRevocation(userId: number, passKeys: { str
 	return true, "Saved to DataStore"
 end
 
+-- Owner-only read-only DataStore lookup for offline players (never touches sessionLock!)
+function DataService.InspectOfflineProfile(userId: number): (any?, string?)
+	if type(userId) ~= "number" or userId <= 0 then
+		return nil, "Invalid UserId."
+	end
+	userId = math.floor(userId)
+	local localProf = profiles[userId]
+	if localProf then
+		return localProf, "ONLINE_LOCAL"
+	end
+	if not playerStore then
+		return nil, "DataStore unavailable (Studio API Access is OFF)."
+	end
+	local key = "player_" .. tostring(userId)
+	local ok, data = pcall(function()
+		return (playerStore :: DataStore):GetAsync(key)
+	end)
+	if not ok then
+		return nil, "DataStore read failed: " .. tostring(data)
+	end
+	if type(data) ~= "table" then
+		return nil, "No saved profile found for UserId " .. tostring(userId)
+	end
+	return data, "OFFLINE"
+end
+
+-- Owner-only safe offline wipe (bumps saveVersion & resets to default profile; blocks if active lock on another server unless force)
+function DataService.WipeOfflineProfile(userId: number): (boolean, string)
+	if type(userId) ~= "number" or userId <= 0 then
+		return false, "Invalid UserId."
+	end
+	userId = math.floor(userId)
+	if profiles[userId] ~= nil then
+		return false, "ONLINE_LOCAL"
+	end
+	if not playerStore then
+		return false, "DataStore unavailable (Studio API Access is OFF)."
+	end
+	local key = "player_" .. tostring(userId)
+	local blockedByLock = false
+	local ok, err = pcall(function()
+		(playerStore :: DataStore):UpdateAsync(key, function(oldData: any)
+			local now = os.time()
+			if type(oldData) == "table" and type(oldData.sessionLock) == "table" then
+				local lockJob = tostring(oldData.sessionLock.jobId or "")
+				local lockTime = tonumber(oldData.sessionLock.timestamp) or 0
+				if lockJob ~= "" and lockJob ~= SERVER_SESSION_ID and (now - lockTime) < SESSION_LOCK_TTL then
+					blockedByLock = true
+					return nil
+				end
+			end
+			local oldVer = if type(oldData) == "table" then (tonumber(oldData.saveVersion) or 1) else 1
+			local fresh = DataService.CreateDefaultProfile()
+			fresh.saveVersion = oldVer + 1
+			fresh.sessionLock = nil
+			return fresh
+		end)
+	end)
+	if not ok then
+		return false, "DataStore error: " .. tostring(err)
+	end
+	if blockedByLock then
+		return false, "Target is currently online in another server (sessionLock active). Ban first, then wipe after they disconnect."
+	end
+	return true, "Offline profile wiped cleanly!"
+end
+
 function DataService.LoadProfile(player: Player): (Types.PlayerProfileSchema?, string?)
 	local userId = player.UserId
 	local key = "player_" .. tostring(userId)
