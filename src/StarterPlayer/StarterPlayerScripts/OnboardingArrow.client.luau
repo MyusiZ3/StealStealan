@@ -1,8 +1,9 @@
 --!strict
 -- OnboardingArrow.client.luau
--- 3D Guided New-Player Tutorial with floating 3D Neon Arrow + Guide Beam + Compact Step Banner:
+-- Once-per-account 3D Guided Tutorial with floating 3D Neon Arrow + Guide Beam + Compact Step Banner:
 -- 1. Step on Treadmill -> 2. Pull Crate with Lasso -> 3. Return Crate to Pen -> 4. Place & Hatch Crate ->
--- 5. Claim Cash from Pen -> 6. Upgrade Treadmill Lv.2 -> 7. Buy Better Lasso at Lasso Shop!
+-- 5. Claim Cash from Pen -> 6. Upgrade Treadmill -> 7. Visit/Buy Better Lasso at Lasso Shop!
+-- Persisted once via profile.tutorialCompleted (CompleteTutorial remote).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,31 +19,31 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 local profile: any = nil
 local tutorialCompleted = false
 local tutorialSkipped = false
+local currentStep = 1
 
-local function onlyStarterLasso(prof: any): boolean
-	if type(prof) ~= "table" or type(prof.ownedLassos) ~= "table" then
-		return true
+-- Baseline counts captured on first ProfileSync so existing accounts can also play through once
+local baselineCaptured = false
+local baseSpeedStat = 0
+local baseTreadLv = 1
+local baseAnimalCount = 0
+local baseLassoCount = 0
+local baseCrateTotal = 0
+local sawTowedInStep2 = false
+local sawCrateInStep4 = false
+
+local function countMap(tbl: any): number
+	if type(tbl) ~= "table" then
+		return 0
 	end
-	for id, owned in pairs(prof.ownedLassos) do
-		if owned == true and id ~= "RopeLasso" then
-			return false
-		end
+	local n = 0
+	for _ in pairs(tbl) do
+		n += 1
 	end
-	return true
+	return n
 end
 
-local function isTutorialEligible(prof: any): boolean
-	if type(prof) ~= "table" then
-		return false
-	end
-	if (tonumber(prof.rebirths) or 0) > 0 then
-		return false
-	end
-	local treadLv = math.floor(tonumber(prof.treadmillLevel) or 1)
-	if treadLv >= 2 and not onlyStarterLasso(prof) then
-		return false
-	end
-	return true
+local function getTotalCrates(prof: any): number
+	return countMap(prof.crateInventory) + countMap(prof.pendingCrates)
 end
 
 -- 3D Target Anchor + Floating 3D Arrow Marker
@@ -119,7 +120,7 @@ hudGui.Parent = playerGui
 local banner = Instance.new("Frame")
 banner.Name = "TutorialBanner"
 banner.AnchorPoint = Vector2.new(0.5, 0)
-banner.Size = UDim2.fromOffset(390, 42)
+banner.Size = UDim2.fromOffset(400, 42)
 banner.Position = UDim2.new(0.5, 0, 0, 58)
 banner.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
 banner.BackgroundTransparency = 0.12
@@ -179,10 +180,39 @@ local function cleanupGuide()
 	hudGui.Enabled = false
 end
 
+local function finishTutorial(showCongrats: boolean)
+	if tutorialCompleted then
+		return
+	end
+	tutorialCompleted = true
+	pcall(function()
+		Remotes.Get("CompleteTutorial"):FireServer()
+	end)
+	if showCongrats then
+		if hbConn then
+			hbConn:Disconnect()
+			hbConn = nil
+		end
+		if guideBeam then
+			guideBeam:Destroy()
+			guideBeam = nil
+		end
+		if arrowModel and arrowModel.Parent then
+			arrowModel:Destroy()
+		end
+		hintGui.Enabled = false
+		bannerLbl.Text = "🎉 Tutorial Complete! Explore Biomes!"
+		bStroke.Color = Color3.fromRGB(255, 214, 56)
+		skipBtn.Visible = false
+		task.delay(3.5, cleanupGuide)
+	else
+		cleanupGuide()
+	end
+end
+
 skipBtn.MouseButton1Click:Connect(function()
 	tutorialSkipped = true
-	tutorialCompleted = true
-	cleanupGuide()
+	finishTutorial(false)
 end)
 
 local function findMyPlot(): Model?
@@ -260,20 +290,22 @@ local function update3DArrowTransform(targetPos: Vector3, now: number)
 end
 
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(newProf)
-	if type(newProf) ~= "table" or tutorialSkipped then
+	if type(newProf) ~= "table" or tutorialSkipped or tutorialCompleted then
 		return
 	end
-	local hadProfile = (profile ~= nil)
 	profile = newProf
-	if not isTutorialEligible(newProf) then
-		if hadProfile and not tutorialCompleted then
-			bannerLbl.Text = "🎉 Tutorial Complete! Explore Biomes!"
-			bStroke.Color = Color3.fromRGB(255, 214, 56)
-			task.delay(3.5, cleanupGuide)
-		else
-			cleanupGuide()
-		end
+	if newProf.tutorialCompleted == true then
 		tutorialCompleted = true
+		cleanupGuide()
+		return
+	end
+	if not baselineCaptured then
+		baselineCaptured = true
+		baseSpeedStat = tonumber(newProf.speedStat) or 0
+		baseTreadLv = math.floor(tonumber(newProf.treadmillLevel) or 1)
+		baseAnimalCount = countMap(newProf.inventoryAnimals)
+		baseLassoCount = countMap(newProf.ownedLassos)
+		baseCrateTotal = getTotalCrates(newProf)
 	end
 end)
 
@@ -310,61 +342,124 @@ hbConn = RunService.Heartbeat:Connect(function()
 
 	local myPlot = findMyPlot()
 	local towed = tonumber(localPlayer:GetAttribute("TowedCrateCount")) or 0
-	local hasInvCrate = type(profile.crateInventory) == "table" and next(profile.crateInventory) ~= nil
-	local pendingKey, pendingCrate = if type(profile.pendingCrates) == "table" then next(profile.pendingCrates) else nil, nil
-	local hasRoamingPet = type(profile.roamingAnimalUids) == "table" and #profile.roamingAnimalUids > 0
-	local hasAnyPet = hasRoamingPet or (type(profile.inventoryAnimals) == "table" and next(profile.inventoryAnimals) ~= nil)
+	local onTreadmill = (localPlayer:GetAttribute("OnTreadmill") == true) or (localPlayer:GetAttribute("ClientOnTreadmill") == true)
+	local speedNow = tonumber(profile.speedStat) or 0
 	local treadLv = math.floor(tonumber(profile.treadmillLevel) or 1)
+	local animalCount = countMap(profile.inventoryAnimals)
+	local lassoCount = countMap(profile.ownedLassos)
+	local crateTotal = getTotalCrates(profile)
 	local coins = tonumber(profile.coins) or 0
-	local treadLv2Cost = GameConfig.GetTreadmillUpgradeCost(1) or 400
+	local nextTreadCost = GameConfig.GetTreadmillUpgradeCost(treadLv)
 
-	local targetPos: Vector3 = Vector3.new(10, 2.5, 174)
-	local stepText = "Step 2/7: Pull a Crate with Lasso!"
+	-- Step transitions (works seamlessly for both brand-new players and existing accounts)
+	if currentStep == 1 then
+		if onTreadmill or speedNow > baseSpeedStat then
+			currentStep = 2
+		end
+	elseif currentStep == 2 then
+		if towed > 0 then
+			sawTowedInStep2 = true
+			currentStep = 3
+		elseif crateTotal > baseCrateTotal then
+			currentStep = 4
+		end
+	elseif currentStep == 3 then
+		if towed == 0 and (sawTowedInStep2 or crateTotal > baseCrateTotal) then
+			currentStep = 4
+		end
+	elseif currentStep == 4 then
+		if countMap(profile.pendingCrates) > 0 or countMap(profile.crateInventory) > 0 then
+			sawCrateInStep4 = true
+		end
+		if animalCount > baseAnimalCount or (sawCrateInStep4 and countMap(profile.pendingCrates) == 0 and animalCount > 0) then
+			currentStep = 5
+		end
+	elseif currentStep == 5 then
+		if myPlot then
+			local cashPad = myPlot:FindFirstChild("CashCollectorPad")
+			if cashPad and cashPad:IsA("BasePart") and (root.Position - cashPad.Position).Magnitude <= 9.5 then
+				currentStep = 6
+			end
+		end
+	elseif currentStep == 6 then
+		if treadLv > baseTreadLv then
+			currentStep = 7
+		elseif nextTreadCost == nil or coins < nextTreadCost then
+			-- If already max level or testing without enough cash, walking to the board advances to Step 7
+			if myPlot then
+				local board = myPlot:FindFirstChild("TreadmillUpgradeBoard")
+				if board and board:IsA("BasePart") and (root.Position - board.Position).Magnitude <= 9.5 then
+					currentStep = 7
+				end
+			end
+		end
+	elseif currentStep == 7 then
+		local shopPos = findLassoShopPos()
+		if lassoCount > baseLassoCount or (lassoCount > 1 and (root.Position - shopPos).Magnitude <= 12) then
+			finishTutorial(true)
+			return
+		end
+	end
 
-	if towed > 0 and myPlot then
-		local pad = myPlot:FindFirstChild("OpenPaddockFloor")
-		if pad and pad:IsA("BasePart") then
-			targetPos = pad.Position + Vector3.new(0, 2.5, 0)
-		end
-		stepText = "Step 3/7: Return Crate to Your Pen!"
-	elseif pendingKey and type(pendingCrate) == "table" and myPlot then
-		local pad = myPlot:FindFirstChild("OpenPaddockFloor")
-		if pad and pad:IsA("BasePart") then
-			local lx = tonumber(pendingCrate.localX) or 0
-			local lz = tonumber(pendingCrate.localZ) or 0
-			targetPos = pad.CFrame:PointToWorldSpace(Vector3.new(lx, 2.5, lz))
-		end
-		stepText = "Step 4/7: Click / [E] Crate to Hatch Pet!"
-	elseif hasInvCrate and myPlot then
-		local pad = myPlot:FindFirstChild("OpenPaddockFloor")
-		if pad and pad:IsA("BasePart") then
-			targetPos = pad.Position + Vector3.new(0, 2.5, 0)
-		end
-		stepText = "Step 4/7: Equip Crate & Click Pen to Place!"
-	elseif treadLv < 2 and coins >= treadLv2Cost and myPlot then
-		local board = myPlot:FindFirstChild("TreadmillUpgradeBoard")
-		if board and board:IsA("BasePart") then
-			targetPos = board.Position + Vector3.new(0, 1.5, 0)
-		end
-		stepText = string.format("Step 6/7: Upgrade Treadmill ($%d)!", treadLv2Cost)
-	elseif treadLv >= 2 and onlyStarterLasso(profile) then
-		targetPos = findLassoShopPos()
-		stepText = "Step 7/7: Visit Lasso Shop to Buy Better Lasso!"
-	elseif hasAnyPet and treadLv < 2 and myPlot then
-		local cashPad = myPlot:FindFirstChild("CashCollectorPad")
-		if cashPad and cashPad:IsA("BasePart") then
-			targetPos = cashPad.Position + Vector3.new(0, 1.5, 0)
-		end
-		stepText = "Step 5/7: Step on Cash Pad to Claim $!"
-	elseif (tonumber(profile.speedStat) or 0) < 12 and myPlot then
-		local tread = myPlot:FindFirstChild("TreadmillStandAnchor") or myPlot:FindFirstChild("TreadmillPad")
-		if tread and tread:IsA("BasePart") then
-			targetPos = tread.Position + Vector3.new(0, 1.5, 0)
+	-- Resolve target & prompt for currentStep
+	local targetPos = Vector3.new(10, 2.5, 174)
+	local stepText = "Step 1/7: Step on Treadmill (+Speed)!"
+
+	if currentStep == 1 then
+		if myPlot then
+			local tread = myPlot:FindFirstChild("TreadmillStandAnchor") or myPlot:FindFirstChild("TreadmillPad")
+			if tread and tread:IsA("BasePart") then
+				targetPos = tread.Position + Vector3.new(0, 1.5, 0)
+			end
 		end
 		stepText = "Step 1/7: Step on Treadmill (+Speed)!"
-	else
+	elseif currentStep == 2 then
 		targetPos = findNearestStarterCrate(root.Position)
 		stepText = "Step 2/7: Pull a Crate with Lasso!"
+	elseif currentStep == 3 then
+		if myPlot then
+			local pad = myPlot:FindFirstChild("OpenPaddockFloor")
+			if pad and pad:IsA("BasePart") then
+				targetPos = pad.Position + Vector3.new(0, 2.5, 0)
+			end
+		end
+		stepText = "Step 3/7: Bring Crate to Your Pen!"
+	elseif currentStep == 4 then
+		local pendingKey, pendingCrate = if type(profile.pendingCrates) == "table" then next(profile.pendingCrates) else nil, nil
+		if pendingKey and type(pendingCrate) == "table" and myPlot then
+			local pad = myPlot:FindFirstChild("OpenPaddockFloor")
+			if pad and pad:IsA("BasePart") then
+				local lx = tonumber(pendingCrate.localX) or 0
+				local lz = tonumber(pendingCrate.localZ) or 0
+				targetPos = pad.CFrame:PointToWorldSpace(Vector3.new(lx, 2.5, lz))
+			end
+			stepText = "Step 4/7: Click / [E] Crate to Hatch Pet!"
+		elseif myPlot then
+			local pad = myPlot:FindFirstChild("OpenPaddockFloor")
+			if pad and pad:IsA("BasePart") then
+				targetPos = pad.Position + Vector3.new(0, 2.5, 0)
+			end
+			stepText = "Step 4/7: Equip Crate & Click Pen to Place!"
+		end
+	elseif currentStep == 5 then
+		if myPlot then
+			local cashPad = myPlot:FindFirstChild("CashCollectorPad")
+			if cashPad and cashPad:IsA("BasePart") then
+				targetPos = cashPad.Position + Vector3.new(0, 1.5, 0)
+			end
+		end
+		stepText = "Step 5/7: Step on Cash Pad to Claim $!"
+	elseif currentStep == 6 then
+		if myPlot then
+			local board = myPlot:FindFirstChild("TreadmillUpgradeBoard")
+			if board and board:IsA("BasePart") then
+				targetPos = board.Position + Vector3.new(0, 1.5, 0)
+			end
+		end
+		stepText = if nextTreadCost then "Step 6/7: Upgrade Treadmill!" else "Step 6/7: Check Treadmill Upgrade Board!"
+	elseif currentStep == 7 then
+		targetPos = findLassoShopPos()
+		stepText = "Step 7/7: Visit Lasso Shop to Buy Lasso!"
 	end
 
 	local dist = math.round((targetPos - root.Position).Magnitude)

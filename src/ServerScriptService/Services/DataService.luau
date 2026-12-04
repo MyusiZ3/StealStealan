@@ -393,6 +393,7 @@ function DataService.CreateDefaultProfile(): Types.PlayerProfileSchema
 		processedReceipts = {},
 		giftedPasses = {},
 		revokedPasses = {},
+		tutorialCompleted = false,
 		redeemedCodes = {},
 		missions = {
 			dayKey = math.floor(os.time() / 86400),
@@ -1075,6 +1076,7 @@ local function buildClientProfilePayload(profile: Types.PlayerProfileSchema): { 
 		settings = profile.settings,
 		analyticsMeta = profile.analyticsMeta,
 		giftedPasses = profile.giftedPasses,
+		tutorialCompleted = profile.tutorialCompleted == true,
 		redeemedCodes = profile.redeemedCodes,
 		missions = profile.missions,
 		pendingOfflineCash = profile.pendingOfflineCash,

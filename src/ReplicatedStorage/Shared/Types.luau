@@ -165,6 +165,7 @@ export type PlayerProfileSchema = {
 	lastPendingProductKey: string?,
 	giftedPasses: { [string]: boolean }?,
 	revokedPasses: { [string]: boolean }?,
+	tutorialCompleted: boolean?,
 	ownerCosmetics: {
 		auraId: string,
 		eyeId: string,
