@@ -356,6 +356,10 @@ local function applyInPlaceSettingsToEntities()
 	for _, ent in ipairs(activeEntities) do
 		if ent.model and ent.model.Parent then
 			if ent.rarityLabel and ent.rarityLabel.Parent then
+				local bb = ent.rarityLabel.Parent
+				if bb and bb:IsA("BillboardGui") then
+					bb.Enabled = showNames
+				end
 				ent.rarityLabel.Text = formatPetHeaderText(ent.shortName, ent.rarityName, showNames)
 			end
 			local targetScale = computeTargetPenVisualScale(ent.rawSizeRatio, ent.speciesBaseScale, ent.isColossus, compactPet, titanicActive)
@@ -464,15 +468,16 @@ local function rebuildEntities(forceReset: boolean?)
 								local spec = AnimalConfig.GetById(animal.speciesId)
 								local _, boxSz = model:GetBoundingBox()
 								local minAboveRoot = (boxSz.Y - root.Size.Y * 0.5) + 1.15
+								local showNames = ((currentSettings :: any).showPetNames ~= false)
 								local bb = Instance.new("BillboardGui")
-								bb.Size = UDim2.fromOffset(230, 44)
+								bb.Size = UDim2.fromScale(4.6, 0.95)
 								bb.StudsOffset = Vector3.new(0, math.max(3.6 * visualSizeRatio, minAboveRoot), 0)
-								bb.MaxDistance = 65
+								bb.MaxDistance = 42
+								bb.Enabled = showNames
 								bb.Parent = root
 
 								local rarityName = if spec then tostring(spec.rarity) else "Common"
 								local shortName = getShortPetMainName(if spec then spec.name else animal.speciesId)
-								local showNames = ((currentSettings :: any).showPetNames ~= false)
 								local inc = AnimalConfig.ComputeIncomePerSec(animal)
 
 								local lbl = Instance.new("TextLabel")
