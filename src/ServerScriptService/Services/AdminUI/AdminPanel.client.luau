@@ -3593,6 +3593,20 @@ Remotes.Get("AdminStateSync").OnClientEvent:Connect(function(state)
 	end
 end)
 
+-- Pull initial AdminStateSync immediately once listener is bound (prevents missing Owner/Admin button if server fired early)
+task.spawn(function()
+	local cmdRemote = Remotes.Get("AdminCommand")
+	for _, waitSec in ipairs({ 0, 0.8, 1.5, 2.5, 3.5, 5.0 }) do
+		if waitSec > 0 then
+			task.wait(waitSec)
+		end
+		if not gui.Parent or (tonumber(adminState.rank) or 0) >= 2 then
+			break
+		end
+		cmdRemote:FireServer("RequestSync", {})
+	end
+end)
+
 task.spawn(function()
 	while gui.Parent do
 		task.wait(1)

@@ -153,7 +153,12 @@ PlotService.RegisterOnHatchCallback(function(p)
 end)
 OwnerBalanceService.Init()
 LeaderboardService.Init()
-PoacherAISystem.Init()
+task.spawn(function()
+	local ok, err = pcall(PoacherAISystem.Init)
+	if not ok then
+		warn("[ServerBootstrap] PoacherAISystem.Init error:", err)
+	end
+end)
 OwnerBalanceService.RegisterAppliedCallback(PoacherAISystem.RefreshBiomeBalance)
 LassoRescueSystem.Init()
 TrainingSystem.Init()

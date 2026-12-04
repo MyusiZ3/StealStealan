@@ -642,11 +642,14 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 
 	local tools = selfTools[player.UserId]
 	local isInv = (tools ~= nil and tools.invisible == true)
-	local cosCfg = resolvePlayerCosmetics(player, isOwner)
-	if cosCfg then
-		OwnerVfxCatalog.ApplyToCharacter(char, cosCfg, isInv)
-	else
-		OwnerVfxCatalog.ClearFromCharacter(char)
+	-- Only apply character aura VFX once the player's DataStore profile has loaded so we never flash DefaultConfig over saved cosmetics
+	if DataService.GetProfile(player) ~= nil then
+		local cosCfg = resolvePlayerCosmetics(player, isOwner)
+		if cosCfg then
+			OwnerVfxCatalog.ApplyToCharacter(char, cosCfg, isInv)
+		else
+			OwnerVfxCatalog.ClearFromCharacter(char)
+		end
 	end
 	if isInv then
 		applyInvisibilityToCharacter(player, true)
@@ -1062,6 +1065,11 @@ function AdminService.OnPlayerJoined(player: Player)
 				string.format("%s %s joined the server!", titleMeta.badgeText, player.DisplayName),
 				titleMeta.color
 			)
+		end)
+		task.delay(3.0, function()
+			if player.Parent then
+				AdminService.SyncAdminState(player)
+			end
 		end)
 	else
 		stripAdminUI(player)
@@ -1745,6 +1753,10 @@ function AdminService.Init()
 			warn(string.format("[AdminSecurity] Blocked unauthorized AdminCommand '%s' from %s (%d)", action, adminPlayer.Name, adminPlayer.UserId))
 			AdminService.LogSecurityEvent("Security", adminPlayer.Name, "Blocked unauthorized AdminCommand: " .. action)
 			stripAdminUI(adminPlayer)
+			return
+		end
+		if action == "RequestSync" then
+			AdminService.SyncAdminState(adminPlayer)
 			return
 		end
 		if rank < 3 and not ADMIN_RANK2_ALLOWED_ACTIONS[action] then
