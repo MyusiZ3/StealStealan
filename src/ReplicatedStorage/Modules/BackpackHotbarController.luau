@@ -1995,7 +1995,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 								return
 							end
 							if ok and built then
-								mountViewportModel(ui.vpHolder, built)
+								mountViewportModel(ui.vpHolder, built, dRef.thumbKey)
 							end
 						end)
 					end

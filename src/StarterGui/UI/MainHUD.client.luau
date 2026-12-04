@@ -8481,17 +8481,33 @@ local function computeProfileUISignatures(p: Types.PlayerProfileSchema): (string
 			end
 		end
 	end
-	local modalSig = string.format("%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%s|%s|%d|%d|%d|%d",
-		p.equippedLasso, p.equippedTrail, p.equippedVehicle, invCount, crateCount, invCrateCount, p.rebirths,
-		discCount, claimedIdxCount, ownedTrailCount, ownedVehCount, ownedLassoCount,
-		if p.dailyReward then (p.dailyReward.streak or 0) else 0,
-		if p.dailyReward then (p.dailyReward.lastClaimTime or 0) else 0,
-		afkClaimedCount,
-		tostring(p.settings and (p.settings :: any).graphicsQuality), tostring(p.settings and p.settings.lowVFX),
-		tostring(p.settings and (p.settings :: any).compactPetSize), tostring(p.settings and (p.settings :: any).disableVFX), tostring(p.settings and (p.settings :: any).showPetNames),
+	local modalSig = table.concat({
+		tostring(p.equippedLasso),
+		tostring(p.equippedTrail),
+		tostring(p.equippedVehicle),
+		tostring(invCount),
+		tostring(crateCount),
+		tostring(invCrateCount),
+		tostring(p.rebirths),
+		tostring(discCount),
+		tostring(claimedIdxCount),
+		tostring(ownedTrailCount),
+		tostring(ownedVehCount),
+		tostring(ownedLassoCount),
+		tostring(if p.dailyReward then (p.dailyReward.streak or 0) else 0),
+		tostring(if p.dailyReward then (p.dailyReward.lastClaimTime or 0) else 0),
+		tostring(afkClaimedCount),
+		tostring(p.settings and (p.settings :: any).graphicsQuality),
+		tostring(p.settings and p.settings.lowVFX),
+		tostring(p.settings and (p.settings :: any).compactPetSize),
+		tostring(p.settings and (p.settings :: any).disableVFX),
+		tostring(p.settings and (p.settings :: any).showPetNames),
 		tostring(p.settings and (p.settings :: any).depthOfFieldEnabled),
-		missionSum, missionClaimed, codeCount, autoSellMask
-	)
+		tostring(missionSum),
+		tostring(missionClaimed),
+		tostring(codeCount),
+		tostring(autoSellMask),
+	}, "|")
 	return drawerSig, hotbarSig, modalSig
 end
 
@@ -8711,7 +8727,7 @@ do
 		end
 		refreshMountButton()
 
-		local rebSig = string.format("%d|%d|%d|%d", newProfile.rebirths or 0, math.floor(newProfile.coins or 0), math.floor(newProfile.speedStat or 0), math.floor(newProfile.treadmillLevel or 1))
+		local rebSig = string.format("%d|%.6g|%.6g|%d", newProfile.rebirths or 0, tonumber(newProfile.coins) or 0, tonumber(newProfile.speedStat) or 0, math.floor(tonumber(newProfile.treadmillLevel) or 1))
 		if mSig ~= lastModalContentSig then
 			lastModalContentSig = mSig
 			lastRebirthModalSig = rebSig
