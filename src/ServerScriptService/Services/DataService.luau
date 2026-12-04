@@ -92,6 +92,7 @@ local profiles: { [number]: Types.PlayerProfileSchema } = {}
 local memoryBans: { [number]: { expiresAt: number, reason: string, byAdmin: string } } = {}
 local memoryAdminRoles: { [number]: AdminRoleGrant } = {}
 local savingPlayers: { [number]: boolean } = {}
+local releasedForTeleport: { [number]: boolean } = {}
 
 -- ============================================================================
 -- ANTI-DUPE ENGINE: Global UID Registry, Consumed Tombstones & Transaction Mutex
@@ -806,6 +807,7 @@ end
 
 function DataService.LoadProfile(player: Player): (Types.PlayerProfileSchema?, string?)
 	local userId = player.UserId
+	releasedForTeleport[userId] = nil
 	local key = "player_" .. tostring(userId)
 	local loaded: any = nil
 	local loadSucceeded = false
@@ -871,6 +873,9 @@ end
 
 function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): boolean
 	local uid = player.UserId
+	if releasedForTeleport[uid] then
+		return true
+	end
 	if savingPlayers[uid] then
 		local waited = 0
 		while savingPlayers[uid] and waited < 2.5 do
@@ -946,12 +951,29 @@ function DataService.GetProfile(player: Player): Types.PlayerProfileSchema?
 	return profiles[player.UserId]
 end
 
+function DataService.FlushAndReleaseForTeleport(player: Player): boolean
+	local uid = player.UserId
+	local ok = DataService.SaveProfile(player, true)
+	if ok then
+		releasedForTeleport[uid] = true
+	end
+	return ok
+end
+
+function DataService.RestoreAfterFailedTeleport(player: Player)
+	releasedForTeleport[player.UserId] = nil
+end
+
 function DataService.ReleaseProfile(player: Player)
-	DataService.SaveProfile(player, true)
-	DataService.UnregisterPlayerUids(player.UserId)
-	playerTxLocks[player.UserId] = nil
-	savingPlayers[player.UserId] = nil
-	profiles[player.UserId] = nil
+	local uid = player.UserId
+	if not releasedForTeleport[uid] then
+		DataService.SaveProfile(player, true)
+	end
+	releasedForTeleport[uid] = nil
+	DataService.UnregisterPlayerUids(uid)
+	playerTxLocks[uid] = nil
+	savingPlayers[uid] = nil
+	profiles[uid] = nil
 end
 
 local function computeCrateVariantIdx(speciesId: any, fallback: number): number

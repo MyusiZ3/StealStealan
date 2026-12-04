@@ -95,8 +95,36 @@ safeInit("FuseMergeSystem", FuseMergeSystem.Init)
 DataService.StartAutoSaveLoop()
 
 -- Player Lifecycle
+local function isSoftShutdownStagingPlayer(player: Player): boolean
+	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then
+		return false
+	end
+	local ok, joinData = pcall(function()
+		return player:GetJoinData()
+	end)
+	if ok and type(joinData) == "table" and type(joinData.TeleportData) == "table" then
+		return joinData.TeleportData.softShutdownStaging == true
+	end
+	return false
+end
+
 local function onPlayerAdded(player: Player)
 	if sessionStartTimes[player.UserId] then
+		return
+	end
+	-- Soft-Shutdown staging server: DO NOT touch DataStore or load profile; wait for old server to close then teleport to fresh public server!
+	if isSoftShutdownStagingPlayer(player) then
+		task.spawn(function()
+			Remotes.Get("GlobalEventBanner"):FireClient(player, "🔄 Server updated! Moving you to a fresh server...", Color3.fromRGB(84, 224, 255), 8)
+			task.wait(4.5)
+			if not player.Parent then return end
+			local okTp = pcall(function()
+				TeleportService:TeleportAsync(game.PlaceId, { player })
+			end)
+			if not okTp and player.Parent then
+				player:Kick("Server updated! Please rejoin.")
+			end
+		end)
 		return
 	end
 	local isBanned, reason = DataService.CheckBan(player.UserId)
@@ -421,7 +449,7 @@ Remotes.Get("AfkReconnect").OnServerEvent:Connect(function(player)
 	if prof then
 		(prof :: any).afkReconnectAt = os.time()
 	end
-	DataService.SaveProfile(player, false)
+	DataService.FlushAndReleaseForTeleport(player)
 	local opts = Instance.new("TeleportOptions")
 	opts:SetTeleportData({
 		afkReconnect = true,
@@ -431,6 +459,7 @@ Remotes.Get("AfkReconnect").OnServerEvent:Connect(function(player)
 		TeleportService:TeleportAsync(game.PlaceId, { player }, opts)
 	end)
 	if not ok then
+		DataService.RestoreAfterFailedTeleport(player)
 		warn("[ServerBootstrap] AFK reconnect teleport failed:", err)
 	end
 end)

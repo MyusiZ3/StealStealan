@@ -1640,6 +1640,9 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 		if rank < 3 or softShutdownRunning then
 			return false, false
 		end
+		if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+			return false, false
+		end
 		softShutdownRunning = true
 		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
 		local msgText = string.sub(tostring(payload.reason or "Game Update! Migrating everyone to a fresh server..."), 1, 100)
@@ -1661,11 +1664,9 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			end
 			task.wait(1)
 			local targets = Players:GetPlayers()
-			for _, p in ipairs(targets) do
-				DataService.SaveProfile(p, false)
-			end
 			if RunService:IsStudio() then
 				for _, p in ipairs(targets) do
+					DataService.SaveProfile(p, false)
 					Remotes.Get("NotifyClient"):FireClient(p, "[Studio] Soft-Shutdown simulated (all profiles saved, Teleport skipped in Studio).", Color3.fromRGB(84, 245, 148))
 				end
 				serverLocked = false
@@ -1673,14 +1674,44 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 				AdminService.SyncAdminState(nil)
 				return
 			end
-			if #targets > 0 then
+			-- Save AND release DataStore sessionLock for every player BEFORE teleporting (prevents 75s lock collision & 6s throttle!)
+			local remaining = #targets
+			for _, p in ipairs(targets) do
+				task.spawn(function()
+					DataService.FlushAndReleaseForTeleport(p)
+					remaining -= 1
+				end)
+			end
+			local waitStart = os.clock()
+			while remaining > 0 and (os.clock() - waitStart) < 8 do
+				task.wait(0.1)
+			end
+			local liveTargets: { Player } = {}
+			for _, p in ipairs(targets) do
+				if p.Parent then
+					table.insert(liveTargets, p)
+				end
+			end
+			if #liveTargets > 0 then
+				local opts = Instance.new("TeleportOptions")
+				opts.ShouldReserveServer = true
+				opts:SetTeleportData({
+					softShutdownStaging = true,
+					reason = msgText,
+					ts = os.time(),
+				})
 				local okTp, errTp = pcall(function()
-					TeleportService:TeleportAsync(game.PlaceId, targets)
+					TeleportService:TeleportAsync(game.PlaceId, liveTargets, opts)
 				end)
 				if not okTp then
-					warn("[AdminService] SoftShutdown TeleportAsync failed:", errTp)
-					for _, p in ipairs(targets) do
-						p:Kick("Server updated! Please rejoin.")
+					warn("[AdminService] SoftShutdown Reserved TeleportAsync failed:", errTp)
+					local okFallback = pcall(function()
+						TeleportService:TeleportAsync(game.PlaceId, liveTargets)
+					end)
+					if not okFallback then
+						for _, p in ipairs(liveTargets) do
+							p:Kick("Server updated! Please rejoin.")
+						end
 					end
 				end
 			end
