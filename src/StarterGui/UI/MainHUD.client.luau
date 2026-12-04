@@ -8788,7 +8788,7 @@ do
 	task.spawn(function()
 		local reqRemote = Remotes.Get("RequestInitialSync")
 		reqRemote:FireServer()
-		for _, delaySec in ipairs({ 0.8, 1.5, 2.5, 3.5, 5.0, 6.0 }) do
+		for _, delaySec in ipairs({ 0.8, 1.2, 2.0, 2.5, 3.5, 4.5, 5.0, 6.0, 8.0, 10.0 }) do
 			task.wait(delaySec)
 			if profile ~= nil then
 				break
@@ -9261,6 +9261,15 @@ do
 			end
 		end
 		lastBiomeBannerId = nil
+		if leftUI.refreshRebirthBadge then
+			leftUI.refreshRebirthBadge()
+		end
+		refreshSpeedAndCashDisplay()
+		if currentModal == "Rebirth" then
+			rewardsUI.renderRebirth()
+		elseif currentModal == "Shop" then
+			renderShopModal()
+		end
 	end)
 	local cachedShopZones: { BasePart } = {}
 	local zoneHubBound: Instance? = nil

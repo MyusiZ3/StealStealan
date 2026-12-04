@@ -459,12 +459,29 @@ local function rebuildEntities(forceReset: boolean?)
 								local isColossus = (vpMod ~= nil and vpMod.Archetype == "CataclysmColossus")
 								local visualSizeRatio = computeTargetPenVisualScale(animal.sizeRatio, speciesBaseScale, isColossus, compactPet, titanicActive)
 								-- Always keep articulated Motor6D rigs alive even in Low/Disable VFX (only particles/highlights are disabled below)
-								local model = AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, visualSizeRatio, animal.mutation, false)
+								local buildOk, builtModel = pcall(function()
+									return AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, visualSizeRatio, animal.mutation, false)
+								end)
+								if not buildOk or not builtModel then
+									warn("[RoamingPenClient] Failed to build pet:", animal.speciesId, builtModel)
+									continue
+								end
+								local model = builtModel :: Model
+								local root = (model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)) :: BasePart?
+								if not root then
+									model:Destroy()
+									task.delay(1.0, function()
+										rebuildEntities(false)
+									end)
+									continue
+								end
+								if not model.PrimaryPart then
+									model.PrimaryPart = root
+								end
 								model:SetAttribute("_InitModelScale", model:GetScale())
 								model:SetAttribute("_BuildBaseScale", visualSizeRatio)
 								model.Name = string.format("P%d_%s_%s", plotData.plotIndex, animal.speciesId, string.sub(animal.uid, 1, 6))
 
-								local root = model.PrimaryPart :: BasePart
 								local spec = AnimalConfig.GetById(animal.speciesId)
 								local _, boxSz = model:GetBoundingBox()
 								local minAboveRoot = (boxSz.Y - root.Size.Y * 0.5) + 1.15

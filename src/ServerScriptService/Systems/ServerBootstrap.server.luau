@@ -10,89 +10,6 @@ local TeleportService = game:GetService("TeleportService")
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 Remotes.InitServer()
 
--- Kick off live-session Blender Primordial Void Dragon template build immediately at server boot (runs in parallel with Services.Init)
-task.spawn(function()
-	local modules = ReplicatedStorage:FindFirstChild("Modules") or ReplicatedStorage:WaitForChild("Modules", 10)
-	local dbFolder = if modules then (modules:FindFirstChild("DragonBlender") or modules:WaitForChild("DragonBlender", 10)) else nil
-	local builderMod = if dbFolder then (dbFolder:FindFirstChild("BlenderDragonBuilder") or dbFolder:WaitForChild("BlenderDragonBuilder", 10)) else nil
-	if builderMod and builderMod:IsA("ModuleScript") then
-		local ok, builder = pcall(require, builderMod)
-		if ok and type(builder) == "table" and type((builder :: any).PrebuildServerTemplate) == "function" then
-			(builder :: any).PrebuildServerTemplate()
-		end
-	end
-end)
-
-task.spawn(function()
-	local ok, err = pcall(function()
-		local DivineSeraphBuilder = require(ReplicatedStorage.Modules.DivineSeraphBuilder)
-		DivineSeraphBuilder.PrebuildServerTemplate()
-	end)
-	if not ok then
-		warn("[ServerBootstrap] DivineSeraphBuilder prebuild skipped:", err)
-	end
-end)
-
-task.spawn(function()
-	local ok, err = pcall(function()
-		local ACGBuilder = require(ReplicatedStorage.Modules.AncientCelestialGuardianBuilder)
-		ACGBuilder.PrebuildServerTemplate()
-	end)
-	if not ok then
-		warn("[ServerBootstrap] AncientCelestialGuardianBuilder prebuild skipped:", err)
-	end
-end)
-
-task.spawn(function()
-	local ok, err = pcall(function()
-		local CosmicNebulaBuilder = require(ReplicatedStorage.Modules.CosmicNebulaBuilder)
-		CosmicNebulaBuilder.PrebuildServerTemplate()
-	end)
-	if not ok then
-		warn("[ServerBootstrap] CosmicNebulaBuilder prebuild skipped:", err)
-	end
-end)
-
-task.spawn(function()
-	local ok, err = pcall(function()
-		local InfernoBeastBuilder = require(ReplicatedStorage.Modules.InfernoBeastBuilder)
-		InfernoBeastBuilder.PrebuildServerTemplate()
-	end)
-	if not ok then
-		warn("[ServerBootstrap] InfernoBeastBuilder prebuild skipped:", err)
-	end
-end)
-
-task.spawn(function()
-	local ok, err = pcall(function()
-		local ThunderRacerBuilder = require(ReplicatedStorage.Modules.ThunderRacerBuilder)
-		ThunderRacerBuilder.PrebuildServerTemplate()
-	end)
-	if not ok then
-		warn("[ServerBootstrap] ThunderRacerBuilder prebuild skipped:", err)
-	end
-end)
-
-task.spawn(function()
-	local ok, err = pcall(function()
-		local CyberSpeedsterBuilder = require(ReplicatedStorage.Modules.CyberSpeedsterBuilder)
-		CyberSpeedsterBuilder.PrebuildServerTemplate()
-	end)
-	if not ok then
-		warn("[ServerBootstrap] CyberSpeedsterBuilder prebuild skipped:", err)
-	end
-end)
-
-task.spawn(function()
-	local ok, err = pcall(function()
-		local RallySportBuilder = require(ReplicatedStorage.Modules.RallySportBuilder)
-		RallySportBuilder.PrebuildServerTemplate()
-	end)
-	if not ok then
-		warn("[ServerBootstrap] RallySportBuilder prebuild skipped:", err)
-	end
-end)
-
 local Services = script.Parent.Parent.Services
 local Systems = script.Parent
 
@@ -123,10 +40,17 @@ local settingsSaveGen: { [number]: number } = {}
 local lastHeldItemAt: { [number]: number } = {}
 local lastAfkReconnectAt: { [number]: number } = {}
 
--- Initialize Services & Systems
-PassManager.Init()
-PlotService.Init()
-BackpackToolService.Init()
+local function safeInit(name: string, fn: () -> ())
+	local ok, err = pcall(fn)
+	if not ok then
+		warn(string.format("[ServerBootstrap] %s.Init error: %s", name, tostring(err)))
+	end
+end
+
+-- Initialize Services & Systems (pcall-guarded so no single service failure can ever block PlayerAdded / RequestInitialSync!)
+safeInit("PassManager", PassManager.Init)
+safeInit("PlotService", PlotService.Init)
+safeInit("BackpackToolService", BackpackToolService.Init)
 PassManager.RegisterRewardCallbacks({
 	addCrateToInventory = function(p, biomeId, rarity, speciesId, sizeScale, customStats)
 		return PlotService.AddCrateToInventory(p, biomeId, rarity, speciesId, sizeScale, customStats)
@@ -144,20 +68,17 @@ PassManager.RegisterRewardCallbacks({
 	refreshPlotVisuals = PlotService.RefreshPlotBoardVisuals,
 	refreshLeaderboards = LeaderboardService.RefreshGlobalLeaderboards,
 })
-EconomyService.Init()
-AdminService.Init()
-PromoCodeService.Init()
-MissionService.Init()
+safeInit("EconomyService", EconomyService.Init)
+safeInit("AdminService", AdminService.Init)
+safeInit("PromoCodeService", PromoCodeService.Init)
+safeInit("MissionService", MissionService.Init)
 PlotService.RegisterOnHatchCallback(function(p)
 	MissionService.RecordProgress(p, "hatch", 1)
 end)
-OwnerBalanceService.Init()
-LeaderboardService.Init()
+safeInit("OwnerBalanceService", OwnerBalanceService.Init)
+safeInit("LeaderboardService", LeaderboardService.Init)
 task.spawn(function()
-	local ok, err = pcall(PoacherAISystem.Init)
-	if not ok then
-		warn("[ServerBootstrap] PoacherAISystem.Init error:", err)
-	end
+	safeInit("PoacherAISystem", PoacherAISystem.Init)
 end)
 OwnerBalanceService.RegisterAppliedCallback(PoacherAISystem.RefreshBiomeBalance)
 OwnerBalanceService.RegisterAppliedCallback(function()
@@ -168,9 +89,9 @@ OwnerBalanceService.RegisterAppliedCallback(function()
 	end
 	PlotService.BroadcastAllPlotsSync()
 end)
-LassoRescueSystem.Init()
-TrainingSystem.Init()
-FuseMergeSystem.Init()
+safeInit("LassoRescueSystem", LassoRescueSystem.Init)
+safeInit("TrainingSystem", TrainingSystem.Init)
+safeInit("FuseMergeSystem", FuseMergeSystem.Init)
 DataService.StartAutoSaveLoop()
 
 -- Player Lifecycle
@@ -325,6 +246,46 @@ Remotes.Get("RequestInitialSync").OnServerEvent:Connect(function(player)
 		OwnerBalanceService.SendSyncToPlayer(player)
 	else
 		pendingInitialSync[player.UserId] = true
+	end
+end)
+
+-- Stagger heavy EditableMesh template prebuilds AFTER PlayerAdded & RequestInitialSync are bound so initial join sync is never starved!
+task.spawn(function()
+	task.wait(0.25)
+	local prebuilds: { { name: string, run: () -> () } } = {
+		{
+			name = "AncientCelestialGuardianBuilder",
+			run = function()
+				require(ReplicatedStorage.Modules.AncientCelestialGuardianBuilder).PrebuildServerTemplate()
+			end,
+		},
+		{
+			name = "BlenderDragonBuilder",
+			run = function()
+				local modules = ReplicatedStorage:FindFirstChild("Modules")
+				local dbFolder = if modules then modules:FindFirstChild("DragonBlender") else nil
+				local builderMod = if dbFolder then dbFolder:FindFirstChild("BlenderDragonBuilder") else nil
+				if builderMod and builderMod:IsA("ModuleScript") then
+					local builder = require(builderMod) :: any
+					if type(builder) == "table" and type(builder.PrebuildServerTemplate) == "function" then
+						builder.PrebuildServerTemplate()
+					end
+				end
+			end,
+		},
+		{ name = "DivineSeraphBuilder", run = function() require(ReplicatedStorage.Modules.DivineSeraphBuilder).PrebuildServerTemplate() end },
+		{ name = "CosmicNebulaBuilder", run = function() require(ReplicatedStorage.Modules.CosmicNebulaBuilder).PrebuildServerTemplate() end },
+		{ name = "InfernoBeastBuilder", run = function() require(ReplicatedStorage.Modules.InfernoBeastBuilder).PrebuildServerTemplate() end },
+		{ name = "ThunderRacerBuilder", run = function() require(ReplicatedStorage.Modules.ThunderRacerBuilder).PrebuildServerTemplate() end },
+		{ name = "CyberSpeedsterBuilder", run = function() require(ReplicatedStorage.Modules.CyberSpeedsterBuilder).PrebuildServerTemplate() end },
+		{ name = "RallySportBuilder", run = function() require(ReplicatedStorage.Modules.RallySportBuilder).PrebuildServerTemplate() end },
+	}
+	for _, item in ipairs(prebuilds) do
+		local ok, err = pcall(item.run)
+		if not ok then
+			warn("[ServerBootstrap] " .. item.name .. " prebuild skipped:", err)
+		end
+		task.wait(0.15)
 	end
 end)
 

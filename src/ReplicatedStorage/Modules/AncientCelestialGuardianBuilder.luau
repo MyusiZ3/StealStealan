@@ -290,7 +290,13 @@ local function findLiveReplicatedTemplate(): Model?
 		return nil
 	end
 	local m = prefabs:FindFirstChild(TEMPLATE_NAME)
-	if m and m:IsA("Model") and m:GetAttribute("BuiltInLiveSession") == true then
+	if
+		m
+		and m:IsA("Model")
+		and m:GetAttribute("BuiltInLiveSession") == true
+		and m:FindFirstChild("HumanoidRootPart") ~= nil
+		and m:FindFirstChild("ChestCore") ~= nil
+	then
 		return m
 	end
 	return nil
@@ -602,8 +608,10 @@ function AncientCelestialGuardianBuilder.PopulateVoxelModel(
 	for _, child in ipairs(clone:GetChildren()) do
 		child.Parent = targetModel
 	end
-	local rootPart = targetModel:FindFirstChild("HumanoidRootPart") :: Part
-	targetModel.PrimaryPart = rootPart
+	local rootPart = (targetModel:FindFirstChild("HumanoidRootPart") or targetModel:FindFirstChildWhichIsA("BasePart", true)) :: Part
+	if rootPart then
+		targetModel.PrimaryPart = rootPart
+	end
 	clone:Destroy()
 
 	targetModel:SetAttribute("IsBlenderMesh", true)
