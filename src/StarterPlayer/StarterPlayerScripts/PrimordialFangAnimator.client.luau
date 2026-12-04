@@ -103,12 +103,18 @@ local function register(m: Instance)
 	end)
 end
 
-for _, d in ipairs(Workspace:GetDescendants()) do
-	if d:IsA("Model") and d:GetAttribute("PrimordialFang") then
-		register(d)
+task.spawn(function()
+	local gw = Workspace:WaitForChild("GameWorld", 15)
+	local hub = if gw then gw:WaitForChild("SanctuaryHub", 15) else nil
+	local plots = if hub then hub:WaitForChild("Plots", 15) else nil
+	local watchRoot: Instance = plots or Workspace
+	for _, d in ipairs(watchRoot:GetDescendants()) do
+		if d:IsA("Model") and d:GetAttribute("PrimordialFang") then
+			register(d)
+		end
 	end
-end
-Workspace.DescendantAdded:Connect(register)
+	watchRoot.DescendantAdded:Connect(register)
+end)
 
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt: number)

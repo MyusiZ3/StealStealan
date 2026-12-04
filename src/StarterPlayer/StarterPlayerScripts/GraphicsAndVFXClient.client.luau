@@ -104,7 +104,6 @@ type StreamPropEntry = {
 	inst: Instance,
 	anchorPart: BasePart?,
 	staticPos: Vector3,
-	parts: { BasePart },
 	isSmallClutter: boolean,
 	hidden: boolean,
 	conn: RBXScriptConnection?,
@@ -519,15 +518,22 @@ local function sanitizeStaticDecorTouch(container: Instance, allowDisableQuery: 
 end
 
 local function bindWorldFxInstance(d: Instance, isSky: boolean)
+	local cls = d.ClassName
+	if cls ~= "PointLight" and cls ~= "SpotLight" and cls ~= "SurfaceLight" and cls ~= "ParticleEmitter" then
+		return
+	end
 	local parent = d.Parent
-	if (d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight")) and parent and parent:IsA("BasePart") then
-		trackedWorldLights[d] = { host = parent, isSky = isSky }
-	elseif d:IsA("ParticleEmitter") and parent and parent:IsA("BasePart") then
-		trackedWorldEmitters[d] = {
+	if not parent or not parent:IsA("BasePart") then
+		return
+	end
+	if cls == "ParticleEmitter" then
+		trackedWorldEmitters[d :: ParticleEmitter] = {
 			host = parent,
 			isStandZone = (d.Name == "StandZoneVFX"),
 			isSky = isSky,
 		}
+	else
+		trackedWorldLights[d :: Light] = { host = parent, isSky = isSky }
 	end
 end
 
@@ -547,10 +553,11 @@ local function watchFxContainer(container: Instance, isSky: boolean)
 		bindWorldFxInstance(d, isSky)
 	end)
 	container.DescendantRemoving:Connect(function(d)
-		if d:IsA("Light") then
-			trackedWorldLights[d] = nil
-		elseif d:IsA("ParticleEmitter") then
-			trackedWorldEmitters[d] = nil
+		local cls = d.ClassName
+		if cls == "ParticleEmitter" then
+			trackedWorldEmitters[d :: ParticleEmitter] = nil
+		elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+			trackedWorldLights[d :: Light] = nil
 		end
 	end)
 end
@@ -559,12 +566,15 @@ local function setEntryHidden(entry: StreamPropEntry, hidden: boolean)
 	if entry.hidden == hidden then return end
 	entry.hidden = hidden
 	local mod = if hidden then 1 else 0
-	for i = #entry.parts, 1, -1 do
-		local p = entry.parts[i]
-		if p.Parent then
-			p.LocalTransparencyModifier = mod
-		else
-			table.remove(entry.parts, i)
+	local inst = entry.inst
+	if not inst.Parent then return end
+	if inst:IsA("BasePart") then
+		inst.LocalTransparencyModifier = mod
+	else
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.LocalTransparencyModifier = mod
+			end
 		end
 	end
 end
@@ -580,8 +590,6 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 	if bucket[inst] or isAlwaysVisibleLandmark(inst) then
 		return
 	end
-	local parts: { BasePart } = {}
-	local partSet: { [BasePart]: boolean } = {}
 	local anchorPart: BasePart? = nil
 	local staticPos = Vector3.zero
 	local isSmallClutter = false
@@ -592,8 +600,6 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 		staticPos = inst.Position
 		isSmallClutter = math.max(inst.Size.X, inst.Size.Y, inst.Size.Z) <= 12.0
 		stripDecorPartCost(inst, keepLargeShadow)
-		table.insert(parts, inst)
-		partSet[inst] = true
 	elseif inst:IsA("Model") then
 		anchorPart = inst.PrimaryPart
 		local okBox, cf, sz = pcall(function() return inst:GetBoundingBox() end)
@@ -614,8 +620,6 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 					anchorPart = d
 					staticPos = d.Position
 				end
-				table.insert(parts, d)
-				partSet[d] = true
 			end
 		end
 	else
@@ -626,17 +630,15 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 		inst = inst,
 		anchorPart = anchorPart,
 		staticPos = staticPos,
-		parts = parts,
 		isSmallClutter = isSmallClutter,
 		hidden = false,
 		conn = nil,
 	}
 
-	-- StreamingEnabled-safe: catch BaseParts inside Default-streaming Models that stream in AFTER ChildAdded!
+	-- StreamingEnabled-safe: strip cost on late-streamed BaseParts without retaining strong BasePart caches
 	if inst:IsA("Model") then
 		entry.conn = inst.DescendantAdded:Connect(function(d)
-			if d:IsA("BasePart") and not partSet[d] then
-				partSet[d] = true
+			if d:IsA("BasePart") then
 				stripDecorPartCost(d, keepLargeShadow)
 				if not entry.anchorPart or not entry.anchorPart.Parent then
 					entry.anchorPart = d
@@ -645,7 +647,6 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 				if entry.hidden then
 					d.LocalTransparencyModifier = 1
 				end
-				table.insert(entry.parts, d)
 			end
 		end)
 	end
@@ -878,10 +879,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	-- Streaming-Safe Render Distance Visual Culling via LocalTransparencyModifier (preserves Roblox stream-out!)
-	if refPos and (forceRefreshCull or visualCullAccum >= 0.35) then
+	-- When StreamingEnabled is ON, let Roblox native Streaming manage decor on Medium/High to avoid GPU static render-cluster rebuild spikes!
+	if refPos and (forceRefreshCull or visualCullAccum >= 0.45) then
 		visualCullAccum = 0
 		local applyAllNow = forceRefreshCull
-		local budget = if applyAllNow then 64 else 18
+		local budget = if applyAllNow then 40 else 10
 		local processedAll = true
 
 		for inst, entry in pairs(streamedSkyProps) do
@@ -892,7 +894,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 				local wantHidden: boolean
 				if currentQuality == "Low" then
 					wantHidden = true
-				elseif currentQuality == "High" then
+				elseif currentQuality == "High" or streamingEnabled then
 					wantHidden = false
 				else
 					local pPos = if entry.anchorPart and entry.anchorPart.Parent then entry.anchorPart.Position else entry.staticPos
@@ -913,6 +915,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 
 		if budget > 0 then
+			local cullDecorByDist = (currentQuality == "Low") or (not streamingEnabled)
 			local largeDist = if currentQuality == "Low" then LOW_DECOR_RENDER_DIST elseif currentQuality == "Medium" then MEDIUM_DECOR_RENDER_DIST else nil
 			local clutterDist = if currentQuality == "Low" then LOW_CLUTTER_RENDER_DIST elseif currentQuality == "Medium" then MEDIUM_CLUTTER_RENDER_DIST else HIGH_CLUTTER_RENDER_DIST
 			for inst, entry in pairs(streamedDecorProps) do
@@ -920,15 +923,15 @@ RunService.Heartbeat:Connect(function(dt: number)
 					if entry.hidden then hiddenPropCount = math.max(0, hiddenPropCount - 1) end
 					unregisterStreamProp(streamedDecorProps, inst)
 				else
-					local baseDist = if entry.isSmallClutter then clutterDist else largeDist
-					local wantHidden: boolean
-					if baseDist == nil then
-						wantHidden = false
-					else
-						local pPos = if entry.anchorPart and entry.anchorPart.Parent then entry.anchorPart.Position else entry.staticPos
-						local dist = (pPos - refPos).Magnitude
-						local cutoff = if entry.hidden then baseDist else (baseDist + RENDER_HYSTERESIS)
-						wantHidden = dist > cutoff
+					local wantHidden = false
+					if cullDecorByDist then
+						local baseDist = if entry.isSmallClutter then clutterDist else largeDist
+						if baseDist ~= nil then
+							local pPos = if entry.anchorPart and entry.anchorPart.Parent then entry.anchorPart.Position else entry.staticPos
+							local dist = (pPos - refPos).Magnitude
+							local cutoff = if entry.hidden then baseDist else (baseDist + RENDER_HYSTERESIS)
+							wantHidden = dist > cutoff
+						end
 					end
 					if wantHidden ~= entry.hidden then
 						setEntryHidden(entry, wantHidden)
@@ -944,7 +947,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 		if applyAllNow and not processedAll then
 			-- Continue smoothly on next tick without blocking one frame!
-			visualCullAccum = 0.35
+			visualCullAccum = 0.45
 		end
 	end
 

@@ -77,6 +77,7 @@ type IslandAnimState = {
 	model: Model,
 	dirty: boolean,
 	dirtyAt: number,
+	rebuilding: boolean,
 	waterSegs: { WaterSegEntry },
 	droplets: { DropletEntry },
 	ripples: { RippleEntry },
@@ -124,6 +125,7 @@ local function smoothEdgeEnvelope(p: number): number
 end
 
 local function rebuildEntryCaches(state: IslandAnimState)
+	state.rebuilding = true
 	table.clear(state.waterSegs)
 	table.clear(state.droplets)
 	table.clear(state.ripples)
@@ -236,6 +238,16 @@ local function rebuildEntryCaches(state: IslandAnimState)
 	end
 
 	state.dirty = false
+	state.rebuilding = false
+end
+
+local function isRelevantAnimDescendant(d: Instance): boolean
+	if d:IsA("BasePart") then
+		return d:GetAttribute("FlowAxis") ~= nil or d:GetAttribute("AnimKind") ~= nil
+	elseif d:IsA("PointLight") then
+		return d:GetAttribute("AnimKind") == "LanternPulse"
+	end
+	return false
 end
 
 local function registerIsland(inst: Instance)
@@ -254,6 +266,7 @@ local function registerIsland(inst: Instance)
 		model = inst,
 		dirty = true,
 		dirtyAt = 0,
+		rebuilding = false,
 		waterSegs = {},
 		droplets = {},
 		ripples = {},
@@ -267,19 +280,21 @@ local function registerIsland(inst: Instance)
 	}
 	trackedIslands[inst] = state
 
-	table.insert(state.conns, inst.DescendantAdded:Connect(function()
-		if trackedIslands[inst] then
-			if not trackedIslands[inst].dirty then
-				trackedIslands[inst].dirty = true
-				trackedIslands[inst].dirtyAt = os.clock()
+	table.insert(state.conns, inst.DescendantAdded:Connect(function(d)
+		local st = trackedIslands[inst]
+		if st and not st.rebuilding and isRelevantAnimDescendant(d) then
+			if not st.dirty then
+				st.dirty = true
+				st.dirtyAt = os.clock()
 			end
 		end
 	end))
-	table.insert(state.conns, inst.DescendantRemoving:Connect(function()
-		if trackedIslands[inst] then
-			if not trackedIslands[inst].dirty then
-				trackedIslands[inst].dirty = true
-				trackedIslands[inst].dirtyAt = os.clock()
+	table.insert(state.conns, inst.DescendantRemoving:Connect(function(d)
+		local st = trackedIslands[inst]
+		if st and not st.rebuilding and isRelevantAnimDescendant(d) then
+			if not st.dirty then
+				st.dirty = true
+				st.dirtyAt = os.clock()
 			end
 		end
 	end))
@@ -292,6 +307,9 @@ local function registerIsland(inst: Instance)
 			table.clear(st.conns)
 			for _, tw in ipairs(st.tweens) do
 				pcall(function() tw:Cancel() end)
+			end
+			for light in pairs(st.tweenedLights) do
+				activeTweensByLight[light] = nil
 			end
 			trackedIslands[inst] = nil
 		end
@@ -372,9 +390,9 @@ task.spawn(function()
 end)
 
 local MICRO_SWAY_MAX_DIST = 130
-local MICRO_SWAY_INTERVAL = 1 / 12
-local RIPPLE_SIZE_MAX_DIST = 115
-local TWEEN_MAX_DIST = 165
+local MICRO_SWAY_INTERVAL = 1 / 10
+local RIPPLE_SIZE_MAX_DIST = 95
+local TWEEN_MAX_DIST = 115
 
 local bulkParts: { BasePart } = {}
 local bulkCFrames: { CFrame } = {}
@@ -384,9 +402,9 @@ local microSwayAccum = 0
 local farTickParity = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	local isLowMode = (currentQuality == "Low") or lowVFXEnabled
-	local maxDist = if isLowMode then 140 elseif currentQuality == "Medium" then 200 else 280
-	local nearDist = if isLowMode then 80 elseif currentQuality == "Medium" then 115 else 150
-	local stepInterval = if isLowMode then (1 / 10) elseif currentQuality == "Medium" then (1 / 20) else (1 / 24)
+	local maxDist = if isLowMode then 115 elseif currentQuality == "Medium" then 170 else 220
+	local nearDist = if isLowMode then 70 elseif currentQuality == "Medium" then 100 else 135
+	local stepInterval = if isLowMode then (1 / 8) elseif currentQuality == "Medium" then (1 / 15) else (1 / 20)
 	animAccum += dt
 	microSwayAccum += dt
 	if animAccum < stepInterval then
@@ -414,6 +432,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 			table.clear(state.conns)
 			for _, tw in ipairs(state.tweens) do
 				pcall(function() tw:Cancel() end)
+			end
+			for light in pairs(state.tweenedLights) do
+				activeTweensByLight[light] = nil
 			end
 			trackedIslands[model] = nil
 			continue
@@ -458,24 +479,19 @@ RunService.Heartbeat:Connect(function(dt: number)
 			continue
 		end
 
-		if state.dirty and (now - state.dirtyAt) >= 0.35 then
+		if state.dirty and (now - state.dirtyAt) >= 0.6 then
 			rebuildEntryCaches(state)
 		end
 
 		local originCF = anchor.CFrame
 		local s = tonumber(model:GetAttribute("IslandScale")) or 1.0
+		local highOverheadSky = (math.abs(anchor.Position.Y - camPos.Y) > 65) and (dist > 120)
 
-		-- 1. Continuous Downward & Forward Waterfall Segments (batched via BulkMoveTo!)
+		-- 1. Continuous Downward & Forward Waterfall Segments (batched via BulkMoveTo; no per-frame Transparency writes to avoid render-cluster rebuilds!)
 		for _, ws in ipairs(state.waterSegs) do
 			if ws.part.Parent then
 				local p = (now * ws.speed + ws.phase) % 1
 				local curVal = ws.startVal + (ws.endVal - ws.startVal) * p
-				local alpha = smoothEdgeEnvelope(p)
-				local shimmer = 0.04 * math.sin(now * 6.5 + ws.phase * 14.0)
-				local nextTrans = math.clamp(1 - (1 - ws.baseTrans) * alpha + shimmer, 0.02, 1)
-				if math.abs(ws.part.Transparency - nextTrans) >= 0.025 then
-					ws.part.Transparency = nextTrans
-				end
 				bulkCount += 1
 				bulkParts[bulkCount] = ws.part
 				if ws.isForward then
@@ -487,20 +503,17 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 
 		-- 2. Independent Falling Blocky Water Fragments / Droplets
-		for _, dr in ipairs(state.droplets) do
-			if dr.part.Parent then
-				local p = (now * dr.speed + dr.phase) % 1
-				local fallP = p ^ 1.32
-				local curY = dr.startY + (dr.endY - dr.startY) * fallP
-				local curZ = dr.lz + dr.outArcZ * math.sin(p * math.pi * 0.72)
-				local alpha = smoothEdgeEnvelope(p)
-				local nextTrans = math.clamp(1 - (1 - dr.baseTrans) * alpha, 0, 1)
-				if math.abs(dr.part.Transparency - nextTrans) >= 0.025 then
-					dr.part.Transparency = nextTrans
+		if not highOverheadSky then
+			for _, dr in ipairs(state.droplets) do
+				if dr.part.Parent then
+					local p = (now * dr.speed + dr.phase) % 1
+					local fallP = p ^ 1.32
+					local curY = dr.startY + (dr.endY - dr.startY) * fallP
+					local curZ = dr.lz + dr.outArcZ * math.sin(p * math.pi * 0.72)
+					bulkCount += 1
+					bulkParts[bulkCount] = dr.part
+					bulkCFrames[bulkCount] = originCF * CFrame.new(dr.lx * s, curY * s, curZ * s) * CFrame.Angles(p * 4.2, p * 3.1, 0)
 				end
-				bulkCount += 1
-				bulkParts[bulkCount] = dr.part
-				bulkCFrames[bulkCount] = originCF * CFrame.new(dr.lx * s, curY * s, curZ * s) * CFrame.Angles(p * 4.2, p * 3.1, 0)
 			end
 		end
 
@@ -512,23 +525,19 @@ RunService.Heartbeat:Connect(function(dt: number)
 					local scaleMul = 0.55 + p * 1.25
 					local nextScaleX = (rp.baseSX * scaleMul) / math.max(0.05, rp.part.Size.X)
 					local nextScaleZ = (rp.baseSZ * scaleMul) / math.max(0.05, rp.part.Size.Z)
-					if math.abs(rp.mesh.Scale.X - nextScaleX) >= 0.03 then
+					if math.abs(rp.mesh.Scale.X - nextScaleX) >= 0.04 then
 						rp.mesh.Scale = Vector3.new(nextScaleX, 1, nextScaleZ)
 					end
 					local baseRot = rp.baseCF - rp.baseCF.Position
 					bulkCount += 1
 					bulkParts[bulkCount] = rp.part
 					bulkCFrames[bulkCount] = originCF * CFrame.new(rp.baseCF.Position * s) * baseRot
-					local nextTrans = math.clamp(0.32 + p * 0.66, 0.2, 1)
-					if math.abs(rp.part.Transparency - nextTrans) >= 0.04 then
-						rp.part.Transparency = nextTrans
-					end
 				end
 			end
 		end
 
-		-- 4. Gently Swaying Hanging Roots & Vines (near camera only, 15 Hz, skipped on Low graphics / Low VFX)
-		if stepMicroSway and dist <= MICRO_SWAY_MAX_DIST then
+		-- 4. Gently Swaying Hanging Roots & Vines (near camera only, skipped on high overhead SkyIslands & Low mode)
+		if stepMicroSway and not highOverheadSky and dist <= MICRO_SWAY_MAX_DIST then
 			for _, vn in ipairs(state.vines) do
 				if vn.part.Parent then
 					local pivotCF = originCF * CFrame.new(vn.px * s, vn.py * s, vn.pz * s)
@@ -554,14 +563,16 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 
 		-- 6. Levitating Detached Floating Rocks
-		for _, rk in ipairs(state.floatRocks) do
-			if rk.part.Parent then
-				local bobY = math.sin(now * 1.2 + rk.phase) * rk.bobAmp
-				local baseRot = rk.baseLocalCF - rk.baseLocalCF.Position
-				local yaw = math.sin(now * 0.42 + rk.phase) * 0.08
-				bulkCount += 1
-				bulkParts[bulkCount] = rk.part
-				bulkCFrames[bulkCount] = originCF * CFrame.new((rk.baseLocalCF.Position + Vector3.new(0, bobY, 0)) * s) * baseRot * CFrame.Angles(0, yaw, 0)
+		if not highOverheadSky then
+			for _, rk in ipairs(state.floatRocks) do
+				if rk.part.Parent then
+					local bobY = math.sin(now * 1.2 + rk.phase) * rk.bobAmp
+					local baseRot = rk.baseLocalCF - rk.baseLocalCF.Position
+					local yaw = math.sin(now * 0.42 + rk.phase) * 0.08
+					bulkCount += 1
+					bulkParts[bulkCount] = rk.part
+					bulkCFrames[bulkCount] = originCF * CFrame.new((rk.baseLocalCF.Position + Vector3.new(0, bobY, 0)) * s) * baseRot * CFrame.Angles(0, yaw, 0)
+				end
 			end
 		end
 	end

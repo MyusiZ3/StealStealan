@@ -298,15 +298,20 @@ local function findOwnerPlayer(m: Model): Player?
 	return nil
 end
 
-for _, d in Workspace:GetDescendants() do
-	inspectCandidate(d)
-end
-
-Workspace.DescendantAdded:Connect(inspectCandidate)
-Workspace.DescendantRemoving:Connect(function(d)
-	if d:IsA("Model") and (tracked[d] or watchedModels[d]) then
-		cleanupTracked(d)
+task.spawn(function()
+	local gw = Workspace:WaitForChild("GameWorld", 15)
+	local hub = if gw then gw:WaitForChild("SanctuaryHub", 15) else nil
+	local plots = if hub then hub:WaitForChild("Plots", 15) else nil
+	local watchRoot: Instance = plots or Workspace
+	for _, d in watchRoot:GetDescendants() do
+		inspectCandidate(d)
 	end
+	watchRoot.DescendantAdded:Connect(inspectCandidate)
+	watchRoot.DescendantRemoving:Connect(function(d)
+		if d:IsA("Model") and (tracked[d] or watchedModels[d]) then
+			cleanupTracked(d)
+		end
+	end)
 end)
 
 RunService.Heartbeat:Connect(function(dt: number)
