@@ -306,10 +306,23 @@ closeBtn.MouseButton1Click:Connect(function()
 	frame.Visible = false
 end)
 
+-- Tab Bar
+local tabBar = Instance.new("Frame")
+tabBar.Size = UDim2.new(1, -28, 0, 30)
+tabBar.Position = UDim2.fromOffset(14, 56)
+tabBar.BackgroundTransparency = 1
+tabBar.Parent = frame
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.Padding = UDim.new(0, 6)
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Parent = tabBar
+
 -- Scrollable Body
 local body = Instance.new("ScrollingFrame")
-body.Size = UDim2.new(1, -28, 1, -108)
-body.Position = UDim2.fromOffset(14, 56)
+body.Size = UDim2.new(1, -28, 1, -144)
+body.Position = UDim2.fromOffset(14, 92)
 body.BackgroundColor3 = C.PanelBg
 body.BorderSizePixel = 0
 body.ScrollBarThickness = 6
@@ -323,6 +336,68 @@ local bodyLayout = Instance.new("UIListLayout")
 bodyLayout.Padding = UDim.new(0, 8)
 bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
 bodyLayout.Parent = body
+
+local activeBalanceTab = "SpeedBiome"
+local tabContainers: { [string]: Frame } = {}
+local tabButtons: { [string]: { btn: TextButton, stroke: UIStroke } } = {}
+
+local function makeTabContainer(tabId: string): Frame
+	local cont = Instance.new("Frame")
+	cont.Name = "Tab_" .. tabId
+	cont.Size = UDim2.fromScale(1, 0)
+	cont.AutomaticSize = Enum.AutomaticSize.Y
+	cont.BackgroundTransparency = 1
+	cont.Visible = (tabId == activeBalanceTab)
+	cont.Parent = body
+	local lay = Instance.new("UIListLayout")
+	lay.Padding = UDim.new(0, 8)
+	lay.SortOrder = Enum.SortOrder.LayoutOrder
+	lay.Parent = cont
+	tabContainers[tabId] = cont
+	return cont
+end
+
+local function selectBalanceTab(tabId: string)
+	activeBalanceTab = tabId
+	for id, cont in pairs(tabContainers) do
+		cont.Visible = (id == tabId)
+	end
+	for id, refs in pairs(tabButtons) do
+		local sel = (id == tabId)
+		refs.btn.BackgroundColor3 = if sel then C.GoldDark else C.CardBg
+		refs.btn.TextColor3 = if sel then Color3.new(1, 1, 1) else C.TextMuted
+		refs.stroke.Color = if sel then C.Gold else C.CardStroke
+	end
+	body.CanvasPosition = Vector2.zero
+end
+
+local TAB_DEFS = {
+	{ id = "SpeedBiome", label = "⚡ Speed & Biome" },
+	{ id = "Economy", label = "💰 Economy & Rebirth" },
+	{ id = "Hatch", label = "🥚 Hatch Cage" },
+}
+for i, def in ipairs(TAB_DEFS) do
+	makeTabContainer(def.id)
+	local btn = Instance.new("TextButton")
+	btn.LayoutOrder = i
+	btn.Size = UDim2.new(1 / #TAB_DEFS, -4, 1, 0)
+	btn.BackgroundColor3 = if def.id == activeBalanceTab then C.GoldDark else C.CardBg
+	btn.Text = def.label
+	btn.TextColor3 = if def.id == activeBalanceTab then Color3.new(1, 1, 1) else C.TextMuted
+	btn.Font = Enum.Font.FredokaOne
+	btn.TextSize = 13
+	btn.Parent = tabBar
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+	local st = addStroke(btn, 1.3, if def.id == activeBalanceTab then C.Gold else C.CardStroke)
+	tabButtons[def.id] = { btn = btn, stroke = st }
+	btn.MouseButton1Click:Connect(function()
+		selectBalanceTab(def.id)
+	end)
+end
+
+local speedBiomeTab = tabContainers.SpeedBiome
+local economyTab = tabContainers.Economy
+local hatchTab = tabContainers.Hatch
 
 -- Footer Action Bar
 local footer = Instance.new("Frame")
@@ -519,13 +594,13 @@ do
 	sec.Font = Enum.Font.GothamBlack
 	sec.TextSize = 11
 	sec.TextXAlignment = Enum.TextXAlignment.Left
-	sec.Parent = body
+	sec.Parent = speedBiomeTab
 
 	local card = Instance.new("Frame")
 	card.LayoutOrder = 2
 	card.Size = UDim2.new(1, 0, 0, 164)
 	card.BackgroundColor3 = C.CardBg
-	card.Parent = body
+	card.Parent = speedBiomeTab
 	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 	addStroke(card, 1.2, C.CardStroke)
 	addPad(card, 8, 8)
@@ -605,7 +680,7 @@ end
 -- Build Section 2: Economy & Upgrade Balance
 do
 	local sec = Instance.new("TextLabel")
-	sec.LayoutOrder = 3
+	sec.LayoutOrder = 1
 	sec.Size = UDim2.new(1, 0, 0, 20)
 	sec.BackgroundTransparency = 1
 	sec.Text = "ECONOMY & UPGRADE BALANCE (ANTI-INSTANT-MAX TUNER)"
@@ -613,13 +688,13 @@ do
 	sec.Font = Enum.Font.GothamBlack
 	sec.TextSize = 11
 	sec.TextXAlignment = Enum.TextXAlignment.Left
-	sec.Parent = body
+	sec.Parent = economyTab
 
 	local card = Instance.new("Frame")
-	card.LayoutOrder = 4
+	card.LayoutOrder = 2
 	card.Size = UDim2.new(1, 0, 0, 128)
 	card.BackgroundColor3 = C.CardBg
-	card.Parent = body
+	card.Parent = economyTab
 	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 	addStroke(card, 1.2, C.GoldDark)
 	addPad(card, 8, 8)
@@ -669,7 +744,7 @@ end
 -- Build Section 3: Per-Biome Cards
 do
 	local sec = Instance.new("TextLabel")
-	sec.LayoutOrder = 5
+	sec.LayoutOrder = 3
 	sec.Size = UDim2.new(1, 0, 0, 20)
 	sec.BackgroundTransparency = 1
 	sec.Text = "PER-BIOME: CHASE (NGEJAR CRATE), PATROL (JALAN), & BACK TO BASE (STUD/S)"
@@ -677,14 +752,14 @@ do
 	sec.Font = Enum.Font.GothamBlack
 	sec.TextSize = 11
 	sec.TextXAlignment = Enum.TextXAlignment.Left
-	sec.Parent = body
+	sec.Parent = speedBiomeTab
 
 	for idx, b in ipairs(BiomeConfig) do
 		local card = Instance.new("Frame")
-		card.LayoutOrder = 5 + idx
+		card.LayoutOrder = 3 + idx
 		card.Size = UDim2.new(1, 0, 0, 140)
 		card.BackgroundColor3 = C.CardBg
-		card.Parent = body
+		card.Parent = speedBiomeTab
 		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 		addStroke(card, 1.3, b.accentColor)
 		addPad(card, 10, 6)
@@ -755,7 +830,7 @@ end
 
 do
 	local header = Instance.new("TextLabel")
-	header.LayoutOrder = 6 + #BiomeConfig
+	header.LayoutOrder = 1
 	header.Size = UDim2.new(1, 0, 0, 34)
 	header.BackgroundTransparency = 1
 	header.Text = "DURASI HATCH CAGE PER RARITY\nDetik dasar (2–604.800), sebelum pengali biome."
@@ -763,7 +838,7 @@ do
 	header.Font = Enum.Font.GothamBold
 	header.TextSize = 12
 	header.TextXAlignment = Enum.TextXAlignment.Left
-	header.Parent = body
+	header.Parent = hatchTab
 
 	local row: Frame
 	local defaults = GameConfig.UNBOX_SECONDS :: { [string]: number }
@@ -773,7 +848,7 @@ do
 			row.LayoutOrder = header.LayoutOrder + index
 			row.Size = UDim2.new(1, 0, 0, 44)
 			row.BackgroundTransparency = 1
-			row.Parent = body
+			row.Parent = hatchTab
 			local layout = Instance.new("UIListLayout")
 			layout.FillDirection = Enum.FillDirection.Horizontal
 			layout.Parent = row
@@ -812,25 +887,7 @@ local function loadSnapshotIntoInputs(snap: any)
 		end
 	end
 	if type(snap.biomes) == "table" then
-		if ecoPreviewLbl and ecoBoxes.petIncomeMult then
-		local petMult = math.clamp(parseDecimal(ecoBoxes.petIncomeMult.Text, 1), 0.0001, 1000)
-		local treadMult = math.clamp(parseDecimal(ecoBoxes.treadmillCostMult.Text, 1), 0.01, 1e15)
-		local penMult = math.clamp(parseDecimal(ecoBoxes.penCostMult.Text, 1), 0.01, 1e15)
-		local rebBase = math.clamp(parseDecimal(ecoBoxes.rebirthBaseCoins.Text, GameConfig.ECONOMY.REBIRTH_BASE_COINS), 100, 1e27)
-		local rebGrowth = math.clamp(parseDecimal(ecoBoxes.rebirthGrowth.Text, GameConfig.ECONOMY.REBIRTH_GROWTH), 1.2, 100)
-		local lv12Base = GameConfig.TREADMILL.LEVEL_COSTS[GameConfig.TREADMILL.MAX_LEVEL] or 5e25
-		local pen20Base = GameConfig.PEN.CAPACITY_COSTS[#GameConfig.PEN.CAPACITY_COSTS] or 1e26
-		ecoPreviewLbl.Text = string.format(
-			"Sim → Pet $/s: %.2fx | Tread Lv.12: $%s | Pen Cap 20: $%s | Reb 1: $%s | Reb 3: $%s",
-			petMult,
-			FormatUtil.Number(math.round(lv12Base * treadMult)),
-			FormatUtil.Number(math.round(pen20Base * penMult)),
-			FormatUtil.Number(math.round(rebBase)),
-			FormatUtil.Number(math.round(rebBase * math.pow(rebGrowth, 2)))
-		)
-	end
-
-	for _, b in ipairs(BiomeConfig) do
+		for _, b in ipairs(BiomeConfig) do
 			local entry = snap.biomes[b.id]
 			local refs = biomeBoxes[b.id]
 			if type(entry) == "table" and refs then
