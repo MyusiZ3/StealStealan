@@ -9790,7 +9790,7 @@ do
 		-- Tight, balanced edge padding (no giant 60px side gaps on modern notch phones!)
 		local leftEdgePad = if isWideNotchPhone then 38 elseif isTouch then 16 else 14
 		local rightEdgePad = 14
-		local railCenterY = if isTouch then 0.40 else 0.48
+		local railCenterY = if isTouch then 0.46 else 0.48
 
 		topCenterConstraint.MaxSize = Vector2.new(if isPortraitPhone then 370 else 700, 9999)
 
