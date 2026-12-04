@@ -90,9 +90,11 @@ local sharedPoseDeltas: { [string]: CFrame } = {}
 function AnimArchetypes.SamplePoseDeltas(mode: AnimMode, u: number, s: number, archetype: ArchetypeId): { [string]: CFrame }
 	table.clear(sharedPoseDeltas)
 	local out = sharedPoseDeltas
-	local hasWings = (archetype == "WingedDrake")
+	local isAvian = (archetype == "WingedAvian")
+	local isHopper = (archetype == "HopperCritter")
+	local hasWings = (archetype == "WingedDrake" or isAvian)
 	local isCat = (archetype == "QuadrupedFeline")
-	local isBeast = (archetype == "QuadrupedBeast")
+	local isBeast = (archetype == "QuadrupedBeast" or isHopper)
 	local isSerpent = (archetype == "EasternSerpent")
 	local isScorpion = (archetype == "ArachnidScorpion")
 	local isPlesio = (archetype == "AquaticPlesiosaur")
@@ -536,6 +538,43 @@ function AnimArchetypes.SamplePoseDeltas(mode: AnimMode, u: number, s: number, a
 			out.Tail1Joint = CFrame.Angles(math.sin(u * 2 - 0.4) * 0.08, math.sin(u * 0.85 - 0.7) * 0.28, 0)
 			out.Tail2Joint = CFrame.Angles(math.sin(u * 2 - 1.0) * 0.12, math.sin(u * 0.85 - 1.4) * 0.36, 0)
 			out.Tail3Joint = CFrame.Angles(math.sin(u * 2 - 1.6) * 0.16, math.sin(u * 0.85 - 2.1) * 0.42, 0)
+			return out
+		end
+
+		if isHopper then
+			local hop = math.abs(math.sin(u))
+			local kick = math.sin(u * 2)
+			local hopY = hop * (if mode == "Ride" then 0.40 else 0.30) * s
+			out.RootJoint = CFrame.new(0, hopY, 0) * CFrame.Angles(kick * 0.18, 0, math.sin(u) * 0.04)
+			out.NeckJoint = CFrame.Angles(-kick * 0.14, 0, 0)
+			out.HeadJoint = CFrame.Angles(-kick * 0.10, math.sin(u) * 0.06, 0)
+			out.LegFLJoint = CFrame.Angles(math.rad(-26) + kick * 0.42, 0, 0)
+			out.LegFRJoint = CFrame.Angles(math.rad(-26) + kick * 0.42, 0, 0)
+			out.LegBLJoint = CFrame.Angles(math.rad(18) - kick * 0.56, 0, 0)
+			out.LegBRJoint = CFrame.Angles(math.rad(18) - kick * 0.56, 0, 0)
+			out.EarLJoint = CFrame.Angles(-0.12 - kick * 0.20, 0, 0.08)
+			out.EarRJoint = CFrame.Angles(-0.12 - kick * 0.20, 0, -0.08)
+			out.Tail1Joint = CFrame.Angles(math.rad(14) + kick * 0.22, math.sin(u) * 0.14, 0)
+			out.Tail2Joint = CFrame.Angles(math.rad(10) + kick * 0.26, math.sin(u - 0.6) * 0.18, 0)
+			out.Tail3Joint = CFrame.Angles(kick * 0.20, math.sin(u - 1.2) * 0.20, 0)
+			return out
+		elseif isAvian then
+			local strideAmp = if mode == "Ride" then 0.54 else 0.42
+			local strideL = math.sin(u) * strideAmp
+			local strideR = math.sin(u + math.pi) * strideAmp
+			local liftL = math.max(0, math.cos(u)) * 0.12 * s
+			local liftR = math.max(0, math.cos(u + math.pi)) * 0.12 * s
+			local flap = 0.10 + math.sin(u * 2) * 0.22
+			out.RootJoint = CFrame.new(0, math.abs(math.sin(u)) * 0.09 * s, 0) * CFrame.Angles(math.sin(u * 2) * 0.05, math.sin(u) * 0.04, math.sin(u) * 0.05)
+			out.NeckJoint = CFrame.Angles(math.sin(u * 2 - 0.4) * 0.08, math.sin(u) * 0.06, 0)
+			out.HeadJoint = CFrame.Angles(math.sin(u * 2 - 0.8) * 0.06, math.sin(u) * 0.06, 0)
+			out.LegBLJoint = CFrame.new(0, liftL, 0) * CFrame.Angles(strideL, 0, 0)
+			out.LegBRJoint = CFrame.new(0, liftR, 0) * CFrame.Angles(strideR, 0, 0)
+			out.WingLJoint = CFrame.Angles(0.06, -0.08, -flap)
+			out.WingRJoint = CFrame.Angles(0.06, 0.08, flap)
+			out.WingTipLJoint = CFrame.Angles(0, 0, -math.sin(u * 2 - 0.6) * 0.20)
+			out.WingTipRJoint = CFrame.Angles(0, 0, math.sin(u * 2 - 0.6) * 0.20)
+			out.Tail1Joint = CFrame.Angles(math.rad(10) + math.sin(u * 2) * 0.08, math.sin(u) * 0.12, 0)
 			return out
 		end
 

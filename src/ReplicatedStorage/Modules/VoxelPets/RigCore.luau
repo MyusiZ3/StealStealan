@@ -27,6 +27,8 @@ export type AnimMode =
 	| "Capture"
 export type ArchetypeId =
 	"WingedDrake"
+	| "WingedAvian"
+	| "HopperCritter"
 	| "QuadrupedFeline"
 	| "QuadrupedBeast"
 	| "EasternSerpent"
