@@ -8,6 +8,7 @@
 -- Pure Roblox Parts (Anchored, CanCollide = false by default, zero external asset IDs).
 
 local RunService = game:GetService("RunService")
+local PetWardenVisuals = require(script.Parent.PetWardenVisuals)
 
 local VoxelPetGuardBuilder = {}
 
@@ -1207,6 +1208,40 @@ function VoxelPetGuardBuilder.Build(biomeId: string, rootCF: CFrame?, opts: Buil
 		local dyVec = Vector3.new(0, flushDy, 0)
 		local wM = cfg.widthMult
 		local legBaseX = 0.72 * (0.94 + wM * 0.06)
+
+		if not cc and (not RunService:IsRunning() or RunService:IsServer()) then
+			local visual = PetWardenVisuals.Clone(cfg.tier, isBoss, s)
+			if visual then
+				local bindings: { [BasePart]: Part } = {}
+				local compatible = true
+				for _, part in ipairs(visual:GetChildren()) do
+					local hubName = part:GetAttribute("BoneCluster")
+					local hub = if typeof(hubName) == "string" then hubs[hubName] else nil
+					if not part:IsA("BasePart") or not hub then
+						compatible = false
+						break
+					end
+					bindings[part] = hub
+				end
+				if compatible then
+					for part in pairs(rigState.partToBone) do
+						if #part:GetChildren() == 0 then
+							rigState.partToBone[part] = nil
+							part:Destroy()
+						else
+							-- Hosts for existing particles and lights keep their welds and effects.
+							part.Transparency = 1
+						end
+					end
+					for part, hub in pairs(bindings) do
+						rigState.partToBone[part] = hub
+					end
+					visual.Parent = model
+				else
+					visual:Destroy()
+				end
+			end
+		end
 
 		for part, boneHub in pairs(rigState.partToBone) do
 			local w = Instance.new("WeldConstraint")
