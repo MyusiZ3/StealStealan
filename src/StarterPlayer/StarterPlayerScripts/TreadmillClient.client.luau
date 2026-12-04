@@ -892,7 +892,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local bulkCount = 0
 
 	for tm, rig in pairs(beltRigs) do
-		if tm.Parent and (not rig.model.PrimaryPart or rig.model.PrimaryPart.Transparency < 1) then
+		local hasVisibleSkin = tm:GetAttribute("WildTreadmillDesign") ~= nil
+		if tm.Parent and (hasVisibleSkin or not rig.model.PrimaryPart or rig.model.PrimaryPart.Transparency < 1) then
 			local rigDist = (rig.originCF.Position - camPos).Magnitude
 			if rigDist > 145 then
 				continue

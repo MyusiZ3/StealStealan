@@ -8,6 +8,7 @@ local VoxelTreadmillBuilder = {}
 local CosmicPortalBuilder = require(script.Parent:WaitForChild("CosmicPortalBuilder"))
 local TwinDragonBuilder = require(script.Parent:WaitForChild("TwinDragonBuilder"))
 local PrimordialFangBuilder = require(script.Parent:WaitForChild("PrimordialFangBuilder"))
+local WildTreadmillVisuals = require(script.Parent:WaitForChild("WildTreadmillVisuals"))
 
 export type TreadmillDef = {
 	level: number,
@@ -992,6 +993,7 @@ function VoxelTreadmillBuilder.Build(level: number, originCF: CFrame?): Model
 	if originCF then
 		model:PivotTo(originCF)
 	end
+	WildTreadmillVisuals.Apply(model, lv)
 	return model
 end
 

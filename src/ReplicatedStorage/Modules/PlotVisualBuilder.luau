@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local VoxelTreadmillBuilder = require(ReplicatedStorage.Modules.VoxelTreadmillBuilder)
+local WildTreadmillVisuals = require(ReplicatedStorage.Modules.WildTreadmillVisuals)
 local VoxelUpgradeSignBuilder = require(ReplicatedStorage.Modules.VoxelUpgradeSignBuilder)
 local VoxelCashStorageBuilder = require(ReplicatedStorage.Modules.VoxelCashStorageBuilder)
 local RewardConfig = require(ReplicatedStorage.Config.RewardConfig)
@@ -1224,8 +1225,15 @@ function PlotVisualBuilder.ApplyPlotEvolution(plotModel: Model, penLevel: number
 	end
 
 	local targetTreadLv = PlotVisualBuilder.GetTreadmillTier(treadmillLevel)
-	if plotModel:GetAttribute("AppliedTreadLevel") ~= targetTreadLv then
+	local treadmill = plotModel:FindFirstChild("TreadmillVisual")
+	if plotModel:GetAttribute("AppliedTreadLevel") ~= targetTreadLv
+		or not treadmill
+		or not treadmill:IsA("Model")
+		or treadmill:GetAttribute("Level") ~= targetTreadLv
+	then
 		PlotVisualBuilder.BuildTreadmillTier(plotModel, plotCF, targetTreadLv)
+	else
+		WildTreadmillVisuals.Apply(treadmill, targetTreadLv)
 	end
 end
 
