@@ -818,9 +818,43 @@ biomeBanner.Parent = gui
 
 local biomeTitleLbl = makeOutlinedLabel(biomeBanner, "Pine Woods 😠", UDim2.new(1, 0, 0.56, 0), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2.8)
 biomeTitleLbl.TextXAlignment = Enum.TextXAlignment.Center
-local biomeRecLbl = makeOutlinedLabel(biomeBanner, "Recommended: 👟 50 Speed", UDim2.new(1, 0, 0.42, 0), UDim2.new(0, 0, 0.56, 0), Color3.new(1, 1, 1), 2.4)
+local biomeRecRow = Instance.new("Frame")
+biomeRecRow.Name = "RecommendedRow"
+biomeRecRow.Size = UDim2.new(1, 0, 0.42, 0)
+biomeRecRow.Position = UDim2.new(0, 0, 0.56, 0)
+biomeRecRow.BackgroundTransparency = 1
+biomeRecRow.Parent = biomeBanner
+
+local biomeRecLayout = Instance.new("UIListLayout")
+biomeRecLayout.FillDirection = Enum.FillDirection.Horizontal
+biomeRecLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+biomeRecLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+biomeRecLayout.SortOrder = Enum.SortOrder.LayoutOrder
+biomeRecLayout.Padding = UDim.new(0, 5)
+biomeRecLayout.Parent = biomeRecRow
+
+local biomeRecPrefixLbl = makeOutlinedLabel(biomeRecRow, "Recommended:", UDim2.fromOffset(0, 22), UDim2.new(), Color3.new(1, 1, 1), 2.4)
+biomeRecPrefixLbl.AutomaticSize = Enum.AutomaticSize.X
+biomeRecPrefixLbl.TextScaled = false
+biomeRecPrefixLbl.TextSize = 18
+biomeRecPrefixLbl.LayoutOrder = 1
+
+local biomeRecSpeedIcon = Instance.new("ImageLabel")
+biomeRecSpeedIcon.Name = "SpeedIcon"
+biomeRecSpeedIcon.Size = UDim2.fromOffset(20, 20)
+biomeRecSpeedIcon.BackgroundTransparency = 1
+biomeRecSpeedIcon.Image = RewardConfig.ICONS.Speed
+biomeRecSpeedIcon.ScaleType = Enum.ScaleType.Fit
+biomeRecSpeedIcon.LayoutOrder = 2
+biomeRecSpeedIcon.Parent = biomeRecRow
+
+local biomeRecLbl = makeOutlinedLabel(biomeRecRow, "50 Speed", UDim2.fromOffset(0, 22), UDim2.new(), Color3.new(1, 1, 1), 2.4)
+biomeRecLbl.AutomaticSize = Enum.AutomaticSize.X
+biomeRecLbl.TextScaled = false
+biomeRecLbl.TextSize = 18
 biomeRecLbl.RichText = true
-biomeRecLbl.TextXAlignment = Enum.TextXAlignment.Center
+biomeRecLbl.TextXAlignment = Enum.TextXAlignment.Left
+biomeRecLbl.LayoutOrder = 3
 
 local BIOME_BANNER_DISPLAY: { [string]: { title: string, emoji: string } } = {
 	PineWoods = { title = "Pine Woods Zone", emoji = "😠" },
@@ -9319,7 +9353,7 @@ do
 								then string.format(" • <font color=\"#FF8A65\">Zone Drag -%d%%</font>", math.max(1, math.round((1 - zFactor) * 100)))
 								elseif zFactor > 1.02 then string.format(" • <font color=\"#58F287\">+%d%% Overdrive</font>", math.round((zFactor - 1) * 100))
 								else " • <font color=\"#58F287\">Full Speed</font>"
-							biomeRecLbl.Text = string.format("Recommended: 👟 <font color=\"%s\">%s Speed</font>%s", recColorHex, FormatUtil.Number(foundBiome.recommendedSpeed), statusTag)
+							biomeRecLbl.Text = string.format("<font color=\"%s\">%s Speed</font>%s", recColorHex, FormatUtil.Number(foundBiome.recommendedSpeed), statusTag)
 							biomeBanner.Visible = true
 						elseif os.clock() >= biomeBannerExpiresAt and biomeBanner.Visible then
 							biomeBanner.Visible = false
