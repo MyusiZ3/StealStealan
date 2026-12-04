@@ -435,16 +435,6 @@ Remotes.Get("SetHeldItem").OnServerEvent:Connect(function(player, itemType, item
 	player:SetAttribute("HeldItemMerged", false)
 end)
 
-Remotes.Get("CompleteTutorial").OnServerEvent:Connect(function(player)
-	local profile = DataService.GetProfile(player)
-	if not profile or profile.tutorialCompleted == true then
-		return
-	end
-	profile.tutorialCompleted = true
-	DataService.SyncProfile(player, true)
-	task.spawn(DataService.SaveProfile, player, false)
-end)
-
 Remotes.Get("AfkReconnect").OnServerEvent:Connect(function(player)
 	local now = os.clock()
 	if now - (lastAfkReconnectAt[player.UserId] or 0) < 30 then
