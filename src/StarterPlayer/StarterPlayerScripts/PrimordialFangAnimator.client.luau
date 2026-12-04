@@ -116,14 +116,30 @@ task.spawn(function()
 	watchRoot.DescendantAdded:Connect(register)
 end)
 
+local MAX_ANIM_DIST = 180
+local FAR_ANIM_DIST = 95
+local farTick = 0
+
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	elapsed += dt
 	local nowUnix = math.floor(Workspace:GetServerTimeNow())
+	local cam = Workspace.CurrentCamera
+	local camPos = if cam then cam.CFrame.Position else nil
+	farTick = (farTick + 1) % 3
 	for m, rig in pairs(rigs) do
 		if not m.Parent then
 			rigs[m] = nil
 			continue
+		end
+		if camPos then
+			local dist = (rig.originCF.Position - camPos).Magnitude
+			if dist > MAX_ANIM_DIST then
+				continue
+			end
+			if dist > FAR_ANIM_DIST and farTick ~= 0 then
+				continue
+			end
 		end
 		local t = elapsed + rig.phase
 		if rig.jaw then

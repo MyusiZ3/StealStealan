@@ -485,7 +485,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 		local originCF = anchor.CFrame
 		local s = tonumber(model:GetAttribute("IslandScale")) or 1.0
-		local highOverheadSky = (math.abs(anchor.Position.Y - camPos.Y) > 65) and (dist > 120)
+		local isSkyIsland = (model.Parent ~= nil and model.Parent.Name == "SkyIslands")
+		local highOverheadSky = isSkyIsland and (dist > 110 or isLowMode)
 
 		-- 1. Continuous Downward & Forward Waterfall Segments (batched via BulkMoveTo; no per-frame Transparency writes to avoid render-cluster rebuilds!)
 		for _, ws in ipairs(state.waterSegs) do

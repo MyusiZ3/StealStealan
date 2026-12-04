@@ -314,14 +314,32 @@ task.spawn(function()
 	end)
 end)
 
+local MAX_ANIM_DIST = 180
+local FAR_ANIM_DIST = 95
+local farTick = 0
+
 RunService.Heartbeat:Connect(function(dt: number)
 	local stepDt = math.min(dt, 0.1)
 	local nowUnix = os.time()
+	local cam = Workspace.CurrentCamera
+	local camPos = if cam then cam.CFrame.Position else nil
+	farTick = (farTick + 1) % 3
 
 	for m, entry in tracked do
 		if not m.Parent then
 			cleanupTracked(m)
 			continue
+		end
+
+		local basePivot = m:GetPivot()
+		if camPos then
+			local dist = (basePivot.Position - camPos).Magnitude
+			if dist > MAX_ANIM_DIST then
+				continue
+			end
+			if dist > FAR_ANIM_DIST and farTick ~= 0 then
+				continue
+			end
 		end
 
 		local ownerPlr = findOwnerPlayer(m)
@@ -337,7 +355,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local animMult = if isBoosted then 2.2 elseif isRunning then 1.45 else 0.7
 		entry.animClock += stepDt * animMult
 
-		local basePivot = m:GetPivot()
 		local t = entry.animClock
 
 		-- Floating core bob + spin (both CosmicPortal & TwinDragon)
