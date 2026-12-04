@@ -969,11 +969,6 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			return
 		end
 
-		-- Stop vehicle if equipping a lasso / crate / pet tool
-		if localPlayer:GetAttribute("IsRidingVehicle") == true then
-			localPlayer:SetAttribute("ToggleVehicleRequest", false)
-		end
-
 		if selectedSlot == slotIdx then
 			selectedSlot = 0
 		else
@@ -1893,9 +1888,6 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			local sNum = existingSlot or findFirstEmptyCustomSlot() or CUSTOM_SLOT_MAX
 			customPins[sNum] = { kind = "Crate", uid = d.uid }
 			selectedSlot = sNum
-			if localPlayer:GetAttribute("IsRidingVehicle") == true then
-				localPlayer:SetAttribute("ToggleVehicleRequest", false)
-			end
 			renderHotbarFn()
 			syncHeldToServer()
 			deps.openModal(nil)

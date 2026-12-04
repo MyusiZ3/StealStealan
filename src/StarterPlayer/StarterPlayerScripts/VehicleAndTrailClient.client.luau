@@ -599,8 +599,7 @@ local function syncRemoteMount(p: Player)
 
 	local speciesId = tostring(p:GetAttribute("MountedAnimalId") or "Capybara")
 	local mutation = tostring(p:GetAttribute("MountedAnimalMutation") or "Normal")
-	local rawSizeRatio = tonumber(p:GetAttribute("MountedAnimalSize")) or 1.0
-	local sizeRatio = if compactPetSizeEnabled then math.min(math.max(rawSizeRatio, 0.5), 1.0) else rawSizeRatio
+	local sizeRatio = tonumber(p:GetAttribute("MountedAnimalSize")) or 1.0
 	local existing = remoteMountStates[p]
 	if
 		existing
@@ -633,9 +632,8 @@ local function syncRemoteMount(p: Player)
 	local isLegacyBird = (not keepRig) and (spec ~= nil and spec.shapeStyle == "Bird")
 	local isWinged = isWingedVoxel or isLegacyBird
 
-	local mountScale = if compactPetSizeEnabled
-		then (if isColossus then 0.95 else math.clamp(sizeRatio * 0.88, 0.80, 1.0))
-		elseif isColossus then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
+	local mountScale = if isColossus
+		then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
 		else math.clamp(sizeRatio * 0.88, 0.80, 1.85)
 	local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, mountScale, mutation :: any, false)
 	if disableVFXEnabled then
@@ -957,19 +955,12 @@ local function rebuildHeldVisual()
 		return
 	end
 
-	-- While riding a vehicle or pet mount (and not carrying crates overhead), still allow holding the Lasso in hand!
-	if isRidingVehicle or mountedUid ~= "" then
-		if hType == "Lasso" and #towedCrateVisuals == 0 then
-			local lassoId = tostring(localPlayer:GetAttribute("HeldItemId") or equippedLassoId)
-			local lDef = findLassoDef(lassoId)
-			local m = AnimalVisualBuilder.BuildLassoModel(lDef, 0.85, lowVFXEnabled)
-			attachModelToRightHand(m, CFrame.new(0, -0.08, -0.18) * CFrame.Angles(math.rad(-78), math.rad(10), math.rad(8)), true)
-		end
+	-- Stop holding item in hand when carrying crate overhead or nothing selected; allow Lasso/Crate/Pet while mounted
+	if #towedCrateVisuals > 0 or hType == "" then
 		return
 	end
 
-	-- On foot: stop holding item in hand when carrying crate overhead
-	if #towedCrateVisuals > 0 or hType == "" then
+	if (isRidingVehicle or mountedUid ~= "") and hType == "Vehicle" then
 		return
 	end
 
@@ -1155,9 +1146,8 @@ local function rebuildMountVisual()
 	mountIsWinged = isWingedVoxel or isLegacyBird
 	mountFlightPhase = 0
 
-	local mountScale = if compactPetSizeEnabled
-		then (if isColossus then 0.95 else math.clamp(sizeRatio * 0.88, 0.80, 1.0))
-		elseif isColossus then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
+	local mountScale = if isColossus
+		then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
 		else math.clamp(sizeRatio * 0.88, 0.80, 1.85)
 	local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, mountScale, mutation :: any, false)
 	if disableVFXEnabled then
