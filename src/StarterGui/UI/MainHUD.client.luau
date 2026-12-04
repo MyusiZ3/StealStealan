@@ -3054,21 +3054,43 @@ end
 		local eqVehDef = findVehicleDefById(eqVehId)
 		local showBoost = isVeh and (eqVehDef.boostDuration ~= nil and eqVehDef.boostDuration > 0) and (currentModal == nil)
 
-		mountActionBtn.Visible = false
+		local heldType = tostring(localPlayer:GetAttribute("HeldItemType") or "")
+		local heldId = tostring(localPlayer:GetAttribute("HeldItemId") or "")
+		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+		local showRideHeldPet = (heldType == "Pet") and (heldId ~= "") and (currentModal == nil) and (not isVeh) and (not showBoost)
+
+		mountActionBtn.Visible = showRideHeldPet
 		dropCrateBtn.Visible = showDrop
 		voidBoostBtn.Visible = showBoost
+
+		if showRideHeldPet then
+			local isThisMounted = (activeMountUid == heldId)
+			mountIconLbl.Text = if isThisMounted then "⬇️" else "🐎"
+			mountTextLbl.Text = if isThisMounted then "Dismount" else "Ride"
+			mountBtnGrad.Color = if isThisMounted
+				then ColorSequence.new(Color3.fromRGB(255, 118, 86), Color3.fromRGB(204, 42, 42))
+				else ColorSequence.new(Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18))
+		end
 
 		if showDrop and showBoost then
 			dropCrateBtn.Size = UDim2.fromOffset(162, 42)
 			dropCrateBtn.Position = UDim2.new(0.5, -94, 0, 1)
 			voidBoostBtn.Size = UDim2.fromOffset(196, 42)
 			voidBoostBtn.Position = UDim2.new(0.5, 94, 0, 1)
+		elseif showDrop and showRideHeldPet then
+			dropCrateBtn.Size = UDim2.fromOffset(162, 42)
+			dropCrateBtn.Position = UDim2.new(0.5, -92, 0, 1)
+			mountActionBtn.Size = UDim2.fromOffset(172, 42)
+			mountActionBtn.Position = UDim2.new(0.5, 92, 0, 1)
 		elseif showDrop then
 			dropCrateBtn.Size = UDim2.fromOffset(186, 42)
 			dropCrateBtn.Position = UDim2.new(0.5, 0, 0, 1)
 		elseif showBoost then
 			voidBoostBtn.Size = UDim2.fromOffset(212, 42)
 			voidBoostBtn.Position = UDim2.new(0.5, 0, 0, 1)
+		elseif showRideHeldPet then
+			mountActionBtn.Size = UDim2.fromOffset(186, 42)
+			mountActionBtn.Position = UDim2.new(0.5, 0, 0, 1)
 		end
 
 		if showBoost then
@@ -3148,12 +3170,12 @@ mountActionBtn.MouseButton1Click:Connect(function()
 	local heldId = tostring(localPlayer:GetAttribute("HeldItemId") or "")
 	if isVeh then
 		localPlayer:SetAttribute("ToggleVehicleRequest", not (localPlayer:GetAttribute("ToggleVehicleRequest") == true))
+	elseif heldType == "Pet" and heldId ~= "" then
+		Remotes.Get("MountAnimal"):FireServer(if activeMountUid == heldId then "" else heldId)
 	elseif activeMountUid ~= "" then
 		Remotes.Get("MountAnimal"):FireServer("")
 	elseif heldType == "Vehicle" then
 		localPlayer:SetAttribute("ToggleVehicleRequest", not (localPlayer:GetAttribute("ToggleVehicleRequest") == true))
-	elseif heldType == "Pet" and heldId ~= "" then
-		Remotes.Get("MountAnimal"):FireServer(heldId)
 	end
 end)
 
