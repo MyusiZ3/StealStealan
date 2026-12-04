@@ -1,11 +1,25 @@
 --!strict
 -- RewardConfig.luau
--- Shared Daily Login (7-Day) & AFK/Playtime (1m -> 2h) Reward Definitions & Glossy Icon Assets
+-- Shared Daily Login (7-Day) & AFK/Playtime (1m -> 2h) Reward Definitions, Dynamic Scaling, & Glossy Icon Assets
 
-local Types = require(script.Parent.Parent.Shared.Types)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AnimalConfig = require(ReplicatedStorage.Config.AnimalConfig)
+local BiomeConfig = require(ReplicatedStorage.Config.BiomeConfig)
+local GameConfig = require(ReplicatedStorage.Config.GameConfig)
+local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 export type RewardIconKey = "Cash" | "Speed" | "Crate" | "Gift" | "OpChest" | "Rebirth" | "Shop" | "Index" | "Daily" | "Invite" | "Pets" | "Quests" | "Codes"
 export type CardThemeKey = "Blue" | "Purple" | "Gold" | "Rainbow"
+
+export type RewardScaleContext = {
+	incomePerSec: number,
+	speedStat: number,
+	effectiveSpeed: number,
+	stepGainPerPulse: number,
+	rebirths: number,
+}
 
 export type DailyRewardDef = {
 	day: number,
@@ -13,6 +27,13 @@ export type DailyRewardDef = {
 	shortLabel: string,
 	baseCoins: number,
 	speed: number,
+	incomeHours: number?,
+	speedPct: number?,
+	trainingHours: number?,
+	hasCrate: boolean?,
+	minRarityTier: number?,
+	preferHighestBiome: boolean?,
+	crateLabel: string?,
 	biomeId: string?,
 	rarity: Types.AnimalRarity?,
 	speciesId: string?,
@@ -28,6 +49,13 @@ export type AfkGiftDef = {
 	shortLabel: string,
 	baseCoins: number,
 	speed: number,
+	incomeHours: number?,
+	speedPct: number?,
+	trainingHours: number?,
+	hasCrate: boolean?,
+	minRarityTier: number?,
+	preferHighestBiome: boolean?,
+	crateLabel: string?,
 	biomeId: string?,
 	rarity: Types.AnimalRarity?,
 	speciesId: string?,
@@ -57,61 +85,70 @@ RewardConfig.ICONS = {
 RewardConfig.DAILY = {
 	{
 		day = 1,
-		title = "Cash Boost",
+		title = "2H Pet Cash",
 		shortLabel = "+$%s",
 		baseCoins = 1500,
 		speed = 0,
+		incomeHours = 2,
 		iconKey = "Cash",
 		theme = "Blue",
 	},
 	{
 		day = 2,
-		title = "+75 Speed",
-		shortLabel = "+75 Speed",
+		title = "7% Speed Boost",
+		shortLabel = "+%s Spd",
 		baseCoins = 0,
 		speed = 75,
+		speedPct = 0.07,
 		iconKey = "Speed",
 		theme = "Blue",
 	},
 	{
 		day = 3,
-		title = "Timber Crate",
-		shortLabel = "Timber Crate",
+		title = "Biome Crate",
+		shortLabel = "Biome Crate",
 		baseCoins = 0,
 		speed = 0,
-		biomeId = "PineWoods",
-		rarity = "Rare",
-		speciesId = "TimberLynx",
+		hasCrate = true,
+		minRarityTier = 2,
+		preferHighestBiome = false,
+		crateLabel = "Biome Crate (≤Omega)",
 		iconKey = "Crate",
 		theme = "Blue",
 	},
 	{
 		day = 4,
-		title = "Cash + Speed",
-		shortLabel = "+$%s & Spd",
+		title = "3H Cash + Train",
+		shortLabel = "+$%s & %s",
 		baseCoins = 50000,
 		speed = 250,
+		incomeHours = 3,
+		trainingHours = 3,
 		iconKey = "Cash",
 		theme = "Purple",
 	},
 	{
 		day = 5,
-		title = "Swamp Crate",
-		shortLabel = "Epic Crate",
+		title = "High Biome Crate",
+		shortLabel = "High Crate",
 		baseCoins = 0,
 		speed = 0,
-		biomeId = "MangroveSwamp",
-		rarity = "Epic",
-		speciesId = "AlbinoGator",
+		hasCrate = true,
+		minRarityTier = 4,
+		preferHighestBiome = true,
+		crateLabel = "Top Biome (≤Omega)",
 		iconKey = "Crate",
 		theme = "Purple",
 	},
 	{
 		day = 6,
-		title = "Mega Boost",
-		shortLabel = "+$%s & 1.2K",
+		title = "5H Mega Boost",
+		shortLabel = "+$%s & %s",
 		baseCoins = 2500000,
 		speed = 1200,
+		incomeHours = 5,
+		trainingHours = 5,
+		speedPct = 0.12,
 		iconKey = "Speed",
 		theme = "Gold",
 	},
@@ -121,9 +158,13 @@ RewardConfig.DAILY = {
 		shortLabel = "OP Bundle!",
 		baseCoins = 25000000,
 		speed = 3000,
-		biomeId = "SavannaCamp",
-		rarity = "Legendary",
-		speciesId = "SolarManeLion",
+		incomeHours = 8,
+		trainingHours = 8,
+		speedPct = 0.20,
+		hasCrate = true,
+		minRarityTier = 6,
+		preferHighestBiome = true,
+		crateLabel = "OP Bundle (≤Omega)",
 		iconKey = "OpChest",
 		theme = "Rainbow",
 		isOP = true,
@@ -138,6 +179,7 @@ RewardConfig.AFK_GIFTS = {
 		shortLabel = "+$%s",
 		baseCoins = 1000,
 		speed = 0,
+		incomeHours = 1 / 6, -- 10 min pet income
 		iconKey = "Cash",
 		theme = "Blue",
 	},
@@ -145,9 +187,11 @@ RewardConfig.AFK_GIFTS = {
 		tier = 2,
 		timeLabel = "3m",
 		requiredSeconds = 180,
-		shortLabel = "+80 Speed",
+		shortLabel = "+%s Spd",
 		baseCoins = 0,
 		speed = 80,
+		speedPct = 0.02,
+		trainingHours = 0.25,
 		iconKey = "Speed",
 		theme = "Blue",
 	},
@@ -155,12 +199,13 @@ RewardConfig.AFK_GIFTS = {
 		tier = 3,
 		timeLabel = "8m",
 		requiredSeconds = 480,
-		shortLabel = "Forest Crate",
+		shortLabel = "Biome Crate",
 		baseCoins = 0,
 		speed = 0,
-		biomeId = "PineWoods",
-		rarity = "Rare",
-		speciesId = "AntlerStag",
+		hasCrate = true,
+		minRarityTier = 1,
+		preferHighestBiome = false,
+		crateLabel = "Biome Crate (≤Omega)",
 		iconKey = "Crate",
 		theme = "Blue",
 	},
@@ -171,6 +216,7 @@ RewardConfig.AFK_GIFTS = {
 		shortLabel = "+$%s",
 		baseCoins = 35000,
 		speed = 0,
+		incomeHours = 0.5, -- 30 min pet income
 		iconKey = "Cash",
 		theme = "Blue",
 	},
@@ -178,9 +224,12 @@ RewardConfig.AFK_GIFTS = {
 		tier = 5,
 		timeLabel = "30m",
 		requiredSeconds = 1800,
-		shortLabel = "+$%s & 400 Spd",
+		shortLabel = "+$%s & %s",
 		baseCoins = 120000,
 		speed = 400,
+		incomeHours = 0.75,
+		speedPct = 0.03,
+		trainingHours = 0.5,
 		iconKey = "Gift",
 		theme = "Purple",
 	},
@@ -188,12 +237,13 @@ RewardConfig.AFK_GIFTS = {
 		tier = 6,
 		timeLabel = "45m",
 		requiredSeconds = 2700,
-		shortLabel = "Swamp Crate",
+		shortLabel = "Biome Crate",
 		baseCoins = 0,
 		speed = 0,
-		biomeId = "MangroveSwamp",
-		rarity = "Epic",
-		speciesId = "AlbinoGator",
+		hasCrate = true,
+		minRarityTier = 3,
+		preferHighestBiome = false,
+		crateLabel = "Biome Crate (≤Omega)",
 		iconKey = "Crate",
 		theme = "Purple",
 	},
@@ -201,9 +251,12 @@ RewardConfig.AFK_GIFTS = {
 		tier = 7,
 		timeLabel = "1h",
 		requiredSeconds = 3600,
-		shortLabel = "+$%s & 1.5K Spd",
+		shortLabel = "+$%s & %s",
 		baseCoins = 3500000,
 		speed = 1500,
+		incomeHours = 1.5,
+		speedPct = 0.05,
+		trainingHours = 1.0,
 		iconKey = "Cash",
 		theme = "Gold",
 	},
@@ -211,12 +264,13 @@ RewardConfig.AFK_GIFTS = {
 		tier = 8,
 		timeLabel = "1h 30m",
 		requiredSeconds = 5400,
-		shortLabel = "Alpine Crate",
+		shortLabel = "Top Crate",
 		baseCoins = 0,
 		speed = 0,
-		biomeId = "AlpinePeaks",
-		rarity = "Epic",
-		speciesId = "PolarBearJuggernaut",
+		hasCrate = true,
+		minRarityTier = 4,
+		preferHighestBiome = true,
+		crateLabel = "Top Biome (≤Omega)",
 		iconKey = "Gift",
 		theme = "Gold",
 	},
@@ -227,13 +281,104 @@ RewardConfig.AFK_GIFTS = {
 		shortLabel = "2H OP Vault!",
 		baseCoins = 50000000,
 		speed = 5000,
-		biomeId = "VolcanicJungle",
-		rarity = "Legendary",
-		speciesId = "InfernoPhoenix",
+		incomeHours = 3.0,
+		speedPct = 0.08,
+		trainingHours = 2.0,
+		hasCrate = true,
+		minRarityTier = 6,
+		preferHighestBiome = true,
+		crateLabel = "2H OP Vault!",
 		iconKey = "OpChest",
 		theme = "Rainbow",
 		isOP = true,
 	},
 } :: { AfkGiftDef }
+
+function RewardConfig.ComputeScaledBundle(entry: any, ctx: RewardScaleContext): (number, number, boolean)
+	local rebirthMult = 1 + (ctx.rebirths or 0) * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
+	local incomePerSec = math.max(0, tonumber(ctx.incomePerSec) or 0)
+	local speedStat = math.max(0, tonumber(ctx.speedStat) or 0)
+	local stepGain = math.max(1, tonumber(ctx.stepGainPerPulse) or 2)
+
+	local coins = 0
+	if entry.incomeHours and entry.incomeHours > 0 then
+		local baseFloor = math.floor((entry.baseCoins or 0) * rebirthMult)
+		local scaled = math.floor(incomePerSec * entry.incomeHours * 3600)
+		coins = math.max(baseFloor, scaled)
+	elseif (entry.baseCoins or 0) > 0 then
+		coins = math.floor(entry.baseCoins * rebirthMult)
+	end
+
+	local spd = 0
+	local hasSpdReward = (entry.speed or 0) > 0 or (entry.speedPct or 0) > 0 or (entry.trainingHours or 0) > 0
+	if hasSpdReward then
+		local pctGain = if entry.speedPct and entry.speedPct > 0 then math.floor(speedStat * entry.speedPct) else 0
+		local trainGain = if entry.trainingHours and entry.trainingHours > 0 then math.floor(stepGain * 3600 * entry.trainingHours) else 0
+		spd = math.max(entry.speed or 0, pctGain, trainGain)
+	end
+
+	local hasCrate = (entry.hasCrate == true) or (entry.biomeId ~= nil and entry.speciesId ~= nil)
+	return coins, spd, hasCrate
+end
+
+function RewardConfig.FormatBundleText(entry: any, ctx: RewardScaleContext): string
+	local coins, spd, hasCrate = RewardConfig.ComputeScaledBundle(entry, ctx)
+	if entry.isOP then
+		return entry.crateLabel or entry.shortLabel
+	end
+	if hasCrate and coins == 0 and spd == 0 then
+		return entry.crateLabel or entry.shortLabel
+	end
+	if coins > 0 and spd > 0 then
+		return string.format("+$%s & %s", FormatUtil.Number(coins), FormatUtil.Number(spd))
+	elseif coins > 0 then
+		return string.format("+$%s", FormatUtil.Number(coins))
+	elseif spd > 0 then
+		return string.format("+%s Spd", FormatUtil.Number(spd))
+	end
+	return entry.shortLabel
+end
+
+function RewardConfig.RollReachableCrate(effectiveSpeed: number, minRarityTier: number?, preferHighestBiome: boolean?): (string, Types.AnimalRarity, string)
+	local maxOmegaTier = GameConfig.GetRarityTier("Omega")
+	local reachable: { Types.BiomeDefinition } = {}
+	for _, b in ipairs(BiomeConfig) do
+		if b.id == "PineWoods" or effectiveSpeed >= b.recommendedSpeed then
+			table.insert(reachable, b)
+		end
+	end
+	if #reachable == 0 then
+		table.insert(reachable, BiomeConfig[1])
+	end
+
+	local chosenBiome: Types.BiomeDefinition
+	if preferHighestBiome then
+		chosenBiome = reachable[#reachable]
+	else
+		chosenBiome = reachable[math.random(1, #reachable)]
+	end
+
+	local minTier = math.clamp(minRarityTier or 1, 1, maxOmegaTier)
+	local eligible: { Types.AnimalSpecies } = {}
+	local fallbackUnderOmega: { Types.AnimalSpecies } = {}
+	for _, spec in ipairs(AnimalConfig.ALL) do
+		if spec.biomeId == chosenBiome.id then
+			local rTier = GameConfig.GetRarityTier(spec.rarity)
+			if rTier <= maxOmegaTier then
+				table.insert(fallbackUnderOmega, spec)
+				if rTier >= minTier then
+					table.insert(eligible, spec)
+				end
+			end
+		end
+	end
+
+	local pool = if #eligible > 0 then eligible else fallbackUnderOmega
+	if #pool > 0 then
+		local picked = pool[math.random(1, #pool)]
+		return chosenBiome.id, picked.rarity, picked.id
+	end
+	return chosenBiome.id, "Rare" :: Types.AnimalRarity, "TimberLynx"
+end
 
 return RewardConfig

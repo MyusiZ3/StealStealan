@@ -242,17 +242,17 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 		return
 	end
 
-	local a0 = ensureAttachment(root, "TrailAttach0", Vector3.new(0, 0.72, 0.0))
-	local a1 = ensureAttachment(root, "TrailAttach1", Vector3.new(0, -0.82, 0.0))
-	local ac0 = ensureAttachment(root, "TrailCoreA0", Vector3.new(0, 0.28, 0.0))
-	local ac1 = ensureAttachment(root, "TrailCoreA1", Vector3.new(0, -0.28, 0.0))
-	local sl0 = ensureAttachment(root, "TrailSideLA0", Vector3.new(-0.72, 0.19, 0.04))
-	local sl1 = ensureAttachment(root, "TrailSideLA1", Vector3.new(-0.72, -0.09, 0.04))
-	local sr0 = ensureAttachment(root, "TrailSideRA0", Vector3.new(0.72, 0.19, 0.04))
-	local sr1 = ensureAttachment(root, "TrailSideRA1", Vector3.new(0.72, -0.09, 0.04))
+	local a0 = ensureAttachment(root, "TrailAttach0", Vector3.new(0, 1.05, 0.35))
+	local a1 = ensureAttachment(root, "TrailAttach1", Vector3.new(0, -1.05, 0.35))
+	local ac0 = ensureAttachment(root, "TrailCoreA0", Vector3.new(0, 0.42, 0.36))
+	local ac1 = ensureAttachment(root, "TrailCoreA1", Vector3.new(0, -0.42, 0.36))
+	local sl0 = ensureAttachment(root, "TrailSideLA0", Vector3.new(-0.82, 0.32, 0.38))
+	local sl1 = ensureAttachment(root, "TrailSideLA1", Vector3.new(-0.82, -0.18, 0.38))
+	local sr0 = ensureAttachment(root, "TrailSideRA0", Vector3.new(0.82, 0.32, 0.38))
+	local sr1 = ensureAttachment(root, "TrailSideRA1", Vector3.new(0.82, -0.18, 0.38))
 
 	local isRainbow = (def.isRainbow == true)
-	local baseLifetime = 0.42 + math.min(0.62, def.tier * 0.06)
+	local baseLifetime = 0.52 + math.min(0.68, def.tier * 0.06)
 	local colorSeq = if isRainbow then makeRainbowColorSeq(0) else makeGradientColorSeq(def.colorPrimary, def.colorSecondary)
 
 	local trail = Instance.new("Trail")
@@ -263,20 +263,18 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 	trail.Lifetime = baseLifetime
 	trail.MinLength = 0.04
 	trail.LightInfluence = 0
-	trail.LightEmission = if def.tier >= 6 then 0.85 elseif def.tier >= 3 then 0.72 else 0.58
+	trail.LightEmission = if def.tier >= 6 then 0.90 elseif def.tier >= 3 then 0.78 else 0.68
 	trail.Color = colorSeq
 	trail.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.00, 1.00),
-		NumberSequenceKeypoint.new(0.09, 0.56),
-		NumberSequenceKeypoint.new(0.22, 0.34),
-		NumberSequenceKeypoint.new(0.64, 0.58),
+		NumberSequenceKeypoint.new(0.00, 0.12),
+		NumberSequenceKeypoint.new(0.25, 0.22),
+		NumberSequenceKeypoint.new(0.70, 0.55),
 		NumberSequenceKeypoint.new(1.00, 1.00),
 	})
 	trail.WidthScale = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.00, 0.08),
-		NumberSequenceKeypoint.new(0.12, 0.86),
-		NumberSequenceKeypoint.new(0.28, 1.00),
-		NumberSequenceKeypoint.new(0.72, 0.42),
+		NumberSequenceKeypoint.new(0.00, 0.85),
+		NumberSequenceKeypoint.new(0.25, 1.00),
+		NumberSequenceKeypoint.new(0.75, 0.55),
 		NumberSequenceKeypoint.new(1.00, 0.00),
 	})
 	trail.Enabled = false
@@ -289,26 +287,23 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 		c.Attachment0 = ac0
 		c.Attachment1 = ac1
 		c.FaceCamera = true
-		c.Lifetime = baseLifetime * 0.68
+		c.Lifetime = baseLifetime * 0.72
 		c.MinLength = 0.04
 		c.LightInfluence = 0
-		c.LightEmission = 0.92
+		c.LightEmission = 0.95
 		c.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
 			ColorSequenceKeypoint.new(0.45, def.colorPrimary:Lerp(Color3.new(1, 1, 1), 0.35)),
 			ColorSequenceKeypoint.new(1, def.colorSecondary),
 		})
 		c.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0.00, 1.00),
-			NumberSequenceKeypoint.new(0.10, 0.54),
-			NumberSequenceKeypoint.new(0.24, 0.38),
-			NumberSequenceKeypoint.new(0.66, 0.74),
+			NumberSequenceKeypoint.new(0.00, 0.08),
+			NumberSequenceKeypoint.new(0.35, 0.25),
 			NumberSequenceKeypoint.new(1.00, 1.00),
 		})
 		c.WidthScale = NumberSequence.new({
-			NumberSequenceKeypoint.new(0.00, 0.04),
-			NumberSequenceKeypoint.new(0.14, 0.78),
-			NumberSequenceKeypoint.new(0.42, 0.52),
+			NumberSequenceKeypoint.new(0.00, 0.72),
+			NumberSequenceKeypoint.new(0.30, 0.85),
 			NumberSequenceKeypoint.new(1.00, 0.00),
 		})
 		c.Enabled = false
@@ -318,7 +313,7 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 
 	local sideTrailL: Trail? = nil
 	local sideTrailR: Trail? = nil
-	if def.tier >= 3 and not lowVFXEnabled then
+	if def.tier >= 3 and not disableVFXEnabled then
 		local function makeSideTrail(tName: string, att0: Attachment, att1: Attachment): Trail
 			local st = Instance.new("Trail")
 			st.Name = tName
@@ -328,13 +323,12 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 			st.Lifetime = baseLifetime * 0.78
 			st.MinLength = 0.04
 			st.LightInfluence = 0
-			st.LightEmission = 0.85
+			st.LightEmission = 0.88
 			st.Color = colorSeq
 			st.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0.00, 1.00),
-				NumberSequenceKeypoint.new(0.10, 0.46),
-				NumberSequenceKeypoint.new(0.26, 0.34),
-				NumberSequenceKeypoint.new(0.70, 0.70),
+				NumberSequenceKeypoint.new(0.00, 0.15),
+				NumberSequenceKeypoint.new(0.30, 0.28),
+				NumberSequenceKeypoint.new(0.75, 0.65),
 				NumberSequenceKeypoint.new(1.00, 1.00),
 			})
 			st.WidthScale = NumberSequence.new({
@@ -356,7 +350,7 @@ local function applyTrailToPlayer(p: Player, char: Model?)
 	local lt: PointLight? = nil
 	local baseAuraRate = 6 + def.tier * 2.5
 
-	if not lowVFXEnabled then
+	if not disableVFXEnabled then
 		local auraParent = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or root
 		local em = Instance.new("ParticleEmitter")
 		em.Name = "TrailAuraEmitter"
@@ -726,12 +720,18 @@ local function setupPlayerTracking(p: Player)
 			clearRemoteMount(p)
 		end
 	end))
-	if p ~= localPlayer then
-		table.insert(conns, p:GetAttributeChangedSignal("EquippedTrail"):Connect(function()
-			if p.Character then
-				applyTrailToPlayer(p, p.Character)
+	table.insert(conns, p:GetAttributeChangedSignal("EquippedTrail"):Connect(function()
+		if p == localPlayer then
+			local attrTrail = tostring(p:GetAttribute("EquippedTrail") or "")
+			if attrTrail ~= "" and attrTrail ~= equippedTrailId then
+				equippedTrailId = attrTrail
 			end
-		end))
+		end
+		if p.Character then
+			applyTrailToPlayer(p, p.Character)
+		end
+	end))
+	if p ~= localPlayer then
 		table.insert(conns, p:GetAttributeChangedSignal("IsRidingVehicle"):Connect(function()
 			task.spawn(syncRemoteVehicle, p)
 		end))
@@ -1416,7 +1416,8 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		scheduleHeldRebuild()
 	end
 	local nextTrail = tostring(profile.equippedTrail or "")
-	if nextTrail ~= equippedTrailId then
+	local curState = playerTrailStates[localPlayer]
+	if nextTrail ~= equippedTrailId or not curState or curState.trailId ~= nextTrail or not curState.root.Parent then
 		equippedTrailId = nextTrail
 		if localPlayer.Character then
 			applyTrailToPlayer(localPlayer, localPlayer.Character)
@@ -1980,7 +1981,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 				local v = stRoot.AssemblyLinearVelocity
 				local horizSpeed = math.sqrt(v.X * v.X + v.Z * v.Z)
 				local onTread = p:GetAttribute("OnTreadmill") == true
-				trailMoving = (horizSpeed > 1.8)
+				trailMoving = (horizSpeed > 1.0)
 				isRunning = trailMoving or onTread
 				if trailMoving then
 					local lifeScale = math.clamp(0.78 + horizSpeed / 65, 0.78, 1.55)

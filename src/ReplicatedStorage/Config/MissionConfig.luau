@@ -39,7 +39,7 @@ local MissionConfig = {
 			rewardCount = 1,
 			bonusBaseCoins = 30000,
 			rewardLabel = "1x Lucky Cage + Scaled Cash",
-			icon = "📦",
+			icon = "rbxassetid://99169106570041",
 		},
 		{
 			id = "daily_treadmill_120",
@@ -52,7 +52,7 @@ local MissionConfig = {
 			rewardCount = 1,
 			bonusBaseSpeed = 400,
 			rewardLabel = "2x Speed Potion (15m) + Speed",
-			icon = "👟",
+			icon = "rbxassetid://128497466170204",
 		},
 		{
 			id = "daily_hatch_4",
@@ -65,7 +65,7 @@ local MissionConfig = {
 			rewardCount = 1,
 			bonusBaseCoins = 45000,
 			rewardLabel = "2x Cash Potion (15m) + Cash",
-			icon = "🐾",
+			icon = "rbxassetid://105637248758271",
 		},
 		{
 			id = "daily_fuse_1",
@@ -77,7 +77,7 @@ local MissionConfig = {
 			rewardType = "UltraLuckyCage",
 			rewardCount = 1,
 			rewardLabel = "1x Ultra Lucky Cage (3x Mut!)",
-			icon = "⚗️",
+			icon = "rbxassetid://70939742912427",
 		},
 
 		-- MILESTONE MISSIONS (Permanent one-time progression rewards)
@@ -92,7 +92,7 @@ local MissionConfig = {
 			rewardCount = 3,
 			bonusBaseCoins = 180000,
 			rewardLabel = "3x Lucky Cages + Scaled Cash",
-			icon = "🏆",
+			icon = "rbxassetid://139625974528133",
 		},
 		{
 			id = "mile_hatch_20",
@@ -105,7 +105,7 @@ local MissionConfig = {
 			rewardCount = 1,
 			bonusBaseCoins = 250000,
 			rewardLabel = "3x Rainbow Potion (15m) + Cash",
-			icon = "🌈",
+			icon = "rbxassetid://105582749718875",
 		},
 		{
 			id = "mile_treadmill_600",
@@ -118,7 +118,7 @@ local MissionConfig = {
 			rewardCount = 2,
 			bonusBaseSpeed = 3000,
 			rewardLabel = "2x Ultra Lucky Cages + Speed",
-			icon = "⚡",
+			icon = "rbxassetid://128497466170204",
 		},
 		{
 			id = "mile_fuse_5",
@@ -130,7 +130,7 @@ local MissionConfig = {
 			rewardType = "MythicCage",
 			rewardCount = 1,
 			rewardLabel = "1x Mythic Sovereign Cage!",
-			icon = "🔥",
+			icon = "rbxassetid://72434114594400",
 		},
 	} :: { MissionDef },
 }

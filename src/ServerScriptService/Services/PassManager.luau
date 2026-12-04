@@ -893,28 +893,40 @@ local function ensureAfkState(profile: Types.PlayerProfileSchema): { elapsedSeco
 	return state
 end
 
-local function grantRewardBundle(player: Player, profile: Types.PlayerProfileSchema, entry: { baseCoins: number, speed: number, biomeId: string?, rarity: Types.AnimalRarity?, speciesId: string?, isOP: boolean? }): (string, string?)
-	local mult = 1 + (profile.rebirths or 0) * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
+local function grantRewardBundle(player: Player, profile: Types.PlayerProfileSchema, entry: any): (string, string?)
+	local ctx: RewardConfig.RewardScaleContext = {
+		incomePerSec = tonumber(player:GetAttribute("IncomePerSec")) or 0,
+		speedStat = tonumber(profile.speedStat) or 0,
+		effectiveSpeed = tonumber(player:GetAttribute("EffectiveSpeedStat")) or (tonumber(profile.speedStat) or 0),
+		stepGainPerPulse = tonumber(player:GetAttribute("StepGainPerPulse")) or GameConfig.GetTreadmillBaseStep(profile.treadmillLevel),
+		rebirths = profile.rebirths or 0,
+	}
+	local coinsGain, speedGain, hasCrate = RewardConfig.ComputeScaledBundle(entry, ctx)
 	local parts: { string } = {}
 	local grantedCrateUid: string? = nil
-	if entry.baseCoins > 0 then
-		local coinsGain = math.floor(entry.baseCoins * mult)
+	if coinsGain > 0 then
 		profile.coins += coinsGain
 		table.insert(parts, "+$" .. FormatUtil.Number(coinsGain))
 	end
-	if entry.speed > 0 then
-		profile.speedStat += entry.speed
-		table.insert(parts, "+" .. FormatUtil.Number(entry.speed) .. " Spd")
+	if speedGain > 0 then
+		profile.speedStat += speedGain
+		table.insert(parts, "+" .. FormatUtil.Number(speedGain) .. " Spd")
 	end
-	if entry.biomeId and entry.rarity and entry.speciesId and rewardCallbacks.addCrateToInventory then
-		local bonusSize = if entry.isOP then 1.95 else 1.25
-		local sc = GameConfig.ComputeCrateScale(entry.rarity, bonusSize)
-		grantedCrateUid = rewardCallbacks.addCrateToInventory(player, entry.biomeId, entry.rarity, entry.speciesId, sc, {
+	if hasCrate and rewardCallbacks.addCrateToInventory then
+		local bId = entry.biomeId
+		local rar = entry.rarity
+		local spId = entry.speciesId
+		if not (bId and rar and spId) then
+			bId, rar, spId = RewardConfig.RollReachableCrate(ctx.effectiveSpeed, entry.minRarityTier, entry.preferHighestBiome)
+		end
+		local bonusSize = if entry.isOP then 1.85 else 1.25
+		local sc = GameConfig.ComputeCrateScale(rar, bonusSize)
+		grantedCrateUid = rewardCallbacks.addCrateToInventory(player, bId, rar, spId, sc, {
 			customSizeRatio = bonusSize,
 			originSource = "Wild",
 			bypassCap = true,
 		})
-		table.insert(parts, tostring(entry.rarity) .. " Crate")
+		table.insert(parts, tostring(rar) .. " Crate")
 	end
 	return table.concat(parts, " & "), grantedCrateUid
 end

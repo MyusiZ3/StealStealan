@@ -6159,7 +6159,13 @@ do
 			curStreak = 0
 		end
 		local nextDay = (curStreak % #RewardConfig.DAILY) + 1
-		local rebirths = profile.rebirths or 0
+		local scaleCtx: RewardConfig.RewardScaleContext = {
+			incomePerSec = tonumber(localPlayer:GetAttribute("IncomePerSec")) or currentPenIncome,
+			speedStat = tonumber(profile.speedStat) or 0,
+			effectiveSpeed = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat")) or (tonumber(profile.speedStat) or 0),
+			stepGainPerPulse = tonumber(localPlayer:GetAttribute("StepGainPerPulse")) or GameConfig.GetTreadmillBaseStep(profile.treadmillLevel),
+			rebirths = profile.rebirths or 0,
+		}
 
 		for idx, def in ipairs(RewardConfig.DAILY) do
 			local isDone = (not canClaim and idx <= curStreak) or (canClaim and idx < nextDay)
@@ -6170,7 +6176,7 @@ do
 				elseif st == "CLAIM" then "CLAIM"
 				elseif isNext then formatDurationClock(remSecs)
 				else "LOCKED"
-			local subTxt = formatShortRewardText(def.shortLabel, def.baseCoins, rebirths)
+			local subTxt = RewardConfig.FormatBundleText(def, scaleCtx)
 
 			if idx < 7 then
 				local col = (idx - 1) % 3
@@ -6298,8 +6304,14 @@ do
 		local afkData = profile.afkRewards or { elapsedSeconds = 0, claimedTiers = {} }
 		local claimedMap = afkData.claimedTiers or {}
 		local elapsed = getLiveAfkElapsed()
-		local rebirths = profile.rebirths or 0
 		local allDone = isAllAfkClaimed(profile)
+		local scaleCtx: RewardConfig.RewardScaleContext = {
+			incomePerSec = tonumber(localPlayer:GetAttribute("IncomePerSec")) or currentPenIncome,
+			speedStat = tonumber(profile.speedStat) or 0,
+			effectiveSpeed = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat")) or (tonumber(profile.speedStat) or 0),
+			stepGainPerPulse = tonumber(localPlayer:GetAttribute("StepGainPerPulse")) or GameConfig.GetTreadmillBaseStep(profile.treadmillLevel),
+			rebirths = profile.rebirths or 0,
+		}
 
 		if afkHeaderActBtn then
 			afkHeaderActBtn.Text = if allDone then "NEW 2H CYCLE" else "CLAIM ALL"
@@ -6314,7 +6326,7 @@ do
 				then "CLAIMED"
 				elseif ready then "CLAIM"
 				else formatDurationClock(def.requiredSeconds - elapsed)
-			local subTxt = formatShortRewardText(def.shortLabel, def.baseCoins, rebirths)
+			local subTxt = RewardConfig.FormatBundleText(def, scaleCtx)
 
 			local col = (idx - 1) % 3
 			local row = math.floor((idx - 1) / 3)
@@ -7881,16 +7893,21 @@ local function renderQuestsModal()
 		makeCorner(card, 10)
 		makeStroke(card, 2.2, if canClaim then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(16, 18, 26))
 
-		local iconLbl = Instance.new("TextLabel")
-		iconLbl.Size = UDim2.fromOffset(44, 44)
-		iconLbl.Position = UDim2.fromOffset(10, 15)
-		iconLbl.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
-		iconLbl.Text = def.icon
-		iconLbl.TextScaled = true
-		iconLbl.Font = Enum.Font.FredokaOne
-		iconLbl.Parent = card
-		makeCorner(iconLbl, 10)
-		makeStroke(iconLbl, 1.8)
+		local iconBox = Instance.new("Frame")
+		iconBox.Size = UDim2.fromOffset(44, 44)
+		iconBox.Position = UDim2.fromOffset(10, 15)
+		iconBox.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
+		iconBox.Parent = card
+		makeCorner(iconBox, 10)
+		makeStroke(iconBox, 1.8)
+
+		local iconImg = Instance.new("ImageLabel")
+		iconImg.Size = UDim2.fromScale(0.82, 0.82)
+		iconImg.Position = UDim2.fromScale(0.09, 0.09)
+		iconImg.BackgroundTransparency = 1
+		iconImg.Image = def.icon
+		iconImg.ScaleType = Enum.ScaleType.Fit
+		iconImg.Parent = iconBox
 
 		local tLbl = makeOutlinedLabel(card, def.title, UDim2.new(1, -178, 0, 20), UDim2.fromOffset(62, 6), Color3.new(1, 1, 1), 1.9)
 		tLbl.TextScaled = false
