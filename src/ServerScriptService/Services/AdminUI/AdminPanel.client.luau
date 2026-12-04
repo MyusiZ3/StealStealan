@@ -1574,7 +1574,130 @@ local MEGAPHONE_COLORS: { { name: string, col: Color3, rgb: { number } } } = {
 }
 
 local function buildEventsTab()
-	-- Live Weather / Sky Atmosphere Event (Owner Rank 3)
+	-- 1. Admin Abuse Events FIRST (Duration, Category Chips, & 2-Column Event Cards)
+	mkSection("⚡ Admin Abuse Events (" .. uiState.scope .. ")", content)
+	local durCard = mkCard(nil, content)
+	local dv = Instance.new("UIListLayout")
+	dv.Padding = UDim.new(0, 6)
+	dv.Parent = durCard
+
+	local durRow = Instance.new("Frame")
+	durRow.Size = UDim2.new(1, 0, 0, 26)
+	durRow.BackgroundTransparency = 1
+	durRow.Parent = durCard
+	local dl = Instance.new("UIListLayout")
+	dl.FillDirection = Enum.FillDirection.Horizontal
+	dl.Padding = UDim.new(0, 4)
+	dl.Parent = durRow
+
+	for _, preset in ipairs({
+		{ label = "Def", sec = -1 },
+		{ label = "30s", sec = 30 },
+		{ label = "1m", sec = 60 },
+		{ label = "2m", sec = 120 },
+		{ label = "5m", sec = 300 },
+		{ label = "10m", sec = 600 },
+		{ label = "30m", sec = 1800 },
+	}) do
+		local isDef = (preset.sec < 0 and uiState.useDefaultEventDuration) or (not uiState.useDefaultEventDuration and uiState.customEventSeconds == preset.sec)
+		mkBtn(durRow, preset.label, if isDef then C.AccentBlue else C.TabIdle, UDim2.fromOffset(48, 26), function()
+			if preset.sec < 0 then
+				uiState.useDefaultEventDuration = true
+			else
+				uiState.useDefaultEventDuration = false
+				uiState.customEventSeconds = preset.sec
+			end
+			renderAdminPanel(true)
+		end)
+	end
+	local customSecBox = mkInput(durRow, tostring(uiState.customEventSeconds), "Sec", UDim2.fromOffset(58, 26))
+	customSecBox.FocusLost:Connect(function()
+		local n = tonumber(customSecBox.Text)
+		if n and n >= 5 then
+			uiState.useDefaultEventDuration = false
+			uiState.customEventSeconds = math.floor(n)
+		end
+	end)
+	mkBtn(durRow, "🛑 Stop All", C.AccentRed, UDim2.fromOffset(92, 26), function()
+		fireAdmin("StopAllEvents")
+	end)
+
+	mkChipRow(durCard, {
+		{ id = "All", label = "All Events", color = C.AccentBlue },
+		{ id = "Economy", label = "💵 Eco & Speed", color = C.AccentGreen },
+		{ id = "Luck", label = "🍀 Luck & Hatch", color = C.AccentPurple },
+		{ id = "Chaos", label = "🌪️ World & Chaos", color = C.AccentRed },
+	}, uiState.eventCategory, function(id)
+		uiState.eventCategory = id
+		renderAdminPanel(true)
+	end)
+
+	-- 2-Column Event Cards (explicit pixel height so UIGridLayout never collapses inside ScrollingFrame!)
+	local gridWrap = Instance.new("Frame")
+	gridWrap.Size = UDim2.new(1, 0, 0, 74)
+	gridWrap.BackgroundTransparency = 1
+	gridWrap.LayoutOrder = nextOrder()
+	gridWrap.Parent = content
+	local eg = Instance.new("UIGridLayout")
+	eg.CellSize = UDim2.new(0.49, 0, 0, 74)
+	eg.CellPadding = UDim2.new(0.02, 0, 0, 6)
+	eg.Parent = gridWrap
+
+	table.clear(liveEventSubLabels)
+	local visibleEventCards = 0
+	for _, def in ipairs(adminState.eventsCatalog or {}) do
+		local cat = EVENT_CATEGORIES[def.id] or "Chaos"
+		if (uiState.eventCategory == "All" or cat == uiState.eventCategory) and matchesQuery(def.shortLabel .. " " .. def.title .. " " .. def.description .. " " .. cat) then
+			visibleEventCards += 1
+			local rem = adminState.activeEvents and tonumber(adminState.activeEvents[def.id])
+			local card = Instance.new("Frame")
+			card.BackgroundColor3 = C.CardBg
+			card.Parent = gridWrap
+			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+			addStroke(card, 1.3, if rem and rem > 0 then Color3.fromRGB(72, 245, 148) else (def.color or C.CardStroke))
+			addPad(card, 8, 6)
+
+			local tLbl = Instance.new("TextLabel")
+			tLbl.Size = UDim2.new(1, 0, 0, 18)
+			tLbl.BackgroundTransparency = 1
+			tLbl.Text = string.format("%s %s [%s]", def.icon or "🔥", def.shortLabel, cat)
+			tLbl.TextColor3 = def.color or C.TextMain
+			tLbl.Font = Enum.Font.GothamBold
+			tLbl.TextSize = 12
+			tLbl.TextXAlignment = Enum.TextXAlignment.Left
+			tLbl.Parent = card
+
+			local sLbl = Instance.new("TextLabel")
+			sLbl.Size = UDim2.new(1, 0, 0, 16)
+			sLbl.Position = UDim2.fromOffset(0, 19)
+			sLbl.BackgroundTransparency = 1
+			sLbl.Text = formatEventSubText(def, rem)
+			sLbl.TextColor3 = if rem and rem > 0 then Color3.fromRGB(118, 255, 164) else C.TextMuted
+			sLbl.Font = Enum.Font.Gotham
+			sLbl.TextSize = 10
+			sLbl.TextXAlignment = Enum.TextXAlignment.Left
+			sLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			sLbl.Parent = card
+			liveEventSubLabels[def.id] = { label = sLbl, def = def }
+
+			local btnRow = Instance.new("Frame")
+			btnRow.Size = UDim2.new(1, 0, 0, 24)
+			btnRow.Position = UDim2.fromOffset(0, 38)
+			btnRow.BackgroundTransparency = 1
+			btnRow.Parent = card
+			mkBtn(btnRow, if rem and rem > 0 then "+Extend" else "▶ Trigger", C.AccentGreen, UDim2.new(0.58, -4, 1, 0), function()
+				local d = if uiState.useDefaultEventDuration then def.durationSeconds else math.max(5, tonumber(customSecBox.Text) or uiState.customEventSeconds)
+				fireAdmin("TriggerEvent", { eventId = def.id, durationSeconds = d, mode = if rem and rem > 0 then "extend" else "start" })
+			end)
+			mkBtn(btnRow, "Stop", if rem and rem > 0 then C.AccentRed else C.TabIdle, UDim2.new(0.42, 0, 1, 0), function()
+				fireAdmin("StopEvent", { eventId = def.id })
+			end).Position = UDim2.fromScale(0.58, 0)
+		end
+	end
+	local eventRows = math.max(1, math.ceil(visibleEventCards / 2))
+	gridWrap.Size = UDim2.new(1, 0, 0, eventRows * 74 + math.max(0, eventRows - 1) * 6)
+
+	-- 2. Live Weather / Sky Atmosphere Event (Owner Rank 3)
 	local curWeather = tostring(adminState.activeWeather or "Clear")
 	local curWeatherRem = tonumber(adminState.activeWeatherRemaining) or 0
 	mkSection(string.format("🌤️ Live Weather & Sky Event (%s) — Active: %s%s", uiState.scope, curWeather, if curWeatherRem > 0 then (" (" .. tostring(curWeatherRem) .. "s)") else ""), content)
@@ -1671,7 +1794,7 @@ local function buildEventsTab()
 		})
 	end).Position = UDim2.fromScale(0.72, 0)
 
-	-- Admin Feature #2: Global Broadcast Megaphone (This Server / All Servers + Banner + Chat)
+	-- 3. Global Broadcast Megaphone (This Server / All Servers + Banner + Chat)
 	mkSection("📢 Global Broadcast Megaphone (" .. uiState.scope .. ")", content)
 	local bcCard = mkCard(nil, content)
 	local bcv = Instance.new("UIListLayout")
@@ -1723,126 +1846,6 @@ local function buildEventsTab()
 		end)
 		if sel then
 			cb.TextColor3 = Color3.fromRGB(14, 18, 28)
-		end
-	end
-
-	-- Duration & Stop All Bar
-	local durCard = mkCard(nil, content)
-	local dv = Instance.new("UIListLayout")
-	dv.Padding = UDim.new(0, 6)
-	dv.Parent = durCard
-
-	local durRow = Instance.new("Frame")
-	durRow.Size = UDim2.new(1, 0, 0, 26)
-	durRow.BackgroundTransparency = 1
-	durRow.Parent = durCard
-	local dl = Instance.new("UIListLayout")
-	dl.FillDirection = Enum.FillDirection.Horizontal
-	dl.Padding = UDim.new(0, 4)
-	dl.Parent = durRow
-
-	for _, preset in ipairs({
-		{ label = "Def", sec = -1 },
-		{ label = "30s", sec = 30 },
-		{ label = "1m", sec = 60 },
-		{ label = "2m", sec = 120 },
-		{ label = "5m", sec = 300 },
-		{ label = "10m", sec = 600 },
-		{ label = "30m", sec = 1800 },
-	}) do
-		local isDef = (preset.sec < 0 and uiState.useDefaultEventDuration) or (not uiState.useDefaultEventDuration and uiState.customEventSeconds == preset.sec)
-		mkBtn(durRow, preset.label, if isDef then C.AccentBlue else C.TabIdle, UDim2.fromOffset(48, 26), function()
-			if preset.sec < 0 then
-				uiState.useDefaultEventDuration = true
-			else
-				uiState.useDefaultEventDuration = false
-				uiState.customEventSeconds = preset.sec
-			end
-			renderAdminPanel(true)
-		end)
-	end
-	local customSecBox = mkInput(durRow, tostring(uiState.customEventSeconds), "Sec", UDim2.fromOffset(58, 26))
-	customSecBox.FocusLost:Connect(function()
-		local n = tonumber(customSecBox.Text)
-		if n and n >= 5 then
-			uiState.useDefaultEventDuration = false
-			uiState.customEventSeconds = math.floor(n)
-		end
-	end)
-	mkBtn(durRow, "🛑 Stop All", C.AccentRed, UDim2.fromOffset(92, 26), function()
-		fireAdmin("StopAllEvents")
-	end)
-
-	mkChipRow(durCard, {
-		{ id = "All", label = "All Events", color = C.AccentBlue },
-		{ id = "Economy", label = "💵 Eco & Speed", color = C.AccentGreen },
-		{ id = "Luck", label = "🍀 Luck & Hatch", color = C.AccentPurple },
-		{ id = "Chaos", label = "🌪️ World & Chaos", color = C.AccentRed },
-	}, uiState.eventCategory, function(id)
-		uiState.eventCategory = id
-		renderAdminPanel(true)
-	end)
-
-	-- 2-Column Event Cards
-	local gridWrap = Instance.new("Frame")
-	gridWrap.Size = UDim2.new(1, 0, 0, 0)
-	gridWrap.AutomaticSize = Enum.AutomaticSize.Y
-	gridWrap.BackgroundTransparency = 1
-	gridWrap.LayoutOrder = nextOrder()
-	gridWrap.Parent = content
-	local eg = Instance.new("UIGridLayout")
-	eg.CellSize = UDim2.new(0.49, 0, 0, 74)
-	eg.CellPadding = UDim2.new(0.02, 0, 0, 6)
-	eg.Parent = gridWrap
-
-	table.clear(liveEventSubLabels)
-	for _, def in ipairs(adminState.eventsCatalog or {}) do
-		local cat = EVENT_CATEGORIES[def.id] or "Chaos"
-		if (uiState.eventCategory == "All" or cat == uiState.eventCategory) and matchesQuery(def.shortLabel .. " " .. def.title .. " " .. def.description .. " " .. cat) then
-			local rem = adminState.activeEvents and tonumber(adminState.activeEvents[def.id])
-			local card = Instance.new("Frame")
-			card.BackgroundColor3 = C.CardBg
-			card.Parent = gridWrap
-			Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
-			addStroke(card, 1.3, if rem and rem > 0 then Color3.fromRGB(72, 245, 148) else (def.color or C.CardStroke))
-			addPad(card, 8, 6)
-
-			local tLbl = Instance.new("TextLabel")
-			tLbl.Size = UDim2.new(1, 0, 0, 18)
-			tLbl.BackgroundTransparency = 1
-			tLbl.Text = string.format("%s %s [%s]", def.icon or "🔥", def.shortLabel, cat)
-			tLbl.TextColor3 = def.color or C.TextMain
-			tLbl.Font = Enum.Font.GothamBold
-			tLbl.TextSize = 12
-			tLbl.TextXAlignment = Enum.TextXAlignment.Left
-			tLbl.Parent = card
-
-			local sLbl = Instance.new("TextLabel")
-			sLbl.Size = UDim2.new(1, 0, 0, 16)
-			sLbl.Position = UDim2.fromOffset(0, 19)
-			sLbl.BackgroundTransparency = 1
-			sLbl.Text = formatEventSubText(def, rem)
-			sLbl.TextColor3 = if rem and rem > 0 then Color3.fromRGB(118, 255, 164) else C.TextMuted
-			sLbl.Font = Enum.Font.Gotham
-			sLbl.TextSize = 10
-			sLbl.TextXAlignment = Enum.TextXAlignment.Left
-			sLbl.TextTruncate = Enum.TextTruncate.AtEnd
-			sLbl.Parent = card
-			liveEventSubLabels[def.id] = { label = sLbl, def = def }
-
-			local btnRow = Instance.new("Frame")
-			btnRow.Size = UDim2.new(1, 0, 0, 24)
-			btnRow.Position = UDim2.fromOffset(0, 38)
-			btnRow.BackgroundTransparency = 1
-			btnRow.Parent = card
-			local durArg = if uiState.useDefaultEventDuration then def.durationSeconds else math.max(5, tonumber(customSecBox.Text) or uiState.customEventSeconds)
-			mkBtn(btnRow, if rem and rem > 0 then "+Extend" else "▶ Trigger", C.AccentGreen, UDim2.new(0.58, -4, 1, 0), function()
-				local d = if uiState.useDefaultEventDuration then def.durationSeconds else math.max(5, tonumber(customSecBox.Text) or uiState.customEventSeconds)
-				fireAdmin("TriggerEvent", { eventId = def.id, durationSeconds = d, mode = if rem and rem > 0 then "extend" else "start" })
-			end)
-			mkBtn(btnRow, "Stop", if rem and rem > 0 then C.AccentRed else C.TabIdle, UDim2.new(0.42, 0, 1, 0), function()
-				fireAdmin("StopEvent", { eventId = def.id })
-			end).Position = UDim2.fromScale(0.58, 0)
 		end
 	end
 end
