@@ -112,6 +112,13 @@ local GameConfig = {
 		MAX_FRIEND_BOOST = 0.50,
 	},
 
+	-- Live Economy Balance Multipliers (tuned at runtime via OwnerBalanceService)
+	ECONOMY_TUNING = {
+		PET_INCOME_MULT = 1.0,
+		TREADMILL_COST_MULT = 1.0,
+		PEN_COST_MULT = 1.0,
+	},
+
 	-- Random Animal Size Ratios (Dramatic Micro 0.45x -> Colossal 4.80x KG/Size Variety)
 	SIZE_BRACKETS = {
 		{ name = "Micro", minRatio = 0.45, maxRatio = 0.78, weight = 22.0 },
@@ -354,7 +361,24 @@ function GameConfig.GetTreadmillUpgradeCost(currentLevel: number): number?
 	if lv >= GameConfig.TREADMILL.MAX_LEVEL then
 		return nil
 	end
-	return GameConfig.TREADMILL.LEVEL_COSTS[math.clamp(lv + 1, 2, GameConfig.TREADMILL.MAX_LEVEL)]
+	local baseCost = GameConfig.TREADMILL.LEVEL_COSTS[math.clamp(lv + 1, 2, GameConfig.TREADMILL.MAX_LEVEL)]
+	if baseCost == nil then
+		return nil
+	end
+	local mult = if GameConfig.ECONOMY_TUNING and type(GameConfig.ECONOMY_TUNING.TREADMILL_COST_MULT) == "number"
+		then GameConfig.ECONOMY_TUNING.TREADMILL_COST_MULT
+		else 1.0
+	return math.max(1, math.round(baseCost * mult))
+end
+
+function GameConfig.GetPenUpgradeCost(penUpgradeLevel: number): number
+	local costs = GameConfig.PEN.CAPACITY_COSTS
+	local index = math.clamp(math.floor(tonumber(penUpgradeLevel) or 1), 1, #costs)
+	local baseCost = costs[index]
+	local mult = if GameConfig.ECONOMY_TUNING and type(GameConfig.ECONOMY_TUNING.PEN_COST_MULT) == "number"
+		then GameConfig.ECONOMY_TUNING.PEN_COST_MULT
+		else 1.0
+	return math.max(1, math.round(baseCost * mult))
 end
 
 function GameConfig.GetRarityTier(rarity: string): number

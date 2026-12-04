@@ -47,6 +47,13 @@ export type OwnerBalanceSnapshot = {
 	useChaseRatioCap: boolean,
 	guardChaseRatio: number,
 	bossChaseRatio: number,
+	petIncomeMult: number,
+	treadmillCostMult: number,
+	penCostMult: number,
+	rebirthBaseCoins: number,
+	rebirthGrowth: number,
+	rebirthBaseSpeed: number,
+	rebirthIncomeBonus: number,
 	biomes: { [string]: BiomeBalanceEntry },
 	hatchSeconds: { [string]: number },
 	updatedAt: number,
@@ -64,6 +71,13 @@ local DEFAULT_CONFIG: OwnerBalanceSnapshot = {
 	useChaseRatioCap = GameConfig.SPEED.USE_CHASE_RATIO_CAP == true,
 	guardChaseRatio = tonumber(GameConfig.SPEED.GUARD_CHASE_RATIO) or 0.72,
 	bossChaseRatio = tonumber(GameConfig.SPEED.BOSS_CHASE_RATIO) or 0.80,
+	petIncomeMult = GameConfig.ECONOMY_TUNING.PET_INCOME_MULT,
+	treadmillCostMult = GameConfig.ECONOMY_TUNING.TREADMILL_COST_MULT,
+	penCostMult = GameConfig.ECONOMY_TUNING.PEN_COST_MULT,
+	rebirthBaseCoins = GameConfig.ECONOMY.REBIRTH_BASE_COINS,
+	rebirthGrowth = GameConfig.ECONOMY.REBIRTH_GROWTH,
+	rebirthBaseSpeed = GameConfig.ECONOMY.REBIRTH_BASE_SPEED,
+	rebirthIncomeBonus = GameConfig.ECONOMY.REBIRTH_INCOME_BONUS,
 	biomes = {},
 	updatedAt = 0,
 	hatchSeconds = table.clone(GameConfig.UNBOX_SECONDS :: { [string]: number }),
@@ -90,6 +104,13 @@ local currentSnapshot: OwnerBalanceSnapshot = {
 	useChaseRatioCap = DEFAULT_CONFIG.useChaseRatioCap,
 	guardChaseRatio = DEFAULT_CONFIG.guardChaseRatio,
 	bossChaseRatio = DEFAULT_CONFIG.bossChaseRatio,
+	petIncomeMult = DEFAULT_CONFIG.petIncomeMult,
+	treadmillCostMult = DEFAULT_CONFIG.treadmillCostMult,
+	penCostMult = DEFAULT_CONFIG.penCostMult,
+	rebirthBaseCoins = DEFAULT_CONFIG.rebirthBaseCoins,
+	rebirthGrowth = DEFAULT_CONFIG.rebirthGrowth,
+	rebirthBaseSpeed = DEFAULT_CONFIG.rebirthBaseSpeed,
+	rebirthIncomeBonus = DEFAULT_CONFIG.rebirthIncomeBonus,
 	biomes = {},
 	updatedAt = 0,
 	hatchSeconds = table.clone(DEFAULT_CONFIG.hatchSeconds),
@@ -132,6 +153,13 @@ local function sanitizeSnapshot(raw: any, actorName: string): OwnerBalanceSnapsh
 		useChaseRatioCap = useCap,
 		guardChaseRatio = math.floor(clampFinite(src.guardChaseRatio, 0.25, 1.50, currentSnapshot.guardChaseRatio) * 100 + 0.5) / 100,
 		bossChaseRatio = math.floor(clampFinite(src.bossChaseRatio, 0.25, 1.60, currentSnapshot.bossChaseRatio) * 100 + 0.5) / 100,
+		petIncomeMult = math.floor(clampFinite(src.petIncomeMult, 0.0001, 1000, currentSnapshot.petIncomeMult) * 10000 + 0.5) / 10000,
+		treadmillCostMult = clampFinite(src.treadmillCostMult, 0.01, 1e15, currentSnapshot.treadmillCostMult),
+		penCostMult = clampFinite(src.penCostMult, 0.01, 1e15, currentSnapshot.penCostMult),
+		rebirthBaseCoins = math.floor(clampFinite(src.rebirthBaseCoins, 100, 1e27, currentSnapshot.rebirthBaseCoins) + 0.5),
+		rebirthGrowth = math.floor(clampFinite(src.rebirthGrowth, 1.2, 100, currentSnapshot.rebirthGrowth) * 100 + 0.5) / 100,
+		rebirthBaseSpeed = math.floor(clampFinite(src.rebirthBaseSpeed, 50, 1e12, currentSnapshot.rebirthBaseSpeed) + 0.5),
+		rebirthIncomeBonus = math.floor(clampFinite(src.rebirthIncomeBonus, 0.05, 20, currentSnapshot.rebirthIncomeBonus) * 100 + 0.5) / 100,
 		biomes = {},
 		hatchSeconds = {},
 		updatedAt = os.time(),
@@ -180,6 +208,13 @@ local function buildPublicBalanceSnapshot(snap: OwnerBalanceSnapshot): { [string
 		biomeDragStrength = snap.biomeDragStrength,
 		biomeDragMinMult = snap.biomeDragMinMult,
 		maxTowWeightPenalty = snap.maxTowWeightPenalty,
+		petIncomeMult = snap.petIncomeMult,
+		treadmillCostMult = snap.treadmillCostMult,
+		penCostMult = snap.penCostMult,
+		rebirthBaseCoins = snap.rebirthBaseCoins,
+		rebirthGrowth = snap.rebirthGrowth,
+		rebirthBaseSpeed = snap.rebirthBaseSpeed,
+		rebirthIncomeBonus = snap.rebirthIncomeBonus,
 		biomes = publicBiomes,
 	}
 end
@@ -228,6 +263,13 @@ local function applySnapshotToRuntime(snap: OwnerBalanceSnapshot)
 	GameConfig.SPEED.USE_CHASE_RATIO_CAP = snap.useChaseRatioCap == true
 	GameConfig.SPEED.GUARD_CHASE_RATIO = snap.guardChaseRatio
 	GameConfig.SPEED.BOSS_CHASE_RATIO = snap.bossChaseRatio
+	GameConfig.ECONOMY_TUNING.PET_INCOME_MULT = snap.petIncomeMult
+	GameConfig.ECONOMY_TUNING.TREADMILL_COST_MULT = snap.treadmillCostMult
+	GameConfig.ECONOMY_TUNING.PEN_COST_MULT = snap.penCostMult
+	GameConfig.ECONOMY.REBIRTH_BASE_COINS = snap.rebirthBaseCoins
+	GameConfig.ECONOMY.REBIRTH_GROWTH = snap.rebirthGrowth
+	GameConfig.ECONOMY.REBIRTH_BASE_SPEED = snap.rebirthBaseSpeed
+	GameConfig.ECONOMY.REBIRTH_INCOME_BONUS = snap.rebirthIncomeBonus
 
 	for _, b in ipairs(BiomeConfig) do
 		local entry = snap.biomes[b.id]

@@ -182,9 +182,7 @@ function PlotService.IsPetInventoryFull(player: Player): boolean
 end
 
 function PlotService.GetPenUpgradeCost(profile: Types.PlayerProfileSchema): number
-	local costs = GameConfig.PEN.CAPACITY_COSTS
-	local index = math.clamp(math.floor(profile.penUpgradeLevel), 1, #costs)
-	return costs[index]
+	return GameConfig.GetPenUpgradeCost(profile.penUpgradeLevel)
 end
 
 local function getTrailCashBonus(trailId: string): number

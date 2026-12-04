@@ -369,6 +369,8 @@ type BiomeInputRefs = {
 local hatchBoxes: { [string]: TextBox } = {}
 local lastHatchSeconds: { [string]: number } = {}
 local globalBoxes: { [string]: TextBox } = {}
+local ecoBoxes: { [string]: TextBox } = {}
+local ecoPreviewLbl: TextLabel? = nil
 local biomeBoxes: { [string]: BiomeInputRefs } = {}
 local useChaseRatioCap = GameConfig.SPEED.USE_CHASE_RATIO_CAP == true
 local capToggleBtn: TextButton? = nil
@@ -454,6 +456,24 @@ local function computeLivePreview()
 	local function calcWalk(statVal: number, penFrac: number): number
 		local sb = if statVal > 0 then math.log10(1 + statVal) * logSc else 0
 		return math.clamp((baseW + sb) * (1 - penFrac), 6, maxW)
+	end
+
+	if ecoPreviewLbl and ecoBoxes.petIncomeMult then
+		local petMult = math.clamp(parseDecimal(ecoBoxes.petIncomeMult.Text, 1), 0.0001, 1000)
+		local treadMult = math.clamp(parseDecimal(ecoBoxes.treadmillCostMult.Text, 1), 0.01, 1e15)
+		local penMult = math.clamp(parseDecimal(ecoBoxes.penCostMult.Text, 1), 0.01, 1e15)
+		local rebBase = math.clamp(parseDecimal(ecoBoxes.rebirthBaseCoins.Text, GameConfig.ECONOMY.REBIRTH_BASE_COINS), 100, 1e27)
+		local rebGrowth = math.clamp(parseDecimal(ecoBoxes.rebirthGrowth.Text, GameConfig.ECONOMY.REBIRTH_GROWTH), 1.2, 100)
+		local lv12Base = GameConfig.TREADMILL.LEVEL_COSTS[GameConfig.TREADMILL.MAX_LEVEL] or 5e25
+		local pen20Base = GameConfig.PEN.CAPACITY_COSTS[#GameConfig.PEN.CAPACITY_COSTS] or 1e26
+		ecoPreviewLbl.Text = string.format(
+			"Sim → Pet $/s: %.2fx | Tread Lv.12: $%s | Pen Cap 20: $%s | Reb 1: $%s | Reb 3: $%s",
+			petMult,
+			FormatUtil.Number(math.round(lv12Base * treadMult)),
+			FormatUtil.Number(math.round(pen20Base * penMult)),
+			FormatUtil.Number(math.round(rebBase)),
+			FormatUtil.Number(math.round(rebBase * math.pow(rebGrowth, 2)))
+		)
 	end
 
 	for _, b in ipairs(BiomeConfig) do
@@ -582,10 +602,74 @@ do
 	globalBoxes.maxTowWeightPct = mkField(row3, "Max Crate Slow % (15-80)", tostring(math.floor(((tonumber(GameConfig.SPEED.MAX_TOW_WEIGHT_PENALTY) or 0.62) * 100) + 0.5)), 0.333, false, computeLivePreview)
 end
 
--- Build Section 2: Per-Biome Cards
+-- Build Section 2: Economy & Upgrade Balance
 do
 	local sec = Instance.new("TextLabel")
 	sec.LayoutOrder = 3
+	sec.Size = UDim2.new(1, 0, 0, 20)
+	sec.BackgroundTransparency = 1
+	sec.Text = "ECONOMY & UPGRADE BALANCE (ANTI-INSTANT-MAX TUNER)"
+	sec.TextColor3 = C.Gold
+	sec.Font = Enum.Font.GothamBlack
+	sec.TextSize = 11
+	sec.TextXAlignment = Enum.TextXAlignment.Left
+	sec.Parent = body
+
+	local card = Instance.new("Frame")
+	card.LayoutOrder = 4
+	card.Size = UDim2.new(1, 0, 0, 128)
+	card.BackgroundColor3 = C.CardBg
+	card.Parent = body
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
+	addStroke(card, 1.2, C.GoldDark)
+	addPad(card, 8, 8)
+
+	local row1 = Instance.new("Frame")
+	row1.Size = UDim2.new(1, 0, 0, 44)
+	row1.BackgroundTransparency = 1
+	row1.Parent = card
+	local rl1 = Instance.new("UIListLayout")
+	rl1.FillDirection = Enum.FillDirection.Horizontal
+	rl1.Padding = UDim.new(0, 6)
+	rl1.Parent = row1
+
+	ecoBoxes.petIncomeMult = mkField(row1, "Pet Income Mult (0.0001-1000)", tostring(GameConfig.ECONOMY_TUNING.PET_INCOME_MULT), 0.333, false, computeLivePreview)
+	ecoBoxes.treadmillCostMult = mkField(row1, "Treadmill Cost Mult (0.01-1e15)", tostring(GameConfig.ECONOMY_TUNING.TREADMILL_COST_MULT), 0.333, false, computeLivePreview)
+	ecoBoxes.penCostMult = mkField(row1, "Pen Slot Cost Mult (0.01-1e15)", tostring(GameConfig.ECONOMY_TUNING.PEN_COST_MULT), 0.333, false, computeLivePreview)
+
+	local row2 = Instance.new("Frame")
+	row2.Size = UDim2.new(1, 0, 0, 44)
+	row2.Position = UDim2.fromOffset(0, 50)
+	row2.BackgroundTransparency = 1
+	row2.Parent = card
+	local rl2 = Instance.new("UIListLayout")
+	rl2.FillDirection = Enum.FillDirection.Horizontal
+	rl2.Padding = UDim.new(0, 6)
+	rl2.Parent = row2
+
+	ecoBoxes.rebirthBaseCoins = mkField(row2, "Rebirth Base Cash", tostring(GameConfig.ECONOMY.REBIRTH_BASE_COINS), 0.25, false, computeLivePreview)
+	ecoBoxes.rebirthGrowth = mkField(row2, "Reb Cash Growth", tostring(GameConfig.ECONOMY.REBIRTH_GROWTH), 0.25, false, computeLivePreview)
+	ecoBoxes.rebirthBaseSpeed = mkField(row2, "Reb Base Speed", tostring(GameConfig.ECONOMY.REBIRTH_BASE_SPEED), 0.25, false, computeLivePreview)
+	ecoBoxes.rebirthIncomeBonus = mkField(row2, "Reb +Inc/Reb", tostring(GameConfig.ECONOMY.REBIRTH_INCOME_BONUS), 0.25, false, computeLivePreview)
+
+	local prevLbl = Instance.new("TextLabel")
+	prevLbl.Size = UDim2.new(1, 0, 0, 16)
+	prevLbl.Position = UDim2.fromOffset(0, 98)
+	prevLbl.BackgroundTransparency = 1
+	prevLbl.Text = ""
+	prevLbl.TextColor3 = Color3.fromRGB(132, 244, 164)
+	prevLbl.Font = Enum.Font.GothamBold
+	prevLbl.TextSize = 11
+	prevLbl.TextXAlignment = Enum.TextXAlignment.Left
+	prevLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	prevLbl.Parent = card
+	ecoPreviewLbl = prevLbl
+end
+
+-- Build Section 3: Per-Biome Cards
+do
+	local sec = Instance.new("TextLabel")
+	sec.LayoutOrder = 5
 	sec.Size = UDim2.new(1, 0, 0, 20)
 	sec.BackgroundTransparency = 1
 	sec.Text = "PER-BIOME: CHASE (NGEJAR CRATE), PATROL (JALAN), & BACK TO BASE (STUD/S)"
@@ -597,7 +681,7 @@ do
 
 	for idx, b in ipairs(BiomeConfig) do
 		local card = Instance.new("Frame")
-		card.LayoutOrder = 3 + idx
+		card.LayoutOrder = 5 + idx
 		card.Size = UDim2.new(1, 0, 0, 140)
 		card.BackgroundColor3 = C.CardBg
 		card.Parent = body
@@ -671,7 +755,7 @@ end
 
 do
 	local header = Instance.new("TextLabel")
-	header.LayoutOrder = 4 + #BiomeConfig
+	header.LayoutOrder = 6 + #BiomeConfig
 	header.Size = UDim2.new(1, 0, 0, 34)
 	header.BackgroundTransparency = 1
 	header.Text = "DURASI HATCH CAGE PER RARITY\nDetik dasar (2–604.800), sebelum pengali biome."
@@ -711,6 +795,13 @@ local function loadSnapshotIntoInputs(snap: any)
 	refreshCapToggleVisual()
 	if type(snap.guardChaseRatio) == "number" then globalBoxes.guardChasePct.Text = tostring(math.floor(snap.guardChaseRatio * 100 + 0.5)) end
 	if type(snap.bossChaseRatio) == "number" then globalBoxes.bossChasePct.Text = tostring(math.floor(snap.bossChaseRatio * 100 + 0.5)) end
+	if type(snap.petIncomeMult) == "number" then ecoBoxes.petIncomeMult.Text = tostring(snap.petIncomeMult) end
+	if type(snap.treadmillCostMult) == "number" then ecoBoxes.treadmillCostMult.Text = tostring(snap.treadmillCostMult) end
+	if type(snap.penCostMult) == "number" then ecoBoxes.penCostMult.Text = tostring(snap.penCostMult) end
+	if type(snap.rebirthBaseCoins) == "number" then ecoBoxes.rebirthBaseCoins.Text = tostring(snap.rebirthBaseCoins) end
+	if type(snap.rebirthGrowth) == "number" then ecoBoxes.rebirthGrowth.Text = tostring(snap.rebirthGrowth) end
+	if type(snap.rebirthBaseSpeed) == "number" then ecoBoxes.rebirthBaseSpeed.Text = tostring(snap.rebirthBaseSpeed) end
+	if type(snap.rebirthIncomeBonus) == "number" then ecoBoxes.rebirthIncomeBonus.Text = tostring(snap.rebirthIncomeBonus) end
 	if type(snap.hatchSeconds) == "table" then
 		for rarity, box in pairs(hatchBoxes) do
 			local seconds = snap.hatchSeconds[rarity]
@@ -721,7 +812,25 @@ local function loadSnapshotIntoInputs(snap: any)
 		end
 	end
 	if type(snap.biomes) == "table" then
-		for _, b in ipairs(BiomeConfig) do
+		if ecoPreviewLbl and ecoBoxes.petIncomeMult then
+		local petMult = math.clamp(parseDecimal(ecoBoxes.petIncomeMult.Text, 1), 0.0001, 1000)
+		local treadMult = math.clamp(parseDecimal(ecoBoxes.treadmillCostMult.Text, 1), 0.01, 1e15)
+		local penMult = math.clamp(parseDecimal(ecoBoxes.penCostMult.Text, 1), 0.01, 1e15)
+		local rebBase = math.clamp(parseDecimal(ecoBoxes.rebirthBaseCoins.Text, GameConfig.ECONOMY.REBIRTH_BASE_COINS), 100, 1e27)
+		local rebGrowth = math.clamp(parseDecimal(ecoBoxes.rebirthGrowth.Text, GameConfig.ECONOMY.REBIRTH_GROWTH), 1.2, 100)
+		local lv12Base = GameConfig.TREADMILL.LEVEL_COSTS[GameConfig.TREADMILL.MAX_LEVEL] or 5e25
+		local pen20Base = GameConfig.PEN.CAPACITY_COSTS[#GameConfig.PEN.CAPACITY_COSTS] or 1e26
+		ecoPreviewLbl.Text = string.format(
+			"Sim → Pet $/s: %.2fx | Tread Lv.12: $%s | Pen Cap 20: $%s | Reb 1: $%s | Reb 3: $%s",
+			petMult,
+			FormatUtil.Number(math.round(lv12Base * treadMult)),
+			FormatUtil.Number(math.round(pen20Base * penMult)),
+			FormatUtil.Number(math.round(rebBase)),
+			FormatUtil.Number(math.round(rebBase * math.pow(rebGrowth, 2)))
+		)
+	end
+
+	for _, b in ipairs(BiomeConfig) do
 			local entry = snap.biomes[b.id]
 			local refs = biomeBoxes[b.id]
 			if type(entry) == "table" and refs then
@@ -754,6 +863,24 @@ end
 
 saveBtn.MouseButton1Click:Connect(function()
 	local biomesPayload: { [string]: any } = {}
+	if ecoPreviewLbl and ecoBoxes.petIncomeMult then
+		local petMult = math.clamp(parseDecimal(ecoBoxes.petIncomeMult.Text, 1), 0.0001, 1000)
+		local treadMult = math.clamp(parseDecimal(ecoBoxes.treadmillCostMult.Text, 1), 0.01, 1e15)
+		local penMult = math.clamp(parseDecimal(ecoBoxes.penCostMult.Text, 1), 0.01, 1e15)
+		local rebBase = math.clamp(parseDecimal(ecoBoxes.rebirthBaseCoins.Text, GameConfig.ECONOMY.REBIRTH_BASE_COINS), 100, 1e27)
+		local rebGrowth = math.clamp(parseDecimal(ecoBoxes.rebirthGrowth.Text, GameConfig.ECONOMY.REBIRTH_GROWTH), 1.2, 100)
+		local lv12Base = GameConfig.TREADMILL.LEVEL_COSTS[GameConfig.TREADMILL.MAX_LEVEL] or 5e25
+		local pen20Base = GameConfig.PEN.CAPACITY_COSTS[#GameConfig.PEN.CAPACITY_COSTS] or 1e26
+		ecoPreviewLbl.Text = string.format(
+			"Sim → Pet $/s: %.2fx | Tread Lv.12: $%s | Pen Cap 20: $%s | Reb 1: $%s | Reb 3: $%s",
+			petMult,
+			FormatUtil.Number(math.round(lv12Base * treadMult)),
+			FormatUtil.Number(math.round(pen20Base * penMult)),
+			FormatUtil.Number(math.round(rebBase)),
+			FormatUtil.Number(math.round(rebBase * math.pow(rebGrowth, 2)))
+		)
+	end
+
 	for _, b in ipairs(BiomeConfig) do
 		local refs = biomeBoxes[b.id]
 		if refs then
@@ -785,6 +912,13 @@ saveBtn.MouseButton1Click:Connect(function()
 		useChaseRatioCap = useChaseRatioCap,
 		guardChaseRatio = math.clamp(parseDecimal(globalBoxes.guardChasePct.Text, 72) / 100, 0.25, 1.50),
 		bossChaseRatio = math.clamp(parseDecimal(globalBoxes.bossChasePct.Text, 80) / 100, 0.25, 1.60),
+		petIncomeMult = math.clamp(parseDecimal(ecoBoxes.petIncomeMult.Text, 1), 0.0001, 1000),
+		treadmillCostMult = math.clamp(parseDecimal(ecoBoxes.treadmillCostMult.Text, 1), 0.01, 1e15),
+		penCostMult = math.clamp(parseDecimal(ecoBoxes.penCostMult.Text, 1), 0.01, 1e15),
+		rebirthBaseCoins = math.clamp(parseDecimal(ecoBoxes.rebirthBaseCoins.Text, GameConfig.ECONOMY.REBIRTH_BASE_COINS), 100, 1e27),
+		rebirthGrowth = math.clamp(parseDecimal(ecoBoxes.rebirthGrowth.Text, GameConfig.ECONOMY.REBIRTH_GROWTH), 1.2, 100),
+		rebirthBaseSpeed = math.clamp(parseDecimal(ecoBoxes.rebirthBaseSpeed.Text, GameConfig.ECONOMY.REBIRTH_BASE_SPEED), 50, 1e12),
+		rebirthIncomeBonus = math.clamp(parseDecimal(ecoBoxes.rebirthIncomeBonus.Text, GameConfig.ECONOMY.REBIRTH_INCOME_BONUS), 0.05, 20),
 		biomes = biomesPayload,
 	})
 end)

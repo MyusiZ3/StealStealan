@@ -389,7 +389,10 @@ function AnimalConfig.ComputeIncomePerSec(animal: Types.AnimalInstance): number
 	end
 	local mutInfo = GameConfig.MUTATIONS[animal.mutation] or GameConfig.MUTATIONS.None
 	local sizeFactor = math.pow(math.max(0.45, animal.sizeRatio), 1.5)
-	return spec.baseIncomePerSec * sizeFactor * mutInfo.multiplier
+	local ecoMult = if GameConfig.ECONOMY_TUNING and type(GameConfig.ECONOMY_TUNING.PET_INCOME_MULT) == "number"
+		then GameConfig.ECONOMY_TUNING.PET_INCOME_MULT
+		else 1.0
+	return spec.baseIncomePerSec * sizeFactor * mutInfo.multiplier * ecoMult
 end
 
 local MOUNT_RARITY_MULTS: { number } = {

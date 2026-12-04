@@ -9242,6 +9242,13 @@ do
 		if type(snap.maxWalkSpeed) == "number" then GameConfig.SPEED.MAX_EFFECTIVE_WALKSPEED = snap.maxWalkSpeed end
 		if type(snap.guardChaseRatio) == "number" then GameConfig.SPEED.GUARD_CHASE_RATIO = snap.guardChaseRatio end
 		if type(snap.bossChaseRatio) == "number" then GameConfig.SPEED.BOSS_CHASE_RATIO = snap.bossChaseRatio end
+		if type(snap.petIncomeMult) == "number" then GameConfig.ECONOMY_TUNING.PET_INCOME_MULT = snap.petIncomeMult end
+		if type(snap.treadmillCostMult) == "number" then GameConfig.ECONOMY_TUNING.TREADMILL_COST_MULT = snap.treadmillCostMult end
+		if type(snap.penCostMult) == "number" then GameConfig.ECONOMY_TUNING.PEN_COST_MULT = snap.penCostMult end
+		if type(snap.rebirthBaseCoins) == "number" then GameConfig.ECONOMY.REBIRTH_BASE_COINS = snap.rebirthBaseCoins end
+		if type(snap.rebirthGrowth) == "number" then GameConfig.ECONOMY.REBIRTH_GROWTH = snap.rebirthGrowth end
+		if type(snap.rebirthBaseSpeed) == "number" then GameConfig.ECONOMY.REBIRTH_BASE_SPEED = snap.rebirthBaseSpeed end
+		if type(snap.rebirthIncomeBonus) == "number" then GameConfig.ECONOMY.REBIRTH_INCOME_BONUS = snap.rebirthIncomeBonus end
 		if type(snap.biomes) == "table" then
 			for _, b in ipairs(BiomeConfig) do
 				local entry = snap.biomes[b.id]

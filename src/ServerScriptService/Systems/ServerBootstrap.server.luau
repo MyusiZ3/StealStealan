@@ -160,6 +160,14 @@ task.spawn(function()
 	end
 end)
 OwnerBalanceService.RegisterAppliedCallback(PoacherAISystem.RefreshBiomeBalance)
+OwnerBalanceService.RegisterAppliedCallback(function()
+	for _, p in ipairs(Players:GetPlayers()) do
+		if DataService.GetProfile(p) then
+			PlotService.RefreshPlotBoardVisuals(p)
+		end
+	end
+	PlotService.BroadcastAllPlotsSync()
+end)
 LassoRescueSystem.Init()
 TrainingSystem.Init()
 FuseMergeSystem.Init()
