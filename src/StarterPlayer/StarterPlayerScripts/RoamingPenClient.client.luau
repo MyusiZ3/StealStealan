@@ -277,7 +277,10 @@ end
 
 local function computeTargetPenVisualScale(rawSizeRatio: number, speciesBaseScale: number, isColossus: boolean, compactPet: boolean, titanicActive: boolean): number
 	if compactPet then
-		return if isColossus then 0.62 else math.min(0.85, 0.85 * math.min(speciesBaseScale, 1.0))
+		-- "Normal Pet Size (No Giant)": cap giant sizeRatio to 1.0 while keeping natural species proportion
+		local cappedRatio = math.min(math.max(rawSizeRatio, 0.5), 1.0)
+		local cappedSpecies = if isColossus then math.min(speciesBaseScale, 1.15) else math.min(speciesBaseScale, 1.25)
+		return cappedRatio * cappedSpecies
 	elseif titanicActive then
 		return math.max(rawSizeRatio * 2.1, 2.8) * speciesBaseScale
 	end
@@ -358,11 +361,24 @@ local function applyInPlaceSettingsToEntities()
 			local targetScale = computeTargetPenVisualScale(ent.rawSizeRatio, ent.speciesBaseScale, ent.isColossus, compactPet, titanicActive)
 			if math.abs(targetScale - ent.appliedScale) > 0.01 then
 				ent.appliedScale = targetScale
+				local buildBase = tonumber(ent.model:GetAttribute("_BuildBaseScale")) or ent.appliedScale
+				local initScale = tonumber(ent.model:GetAttribute("_InitModelScale")) or 1.0
+				if buildBase <= 0.01 then
+					buildBase = 1.0
+				end
 				pcall(function()
-					ent.model:ScaleTo(math.clamp(targetScale, 0.15, 6.0))
+					ent.model:ScaleTo(math.clamp(initScale * (targetScale / buildBase), 0.15, 6.0))
 				end)
 				ent.footBotRel = AnimalVisualBuilder.GetModelVerticalBounds(ent.model)
 				ent.rootRelToPivot = ent.model:GetPivot():ToObjectSpace(ent.root.CFrame)
+				if ent.rarityLabel and ent.rarityLabel.Parent then
+					local bb = ent.rarityLabel.Parent
+					if bb and bb:IsA("BillboardGui") then
+						local _, boxSz = ent.model:GetBoundingBox()
+						local minAboveRoot = (boxSz.Y - ent.root.Size.Y * 0.5) + 1.15
+						bb.StudsOffset = Vector3.new(0, math.max(3.6 * targetScale, minAboveRoot), 0)
+					end
+				end
 			end
 			for _, vfxInst in ipairs(ent.vfxInstances) do
 				if vfxInst.Parent then
@@ -440,6 +456,7 @@ local function rebuildEntities(forceReset: boolean?)
 								local visualSizeRatio = computeTargetPenVisualScale(animal.sizeRatio, speciesBaseScale, isColossus, compactPet, titanicActive)
 								-- Always keep articulated Motor6D rigs alive even in Low/Disable VFX (only particles/highlights are disabled below)
 								local model = AnimalVisualBuilder.BuildAnimalModel(animal.speciesId, visualSizeRatio, animal.mutation, false)
+								model:SetAttribute("_InitModelScale", model:GetScale())
 								model:SetAttribute("_BuildBaseScale", visualSizeRatio)
 								model.Name = string.format("P%d_%s_%s", plotData.plotIndex, animal.speciesId, string.sub(animal.uid, 1, 6))
 
@@ -1415,6 +1432,7 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 			or (currentSettings.lowVFX ~= merged.lowVFX)
 			or ((currentSettings :: any).compactPetSize ~= (merged :: any).compactPetSize)
 			or ((currentSettings :: any).disableVFX ~= (merged :: any).disableVFX)
+			or ((currentSettings :: any).showPetNames ~= (merged :: any).showPetNames)
 		currentSettings = merged
 		if changed then
 			rebuildEntities(true)

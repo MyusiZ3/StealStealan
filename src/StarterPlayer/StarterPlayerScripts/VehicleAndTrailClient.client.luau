@@ -600,7 +600,7 @@ local function syncRemoteMount(p: Player)
 	local speciesId = tostring(p:GetAttribute("MountedAnimalId") or "Capybara")
 	local mutation = tostring(p:GetAttribute("MountedAnimalMutation") or "Normal")
 	local rawSizeRatio = tonumber(p:GetAttribute("MountedAnimalSize")) or 1.0
-	local sizeRatio = if compactPetSizeEnabled then 0.85 else rawSizeRatio
+	local sizeRatio = if compactPetSizeEnabled then math.min(math.max(rawSizeRatio, 0.5), 1.0) else rawSizeRatio
 	local existing = remoteMountStates[p]
 	if
 		existing
@@ -634,7 +634,7 @@ local function syncRemoteMount(p: Player)
 	local isWinged = isWingedVoxel or isLegacyBird
 
 	local mountScale = if compactPetSizeEnabled
-		then (if isColossus then 0.62 else 0.80)
+		then (if isColossus then 0.95 else math.clamp(sizeRatio * 0.88, 0.80, 1.0))
 		elseif isColossus then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
 		else math.clamp(sizeRatio * 0.88, 0.80, 1.85)
 	local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, mountScale, mutation :: any, false)
@@ -1156,7 +1156,7 @@ local function rebuildMountVisual()
 	mountFlightPhase = 0
 
 	local mountScale = if compactPetSizeEnabled
-		then (if isColossus then 0.62 else 0.80)
+		then (if isColossus then 0.95 else math.clamp(sizeRatio * 0.88, 0.80, 1.0))
 		elseif isColossus then math.clamp(sizeRatio * 1.15, 1.05, 2.0)
 		else math.clamp(sizeRatio * 0.88, 0.80, 1.85)
 	local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, mountScale, mutation :: any, false)
