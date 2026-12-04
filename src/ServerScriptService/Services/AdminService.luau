@@ -313,7 +313,14 @@ local function resolvePlayerCosmetics(player: Player, isOwner: boolean): OwnerVf
 		return cached
 	end
 	local prof = DataService.GetProfile(player)
-	if prof and type(prof.ownerCosmetics) == "table" then
+	if not prof then
+		-- Profile still loading from DataStore: return fallback without poisoning activePlayerCosmetics cache!
+		if isOwner then
+			return OwnerVfxCatalog.DefaultConfig()
+		end
+		return nil
+	end
+	if type(prof.ownerCosmetics) == "table" then
 		local clean = OwnerVfxCatalog.SanitizeConfig(prof.ownerCosmetics)
 		activePlayerCosmetics[player.UserId] = clean
 		return clean
@@ -2996,6 +3003,26 @@ function AdminService.Init()
 		end
 
 		AdminService.SyncAdminState(nil)
+	end)
+
+	DataService.RegisterProfileSyncHook(function(player: Player, prof: Types.PlayerProfileSchema)
+		if type(prof.ownerCosmetics) == "table" then
+			local clean = OwnerVfxCatalog.SanitizeConfig(prof.ownerCosmetics)
+			local prev = activePlayerCosmetics[player.UserId]
+			local changed = (prev == nil)
+				or prev.auraId ~= clean.auraId
+				or prev.eyeId ~= clean.eyeId
+				or prev.colorMode ~= clean.colorMode
+				or prev.primaryHex ~= clean.primaryHex
+				or prev.secondaryHex ~= clean.secondaryHex
+				or prev.intensity ~= clean.intensity
+			activePlayerCosmetics[player.UserId] = clean
+			if changed and player.Character and player.Character.Parent then
+				local tools = selfTools[player.UserId]
+				local isInv = (tools ~= nil and tools.invisible == true)
+				OwnerVfxCatalog.ApplyToCharacter(player.Character, clean, isInv)
+			end
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
