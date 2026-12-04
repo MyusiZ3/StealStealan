@@ -2825,23 +2825,7 @@ makeCorner(mountActionBtn, 10)
 makeStroke(mountActionBtn, 3)
 local mountBtnGrad = makeGradient(mountActionBtn, Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18))
 
-local mountIconHolder = Instance.new("Frame")
-mountIconHolder.Name = "MountIconHolder"
-mountIconHolder.Size = UDim2.fromOffset(38, 38)
-mountIconHolder.Position = UDim2.fromOffset(10, 3)
-mountIconHolder.BackgroundTransparency = 1
-mountIconHolder.ZIndex = 11
-mountIconHolder.Parent = mountActionBtn
-
-local mountIconLbl = Instance.new("TextLabel")
-mountIconLbl.Size = UDim2.fromScale(1, 1)
-mountIconLbl.BackgroundTransparency = 1
-mountIconLbl.Text = ""
-mountIconLbl.TextScaled = true
-mountIconLbl.ZIndex = 11
-mountIconLbl.Parent = mountIconHolder
-
-local mountTextLbl = makeOutlinedLabel(mountActionBtn, "Ride", UDim2.new(1, -56, 1, -8), UDim2.fromOffset(52, 4), Color3.new(1, 1, 1), 2.8)
+local mountTextLbl = makeOutlinedLabel(mountActionBtn, "Ride", UDim2.new(1, -16, 1, -8), UDim2.fromOffset(8, 4), Color3.new(1, 1, 1), 2.8)
 mountTextLbl.TextXAlignment = Enum.TextXAlignment.Center
 mountTextLbl.ZIndex = 11
 
@@ -3065,7 +3049,6 @@ end
 
 		if showRideHeldPet then
 			local isThisMounted = (activeMountUid == heldId)
-			mountIconLbl.Text = if isThisMounted then "⬇️" else "🐎"
 			mountTextLbl.Text = if isThisMounted then "Dismount" else "Ride"
 			mountBtnGrad.Color = if isThisMounted
 				then ColorSequence.new(Color3.fromRGB(255, 118, 86), Color3.fromRGB(204, 42, 42))
