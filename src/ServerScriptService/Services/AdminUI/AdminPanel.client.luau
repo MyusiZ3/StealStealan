@@ -1574,7 +1574,62 @@ local MEGAPHONE_COLORS: { { name: string, col: Color3, rgb: { number } } } = {
 }
 
 local function buildEventsTab()
-	-- 1. Admin Abuse Events FIRST (Duration, Category Chips, & 2-Column Event Cards)
+	-- 1. Global Broadcast Megaphone AT TOP (This Server / All Servers + Banner + Chat)
+	mkSection("Global Broadcast Megaphone (" .. uiState.scope .. ")", content)
+	local bcCard = mkCard(nil, content)
+	local bcv = Instance.new("UIListLayout")
+	bcv.Padding = UDim.new(0, 6)
+	bcv.Parent = bcCard
+
+	local bcRow1 = Instance.new("Frame")
+	bcRow1.Size = UDim2.new(1, 0, 0, 30)
+	bcRow1.BackgroundTransparency = 1
+	bcRow1.Parent = bcCard
+	local bcIn = mkInput(bcRow1, uiState.megaphoneText, "Type announcement banner + chat message...", UDim2.new(0.72, -6, 1, 0))
+	bcIn:GetPropertyChangedSignal("Text"):Connect(function()
+		uiState.megaphoneText = bcIn.Text
+	end)
+	mkBtn(bcRow1, "Send Broadcast", C.AccentAmber, UDim2.new(0.28, 0, 1, 0), function()
+		local msgTxt = string.gsub(bcIn.Text, "^%s*(.-)%s*$", "%1")
+		if msgTxt ~= "" then
+			local cDef = MEGAPHONE_COLORS[uiState.megaphoneColorIdx] or MEGAPHONE_COLORS[1]
+			fireAdmin("Broadcast", {
+				message = msgTxt,
+				duration = uiState.megaphoneDuration,
+				colorRgb = cDef.rgb,
+			})
+			uiState.megaphoneText = ""
+			bcIn.Text = ""
+		end
+	end).Position = UDim2.fromScale(0.72, 0)
+
+	local bcRow2 = Instance.new("Frame")
+	bcRow2.Size = UDim2.new(1, 0, 0, 24)
+	bcRow2.BackgroundTransparency = 1
+	bcRow2.Parent = bcCard
+	local bcl2 = Instance.new("UIListLayout")
+	bcl2.FillDirection = Enum.FillDirection.Horizontal
+	bcl2.Padding = UDim.new(0, 5)
+	bcl2.Parent = bcRow2
+
+	for _, secVal in ipairs({ 5, 8, 15, 25 }) do
+		mkBtn(bcRow2, tostring(secVal) .. "s", if uiState.megaphoneDuration == secVal then C.AccentBlue else C.TabIdle, UDim2.fromOffset(42, 24), function()
+			uiState.megaphoneDuration = secVal
+			renderAdminPanel(true)
+		end)
+	end
+	for idx, cDef in ipairs(MEGAPHONE_COLORS) do
+		local sel = (uiState.megaphoneColorIdx == idx)
+		local cb = mkBtn(bcRow2, cDef.name, if sel then cDef.col else C.TabIdle, UDim2.fromOffset(78, 24), function()
+			uiState.megaphoneColorIdx = idx
+			renderAdminPanel(true)
+		end)
+		if sel then
+			cb.TextColor3 = Color3.fromRGB(14, 18, 28)
+		end
+	end
+
+	-- 2. Admin Abuse Events (Duration, Category Chips, & 2-Column Event Cards)
 	mkSection("⚡ Admin Abuse Events (" .. uiState.scope .. ")", content)
 	local durCard = mkCard(nil, content)
 	local dv = Instance.new("UIListLayout")
@@ -1657,14 +1712,28 @@ local function buildEventsTab()
 			addStroke(card, 1.3, if rem and rem > 0 then Color3.fromRGB(72, 245, 148) else (def.color or C.CardStroke))
 			addPad(card, 8, 6)
 
+			local iconStr = tostring(def.icon or "")
+			local hasImgIcon = string.sub(iconStr, 1, 13) == "rbxassetid://"
+			if hasImgIcon then
+				local icImg = Instance.new("ImageLabel")
+				icImg.Size = UDim2.fromOffset(16, 16)
+				icImg.Position = UDim2.fromOffset(0, 1)
+				icImg.BackgroundTransparency = 1
+				icImg.Image = iconStr
+				icImg.ScaleType = Enum.ScaleType.Fit
+				icImg.Parent = card
+			end
+
 			local tLbl = Instance.new("TextLabel")
-			tLbl.Size = UDim2.new(1, 0, 0, 18)
+			tLbl.Size = UDim2.new(1, if hasImgIcon then -20 else 0, 0, 18)
+			tLbl.Position = UDim2.fromOffset(if hasImgIcon then 20 else 0, 0)
 			tLbl.BackgroundTransparency = 1
-			tLbl.Text = string.format("%s %s [%s]", def.icon or "🔥", def.shortLabel, cat)
+			tLbl.Text = if hasImgIcon then string.format("%s [%s]", def.shortLabel, cat) else string.format("%s %s [%s]", iconStr, def.shortLabel, cat)
 			tLbl.TextColor3 = def.color or C.TextMain
 			tLbl.Font = Enum.Font.GothamBold
 			tLbl.TextSize = 12
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left
+			tLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			tLbl.Parent = card
 
 			local sLbl = Instance.new("TextLabel")
@@ -1793,61 +1862,6 @@ local function buildEventsTab()
 			note = gvNote.Text,
 		})
 	end).Position = UDim2.fromScale(0.72, 0)
-
-	-- 3. Global Broadcast Megaphone (This Server / All Servers + Banner + Chat)
-	mkSection("📢 Global Broadcast Megaphone (" .. uiState.scope .. ")", content)
-	local bcCard = mkCard(nil, content)
-	local bcv = Instance.new("UIListLayout")
-	bcv.Padding = UDim.new(0, 6)
-	bcv.Parent = bcCard
-
-	local bcRow1 = Instance.new("Frame")
-	bcRow1.Size = UDim2.new(1, 0, 0, 30)
-	bcRow1.BackgroundTransparency = 1
-	bcRow1.Parent = bcCard
-	local bcIn = mkInput(bcRow1, uiState.megaphoneText, "Type announcement banner + chat message...", UDim2.new(0.72, -6, 1, 0))
-	bcIn:GetPropertyChangedSignal("Text"):Connect(function()
-		uiState.megaphoneText = bcIn.Text
-	end)
-	mkBtn(bcRow1, "📢 Send Megaphone", C.AccentAmber, UDim2.new(0.28, 0, 1, 0), function()
-		local msgTxt = string.gsub(bcIn.Text, "^%s*(.-)%s*$", "%1")
-		if msgTxt ~= "" then
-			local cDef = MEGAPHONE_COLORS[uiState.megaphoneColorIdx] or MEGAPHONE_COLORS[1]
-			fireAdmin("Broadcast", {
-				message = msgTxt,
-				duration = uiState.megaphoneDuration,
-				colorRgb = cDef.rgb,
-			})
-			uiState.megaphoneText = ""
-			bcIn.Text = ""
-		end
-	end).Position = UDim2.fromScale(0.72, 0)
-
-	local bcRow2 = Instance.new("Frame")
-	bcRow2.Size = UDim2.new(1, 0, 0, 24)
-	bcRow2.BackgroundTransparency = 1
-	bcRow2.Parent = bcCard
-	local bcl2 = Instance.new("UIListLayout")
-	bcl2.FillDirection = Enum.FillDirection.Horizontal
-	bcl2.Padding = UDim.new(0, 5)
-	bcl2.Parent = bcRow2
-
-	for _, secVal in ipairs({ 5, 8, 15, 25 }) do
-		mkBtn(bcRow2, tostring(secVal) .. "s", if uiState.megaphoneDuration == secVal then C.AccentBlue else C.TabIdle, UDim2.fromOffset(42, 24), function()
-			uiState.megaphoneDuration = secVal
-			renderAdminPanel(true)
-		end)
-	end
-	for idx, cDef in ipairs(MEGAPHONE_COLORS) do
-		local sel = (uiState.megaphoneColorIdx == idx)
-		local cb = mkBtn(bcRow2, cDef.name, if sel then cDef.col else C.TabIdle, UDim2.fromOffset(78, 24), function()
-			uiState.megaphoneColorIdx = idx
-			renderAdminPanel(true)
-		end)
-		if sel then
-			cb.TextColor3 = Color3.fromRGB(14, 18, 28)
-		end
-	end
 end
 
 -- ============================================================================

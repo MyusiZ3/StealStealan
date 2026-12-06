@@ -73,7 +73,7 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 
 	-- Acquire per-player + per-UID transaction lock (blocks race-condition / duplicate UID spam)
 	if not DataService.AcquireTransactionLock(player.UserId, cleanUids) then
-		Remotes.Get("NotifyClient"):FireClient(player, "Merge busy — please try again in a moment!", Color3.fromRGB(255, 196, 62))
+		Remotes.Get("NotifyClient"):FireClient(player, "Merge busy, try again", Color3.fromRGB(255, 196, 62))
 		return
 	end
 

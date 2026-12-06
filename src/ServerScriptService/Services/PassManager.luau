@@ -702,7 +702,7 @@ local function grantProductByKey(player: Player, profile: Types.PlayerProfileSch
 		if rewardCallbacks.spawnCrateRain then
 			task.spawn(rewardCallbacks.spawnCrateRain)
 		end
-		Remotes.Get("GlobalEventBanner"):FireAllClients("☄️ " .. player.DisplayName .. " summoned a COSMIC CRATE RAIN across all Biomes!", Color3.fromRGB(168, 96, 255), 9)
+		Remotes.Get("GlobalEventBanner"):FireAllClients(player.DisplayName .. " triggered Cosmic Crate Rain!", Color3.fromRGB(168, 96, 255), 9)
 		return true
 	elseif prodKey == "SkipRebirth" then
 		DataService.ApplyRebirthReset(player, profile)
@@ -1063,7 +1063,7 @@ function PassManager.ClaimAllAfkGifts(player: Player)
 	elseif allAlreadyClaimed then
 		Remotes.Get("NotifyClient"):FireClient(player, "All AFK Gifts claimed! Click NEW 2H CYCLE to restart.", Color3.fromRGB(255, 196, 62))
 	else
-		Remotes.Get("NotifyClient"):FireClient(player, "No AFK Gifts ready yet — wait for the timer!", Color3.fromRGB(255, 196, 62))
+		Remotes.Get("NotifyClient"):FireClient(player, "No AFK Gifts ready yet", Color3.fromRGB(255, 196, 62))
 	end
 end
 
@@ -1261,7 +1261,7 @@ function PassManager.Init()
 			MarketplaceService:PromptGamePassPurchase(player, def.id)
 		end)
 		if not ok then
-			Remotes.Get("NotifyClient"):FireClient(player, "Could not open Robux purchase prompt — please try again!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Purchase prompt failed, try again", Color3.fromRGB(255, 86, 86))
 		end
 	end)
 
@@ -1281,7 +1281,7 @@ function PassManager.Init()
 					MarketplaceService:PromptGamePassPurchase(player, trailDef.passId)
 				end)
 				if not ok then
-					Remotes.Get("NotifyClient"):FireClient(player, "Could not open Robux purchase prompt — please try again!", Color3.fromRGB(255, 86, 86))
+					Remotes.Get("NotifyClient"):FireClient(player, "Purchase prompt failed, try again", Color3.fromRGB(255, 86, 86))
 				end
 				return
 			end
@@ -1295,7 +1295,7 @@ function PassManager.Init()
 				MarketplaceService:PromptProductPurchase(player, resolvedId)
 			end)
 			if not ok then
-				Remotes.Get("NotifyClient"):FireClient(player, "Could not open Robux purchase prompt — please try again!", Color3.fromRGB(255, 86, 86))
+				Remotes.Get("NotifyClient"):FireClient(player, "Purchase prompt failed, try again", Color3.fromRGB(255, 86, 86))
 			end
 			return
 		end
@@ -1360,7 +1360,7 @@ function PassManager.Init()
 			MarketplaceService:PromptProductPurchase(player, resolvedId)
 		end)
 		if not ok then
-			Remotes.Get("NotifyClient"):FireClient(player, "Could not open Robux purchase prompt — please try again!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Purchase prompt failed, try again", Color3.fromRGB(255, 86, 86))
 		end
 	end)
 

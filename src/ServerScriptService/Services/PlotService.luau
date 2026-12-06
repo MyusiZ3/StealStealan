@@ -940,7 +940,7 @@ function PlotService.OpenCrate(player: Player, crateUid: string, bypassCap: bool
 		})
 		if tier >= 10 or oddsDenom >= 2500 then
 			Remotes.Get("GlobalEventBanner"):FireAllClients(
-				string.format("🌌 [%s • 1 IN %s] %s hatched %s%s!", string.upper(crate.rarity), FormatUtil.Number(oddsDenom), player.DisplayName, mutText, specName),
+				string.format("[%s - 1 IN %s] %s hatched %s%s!", string.upper(crate.rarity), FormatUtil.Number(oddsDenom), player.DisplayName, mutText, specName),
 				GameConfig.RARITY_COLORS[crate.rarity] or Color3.fromRGB(186, 128, 255),
 				8
 			)
@@ -951,7 +951,7 @@ function PlotService.OpenCrate(player: Player, crateUid: string, bypassCap: bool
 			local hex = string.format("#%02X%02X%02X", math.round(col.R * 255), math.round(col.G * 255), math.round(col.B * 255))
 			Remotes.Get("ServerChatAnnounce"):FireAllClients({
 				text = string.format(
-					"[🌟 HATCH] %s just hatched a %s%s (%s • 1 in %s)!",
+					"[HATCH] %s hatched %s%s (%s, 1 in %s)!",
 					player.DisplayName,
 					mutText,
 					specName,
@@ -1112,7 +1112,7 @@ function PlotService.ClaimPenCoins(player: Player)
 	local profile = DataService.GetProfile(player)
 	if not profile or profile.unclaimedPenCoins < 1 then
 		if profile and now - (lastCashClaimTick[player.UserId] or 0) > 1.0 then
-			Remotes.Get("NotifyClient"):FireClient(player, "No Pen Cash ready yet — equip pets in your Pen to earn!", Color3.fromRGB(255, 198, 62))
+			Remotes.Get("NotifyClient"):FireClient(player, "Equip pets in your Pen to earn Cash", Color3.fromRGB(255, 198, 62))
 		end
 		return
 	end

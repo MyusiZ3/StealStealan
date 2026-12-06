@@ -57,7 +57,7 @@ function EconomyService.Init()
 		local def = findById(LassoConfig, lassoId)
 		local profile = DataService.GetProfile(player)
 		if not def or not profile then
-			Remotes.Get("NotifyClient"):FireClient(player, "Shop unavailable right now — please try again!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Shop unavailable right now", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if profile.ownedLassos[lassoId] then
@@ -93,11 +93,11 @@ function EconomyService.Init()
 		local def = findById(LassoConfig, lassoId)
 		local profile = DataService.GetProfile(player)
 		if not profile then
-			Remotes.Get("NotifyClient"):FireClient(player, "Profile not loaded — please wait!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Profile still loading", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if not profile.ownedLassos[lassoId] then
-			Remotes.Get("NotifyClient"):FireClient(player, "You don't own that Lasso yet — buy it first!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "You don't own this Lasso yet", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if profile.equippedLasso == lassoId then
@@ -118,7 +118,7 @@ function EconomyService.Init()
 		local def = findById(TrailConfig, trailId)
 		local profile = DataService.GetProfile(player)
 		if not def or not profile then
-			Remotes.Get("NotifyClient"):FireClient(player, "Shop unavailable right now — please try again!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Shop unavailable right now", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if profile.ownedTrails[trailId] then
@@ -158,14 +158,14 @@ function EconomyService.Init()
 		if typeof(trailId) ~= "string" then return end
 		local profile = DataService.GetProfile(player)
 		if not profile then
-			Remotes.Get("NotifyClient"):FireClient(player, "Profile not loaded — please wait!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Profile still loading", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if trailId == "" then
 			profile.equippedTrail = ""
 			DataService.SyncProfile(player)
 			PlotService.RefreshPlotBoardVisuals(player)
-			Remotes.Get("NotifyClient"):FireClient(player, "Unequipped Trail.", Color3.fromRGB(200, 212, 230))
+			Remotes.Get("NotifyClient"):FireClient(player, "Unequipped Trail", Color3.fromRGB(200, 212, 230))
 		elseif profile.ownedTrails[trailId] then
 			local def = findById(TrailConfig, trailId)
 			profile.equippedTrail = trailId
@@ -173,7 +173,7 @@ function EconomyService.Init()
 			PlotService.RefreshPlotBoardVisuals(player)
 			Remotes.Get("NotifyClient"):FireClient(player, "Equipped " .. (def and def.name or trailId) .. "!", Color3.fromRGB(0, 224, 255))
 		else
-			Remotes.Get("NotifyClient"):FireClient(player, "You don't own that Trail yet — buy it first!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "You don't own this Trail yet", Color3.fromRGB(255, 86, 86))
 		end
 	end)
 
@@ -186,7 +186,7 @@ function EconomyService.Init()
 		local def = findById(VehicleConfig, vehicleId)
 		local profile = DataService.GetProfile(player)
 		if not def or not profile then
-			Remotes.Get("NotifyClient"):FireClient(player, "Garage unavailable right now — please try again!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Garage unavailable right now", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if type(profile.ownedVehicles) ~= "table" then
@@ -228,11 +228,11 @@ function EconomyService.Init()
 		local def = findById(VehicleConfig, vehicleId)
 		local profile = DataService.GetProfile(player)
 		if not def or not profile then
-			Remotes.Get("NotifyClient"):FireClient(player, "Profile not loaded — please wait!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Profile still loading", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if type(profile.ownedVehicles) ~= "table" or not profile.ownedVehicles[vehicleId] then
-			Remotes.Get("NotifyClient"):FireClient(player, "You don't own that Vehicle yet — buy it first!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "You don't own this Vehicle yet", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		if profile.equippedVehicle == vehicleId then
@@ -262,9 +262,9 @@ function EconomyService.Init()
 			local spec = AnimalConfig.GetById(animal.speciesId)
 			local nameStr = if spec then spec.name else "Pet"
 			if animal.locked then
-				Remotes.Get("NotifyClient"):FireClient(player, string.format("🔒 Locked %s! Protected from selling.", nameStr), Color3.fromRGB(255, 120, 120))
+				Remotes.Get("NotifyClient"):FireClient(player, "Locked " .. nameStr, Color3.fromRGB(255, 120, 120))
 			else
-				Remotes.Get("NotifyClient"):FireClient(player, string.format("🔓 Unlocked %s! Can now be sold or fused.", nameStr), Color3.fromRGB(120, 245, 160))
+				Remotes.Get("NotifyClient"):FireClient(player, "Unlocked " .. nameStr, Color3.fromRGB(120, 245, 160))
 			end
 		end
 	end)
@@ -279,7 +279,7 @@ function EconomyService.Init()
 			return
 		end
 		if not DataService.AcquireTransactionLock(player.UserId, { animalUid }) then
-			Remotes.Get("NotifyClient"):FireClient(player, "Transaction busy — try again in a moment!", Color3.fromRGB(255, 198, 62))
+			Remotes.Get("NotifyClient"):FireClient(player, "Transaction busy, try again", Color3.fromRGB(255, 198, 62))
 			return
 		end
 		local animal = profile.inventoryAnimals[animalUid]
@@ -341,7 +341,7 @@ function EconomyService.Init()
 		local profile = DataService.GetProfile(player)
 		local spec = AnimalConfig.GetById(speciesId)
 		if not profile or not spec then
-			Remotes.Get("NotifyClient"):FireClient(player, "Index unavailable right now — try again!", Color3.fromRGB(255, 86, 86))
+			Remotes.Get("NotifyClient"):FireClient(player, "Index unavailable right now", Color3.fromRGB(255, 86, 86))
 			return
 		end
 		local entry = profile.discoveredIndex[speciesId]

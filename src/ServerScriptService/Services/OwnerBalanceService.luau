@@ -450,12 +450,12 @@ function OwnerBalanceService.Init()
 			local clean = sanitizeSnapshot(payload, player.Name)
 			applySnapshotToRuntime(clean)
 			persistSnapshot(clean)
-			Remotes.Get("NotifyClient"):FireClient(player, "⚖️ Speed & Biome Balance disimpan & disinkronkan ke semua server!", Color3.fromRGB(84, 245, 148))
+			Remotes.Get("NotifyClient"):FireClient(player, "Speed & Biome Balance saved and synced", Color3.fromRGB(84, 245, 148))
 		elseif action == "ResetDefaults" then
 			local fresh = sanitizeSnapshot(DEFAULT_CONFIG, player.Name .. " (Default)")
 			applySnapshotToRuntime(fresh)
 			persistSnapshot(fresh)
-			Remotes.Get("NotifyClient"):FireClient(player, "↺ Speed & Biome Balance dikembalikan ke default!", Color3.fromRGB(255, 206, 62))
+			Remotes.Get("NotifyClient"):FireClient(player, "Speed & Biome Balance reset to default", Color3.fromRGB(255, 206, 62))
 		end
 	end)
 

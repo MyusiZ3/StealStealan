@@ -816,7 +816,7 @@ biomeBanner.BackgroundTransparency = 1
 biomeBanner.Visible = false
 biomeBanner.Parent = gui
 
-local biomeTitleLbl = makeOutlinedLabel(biomeBanner, "Pine Woods 😠", UDim2.new(1, 0, 0.56, 0), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2.8)
+local biomeTitleLbl = makeOutlinedLabel(biomeBanner, "Pine Woods", UDim2.new(1, 0, 0.56, 0), UDim2.fromScale(0, 0), Color3.new(1, 1, 1), 2.8)
 biomeTitleLbl.TextXAlignment = Enum.TextXAlignment.Center
 local biomeRecRow = Instance.new("Frame")
 biomeRecRow.Name = "RecommendedRow"
@@ -856,29 +856,171 @@ biomeRecLbl.RichText = true
 biomeRecLbl.TextXAlignment = Enum.TextXAlignment.Left
 biomeRecLbl.LayoutOrder = 3
 
-local BIOME_BANNER_DISPLAY: { [string]: { title: string, emoji: string } } = {
-	PineWoods = { title = "Pine Woods Zone", emoji = "😠" },
-	MangroveSwamp = { title = "Swamp Zone", emoji = "😢" },
-	SavannaCamp = { title = "Savanna Zone", emoji = "😰" },
-	AlpinePeaks = { title = "Alpine Zone", emoji = "😡" },
-	VolcanicJungle = { title = "Volcanic Zone", emoji = "😈" },
+local BIOME_BANNER_DISPLAY: { [string]: { title: string } } = {
+	PineWoods = { title = "Pine Woods Zone" },
+	MangroveSwamp = { title = "Swamp Zone" },
+	SavannaCamp = { title = "Savanna Zone" },
+	AlpinePeaks = { title = "Alpine Zone" },
+	VolcanicJungle = { title = "Volcanic Zone" },
 }
 
--- Center Top Global Event Banner & Notification Toast
-local eventBanner = Instance.new("TextLabel")
+local function sanitizeNotifText(raw: string): string
+	local out: { string } = {}
+	local ok = pcall(function()
+		for _, cp in utf8.codes(raw) do
+			if cp == 0x2014 or cp == 0x2013 then
+				table.insert(out, " - ")
+			elseif cp == 0xFE0F or cp == 0x200D or cp == 0x21BA or (cp >= 0x2600 and cp <= 0x27BF) or cp >= 0x1F000 then
+				-- Strip pictograph emojis and variation selectors
+			else
+				table.insert(out, utf8.char(cp))
+			end
+		end
+	end)
+	local s = if ok then table.concat(out) else raw
+	s = string.gsub(s, "%s+", " ")
+	s = string.gsub(s, "^%s+", "")
+	s = string.gsub(s, "%s+$", "")
+	return s
+end
+
+-- Center Top Global Event Banner Stack (clean outlined text, no rounded box background)
+local eventBanner = Instance.new("Frame")
 eventBanner.Name = "GlobalEventBanner"
 eventBanner.AnchorPoint = Vector2.new(0.5, 0)
-eventBanner.Size = UDim2.fromOffset(560, 34)
+eventBanner.Size = UDim2.fromOffset(660, 0)
+eventBanner.AutomaticSize = Enum.AutomaticSize.Y
 eventBanner.Position = UDim2.new(0.5, 0, 0, 70)
-eventBanner.BackgroundColor3 = Color3.fromRGB(34, 24, 52)
-eventBanner.TextColor3 = Color3.fromRGB(255, 214, 64)
-eventBanner.Font = Enum.Font.FredokaOne
-eventBanner.TextScaled = true
+eventBanner.BackgroundTransparency = 1
 eventBanner.Visible = false
+eventBanner.Active = false
+eventBanner.Interactable = false
+eventBanner.ZIndex = 20
 eventBanner.Parent = gui
-makeCorner(eventBanner, 10)
-local eventBannerStroke = makeStroke(eventBanner, 2.5, Color3.fromRGB(255, 214, 64))
-makeTextStroke(eventBanner, 2.2)
+
+local eventBannerLayout = Instance.new("UIListLayout")
+eventBannerLayout.FillDirection = Enum.FillDirection.Vertical
+eventBannerLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+eventBannerLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+eventBannerLayout.Padding = UDim.new(0, 3)
+eventBannerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+eventBannerLayout.Parent = eventBanner
+
+local syncTopCenterOffsetFn: (() -> ())? = nil
+local pushEventBannerLine: (msg: string, color: Color3?, duration: number?) -> ()
+local pruneEventBannerLines: () -> ()
+do
+	type EventBannerEntry = {
+		label: TextLabel,
+		stroke: UIStroke,
+		expiresAt: number,
+	}
+	local activeBannerLines: { EventBannerEntry } = {}
+	local bannerOrder = 0
+
+	local function syncBannerVisible()
+		for i = #activeBannerLines, 1, -1 do
+			if not activeBannerLines[i].label.Parent then
+				table.remove(activeBannerLines, i)
+			end
+		end
+		eventBanner.Visible = (#activeBannerLines > 0)
+		if syncTopCenterOffsetFn then
+			syncTopCenterOffsetFn()
+		end
+	end
+
+	pruneEventBannerLines = function()
+		local nowClk = os.clock()
+		local changed = false
+		for i = #activeBannerLines, 1, -1 do
+			local ent = activeBannerLines[i]
+			if not ent.label.Parent or nowClk >= ent.expiresAt then
+				if ent.label.Parent then
+					ent.label:Destroy()
+				end
+				table.remove(activeBannerLines, i)
+				changed = true
+			end
+		end
+		if changed or (eventBanner.Visible ~= (#activeBannerLines > 0)) then
+			syncBannerVisible()
+		end
+	end
+
+	pushEventBannerLine = function(rawMsg: string, color: Color3?, duration: number?)
+		local cleanMsg = sanitizeNotifText(tostring(rawMsg or ""))
+		if cleanMsg == "" then
+			return
+		end
+		local col = if typeof(color) == "Color3" then color else Color3.fromRGB(255, 214, 64)
+		local dur = math.max(1.5, tonumber(duration) or 8)
+
+		while #activeBannerLines >= 3 do
+			local oldest = table.remove(activeBannerLines, 1)
+			if oldest and oldest.label.Parent then
+				oldest.label:Destroy()
+			end
+		end
+
+		bannerOrder += 1
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "EventBannerLine_" .. tostring(bannerOrder)
+		lbl.LayoutOrder = bannerOrder
+		lbl.Size = UDim2.new(1, 0, 0, 26)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextScaled = true
+		lbl.Text = cleanMsg
+		lbl.TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.16)
+		lbl.TextTransparency = 1
+		lbl.ZIndex = 20
+		lbl.Active = false
+		lbl.Interactable = false
+		lbl.Parent = eventBanner
+
+		local tc = Instance.new("UITextSizeConstraint")
+		tc.MaxTextSize = 22
+		tc.MinTextSize = 12
+		tc.Parent = lbl
+
+		local st = makeTextStroke(lbl, 2.8, Color3.fromRGB(10, 12, 18))
+		st.Transparency = 1
+
+		local entry: EventBannerEntry = {
+			label = lbl,
+			stroke = st,
+			expiresAt = os.clock() + dur + 0.35,
+		}
+		table.insert(activeBannerLines, entry)
+		syncBannerVisible()
+
+		TweenService:Create(lbl, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			TextTransparency = 0,
+		}):Play()
+		TweenService:Create(st, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Transparency = 0,
+		}):Play()
+
+		task.delay(dur, function()
+			if not lbl.Parent then
+				syncBannerVisible()
+				return
+			end
+			TweenService:Create(lbl, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				TextTransparency = 1,
+			}):Play()
+			TweenService:Create(st, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Transparency = 1,
+			}):Play()
+			task.wait(0.30)
+			if lbl.Parent then
+				lbl:Destroy()
+			end
+			syncBannerVisible()
+		end)
+	end
+end
 
 local crateAnnounceFeed = Instance.new("Frame")
 crateAnnounceFeed.Name = "CrateSpawnBanner"
@@ -1011,7 +1153,7 @@ do
 	end
 
 	local function showPopup(rawMsg: string, rawColor: Color3?)
-		local msgStr = tostring(rawMsg or "")
+		local msgStr = sanitizeNotifText(tostring(rawMsg or ""))
 		if msgStr == "" then
 			return
 		end
@@ -1021,16 +1163,7 @@ do
 			playDenySFX()
 		end
 
-		local startsWithTag = string.sub(msgStr, 1, 3) == "⚠"
-			or string.sub(msgStr, 1, 3) == "❌"
-			or string.sub(msgStr, 1, 4) == "🔒"
-			or string.sub(msgStr, 1, 3) == "⚡"
-			or string.sub(msgStr, 1, 4) == "🚫"
-			or string.sub(msgStr, 1, 3) == "✅"
 		local displayMsg = msgStr
-		if isWarnOrErr and not startsWithTag then
-			displayMsg = (if col.G < 0.50 then "❌ " else "⚠️ ") .. msgStr
-		end
 
 		compatLabel.Text = displayMsg
 		compatLabel.TextColor3 = col
@@ -2126,7 +2259,7 @@ do
 		;(profile.settings :: any).autoUnboxEnabled = nextVal
 		Remotes.Get("UpdateSettings"):FireServer({ autoUnboxEnabled = nextVal })
 		refreshCageAutoToggleButtons()
-		toastUI.show(if nextVal then "⚡ Auto-Unbox ENABLED!" else "⚡ Auto-Unbox DISABLED!", if nextVal then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 168, 82))
+		toastUI.show(if nextVal then "Auto-Unbox Enabled" else "Auto-Unbox Disabled", if nextVal then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 168, 82))
 	end)
 
 	autoCollectDrawerBtn.MouseButton1Click:Connect(function()
@@ -2140,7 +2273,7 @@ do
 		;(profile.settings :: any).autoCollectEnabled = nextVal
 		Remotes.Get("UpdateSettings"):FireServer({ autoCollectEnabled = nextVal })
 		refreshCageAutoToggleButtons()
-		toastUI.show(if nextVal then "💰 Auto-Collect ENABLED!" else "💰 Auto-Collect DISABLED!", if nextVal then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 168, 82))
+		toastUI.show(if nextVal then "Auto-Collect Enabled" else "Auto-Collect Disabled", if nextVal then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 168, 82))
 	end)
 
 	localPlayer:GetAttributeChangedSignal("OwnsPass_AutoUnboxCollect"):Connect(refreshCageAutoToggleButtons)
@@ -7326,7 +7459,7 @@ local function renderSettingsModal()
 		local cur = if defaultTrue then ((profile.settings :: any)[key] ~= false) else ((profile.settings :: any)[key] == true)
 		local nextVal = not cur
 		;(profile.settings :: any)[key] = nextVal
-		if key == "hideOwnAnimals" or key == "hideOtherAnimals" or key == "compactPetSize" or key == "disableVFX" or key == "showPetNames" then
+		if key == "hideOwnAnimals" or key == "hideOtherAnimals" or key == "compactPetSize" or key == "disableVFX" or key == "disableShadows" or key == "showPetNames" then
 			localPlayer:SetAttribute("LocalOverride_" .. key, nextVal)
 		end
 		Remotes.Get("UpdateSettings"):FireServer({ [key] = nextVal })
@@ -7427,6 +7560,9 @@ local function renderSettingsModal()
 			localPlayer:SetAttribute("LocalOverride_disableVFX", nextVal)
 			Remotes.Get("UpdateSettings"):FireServer({ disableVFX = nextVal, lowVFX = nextVal })
 			renderSettingsModal()
+		end)
+		addSwitchRow("Disable Shadows", (s :: any).disableShadows == true, function()
+			flipSetting("disableShadows")
 		end)
 		local dofOn = ((s :: any).depthOfFieldEnabled ~= false)
 		addSwitchRow("Depth of Field", dofOn, function()
@@ -8150,6 +8286,9 @@ renderActiveModal = function()
 	end
 	rightDrawerWrap.Visible = showSideHud and (leftUI.drawerOpen == true)
 	rightEdgeBtns.Visible = showSideHud
+	if leftUI.syncTopCenterOffset then
+		leftUI.syncTopCenterOffset()
+	end
 
 	if currentModal == "Shop" then renderShopModal()
 	elseif currentModal == "Trails" then renderTrailsModal()
@@ -8560,6 +8699,7 @@ local function computeProfileUISignatures(p: Types.PlayerProfileSchema): (string
 		tostring(p.settings and p.settings.lowVFX),
 		tostring(p.settings and (p.settings :: any).compactPetSize),
 		tostring(p.settings and (p.settings :: any).disableVFX),
+		tostring(p.settings and (p.settings :: any).disableShadows),
 		tostring(p.settings and (p.settings :: any).showPetNames),
 		tostring(p.settings and (p.settings :: any).depthOfFieldEnabled),
 		tostring(missionSum),
@@ -8886,19 +9026,11 @@ Remotes.Get("NotifyClient").OnClientEvent:Connect(function(msg, color)
 end)
 
 Remotes.Get("GlobalEventBanner").OnClientEvent:Connect(function(msg, color, duration)
-	local col = if typeof(color) == "Color3" then color else Color3.fromRGB(255, 214, 64)
-	local dur = tonumber(duration) or 8
-	eventBanner.Text = tostring(msg)
-	eventBanner.TextColor3 = col
-	eventBannerStroke.Color = col
-	eventBanner:SetAttribute("ExpiresAt", os.clock() + dur + 0.25)
-	eventBanner.Visible = true
-	if string.find(tostring(msg), "📢", 1, true) then
+	local cleanMsg = sanitizeNotifText(tostring(msg or ""))
+	pushEventBannerLine(cleanMsg, if typeof(color) == "Color3" then color else nil, tonumber(duration) or 8)
+	if string.find(cleanMsg, "[OWNER ", 1, true) or string.find(cleanMsg, "[ADMIN ", 1, true) then
 		playClickSFX()
 	end
-	task.delay(dur, function()
-		if eventBanner.Text == tostring(msg) then eventBanner.Visible = false end
-	end)
 end)
 
 local function updateCrateAnnouncePosition()
@@ -9236,8 +9368,8 @@ do
 			if changed then
 				syncFeedVisibility()
 			end
-			if eventBanner.Visible and nowClk >= (tonumber(eventBanner:GetAttribute("ExpiresAt")) or 0) then
-				eventBanner.Visible = false
+			if pruneEventBannerLines then
+				pruneEventBannerLines()
 			end
 			toastUI.isVisible()
 		end
@@ -9384,8 +9516,8 @@ do
 						if foundBiome.id ~= lastBiomeBannerId then
 							lastBiomeBannerId = foundBiome.id
 							biomeBannerExpiresAt = os.clock() + 3.0
-							local disp = BIOME_BANNER_DISPLAY[foundBiome.id] or { title = foundBiome.name, emoji = "⚠️" }
-							biomeTitleLbl.Text = string.format("%s %s", disp.title, disp.emoji)
+							local disp = BIOME_BANNER_DISPLAY[foundBiome.id] or { title = foundBiome.name }
+							biomeTitleLbl.Text = disp.title
 							biomeTitleLbl.TextColor3 = foundBiome.accentColor:Lerp(Color3.new(1, 1, 1), 0.55)
 							local curEffSpd = tonumber(localPlayer:GetAttribute("EffectiveSpeedStat")) or (if profile then profile.speedStat else 0)
 							local zFactor = GameConfig.ComputeBiomeSpeedFactor(curEffSpd, foundBiome.recommendedSpeed)
@@ -9696,20 +9828,40 @@ do
 	if trailState.previewBar then
 		placeTopBanner(trailState.previewBar, 2, 520, 50)
 	end
-	placeTopBanner(eventBanner, 3, 560, 34)
+	placeTopBanner(eventBanner, 3, 660, nil)
 	placeTopBanner(rescueSuccessLbl, 4, 580, 44)
 	placeTopBanner(crateAnnounceFeed, 5, 680, nil)
 
 	local currentTopLogical = 56
+	local currentHudScale = 1
 	do
 		local lastTopOffset = -1
+		local lastToastOffset = -1
 		leftUI.syncTopCenterOffset = function()
 			local wantY = currentTopLogical + (if runAlertBanner.Visible then 64 else 6)
 			if wantY ~= lastTopOffset then
 				lastTopOffset = wantY
 				topCenterZone.Position = UDim2.new(0.5, 0, 0, wantY)
 			end
+			local toastY: number
+			if currentModal ~= nil then
+				toastY = math.round(12 * currentHudScale)
+			else
+				local zoneH = math.ceil(topCenterZone.AbsoluteSize.Y)
+				local padPx = if zoneH > 1 then math.round(6 * currentHudScale) else 0
+				toastY = math.round(wantY * currentHudScale) + zoneH + padPx
+			end
+			if toastY ~= lastToastOffset then
+				lastToastOffset = toastY
+				toastUI.stack.Position = UDim2.new(0.5, 0, 0, toastY)
+			end
 		end
+		syncTopCenterOffsetFn = leftUI.syncTopCenterOffset
+		topCenterZone:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			if leftUI.syncTopCenterOffset then
+				leftUI.syncTopCenterOffset()
+			end
+		end)
 		leftUI.syncTopCenterOffset()
 	end
 
@@ -9791,6 +9943,7 @@ do
 			then math.clamp(baseScale * 1.26, 0.66, 1.06)
 			else math.clamp(baseScale, 0.60, 1.12)
 		globalScale.Scale = hudScale
+		currentHudScale = hudScale
 		hudRoot.Size = UDim2.fromScale(1 / hudScale, 1 / hudScale)
 		local logicalW = vp.X / hudScale
 		local logicalH = vp.Y / hudScale
@@ -9857,7 +10010,6 @@ do
 		-- High-DisplayOrder Overlays (PopupToastGui & DangerOverlayHUD) share global hudScale
 		ensureUiScale(toastUI.stack).Scale = hudScale
 		toastUI.stack.Size = UDim2.fromOffset(math.min(620, math.max(300, math.floor(logicalW - 24))), 150)
-		toastUI.stack.Position = UDim2.new(0.5, 0, 0, math.round(10 * hudScale))
 		ensureUiScale(runAlertBanner).Scale = hudScale
 		runAlertBanner.Position = UDim2.new(0.5, 0, 0, topInsetPx + math.round(6 * hudScale))
 		if leftUI.syncTopCenterOffset then

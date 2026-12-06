@@ -158,7 +158,7 @@ function MissionService.ClaimMission(player: Player, missionId: string)
 	end
 	local prog = math.floor(tonumber(st.progress[def.id]) or 0)
 	if prog < def.goal then
-		Remotes.Get("NotifyClient"):FireClient(player, string.format("Progress %d/%d — keep going!", prog, def.goal), Color3.fromRGB(255, 196, 62))
+		Remotes.Get("NotifyClient"):FireClient(player, string.format("Progress: %d/%d", prog, def.goal), Color3.fromRGB(255, 196, 62))
 		return
 	end
 
