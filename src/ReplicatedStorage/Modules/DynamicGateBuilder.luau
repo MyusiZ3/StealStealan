@@ -1,137 +1,119 @@
 --!strict
 -- DynamicGateBuilder.luau
--- 3D Dynamic Biome/Event Gate Barrier with 4 Themed Visuals (Wood, Ice, Lava, Cosmic)
--- Features:
---   - Extremely low part count (under 12 parts total, zero physics overhead)
---   - Smooth raise/lower transitions between OPEN and RESETTING states
---   - Crisp dual-sided countdown SurfaceGui on the center Paw emblem plaque
---   - 4 Dynamic Themes:
---       * Wood: Classic Sanctuary timber beam, bronze brackets, golden paw
---       * Ice: Glacial ice beam, frost crystal spires, cyan neon paw, frost motes
---       * Lava: Volcanic basalt beam, glowing magma veins, fiery paw, flame motes
---       * Cosmic: Void indigo beam, starlight neon trim, celestial paw, star motes
+-- Builds and animates the 3D Crate Reset Barrier inside SanctuaryGrandGate (Z = 144.5).
+-- Stylized translucent energy barrier + grounded emitter pylons + framed countdown plaque.
 
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-
-local DynamicGateBuilder = {}
 
 export type GateTheme = "Wood" | "Ice" | "Lava" | "Cosmic"
 
-export type ThemeConfig = {
-	title: string,
-	mainColor: Color3,
-	mainMaterial: Enum.Material,
-	railColor: Color3,
-	railMaterial: Enum.Material,
-	bracketColor: Color3,
-	bracketMaterial: Enum.Material,
-	plaqueColor: Color3,
-	plaqueMaterial: Enum.Material,
-	pawColor: Color3,
-	pawMaterial: Enum.Material,
-	accentColor: Color3,
-	accentMaterial: Enum.Material,
-	titleColor: Color3,
-	textColor: Color3,
-	strokeColor: Color3,
-	cdColor: Color3,
-	particleTexture: string?,
-	particleColor: Color3?,
+type ThemeVisuals = {
+	PillarColor: Color3,
+	PillarMaterial: Enum.Material,
+	BaseColor: Color3,
+	BaseMaterial: Enum.Material,
+	FrameColor: Color3,
+	AccentColor: Color3,
+	VeilColor: Color3,
+	VeilTransparency: number,
+	BadgeBgColor: Color3,
+	CardBgColor: Color3,
+	TitleColor: Color3,
+	CountdownColor: Color3,
+	MoteColor: Color3,
+	ThemeTag: string,
 }
 
-local THEMES: { [GateTheme]: ThemeConfig } = {
-	Wood = {
-		title = "SANCTUARY GATE",
-		mainColor = Color3.fromRGB(118, 68, 38),
-		mainMaterial = Enum.Material.Wood,
-		railColor = Color3.fromRGB(78, 44, 26),
-		railMaterial = Enum.Material.Wood,
-		bracketColor = Color3.fromRGB(58, 52, 48),
-		bracketMaterial = Enum.Material.Cobblestone,
-		plaqueColor = Color3.fromRGB(92, 54, 30),
-		plaqueMaterial = Enum.Material.Wood,
-		pawColor = Color3.fromRGB(246, 198, 72),
-		pawMaterial = Enum.Material.Neon,
-		accentColor = Color3.fromRGB(224, 168, 74),
-		accentMaterial = Enum.Material.SmoothPlastic,
-		titleColor = Color3.fromRGB(255, 232, 178),
-		textColor = Color3.fromRGB(255, 248, 235),
-		strokeColor = Color3.fromRGB(54, 28, 12),
-		cdColor = Color3.fromRGB(255, 218, 92),
-		particleTexture = nil,
-		particleColor = nil,
-	},
-	Ice = {
-		title = "GLACIAL FROST GATE",
-		mainColor = Color3.fromRGB(120, 205, 245),
-		mainMaterial = Enum.Material.Ice,
-		railColor = Color3.fromRGB(180, 235, 255),
-		railMaterial = Enum.Material.SmoothPlastic,
-		bracketColor = Color3.fromRGB(74, 155, 208),
-		bracketMaterial = Enum.Material.Cobblestone,
-		plaqueColor = Color3.fromRGB(42, 118, 178),
-		plaqueMaterial = Enum.Material.Ice,
-		pawColor = Color3.fromRGB(168, 245, 255),
-		pawMaterial = Enum.Material.Neon,
-		accentColor = Color3.fromRGB(80, 238, 255),
-		accentMaterial = Enum.Material.Neon,
-		titleColor = Color3.fromRGB(178, 238, 255),
-		textColor = Color3.fromRGB(224, 250, 255),
-		strokeColor = Color3.fromRGB(20, 54, 86),
-		cdColor = Color3.fromRGB(132, 238, 255),
-		particleTexture = "rbxassetid://14032952906",
-		particleColor = Color3.fromRGB(142, 238, 255),
-	},
-	Lava = {
-		title = "VOLCANIC MAGMA GATE",
-		mainColor = Color3.fromRGB(38, 28, 30),
-		mainMaterial = Enum.Material.Basalt,
-		railColor = Color3.fromRGB(68, 36, 34),
-		railMaterial = Enum.Material.Cobblestone,
-		bracketColor = Color3.fromRGB(52, 24, 26),
-		bracketMaterial = Enum.Material.Basalt,
-		plaqueColor = Color3.fromRGB(34, 20, 22),
-		plaqueMaterial = Enum.Material.Basalt,
-		pawColor = Color3.fromRGB(255, 138, 32),
-		pawMaterial = Enum.Material.Neon,
-		accentColor = Color3.fromRGB(255, 64, 18),
-		accentMaterial = Enum.Material.Neon,
-		titleColor = Color3.fromRGB(255, 188, 118),
-		textColor = Color3.fromRGB(255, 236, 210),
-		strokeColor = Color3.fromRGB(72, 16, 12),
-		cdColor = Color3.fromRGB(255, 154, 46),
-		particleTexture = "rbxassetid://14032952906",
-		particleColor = Color3.fromRGB(255, 84, 24),
-	},
-	Cosmic = {
-		title = "COSMIC VOID GATE",
-		mainColor = Color3.fromRGB(28, 20, 54),
-		mainMaterial = Enum.Material.SmoothPlastic,
-		railColor = Color3.fromRGB(72, 46, 128),
-		railMaterial = Enum.Material.Neon,
-		bracketColor = Color3.fromRGB(48, 32, 88),
-		bracketMaterial = Enum.Material.Cobblestone,
-		plaqueColor = Color3.fromRGB(38, 24, 74),
-		plaqueMaterial = Enum.Material.SmoothPlastic,
-		pawColor = Color3.fromRGB(248, 182, 255),
-		pawMaterial = Enum.Material.Neon,
-		accentColor = Color3.fromRGB(198, 112, 255),
-		accentMaterial = Enum.Material.Neon,
-		titleColor = Color3.fromRGB(238, 182, 255),
-		textColor = Color3.fromRGB(246, 228, 255),
-		strokeColor = Color3.fromRGB(48, 16, 76),
-		cdColor = Color3.fromRGB(224, 148, 255),
-		particleTexture = "rbxassetid://14032952906",
-		particleColor = Color3.fromRGB(214, 148, 255),
-	},
-}
+local DynamicGateBuilder = {}
 
--- Geometry Constants
+local GATE_DESIGN_VERSION = 2
 local GATE_Z = 144.5
 local CLOSED_Y = 4.8
 local OPEN_Y = -14.0
+local OPEN_OFFSET = -16.5 -- Drops peak (Y=11.7) to Y=-4.8, safely under HubFloor (Y=-4..0)
+local CRATE_ICON_ASSET = "rbxassetid://99169106570041"
 
-local function makeGatePart(name: string, size: Vector3, parent: Instance): Part
+local THEMES: { [GateTheme]: ThemeVisuals } = {
+	Wood = {
+		PillarColor = Color3.fromRGB(92, 56, 32),
+		PillarMaterial = Enum.Material.Wood,
+		BaseColor = Color3.fromRGB(78, 82, 92),
+		BaseMaterial = Enum.Material.Cobblestone,
+		FrameColor = Color3.fromRGB(36, 24, 18),
+		AccentColor = Color3.fromRGB(255, 196, 68),
+		VeilColor = Color3.fromRGB(90, 224, 146),
+		VeilTransparency = 0.72,
+		BadgeBgColor = Color3.fromRGB(46, 178, 108),
+		CardBgColor = Color3.fromRGB(24, 20, 18),
+		TitleColor = Color3.fromRGB(255, 248, 228),
+		CountdownColor = Color3.fromRGB(255, 214, 72),
+		MoteColor = Color3.fromRGB(145, 255, 185),
+		ThemeTag = "SANCTUARY BARRIER",
+	},
+	Ice = {
+		PillarColor = Color3.fromRGB(42, 58, 86),
+		PillarMaterial = Enum.Material.SmoothPlastic,
+		BaseColor = Color3.fromRGB(72, 96, 132),
+		BaseMaterial = Enum.Material.Slate,
+		FrameColor = Color3.fromRGB(20, 32, 54),
+		AccentColor = Color3.fromRGB(74, 224, 255),
+		VeilColor = Color3.fromRGB(88, 206, 255),
+		VeilTransparency = 0.70,
+		BadgeBgColor = Color3.fromRGB(28, 152, 232),
+		CardBgColor = Color3.fromRGB(16, 28, 50),
+		TitleColor = Color3.fromRGB(232, 248, 255),
+		CountdownColor = Color3.fromRGB(145, 244, 255),
+		MoteColor = Color3.fromRGB(170, 242, 255),
+		ThemeTag = "FROST BARRIER",
+	},
+	Lava = {
+		PillarColor = Color3.fromRGB(46, 36, 38),
+		PillarMaterial = Enum.Material.Slate,
+		BaseColor = Color3.fromRGB(28, 22, 24),
+		BaseMaterial = Enum.Material.Basalt,
+		FrameColor = Color3.fromRGB(32, 18, 18),
+		AccentColor = Color3.fromRGB(255, 122, 48),
+		VeilColor = Color3.fromRGB(255, 86, 48),
+		VeilTransparency = 0.70,
+		BadgeBgColor = Color3.fromRGB(224, 72, 34),
+		CardBgColor = Color3.fromRGB(28, 16, 16),
+		TitleColor = Color3.fromRGB(255, 236, 218),
+		CountdownColor = Color3.fromRGB(255, 206, 84),
+		MoteColor = Color3.fromRGB(255, 148, 66),
+		ThemeTag = "MAGMA BARRIER",
+	},
+	Cosmic = {
+		PillarColor = Color3.fromRGB(36, 28, 62),
+		PillarMaterial = Enum.Material.SmoothPlastic,
+		BaseColor = Color3.fromRGB(54, 42, 92),
+		BaseMaterial = Enum.Material.Slate,
+		FrameColor = Color3.fromRGB(22, 18, 42),
+		AccentColor = Color3.fromRGB(198, 118, 255),
+		VeilColor = Color3.fromRGB(154, 92, 255),
+		VeilTransparency = 0.68,
+		BadgeBgColor = Color3.fromRGB(146, 72, 236),
+		CardBgColor = Color3.fromRGB(18, 15, 36),
+		TitleColor = Color3.fromRGB(242, 232, 255),
+		CountdownColor = Color3.fromRGB(152, 242, 255),
+		MoteColor = Color3.fromRGB(218, 160, 255),
+		ThemeTag = "COSMIC BARRIER",
+	},
+}
+
+local activeTweens: { [Model]: { Tween } } = {}
+
+local function cancelModelTweens(gateModel: Model)
+	local list = activeTweens[gateModel]
+	if list then
+		for _, tw in ipairs(list) do
+			tw:Cancel()
+		end
+		activeTweens[gateModel] = nil
+	end
+end
+
+local function makeGatePart(name: string, size: Vector3, closedCF: CFrame, parent: Instance): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
@@ -142,220 +124,323 @@ local function makeGatePart(name: string, size: Vector3, parent: Instance): Part
 	p.CastShadow = false
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
+	p:SetAttribute("ClosedY", closedCF.Position.Y)
+	p.CFrame = closedCF + Vector3.new(0, OPEN_OFFSET, 0)
 	p.Parent = parent
 	return p
 end
 
-local function buildSignGui(plaque: Part, face: Enum.NormalId, themeCfg: ThemeConfig): (SurfaceGui, TextLabel, TextLabel)
-	local guiName = "Sign_" .. face.Name
-	local existing = plaque:FindFirstChild(guiName) :: SurfaceGui?
-	if existing then
-		existing:Destroy()
-	end
+local function buildSignGui(face: Enum.NormalId, parent: Part)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = if face == Enum.NormalId.Front then "Sign_Front" else "Sign_Back"
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 50
+	gui.LightInfluence = 0
+	gui.AlwaysOnTop = false
+	gui.ClipsDescendants = true
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = parent
 
-	local sg = Instance.new("SurfaceGui")
-	sg.Name = guiName
-	sg.Face = face
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	sg.CanvasSize = Vector2.new(500, 240)
-	sg.LightInfluence = 0
-	sg.Brightness = 1.15
-	sg.Parent = plaque
+	local card = Instance.new("Frame")
+	card.Name = "Card"
+	card.Size = UDim2.fromScale(1, 1)
+	card.BackgroundColor3 = Color3.fromRGB(16, 28, 50)
+	card.BackgroundTransparency = 0.04
+	card.BorderSizePixel = 0
+	card.Parent = gui
 
-	local rootFrame = Instance.new("Frame")
-	rootFrame.Name = "RootFrame"
-	rootFrame.Size = UDim2.fromScale(1, 1)
-	rootFrame.BackgroundTransparency = 1
-	rootFrame.Parent = sg
+	local cardCorner = Instance.new("UICorner")
+	cardCorner.CornerRadius = UDim.new(0, 18)
+	cardCorner.Parent = card
 
-	local titleLbl = Instance.new("TextLabel")
-	titleLbl.Name = "TitleLabel"
-	titleLbl.Size = UDim2.new(1, 0, 0.28, 0)
-	titleLbl.Position = UDim2.new(0, 0, 0.08, 0)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Text = "CRATES RESET IN"
-	titleLbl.TextColor3 = themeCfg.titleColor
-	titleLbl.Font = Enum.Font.FredokaOne
-	titleLbl.TextScaled = true
-	titleLbl.Parent = rootFrame
+	local cardStroke = Instance.new("UIStroke")
+	cardStroke.Name = "CardStroke"
+	cardStroke.Thickness = 6
+	cardStroke.Color = Color3.fromRGB(74, 224, 255)
+	cardStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	cardStroke.Parent = card
 
-	local s1 = Instance.new("UIStroke")
-	s1.Name = "TitleStroke"
-	s1.Thickness = 3.2
-	s1.Color = themeCfg.strokeColor
-	s1.Parent = titleLbl
+	local cardGrad = Instance.new("UIGradient")
+	cardGrad.Name = "CardGrad"
+	cardGrad.Rotation = 90
+	cardGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(165, 178, 210)),
+	})
+	cardGrad.Parent = card
 
-	local cdLbl = Instance.new("TextLabel")
-	cdLbl.Name = "CountdownLabel"
-	cdLbl.Size = UDim2.new(1, 0, 0.52, 0)
-	cdLbl.Position = UDim2.new(0, 0, 0.40, 0)
-	cdLbl.BackgroundTransparency = 1
-	cdLbl.Text = "30s"
-	cdLbl.TextColor3 = themeCfg.cdColor
-	cdLbl.Font = Enum.Font.FredokaOne
-	cdLbl.TextScaled = true
-	cdLbl.Parent = rootFrame
+	-- Top Status Pill
+	local badge = Instance.new("Frame")
+	badge.Name = "StatusBadge"
+	badge.AnchorPoint = Vector2.new(0.5, 0)
+	badge.Position = UDim2.fromScale(0.5, 0.09)
+	badge.Size = UDim2.fromScale(0.62, 0.20)
+	badge.BackgroundColor3 = Color3.fromRGB(28, 152, 232)
+	badge.BorderSizePixel = 0
+	badge.Parent = card
 
-	local s2 = Instance.new("UIStroke")
-	s2.Name = "CdStroke"
-	s2.Thickness = 5.0
-	s2.Color = themeCfg.strokeColor
-	s2.Parent = cdLbl
+	local badgeCorner = Instance.new("UICorner")
+	badgeCorner.CornerRadius = UDim.new(1, 0)
+	badgeCorner.Parent = badge
 
-	return sg, titleLbl, cdLbl
+	local badgeIcon = Instance.new("ImageLabel")
+	badgeIcon.Name = "CrateIcon"
+	badgeIcon.AnchorPoint = Vector2.new(0, 0.5)
+	badgeIcon.Position = UDim2.new(0, 10, 0.5, 0)
+	badgeIcon.Size = UDim2.fromScale(0.75, 0.75)
+	badgeIcon.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	badgeIcon.BackgroundTransparency = 1
+	badgeIcon.Image = CRATE_ICON_ASSET
+	badgeIcon.ScaleType = Enum.ScaleType.Fit
+	badgeIcon.Parent = badge
+
+	local badgeLabel = Instance.new("TextLabel")
+	badgeLabel.Name = "BadgeLabel"
+	badgeLabel.BackgroundTransparency = 1
+	badgeLabel.Position = UDim2.new(0, 44, 0, 0)
+	badgeLabel.Size = UDim2.new(1, -54, 1, 0)
+	badgeLabel.Font = Enum.Font.FredokaOne
+	badgeLabel.Text = "CRATES RESET IN"
+	badgeLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	badgeLabel.TextScaled = true
+	badgeLabel.Parent = badge
+
+	local badgeStroke = Instance.new("UIStroke")
+	badgeStroke.Thickness = 2.5
+	badgeStroke.Color = Color3.fromRGB(12, 16, 26)
+	badgeStroke.Parent = badgeLabel
+
+	-- Main Countdown Label
+	local countLbl = Instance.new("TextLabel")
+	countLbl.Name = "CountdownLabel"
+	countLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	countLbl.Position = UDim2.fromScale(0.5, 0.56)
+	countLbl.Size = UDim2.fromScale(0.86, 0.44)
+	countLbl.BackgroundTransparency = 1
+	countLbl.Font = Enum.Font.FredokaOne
+	countLbl.Text = "20s"
+	countLbl.TextColor3 = Color3.fromRGB(145, 244, 255)
+	countLbl.TextScaled = true
+	countLbl.Parent = card
+
+	local countStroke = Instance.new("UIStroke")
+	countStroke.Thickness = 5
+	countStroke.Color = Color3.fromRGB(10, 14, 24)
+	countStroke.Parent = countLbl
+
+	-- Countdown Progress Bar
+	local barTrack = Instance.new("Frame")
+	barTrack.Name = "ProgressTrack"
+	barTrack.AnchorPoint = Vector2.new(0.5, 1)
+	barTrack.Position = UDim2.fromScale(0.5, 0.91)
+	barTrack.Size = UDim2.fromScale(0.76, 0.085)
+	barTrack.BackgroundColor3 = Color3.fromRGB(12, 16, 28)
+	barTrack.BackgroundTransparency = 0.25
+	barTrack.BorderSizePixel = 0
+	barTrack.Parent = card
+
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(1, 0)
+	trackCorner.Parent = barTrack
+
+	local barFill = Instance.new("Frame")
+	barFill.Name = "ProgressFill"
+	barFill.Size = UDim2.fromScale(1, 1)
+	barFill.BackgroundColor3 = Color3.fromRGB(74, 224, 255)
+	barFill.BorderSizePixel = 0
+	barFill.Parent = barTrack
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = barFill
+end
+
+local function attachMotes(name: string, rate: number, parent: Part): ParticleEmitter
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = name
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(1.0, 1.8)
+	emitter.Speed = NumberRange.new(1.2, 2.8)
+	emitter.SpreadAngle = Vector2.new(25, 25)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(0.5, 0.34),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.8),
+		NumberSequenceKeypoint.new(0.3, 0.15),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.LightEmission = 1
+	emitter.Parent = parent
+	return emitter
 end
 
 function DynamicGateBuilder.BuildOrGetGate(hub: Instance): Model
 	local existing = hub:FindFirstChild("SanctuaryResetGate3D") :: Model?
-	if existing and existing:FindFirstChild("MainBeam") then
+	if
+		existing
+		and existing:IsA("Model")
+		and existing:GetAttribute("GateDesignVersion") == GATE_DESIGN_VERSION
+		and existing:FindFirstChild("CenterPlaque")
+		and existing:FindFirstChild("BarrierPane")
+	then
 		return existing
 	end
 	if existing then
+		cancelModelTweens(existing)
 		existing:Destroy()
 	end
 
 	local m = Instance.new("Model")
 	m.Name = "SanctuaryResetGate3D"
-	m:SetAttribute("CurrentTheme", "Wood")
+	m:SetAttribute("GateDesignVersion", GATE_DESIGN_VERSION)
+	m:SetAttribute("CurrentTheme", "")
 	m:SetAttribute("IsClosed", false)
 	m:SetAttribute("TargetY", OPEN_Y)
 
-	-- 1. Main Spanning Barrier Beam (Span 41.5 studs across archway)
-	local mainBeam = makeGatePart("MainBeam", Vector3.new(41.6, 4.4, 2.0), m)
-	mainBeam.CFrame = CFrame.new(0, OPEN_Y, GATE_Z)
+	-- 1. Side Anchor Pedestals, Columns, Emitters, Caps & Diamond Crystals (X = +-18.5)
+	for _, side in ipairs({ { key = "L", x = -18.5, innerX = -17.32 }, { key = "R", x = 18.5, innerX = 17.32 } }) do
+		makeGatePart("PillarBase" .. side.key, Vector3.new(3.0, 1.6, 3.0), CFrame.new(side.x, 0.8, GATE_Z), m)
+		makeGatePart("Pillar" .. side.key, Vector3.new(2.2, 8.4, 2.2), CFrame.new(side.x, 5.8, GATE_Z), m)
+		local emitterPart = makeGatePart(
+			"Emitter" .. side.key,
+			Vector3.new(0.36, 8.0, 0.68),
+			CFrame.new(side.innerX, 5.6, GATE_Z),
+			m
+		)
+		emitterPart.Material = Enum.Material.Neon
+		attachMotes("ThemeMotes", 0, emitterPart)
+		makeGatePart("PillarCap" .. side.key, Vector3.new(2.8, 0.8, 2.8), CFrame.new(side.x, 10.4, GATE_Z), m)
+		local crystal = makeGatePart(
+			"Crystal" .. side.key,
+			Vector3.new(1.05, 1.05, 1.05),
+			CFrame.new(side.x, 11.65, GATE_Z) * CFrame.Angles(math.rad(45), math.rad(45), 0),
+			m
+		)
+		crystal.Material = Enum.Material.Neon
+	end
 
-	-- 2. Top & Bottom Rails
-	local topRail = makeGatePart("TopRail", Vector3.new(42.4, 0.75, 2.5), m)
-	topRail.CFrame = CFrame.new(0, OPEN_Y + 2.5, GATE_Z)
+	-- 2. Ground Sill & Upper Lintel Frame
+	makeGatePart("BottomSill", Vector3.new(35.6, 0.55, 1.5), CFrame.new(0, 0.275, GATE_Z), m)
+	makeGatePart("TopHeaderBeam", Vector3.new(35.6, 0.75, 1.3), CFrame.new(0, 9.65, GATE_Z), m)
 
-	local botRail = makeGatePart("BottomRail", Vector3.new(42.4, 0.75, 2.5), m)
-	botRail.CFrame = CFrame.new(0, OPEN_Y - 2.5, GATE_Z)
+	-- 3. Translucent Energy Field Curtain (clean sightlines into PineWoods)
+	local veil = makeGatePart("BarrierPane", Vector3.new(34.6, 8.75, 0.24), CFrame.new(0, 4.92, GATE_Z), m)
+	veil.Material = Enum.Material.SmoothPlastic
+	attachMotes("ThemeMotes", 0, veil)
 
-	-- 3. Left & Right Pillar End Caps
-	local leftCap = makeGatePart("LeftCap", Vector3.new(3.0, 5.8, 3.0), m)
-	leftCap.CFrame = CFrame.new(-20.8, OPEN_Y, GATE_Z)
+	-- 4. Four Horizontal Neon Energy Laser Rails
+	local laserHeights = { 1.65, 3.85, 6.15, 8.25 }
+	for i, ly in ipairs(laserHeights) do
+		local laser = makeGatePart("LaserBar_" .. tostring(i), Vector3.new(34.6, 0.24, 0.34), CFrame.new(0, ly, GATE_Z), m)
+		laser.Material = Enum.Material.Neon
+	end
 
-	local rightCap = makeGatePart("RightCap", Vector3.new(3.0, 5.8, 3.0), m)
-	rightCap.CFrame = CFrame.new(20.8, OPEN_Y, GATE_Z)
+	-- 5. Center Framed Sign Board (zero parts overlapping Front/Back SurfaceGui!)
+	makeGatePart("PlaqueFrame", Vector3.new(14.5, 6.1, 0.95), CFrame.new(0, 5.1, GATE_Z), m)
+	local plaqueAccent = makeGatePart("PlaqueAccentTop", Vector3.new(9.6, 0.32, 1.05), CFrame.new(0, 8.31, GATE_Z), m)
+	plaqueAccent.Material = Enum.Material.Neon
 
-	-- 4. Left & Right Themed Accents
-	local leftAcc = makeGatePart("LeftAccent", Vector3.new(2.2, 2.6, 2.2), m)
-	leftAcc.CFrame = CFrame.new(-20.8, OPEN_Y + 3.2, GATE_Z)
+	local plaque = makeGatePart("CenterPlaque", Vector3.new(13.8, 5.4, 1.25), CFrame.new(0, 5.1, GATE_Z), m)
+	plaque.Material = Enum.Material.SmoothPlastic
 
-	local rightAcc = makeGatePart("RightAccent", Vector3.new(2.2, 2.6, 2.2), m)
-	rightAcc.CFrame = CFrame.new(20.8, OPEN_Y + 3.2, GATE_Z)
+	buildSignGui(Enum.NormalId.Front, plaque)
+	buildSignGui(Enum.NormalId.Back, plaque)
 
-	-- 5. Center Paw Plaque
-	local plaque = makeGatePart("CenterPlaque", Vector3.new(12.0, 5.6, 2.7), m)
-	plaque.CFrame = CFrame.new(0, OPEN_Y, GATE_Z)
-
-	-- 6. Front & Back Paw Pads (Neon Emblems)
-	local pawFront = makeGatePart("PawPadFront", Vector3.new(2.4, 1.8, 0.25), m)
-	pawFront.CFrame = CFrame.new(0, OPEN_Y + 0.85, GATE_Z - 1.4)
-
-	local pawBack = makeGatePart("PawPadBack", Vector3.new(2.4, 1.8, 0.25), m)
-	pawBack.CFrame = CFrame.new(0, OPEN_Y + 0.85, GATE_Z + 1.4)
-
-	-- 7. Plaque Motes Attachment
-	local att = Instance.new("Attachment")
-	att.Name = "MotesAttachment"
-	att.Position = Vector3.new(0, 2.8, 0)
-	att.Parent = plaque
-
-	local motes = Instance.new("ParticleEmitter")
-	motes.Name = "ThemeMotes"
-	motes.Rate = 0
-	motes.Lifetime = NumberRange.new(1.0, 1.6)
-	motes.Speed = NumberRange.new(1.5, 3.0)
-	motes.SpreadAngle = Vector2.new(15, 15)
-	motes.EmissionDirection = Enum.NormalId.Top
-	motes.Acceleration = Vector3.new(0, 1.2, 0)
-	motes.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.35),
-		NumberSequenceKeypoint.new(0.5, 0.55),
-		NumberSequenceKeypoint.new(1.0, 0.0),
-	})
-	motes.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 1.0),
-		NumberSequenceKeypoint.new(0.2, 0.2),
-		NumberSequenceKeypoint.new(0.8, 0.35),
-		NumberSequenceKeypoint.new(1.0, 1.0),
-	})
-	motes.LightEmission = 1.0
-	motes.LightInfluence = 0
-	motes.Parent = att
-
-	m.PrimaryPart = mainBeam
+	m.PrimaryPart = plaque
 	m.Parent = hub
+	m.Destroying:Connect(function()
+		cancelModelTweens(m)
+	end)
 
 	DynamicGateBuilder.ApplyTheme(m, "Wood")
 	return m
 end
 
 function DynamicGateBuilder.ApplyTheme(gateModel: Model, theme: GateTheme)
-	local cfg = THEMES[theme] or THEMES.Wood
+	local t = THEMES[theme] or THEMES.Wood
 	gateModel:SetAttribute("CurrentTheme", theme)
 
-	local mainBeam = gateModel:FindFirstChild("MainBeam") :: Part?
-	if mainBeam then
-		mainBeam.Color = cfg.mainColor
-		mainBeam.Material = cfg.mainMaterial
-	end
+	local baseNames = { PillarBaseL = true, PillarBaseR = true }
+	local pillarNames = { PillarL = true, PillarR = true }
+	local capFrameNames = { PillarCapL = true, PillarCapR = true, BottomSill = true, TopHeaderBeam = true, PlaqueFrame = true, CenterPlaque = true }
+	local neonNames = {
+		EmitterL = true,
+		EmitterR = true,
+		CrystalL = true,
+		CrystalR = true,
+		PlaqueAccentTop = true,
+		LaserBar_1 = true,
+		LaserBar_2 = true,
+		LaserBar_3 = true,
+		LaserBar_4 = true,
+	}
 
-	local topRail = gateModel:FindFirstChild("TopRail") :: Part?
-	if topRail then
-		topRail.Color = cfg.railColor
-		topRail.Material = cfg.railMaterial
-	end
-
-	local botRail = gateModel:FindFirstChild("BottomRail") :: Part?
-	if botRail then
-		botRail.Color = cfg.railColor
-		botRail.Material = cfg.railMaterial
-	end
-
-	for _, capName in ipairs({ "LeftCap", "RightCap" }) do
-		local cap = gateModel:FindFirstChild(capName) :: Part?
-		if cap then
-			cap.Color = cfg.bracketColor
-			cap.Material = cfg.bracketMaterial
-		end
-	end
-
-	for _, accName in ipairs({ "LeftAccent", "RightAccent" }) do
-		local acc = gateModel:FindFirstChild(accName) :: Part?
-		if acc then
-			acc.Color = cfg.accentColor
-			acc.Material = cfg.accentMaterial
-		end
-	end
-
-	local plaque = gateModel:FindFirstChild("CenterPlaque") :: Part?
-	if plaque then
-		plaque.Color = cfg.plaqueColor
-		plaque.Material = cfg.plaqueMaterial
-
-		for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
-			buildSignGui(plaque, face, cfg)
-		end
-
-		local att = plaque:FindFirstChild("MotesAttachment")
-		local motes = if att then att:FindFirstChild("ThemeMotes") :: ParticleEmitter? else nil
-		if motes then
-			if cfg.particleTexture and cfg.particleColor then
-				motes.Texture = cfg.particleTexture
-				motes.Color = ColorSequence.new(cfg.particleColor)
-			else
-				motes.Rate = 0
+	for _, child in ipairs(gateModel:GetChildren()) do
+		if child:IsA("BasePart") then
+			if baseNames[child.Name] then
+				child.Color = t.BaseColor
+				child.Material = t.BaseMaterial
+				child.Transparency = 0
+			elseif pillarNames[child.Name] then
+				child.Color = t.PillarColor
+				child.Material = t.PillarMaterial
+				child.Transparency = 0
+			elseif capFrameNames[child.Name] then
+				child.Color = t.FrameColor
+				child.Material = Enum.Material.SmoothPlastic
+				child.Transparency = 0
+			elseif neonNames[child.Name] then
+				child.Color = t.AccentColor
+				child.Material = Enum.Material.Neon
+				child.Transparency = 0.05
+			elseif child.Name == "BarrierPane" then
+				child.Color = t.VeilColor
+				child.Material = Enum.Material.SmoothPlastic
+				child.Transparency = t.VeilTransparency
 			end
 		end
 	end
 
-	for _, pawName in ipairs({ "PawPadFront", "PawPadBack" }) do
-		local paw = gateModel:FindFirstChild(pawName) :: Part?
-		if paw then
-			paw.Color = cfg.pawColor
-			paw.Material = cfg.pawMaterial
+	for _, emitter in ipairs(gateModel:GetDescendants()) do
+		if emitter:IsA("ParticleEmitter") and emitter.Name == "ThemeMotes" then
+			emitter.Color = ColorSequence.new(t.MoteColor)
+		end
+	end
+
+	local plaque = gateModel:FindFirstChild("CenterPlaque")
+	if plaque then
+		for _, guiName in ipairs({ "Sign_Front", "Sign_Back" }) do
+			local gui = plaque:FindFirstChild(guiName) :: SurfaceGui?
+			local card = if gui then gui:FindFirstChild("Card") :: Frame? else nil
+			if card then
+				card.BackgroundColor3 = t.CardBgColor
+				local stroke = card:FindFirstChild("CardStroke") :: UIStroke?
+				if stroke then
+					stroke.Color = t.AccentColor
+				end
+				local badge = card:FindFirstChild("StatusBadge") :: Frame?
+				if badge then
+					badge.BackgroundColor3 = t.BadgeBgColor
+					local badgeLbl = badge:FindFirstChild("BadgeLabel") :: TextLabel?
+					if badgeLbl then
+						badgeLbl.TextColor3 = t.TitleColor
+					end
+				end
+				local countLbl = card:FindFirstChild("CountdownLabel") :: TextLabel?
+				if countLbl then
+					countLbl.TextColor3 = t.CountdownColor
+				end
+				local track = card:FindFirstChild("ProgressTrack") :: Frame?
+				local fill = if track then track:FindFirstChild("ProgressFill") :: Frame? else nil
+				if fill then
+					fill.BackgroundColor3 = t.AccentColor
+				end
+			end
 		end
 	end
 end
@@ -367,65 +452,87 @@ function DynamicGateBuilder.UpdateGate(
 	theme: GateTheme
 )
 	local gateModel = DynamicGateBuilder.BuildOrGetGate(hub)
-	local curTheme = gateModel:GetAttribute("CurrentTheme")
-	if curTheme ~= theme then
+
+	if gateModel:GetAttribute("CurrentTheme") ~= theme then
 		DynamicGateBuilder.ApplyTheme(gateModel, theme)
 	end
 
-	local cfg = THEMES[theme] or THEMES.Wood
-	local targetY = if isClosed then CLOSED_Y else OPEN_Y
-	local oldClosed = gateModel:GetAttribute("IsClosed") == true
+	local prevClosed = gateModel:GetAttribute("IsClosed")
+	local stateChanged = (prevClosed ~= isClosed)
 	gateModel:SetAttribute("IsClosed", isClosed)
-	gateModel:SetAttribute("TargetY", targetY)
+	gateModel:SetAttribute("TargetY", if isClosed then CLOSED_Y else OPEN_Y)
 
-	-- Update Y positions of all gate parts
-	local plaque = gateModel:FindFirstChild("CenterPlaque") :: Part?
-	local mainBeam = gateModel:FindFirstChild("MainBeam") :: Part?
-	local topRail = gateModel:FindFirstChild("TopRail") :: Part?
-	local botRail = gateModel:FindFirstChild("BottomRail") :: Part?
-	local leftCap = gateModel:FindFirstChild("LeftCap") :: Part?
-	local rightCap = gateModel:FindFirstChild("RightCap") :: Part?
-	local leftAcc = gateModel:FindFirstChild("LeftAccent") :: Part?
-	local rightAcc = gateModel:FindFirstChild("RightAccent") :: Part?
-	local pawFront = gateModel:FindFirstChild("PawPadFront") :: Part?
-	local pawBack = gateModel:FindFirstChild("PawPadBack") :: Part?
+	if isClosed then
+		local prevMax = tonumber(gateModel:GetAttribute("MaxRemainingSec")) or 0
+		if remainingSec > prevMax or prevMax <= 0 then
+			gateModel:SetAttribute("MaxRemainingSec", math.max(1, remainingSec))
+		end
+	else
+		gateModel:SetAttribute("MaxRemainingSec", nil)
+	end
 
-	if mainBeam then mainBeam.CFrame = CFrame.new(0, targetY, GATE_Z) end
-	if topRail then topRail.CFrame = CFrame.new(0, targetY + 2.5, GATE_Z) end
-	if botRail then botRail.CFrame = CFrame.new(0, targetY - 2.5, GATE_Z) end
-	if leftCap then leftCap.CFrame = CFrame.new(-20.8, targetY, GATE_Z) end
-	if rightCap then rightCap.CFrame = CFrame.new(20.8, targetY, GATE_Z) end
-	if leftAcc then leftAcc.CFrame = CFrame.new(-20.8, targetY + 3.2, GATE_Z) end
-	if rightAcc then rightAcc.CFrame = CFrame.new(20.8, targetY + 3.2, GATE_Z) end
-	if plaque then plaque.CFrame = CFrame.new(0, targetY, GATE_Z) end
-	if pawFront then pawFront.CFrame = CFrame.new(0, targetY + 0.85, GATE_Z - 1.4) end
-	if pawBack then pawBack.CFrame = CFrame.new(0, targetY + 0.85, GATE_Z + 1.4) end
+	local yOffset = if isClosed then 0 else OPEN_OFFSET
+	if stateChanged then
+		cancelModelTweens(gateModel)
+		local tweenList: { Tween } = {}
+		local shouldTween = RunService:IsRunning()
+		local tweenInfo = TweenInfo.new(
+			0.45,
+			if isClosed then Enum.EasingStyle.Quad else Enum.EasingStyle.Quad,
+			if isClosed then Enum.EasingDirection.Out else Enum.EasingDirection.In
+		)
 
-	-- Update countdown label & motes
-	local sec = math.max(0, math.floor(remainingSec + 0.5))
-	local cdText = if sec < 60
-		then string.format("%ds", sec)
-		else string.format("%dm %02ds", math.floor(sec / 60), sec % 60)
-
-	if plaque then
-		for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back }) do
-			local sg = plaque:FindFirstChild("Sign_" .. face.Name) :: SurfaceGui?
-			if sg then
-				sg.Enabled = isClosed
-				local root = sg:FindFirstChild("RootFrame")
-				if root then
-					local cd = root:FindFirstChild("CountdownLabel") :: TextLabel?
-					if cd then
-						cd.Text = cdText
+		for _, child in ipairs(gateModel:GetChildren()) do
+			if child:IsA("BasePart") then
+				local closedY = tonumber(child:GetAttribute("ClosedY"))
+				if closedY then
+					local curCF = child.CFrame
+					local targetCF = (curCF - curCF.Position)
+						+ Vector3.new(curCF.Position.X, closedY + yOffset, curCF.Position.Z)
+					if shouldTween then
+						local tw = TweenService:Create(child, tweenInfo, { CFrame = targetCF })
+						tw:Play()
+						table.insert(tweenList, tw)
+					else
+						child.CFrame = targetCF
 					end
 				end
 			end
 		end
+		if #tweenList > 0 then
+			activeTweens[gateModel] = tweenList
+		end
+	end
 
-		local att = plaque:FindFirstChild("MotesAttachment")
-		local motes = if att then att:FindFirstChild("ThemeMotes") :: ParticleEmitter? else nil
-		if motes and cfg.particleTexture then
-			motes.Rate = if isClosed then 3.0 else 0
+	local plaque = gateModel:FindFirstChild("CenterPlaque")
+	if plaque then
+		local secText = if isClosed then string.format("%ds", math.max(0, math.ceil(remainingSec))) else "OPEN"
+		local maxSec = tonumber(gateModel:GetAttribute("MaxRemainingSec")) or math.max(1, remainingSec)
+		local fillRatio = if isClosed then math.clamp(remainingSec / math.max(1, maxSec), 0.04, 1) else 1
+
+		for _, guiName in ipairs({ "Sign_Front", "Sign_Back" }) do
+			local gui = plaque:FindFirstChild(guiName) :: SurfaceGui?
+			local card = if gui then gui:FindFirstChild("Card") :: Frame? else nil
+			if card then
+				local countLbl = card:FindFirstChild("CountdownLabel") :: TextLabel?
+				if countLbl and countLbl.Text ~= secText then
+					countLbl.Text = secText
+				end
+				local track = card:FindFirstChild("ProgressTrack") :: Frame?
+				local fill = if track then track:FindFirstChild("ProgressFill") :: Frame? else nil
+				if fill then
+					fill.Size = UDim2.fromScale(fillRatio, 1)
+				end
+			end
+		end
+	end
+
+	for _, emitter in ipairs(gateModel:GetDescendants()) do
+		if emitter:IsA("ParticleEmitter") and emitter.Name == "ThemeMotes" then
+			local targetRate = if isClosed then 8 else 0
+			if emitter.Rate ~= targetRate then
+				emitter.Rate = targetRate
+			end
 		end
 	end
 end
