@@ -115,7 +115,7 @@ local function onPlayerAdded(player: Player)
 	-- Soft-Shutdown staging server: DO NOT touch DataStore or load profile; wait for old server to close then teleport to fresh public server!
 	if isSoftShutdownStagingPlayer(player) then
 		task.spawn(function()
-			Remotes.Get("GlobalEventBanner"):FireClient(player, "🔄 Server updated! Moving you to a fresh server...", Color3.fromRGB(84, 224, 255), 8)
+			Remotes.Get("GlobalEventBanner"):FireClient(player, "Server updated, moving you to a fresh server...", Color3.fromRGB(84, 224, 255), 8)
 			task.wait(4.5)
 			if not player.Parent then return end
 			local okTp = pcall(function()
@@ -337,6 +337,7 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 	if type(newSettings.lowVFX) == "boolean" then profile.settings.lowVFX = newSettings.lowVFX end
 	if type(newSettings.compactPetSize) == "boolean" then (profile.settings :: any).compactPetSize = newSettings.compactPetSize end
 	if type(newSettings.disableVFX) == "boolean" then (profile.settings :: any).disableVFX = newSettings.disableVFX end
+	if type(newSettings.disableShadows) == "boolean" then (profile.settings :: any).disableShadows = newSettings.disableShadows end
 	if type(newSettings.showPetNames) == "boolean" then (profile.settings :: any).showPetNames = newSettings.showPetNames end
 	if type(newSettings.nightMode) == "boolean" then (profile.settings :: any).nightMode = newSettings.nightMode end
 	if type(newSettings.hatchCutsceneEnabled) == "boolean" then profile.settings.hatchCutsceneEnabled = newSettings.hatchCutsceneEnabled end
@@ -482,7 +483,19 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 game:BindToClose(function()
-	for _, player in ipairs(Players:GetPlayers()) do
-		DataService.SaveProfile(player, true)
+	local players = Players:GetPlayers()
+	local remaining = #players
+	if remaining == 0 then
+		return
+	end
+	for _, player in ipairs(players) do
+		task.spawn(function()
+			DataService.SaveProfile(player, true)
+			remaining -= 1
+		end)
+	end
+	local deadline = os.clock() + 8
+	while remaining > 0 and os.clock() < deadline do
+		task.wait(0.05)
 	end
 end)

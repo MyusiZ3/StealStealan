@@ -5,6 +5,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local Types = require(game.ReplicatedStorage.Shared.Types)
 local AnimalConfig = require(game.ReplicatedStorage.Config.AnimalConfig)
@@ -100,7 +101,24 @@ local releasedForTeleport: { [number]: boolean } = {}
 local MAX_CONSUMED_HISTORY = 600
 local MAX_PROCESSED_RECEIPTS = 120
 local SESSION_LOCK_TTL = 75
+local IS_STUDIO = RunService:IsStudio()
 local SERVER_SESSION_ID = if game.JobId ~= "" then game.JobId else ("Studio_" .. HttpService:GenerateGUID(false))
+
+local function isForeignActiveLock(oldData: any, now: number): (boolean, string)
+	if type(oldData) ~= "table" or type(oldData.sessionLock) ~= "table" then
+		return false, ""
+	end
+	local lockJob = tostring(oldData.sessionLock.jobId or "")
+	local lockTime = tonumber(oldData.sessionLock.timestamp) or 0
+	if lockJob == "" or lockJob == SERVER_SESSION_ID then
+		return false, lockJob
+	end
+	-- Rapid Stop -> Play in Roblox Studio creates a new Studio_* session ID; reclaim stale Studio locks immediately
+	if IS_STUDIO and string.sub(lockJob, 1, 7) == "Studio_" then
+		return false, lockJob
+	end
+	return (now - lockTime) < SESSION_LOCK_TTL, lockJob
+end
 
 -- Maps active Item/Crate UID -> { ownerUserId, container ("PetInv" | "CrateInv" | "PendingCrate") }
 local globalActiveUids: { [string]: { ownerUserId: number, container: string } } = {}
@@ -781,13 +799,9 @@ function DataService.WipeOfflineProfile(userId: number): (boolean, string)
 	local ok, err = pcall(function()
 		(playerStore :: DataStore):UpdateAsync(key, function(oldData: any)
 			local now = os.time()
-			if type(oldData) == "table" and type(oldData.sessionLock) == "table" then
-				local lockJob = tostring(oldData.sessionLock.jobId or "")
-				local lockTime = tonumber(oldData.sessionLock.timestamp) or 0
-				if lockJob ~= "" and lockJob ~= SERVER_SESSION_ID and (now - lockTime) < SESSION_LOCK_TTL then
-					blockedByLock = true
-					return nil
-				end
+			if isForeignActiveLock(oldData, now) then
+				blockedByLock = true
+				return nil
 			end
 			local oldVer = if type(oldData) == "table" then (tonumber(oldData.saveVersion) or 1) else 1
 			local fresh = DataService.CreateDefaultProfile()
@@ -819,13 +833,9 @@ function DataService.LoadProfile(player: Player): (Types.PlayerProfileSchema?, s
 			local ok, result = pcall(function()
 				return (playerStore :: DataStore):UpdateAsync(key, function(oldData: any)
 					local now = os.time()
-					if type(oldData) == "table" and type(oldData.sessionLock) == "table" then
-						local lockJob = tostring(oldData.sessionLock.jobId or "")
-						local lockTime = tonumber(oldData.sessionLock.timestamp) or 0
-						if lockJob ~= "" and lockJob ~= SERVER_SESSION_ID and (now - lockTime) < SESSION_LOCK_TTL then
-							lockedByOther = true
-							return nil
-						end
+					if isForeignActiveLock(oldData, now) then
+						lockedByOther = true
+						return nil
 					end
 					if type(oldData) ~= "table" then
 						local fresh = DataService.CreateDefaultProfile()
@@ -901,14 +911,11 @@ function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): 
 		local ok, err = pcall(function()
 			(playerStore :: DataStore):UpdateAsync(key, function(oldData: any)
 				local now = os.time()
-				if type(oldData) == "table" and type(oldData.sessionLock) == "table" then
-					local lockJob = tostring(oldData.sessionLock.jobId or "")
-					local lockTime = tonumber(oldData.sessionLock.timestamp) or 0
-					if lockJob ~= "" and lockJob ~= SERVER_SESSION_ID and (now - lockTime) < SESSION_LOCK_TTL then
-						warn(string.format("[AntiDupe] Blocked save overwrite for %s (owned by server %s)", player.Name, lockJob))
-						rejectedByVersion = true
-						return nil
-					end
+				local hasForeignLock, lockJob = isForeignActiveLock(oldData, now)
+				if hasForeignLock then
+					warn(string.format("[AntiDupe] Blocked save overwrite for %s (owned by server %s)", player.Name, lockJob))
+					rejectedByVersion = true
+					return nil
 				end
 				local oldVer = if type(oldData) == "table" then (tonumber(oldData.saveVersion) or 0) else 0
 				local curVer = tonumber(profile.saveVersion) or 1
@@ -1126,6 +1133,7 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 		local st: any = profile.settings
 		player:SetAttribute("Setting_compactPetSize", st.compactPetSize == true)
 		player:SetAttribute("Setting_disableVFX", st.disableVFX == true)
+		player:SetAttribute("Setting_disableShadows", st.disableShadows == true)
 		player:SetAttribute("Setting_showPetNames", st.showPetNames ~= false)
 		player:SetAttribute("Setting_nightMode", st.nightMode == true)
 		player:SetAttribute("Setting_lowVFX", st.lowVFX == true)
