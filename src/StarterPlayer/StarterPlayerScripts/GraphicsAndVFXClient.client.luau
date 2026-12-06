@@ -17,6 +17,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local localPlayer = Players.LocalPlayer
 local currentQuality: Types.GraphicsQuality = "Medium"
 local lowVFXEnabled = false
+local disableShadowsEnabled = (localPlayer:GetAttribute("Setting_disableShadows") == true)
 local dofUserEnabled = true
 
 local streamingEnabled = Workspace.StreamingEnabled
@@ -52,44 +53,44 @@ local function ensureEffect<T>(className: string, name: string): T
 	return inst
 end
 
--- Crisp sunlit voxel daylight palette with warm-cool split lighting & tactile stud highlights
+-- Crisp sunlit voxel daylight palette with soft sky-blue aerial perspective matching biome references
 pcall(function()
-	Lighting.Brightness = 2.15
-	Lighting.ExposureCompensation = 0.04
-	Lighting.Ambient = Color3.fromRGB(86, 106, 148)
-	Lighting.OutdoorAmbient = Color3.fromRGB(118, 146, 192)
-	Lighting.ColorShift_Top = Color3.fromRGB(255, 232, 192)
-	Lighting.ColorShift_Bottom = Color3.fromRGB(48, 62, 98)
-	Lighting.EnvironmentDiffuseScale = 0.62
-	Lighting.EnvironmentSpecularScale = 0.35
-	Lighting.ClockTime = 15.6
-	Lighting.GeographicLatitude = 24
-	Lighting.ShadowSoftness = 0.12
+	Lighting.Brightness = 1.85
+	Lighting.ExposureCompensation = -0.06
+	Lighting.Ambient = Color3.fromRGB(108, 124, 146)
+	Lighting.OutdoorAmbient = Color3.fromRGB(128, 148, 174)
+	Lighting.ColorShift_Top = Color3.new(0, 0, 0)
+	Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
+	Lighting.EnvironmentDiffuseScale = 0.65
+	Lighting.EnvironmentSpecularScale = 0.28
+	Lighting.ClockTime = 14.8
+	Lighting.GeographicLatitude = 0
+	Lighting.ShadowSoftness = 0.2
 end)
 
 local atmosphere: Atmosphere = ensureEffect("Atmosphere", "GameAtmosphere")
-atmosphere.Density = 0.15
-atmosphere.Offset = 0.26
-atmosphere.Color = Color3.fromRGB(186, 226, 255)
-atmosphere.Decay = Color3.fromRGB(142, 196, 248)
-atmosphere.Glare = 0.14
-atmosphere.Haze = 0.15
+atmosphere.Density = 0.17
+atmosphere.Offset = 0.22
+atmosphere.Color = Color3.fromRGB(196, 230, 255)
+atmosphere.Decay = Color3.fromRGB(164, 206, 246)
+atmosphere.Glare = 0.12
+atmosphere.Haze = 0.45
 
 local terrainClouds = Workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
-terrainClouds.Cover = 0.46
-terrainClouds.Density = 0.44
-terrainClouds.Color = Color3.fromRGB(246, 250, 255)
+terrainClouds.Cover = 0.52
+terrainClouds.Density = 0.48
+terrainClouds.Color = Color3.fromRGB(244, 249, 255)
 terrainClouds.Parent = Workspace.Terrain
 
 local colorCorr: ColorCorrectionEffect = ensureEffect("ColorCorrectionEffect", "GameColorCorrection")
-colorCorr.Saturation = 0.24
-colorCorr.Contrast = 0.12
-colorCorr.Brightness = 0
+colorCorr.Saturation = 0.14
+colorCorr.Contrast = 0.06
+colorCorr.Brightness = -0.02
 
 local bloom: BloomEffect = ensureEffect("BloomEffect", "GameBloom")
-bloom.Intensity = 0.20
-bloom.Size = 18
-bloom.Threshold = 1.85
+bloom.Intensity = 0.10
+bloom.Size = 14
+bloom.Threshold = 2.40
 
 local sunRays: SunRaysEffect = ensureEffect("SunRaysEffect", "GameSunRays")
 sunRays.Intensity = 0.02
@@ -156,55 +157,11 @@ local BIOME_VFX_COLORS: { [string]: Color3 } = {
 	VolcanicJungle = Color3.fromRGB(255, 118, 42),
 }
 
-type BiomeMood = {
-	atmoColor: Color3,
-	atmoDecay: Color3,
-	tint: Color3,
-}
-
-local BIOME_MOODS: { [string]: BiomeMood } = {
-	Hub = {
-		atmoColor = Color3.fromRGB(186, 226, 255),
-		atmoDecay = Color3.fromRGB(142, 196, 248),
-		tint = Color3.fromRGB(255, 255, 255),
-	},
-	PineWoods = {
-		atmoColor = Color3.fromRGB(178, 228, 242),
-		atmoDecay = Color3.fromRGB(128, 194, 218),
-		tint = Color3.fromRGB(252, 255, 248),
-	},
-	MangroveSwamp = {
-		atmoColor = Color3.fromRGB(152, 222, 206),
-		atmoDecay = Color3.fromRGB(88, 158, 134),
-		tint = Color3.fromRGB(240, 255, 248),
-	},
-	SavannaCamp = {
-		atmoColor = Color3.fromRGB(255, 218, 164),
-		atmoDecay = Color3.fromRGB(232, 168, 96),
-		tint = Color3.fromRGB(255, 246, 230),
-	},
-	AlpinePeaks = {
-		atmoColor = Color3.fromRGB(194, 232, 255),
-		atmoDecay = Color3.fromRGB(148, 204, 248),
-		tint = Color3.fromRGB(242, 250, 255),
-	},
-	VolcanicJungle = {
-		atmoColor = Color3.fromRGB(238, 146, 128),
-		atmoDecay = Color3.fromRGB(132, 58, 86),
-		tint = Color3.fromRGB(255, 236, 230),
-	},
-}
-
-local settledMoodId = ""
-local moodConverged = false
-
 local nightModeEnabled = (localPlayer:GetAttribute("Setting_nightMode") == true)
 local activeWorldWeather: string = tostring(Workspace:GetAttribute("WorldWeather") or "Clear")
 
 local function applyDayNightLighting(isNight: boolean)
 	nightModeEnabled = isNight
-	settledMoodId = ""
-	moodConverged = false
 	local w = activeWorldWeather
 	if w == "BloodMoon" then
 		pcall(function()
@@ -213,8 +170,8 @@ local function applyDayNightLighting(isNight: boolean)
 			Lighting.ExposureCompensation = 0.06
 			Lighting.Ambient = Color3.fromRGB(120, 42, 48)
 			Lighting.OutdoorAmbient = Color3.fromRGB(148, 52, 58)
-			Lighting.ColorShift_Top = Color3.fromRGB(255, 130, 130)
-			Lighting.ColorShift_Bottom = Color3.fromRGB(48, 16, 24)
+			Lighting.ColorShift_Top = Color3.new(0, 0, 0)
+			Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
 		end)
 		atmosphere.Color = Color3.fromRGB(112, 24, 34)
 		atmosphere.Decay = Color3.fromRGB(62, 14, 24)
@@ -229,8 +186,8 @@ local function applyDayNightLighting(isNight: boolean)
 			Lighting.ExposureCompensation = 0.08
 			Lighting.Ambient = Color3.fromRGB(52, 118, 128)
 			Lighting.OutdoorAmbient = Color3.fromRGB(68, 146, 158)
-			Lighting.ColorShift_Top = Color3.fromRGB(140, 255, 232)
-			Lighting.ColorShift_Bottom = Color3.fromRGB(24, 52, 74)
+			Lighting.ColorShift_Top = Color3.new(0, 0, 0)
+			Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
 		end)
 		atmosphere.Color = Color3.fromRGB(48, 186, 178)
 		atmosphere.Decay = Color3.fromRGB(24, 62, 98)
@@ -245,8 +202,8 @@ local function applyDayNightLighting(isNight: boolean)
 			Lighting.ExposureCompensation = 0.06
 			Lighting.Ambient = Color3.fromRGB(84, 52, 132)
 			Lighting.OutdoorAmbient = Color3.fromRGB(104, 64, 162)
-			Lighting.ColorShift_Top = Color3.fromRGB(190, 142, 255)
-			Lighting.ColorShift_Bottom = Color3.fromRGB(32, 18, 58)
+			Lighting.ColorShift_Top = Color3.new(0, 0, 0)
+			Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
 		end)
 		atmosphere.Color = Color3.fromRGB(74, 38, 136)
 		atmosphere.Decay = Color3.fromRGB(36, 18, 72)
@@ -258,36 +215,34 @@ local function applyDayNightLighting(isNight: boolean)
 
 	colorCorr.TintColor = Color3.new(1, 1, 1)
 	pcall(function()
-		Lighting.GeographicLatitude = 24
-		Lighting.ShadowSoftness = 0.12
+		Lighting.ColorShift_Top = Color3.new(0, 0, 0)
+		Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
+		Lighting.GeographicLatitude = 0
+		Lighting.ShadowSoftness = 0.2
 		if isNight then
 			Lighting.ClockTime = 22.8
-			Lighting.Brightness = 0.95
-			Lighting.ExposureCompensation = 0.10
-			Lighting.Ambient = Color3.fromRGB(58, 76, 124)
-			Lighting.OutdoorAmbient = Color3.fromRGB(76, 98, 154)
-			Lighting.ColorShift_Top = Color3.fromRGB(110, 142, 220)
-			Lighting.ColorShift_Bottom = Color3.fromRGB(20, 28, 52)
+			Lighting.Brightness = 0.85
+			Lighting.ExposureCompensation = 0.08
+			Lighting.Ambient = Color3.fromRGB(58, 72, 108)
+			Lighting.OutdoorAmbient = Color3.fromRGB(72, 90, 134)
 		else
-			Lighting.ClockTime = 15.6
-			Lighting.Brightness = 2.15
-			Lighting.ExposureCompensation = 0.04
-			Lighting.Ambient = Color3.fromRGB(86, 106, 148)
-			Lighting.OutdoorAmbient = Color3.fromRGB(118, 146, 192)
-			Lighting.ColorShift_Top = Color3.fromRGB(255, 232, 192)
-			Lighting.ColorShift_Bottom = Color3.fromRGB(48, 62, 98)
+			Lighting.ClockTime = 14.8
+			Lighting.Brightness = 1.85
+			Lighting.ExposureCompensation = -0.06
+			Lighting.Ambient = Color3.fromRGB(108, 124, 146)
+			Lighting.OutdoorAmbient = Color3.fromRGB(128, 148, 174)
 		end
 	end)
 	if isNight then
 		atmosphere.Color = Color3.fromRGB(36, 48, 86)
 		atmosphere.Decay = Color3.fromRGB(22, 30, 58)
 		terrainClouds.Color = Color3.fromRGB(78, 92, 128)
-		colorCorr.Brightness = -0.02
+		colorCorr.Brightness = -0.04
 	else
-		atmosphere.Color = Color3.fromRGB(186, 226, 255)
-		atmosphere.Decay = Color3.fromRGB(142, 196, 248)
-		terrainClouds.Color = Color3.fromRGB(246, 250, 255)
-		colorCorr.Brightness = 0
+		atmosphere.Color = Color3.fromRGB(196, 230, 255)
+		atmosphere.Decay = Color3.fromRGB(164, 206, 246)
+		terrainClouds.Color = Color3.fromRGB(244, 249, 255)
+		colorCorr.Brightness = -0.02
 	end
 end
 
@@ -299,18 +254,22 @@ Workspace:GetAttributeChangedSignal("WorldWeather"):Connect(function()
 	end
 end)
 
+local lowCullDecorSeeded = false
+local decorFoldersToWatch: { Instance } = {}
+local registerStreamProp: (bucket: { [Instance]: StreamPropEntry }, inst: Instance, stripBigParts: boolean) -> ()
+
 local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 	currentQuality = quality
 	forceRefreshCull = true
 	if quality == "Low" then
 		pcall(function() Lighting.GlobalShadows = false end)
 		pcall(function()
-			Lighting.EnvironmentDiffuseScale = 0.45
-			Lighting.EnvironmentSpecularScale = 0.10
+			Lighting.EnvironmentDiffuseScale = 0.35
+			Lighting.EnvironmentSpecularScale = 0
 		end)
-		atmosphere.Density = 0.22
-		atmosphere.Offset = 0.16
-		atmosphere.Haze = 0.25
+		atmosphere.Density = 0.42
+		atmosphere.Offset = 0.08
+		atmosphere.Haze = 1.65
 		atmosphere.Glare = 0
 		terrainClouds.Enabled = false
 		pcall(function()
@@ -318,9 +277,9 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 			Workspace.Terrain.WaterReflectance = 0
 		end)
 		colorCorr.Enabled = true
-		colorCorr.Brightness = if nightModeEnabled then -0.02 else 0
-		colorCorr.Contrast = 0.09
-		colorCorr.Saturation = 0.18
+		colorCorr.Brightness = if nightModeEnabled then -0.04 else -0.02
+		colorCorr.Contrast = 0.06
+		colorCorr.Saturation = 0.08
 		-- Keep BloomEffect enabled with Intensity=0 so Roblox doesn't fall back to strong default Neon bloom
 		bloom.Enabled = true
 		bloom.Intensity = 0
@@ -329,44 +288,67 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 		sunRays.Enabled = false
 		depthOfField.Enabled = false
 		ambientEmitter.Enabled = false
+		if streamingEnabled and not lowCullDecorSeeded then
+			lowCullDecorSeeded = true
+			task.spawn(function()
+				local n = 0
+				for _, f in ipairs(decorFoldersToWatch) do
+					if f.Parent then
+						for _, ch in ipairs(f:GetChildren()) do
+							if currentQuality ~= "Low" then
+								lowCullDecorSeeded = false
+								return
+							end
+							registerStreamProp(streamedDecorProps, ch, false)
+							n += 1
+							if n >= 80 then
+								n = 0
+								task.wait()
+							end
+						end
+					end
+				end
+				forceRefreshCull = true
+			end)
+		end
 	elseif quality == "Medium" then
-		pcall(function() Lighting.GlobalShadows = true end)
+		pcall(function() Lighting.GlobalShadows = not disableShadowsEnabled end)
 		pcall(function()
-			Lighting.EnvironmentDiffuseScale = 0.62
-			Lighting.EnvironmentSpecularScale = 0.35
+			Lighting.EnvironmentDiffuseScale = 0.55
+			Lighting.EnvironmentSpecularScale = 0.20
 		end)
-		atmosphere.Density = 0.15
-		atmosphere.Offset = 0.26
-		atmosphere.Haze = 0.15
-		atmosphere.Glare = 0.14
+		atmosphere.Density = 0.24
+		atmosphere.Offset = 0.18
+		atmosphere.Haze = 0.65
+		atmosphere.Glare = 0.10
 		terrainClouds.Enabled = true
-		terrainClouds.Cover = 0.46
-		terrainClouds.Density = 0.44
+		terrainClouds.Cover = 0.42
+		terrainClouds.Density = 0.42
 		pcall(function()
 			Workspace.Terrain.WaterWaveSize = 0.08
 			Workspace.Terrain.WaterReflectance = 0.35
 		end)
 		colorCorr.Enabled = true
-		colorCorr.Brightness = if nightModeEnabled then -0.02 else 0
-		colorCorr.Contrast = 0.12
-		colorCorr.Saturation = 0.24
+		colorCorr.Brightness = if nightModeEnabled then -0.04 else -0.02
+		colorCorr.Contrast = 0.06
+		colorCorr.Saturation = 0.14
 		bloom.Enabled = true
-		bloom.Intensity = 0.20
-		bloom.Size = 18
-		bloom.Threshold = 1.85
+		bloom.Intensity = 0.10
+		bloom.Size = 14
+		bloom.Threshold = 2.40
 		sunRays.Enabled = false
 		depthOfField.Enabled = false
 		ambientEmitter.Enabled = false
 	else -- High
-		pcall(function() Lighting.GlobalShadows = true end)
+		pcall(function() Lighting.GlobalShadows = not disableShadowsEnabled end)
 		pcall(function()
-			Lighting.EnvironmentDiffuseScale = 0.72
-			Lighting.EnvironmentSpecularScale = 0.42
+			Lighting.EnvironmentDiffuseScale = 0.65
+			Lighting.EnvironmentSpecularScale = 0.28
 		end)
-		atmosphere.Density = 0.12
-		atmosphere.Offset = 0.30
-		atmosphere.Haze = 0.12
-		atmosphere.Glare = 0.16
+		atmosphere.Density = 0.17
+		atmosphere.Offset = 0.22
+		atmosphere.Haze = 0.45
+		atmosphere.Glare = 0.12
 		terrainClouds.Enabled = true
 		terrainClouds.Cover = 0.52
 		terrainClouds.Density = 0.48
@@ -375,21 +357,21 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 			Workspace.Terrain.WaterReflectance = 0.65
 		end)
 		colorCorr.Enabled = true
-		colorCorr.Brightness = if nightModeEnabled then -0.02 else 0
-		colorCorr.Contrast = 0.14
-		colorCorr.Saturation = 0.28
+		colorCorr.Brightness = if nightModeEnabled then -0.04 else -0.02
+		colorCorr.Contrast = 0.06
+		colorCorr.Saturation = 0.18
 		bloom.Enabled = true
-		bloom.Intensity = 0.24
-		bloom.Size = 20
-		bloom.Threshold = 1.80
+		bloom.Intensity = 0.16
+		bloom.Size = 14
+		bloom.Threshold = 2.40
 		sunRays.Enabled = true
-		sunRays.Intensity = 0.03
-		sunRays.Spread = 0.24
+		sunRays.Intensity = 0.02
+		sunRays.Spread = 0.20
 		depthOfField.Enabled = dofUserEnabled
 		depthOfField.FocusDistance = 68
 		depthOfField.InFocusRadius = 115
 		depthOfField.NearIntensity = 0
-		depthOfField.FarIntensity = 0.22
+		depthOfField.FarIntensity = 0.24
 		ambientEmitter.Enabled = true
 	end
 end
@@ -454,12 +436,15 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		local serverDisable = ((profile.settings :: any).disableVFX == true)
 		disableVFXEnabled = reconcileOverride("LocalOverride_disableVFX", serverDisable) == true
 		lowVFXEnabled = (profile.settings.lowVFX == true) or disableVFXEnabled
+		local prevDisableShadows = disableShadowsEnabled
+		local serverDisableShadows = ((profile.settings :: any).disableShadows == true)
+		disableShadowsEnabled = reconcileOverride("LocalOverride_disableShadows", serverDisableShadows) == true
 		local serverQ = profile.settings.graphicsQuality
 		local serverDof = ((profile.settings :: any).depthOfFieldEnabled ~= false)
 		local nextQ = reconcileOverride("LocalOverride_graphicsQuality", serverQ)
 		local nextDof = reconcileOverride("LocalOverride_depthOfFieldEnabled", serverDof) == true
 		local q: Types.GraphicsQuality = if nextQ == "Low" or nextQ == "Medium" or nextQ == "High" then nextQ else currentQuality
-		if q ~= currentQuality or nextDof ~= dofUserEnabled then
+		if q ~= currentQuality or nextDof ~= dofUserEnabled or disableShadowsEnabled ~= prevDisableShadows then
 			dofUserEnabled = nextDof
 			applyGraphicsQuality(q)
 		elseif lowVFXEnabled ~= prevLow then
@@ -519,6 +504,29 @@ localPlayer:GetAttributeChangedSignal("LocalOverride_depthOfFieldEnabled"):Conne
 		dofUserEnabled = ov
 		applyGraphicsQuality(currentQuality)
 	end
+end)
+
+local function syncDisableShadowsState(val: boolean)
+	if disableShadowsEnabled ~= val then
+		disableShadowsEnabled = val
+		pcall(function()
+			Lighting.GlobalShadows = (currentQuality ~= "Low") and (not disableShadowsEnabled)
+		end)
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_disableShadows"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_disableShadows")
+	if type(ov) == "boolean" then
+		syncDisableShadowsState(ov)
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("Setting_disableShadows"):Connect(function()
+	if localPlayer:GetAttribute("LocalOverride_disableShadows") ~= nil then
+		return
+	end
+	syncDisableShadowsState(localPlayer:GetAttribute("Setting_disableShadows") == true)
 end)
 
 -- One-time shadow/touch pass optimization + streaming-safe render distance & VFX registries
@@ -646,7 +654,7 @@ local function isAlwaysVisibleLandmark(inst: Instance): boolean
 		or string.find(n, "HorizonVolcano", 1, true) ~= nil
 end
 
-local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst: Instance, stripBigParts: boolean)
+registerStreamProp = function(bucket: { [Instance]: StreamPropEntry }, inst: Instance, stripBigParts: boolean)
 	if bucket[inst] or isAlwaysVisibleLandmark(inst) then
 		return
 	end
@@ -661,25 +669,20 @@ local function registerStreamProp(bucket: { [Instance]: StreamPropEntry }, inst:
 		isSmallClutter = math.max(inst.Size.X, inst.Size.Y, inst.Size.Z) <= 12.0
 		stripDecorPartCost(inst, keepLargeShadow)
 	elseif inst:IsA("Model") then
-		anchorPart = inst.PrimaryPart
-		local okBox, cf, sz = pcall(function() return inst:GetBoundingBox() end)
-		if okBox and cf and sz then
-			if not anchorPart then
-				staticPos = cf.Position
-			else
-				staticPos = anchorPart.Position
-			end
-			isSmallClutter = math.max(sz.X, sz.Y, sz.Z) <= 12.0
-		elseif anchorPart then
+		-- Avoid synchronous GetBoundingBox() stalls during biome StreamingEnabled bursts
+		anchorPart = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
+		if anchorPart then
 			staticPos = anchorPart.Position
+			local okSz, worldSize = pcall(function() return inst:GetExtentsSize() end)
+			if okSz and typeof(worldSize) == "Vector3" then
+				isSmallClutter = math.max(worldSize.X, worldSize.Y, worldSize.Z) <= 12.0
+			else
+				isSmallClutter = math.max(anchorPart.Size.X, anchorPart.Size.Y, anchorPart.Size.Z) <= 12.0
+			end
 		end
 		for _, d in ipairs(inst:GetDescendants()) do
 			if d:IsA("BasePart") then
 				stripDecorPartCost(d, keepLargeShadow)
-				if not anchorPart then
-					anchorPart = d
-					staticPos = d.Position
-				end
 			end
 		end
 	else
@@ -731,11 +734,48 @@ local function watchStreamPropFolder(folder: Instance, bucket: { [Instance]: Str
 		return
 	end
 	watchedPropFolders[folder] = true
-	for _, ch in ipairs(folder:GetChildren()) do
-		registerStreamProp(bucket, ch, stripBigParts)
+	if bucket == streamedDecorProps then
+		table.insert(decorFoldersToWatch, folder)
+	end
+
+	local keepLargeShadow = not stripBigParts
+	local function needsCullBucket(): boolean
+		if bucket == streamedSkyProps then
+			return (not streamingEnabled) or (currentQuality ~= "High")
+		end
+		return (not streamingEnabled) or (currentQuality == "Low")
+	end
+
+	-- Fast container-level BasePart stripping (avoids 100s of per-model DescendantAdded connections on biome stream-in)
+	folder.DescendantAdded:Connect(function(d)
+		if d:IsA("BasePart") then
+			stripDecorPartCost(d, keepLargeShadow)
+		end
+	end)
+
+	task.spawn(function()
+		local n = 0
+		for _, d in ipairs(folder:GetDescendants()) do
+			if d:IsA("BasePart") then
+				stripDecorPartCost(d, keepLargeShadow)
+			end
+			n += 1
+			if n >= 300 then
+				n = 0
+				task.wait()
+			end
+		end
+	end)
+
+	if needsCullBucket() then
+		for _, ch in ipairs(folder:GetChildren()) do
+			registerStreamProp(bucket, ch, stripBigParts)
+		end
 	end
 	folder.ChildAdded:Connect(function(ch)
-		registerStreamProp(bucket, ch, stripBigParts)
+		if needsCullBucket() then
+			registerStreamProp(bucket, ch, stripBigParts)
+		end
 	end)
 	folder.ChildRemoved:Connect(function(ch)
 		unregisterStreamProp(bucket, ch)
@@ -1042,52 +1082,20 @@ RunService.Heartbeat:Connect(function(dt: number)
 			end
 		end
 
-		local z = refPos.Z
-		local biomeId = "PineWoods"
-		local moodId = "Hub"
-		if z > GameConfig.WORLD.SAFE_ZONE_Z_MAX then
-			for _, b in ipairs(BiomeConfig) do
-				if z >= b.zStart and z <= b.zEnd then
-					biomeId = b.id
-					moodId = b.id
-					break
-				end
-			end
-			if moodId == "Hub" then
-				moodId = "PineWoods"
-			end
-		end
-
-		if activeWorldWeather == "Clear" and not nightModeEnabled then
-			local targetMood = BIOME_MOODS[moodId] or BIOME_MOODS.Hub
-			if moodId ~= settledMoodId or not moodConverged then
-				settledMoodId = moodId
-				atmosphere.Color = atmosphere.Color:Lerp(targetMood.atmoColor, 0.35)
-				atmosphere.Decay = atmosphere.Decay:Lerp(targetMood.atmoDecay, 0.35)
-				colorCorr.TintColor = colorCorr.TintColor:Lerp(targetMood.tint, 0.35)
-				local d1 = math.abs(atmosphere.Color.R - targetMood.atmoColor.R)
-					+ math.abs(atmosphere.Color.G - targetMood.atmoColor.G)
-					+ math.abs(atmosphere.Color.B - targetMood.atmoColor.B)
-				local d2 = math.abs(colorCorr.TintColor.R - targetMood.tint.R)
-					+ math.abs(colorCorr.TintColor.G - targetMood.tint.G)
-					+ math.abs(colorCorr.TintColor.B - targetMood.tint.B)
-				if d1 < 0.015 and d2 < 0.015 then
-					atmosphere.Color = targetMood.atmoColor
-					atmosphere.Decay = targetMood.atmoDecay
-					colorCorr.TintColor = targetMood.tint
-					moodConverged = true
-				else
-					moodConverged = false
-				end
-			end
-		end
-
 		if currentQuality ~= "High" or lowVFXEnabled then
 			ambientEmitter.Enabled = false
 			return
 		end
 
 		ambientAnchor.CFrame = CFrame.new(refPos + Vector3.new(0, 16, 0))
+		local z = refPos.Z
+		local biomeId = "PineWoods"
+		for _, b in ipairs(BiomeConfig) do
+			if z >= b.zStart and z <= b.zEnd then
+				biomeId = b.id
+				break
+			end
+		end
 		ambientEmitter.Color = ColorSequence.new(BIOME_VFX_COLORS[biomeId] or Color3.new(1, 1, 1))
 		ambientEmitter.Enabled = (z > GameConfig.WORLD.SAFE_ZONE_Z_MAX - 20)
 	end

@@ -341,6 +341,7 @@ local GameConfig = {
 		lowVFX = false,
 		compactPetSize = false,
 		disableVFX = false,
+		disableShadows = false,
 		showPetNames = true,
 		nightMode = false,
 		graphicsQuality = "Medium",

@@ -106,6 +106,7 @@ export type PlayerSettings = {
 	lowVFX: boolean,
 	compactPetSize: boolean?,
 	disableVFX: boolean?,
+	disableShadows: boolean?,
 	showPetNames: boolean?,
 	nightMode: boolean?,
 	graphicsQuality: GraphicsQuality,
