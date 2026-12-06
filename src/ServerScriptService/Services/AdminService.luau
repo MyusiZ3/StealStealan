@@ -774,7 +774,7 @@ local function buildEventsCatalog(): { { id: string, order: number, icon: string
 		table.insert(out, {
 			id = id,
 			order = def.order or 99,
-			icon = def.icon or "🔥",
+			icon = def.icon or "rbxassetid://131873598241809",
 			shortLabel = def.shortLabel or def.title,
 			title = def.title,
 			description = def.description or "",
@@ -804,7 +804,7 @@ function AdminService.BroadcastActiveBuffs(targetPlayer: Player?)
 				local c: Color3 = def.color or Color3.fromRGB(255, 214, 72)
 				table.insert(buffs, {
 					id = eventId,
-					icon = def.icon or "🔥",
+					icon = def.icon or "rbxassetid://131873598241809",
 					shortLabel = def.shortLabel or def.title,
 					detail = def.description or def.title,
 					color = { math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255) },
@@ -823,7 +823,7 @@ function AdminService.BroadcastActiveBuffs(targetPlayer: Player?)
 	if serverLuckRem > 0 then
 		table.insert(buffs, {
 			id = "ServerLuckBoost10x",
-			icon = "✨",
+			icon = "rbxassetid://79797501520977",
 			shortLabel = "10x Mut Luck",
 			detail = "10x Server Mutation Luck Boost!",
 			color = { 224, 92, 255 },
@@ -848,12 +848,12 @@ function AdminService.BroadcastActiveBuffs(targetPlayer: Player?)
 		end
 	end
 
-	pushLiveTuner("cashMult", liveTuners.cashMult, "💰", FormatUtil.Number(liveTuners.cashMult) .. "x Cash", string.format("Live Admin Cash Multiplier (%.2gx)", liveTuners.cashMult), { 45, 212, 191 }, 201)
-	pushLiveTuner("speedMult", liveTuners.speedMult, "⚡", FormatUtil.Number(liveTuners.speedMult) .. "x Speed", string.format("Live Admin Speed Multiplier (%.2gx)", liveTuners.speedMult), { 56, 189, 248 }, 202)
-	pushLiveTuner("rarityLuckMult", liveTuners.rarityLuckMult, "🎲", FormatUtil.Number(liveTuners.rarityLuckMult) .. "x Crate Luck", string.format("Live Crate Rarity Luck (%.2gx)", liveTuners.rarityLuckMult), { 250, 204, 21 }, 203)
-	pushLiveTuner("mutationLuckMult", liveTuners.mutationLuckMult, "🧬", FormatUtil.Number(liveTuners.mutationLuckMult) .. "x Mut Luck", string.format("Live Mutation Luck (%.2gx)", liveTuners.mutationLuckMult), { 192, 132, 252 }, 204)
-	pushLiveTuner("resistanceMult", liveTuners.resistanceMult, "🧲", string.format("%.2gx Res", liveTuners.resistanceMult), string.format("Live Crate Resistance Multiplier (%.2gx)", liveTuners.resistanceMult), { 94, 234, 212 }, 205)
-	pushLiveTuner("poacherSpeedMult", liveTuners.poacherSpeedMult, "🚨", string.format("%.2gx Poacher", liveTuners.poacherSpeedMult), string.format("Live Poacher Speed Multiplier (%.2gx)", liveTuners.poacherSpeedMult), { 248, 113, 113 }, 206)
+	pushLiveTuner("cashMult", liveTuners.cashMult, "rbxassetid://107554748670077", FormatUtil.Number(liveTuners.cashMult) .. "x Cash", string.format("Live Admin Cash Multiplier (%.2gx)", liveTuners.cashMult), { 45, 212, 191 }, 201)
+	pushLiveTuner("speedMult", liveTuners.speedMult, "rbxassetid://128497466170204", FormatUtil.Number(liveTuners.speedMult) .. "x Speed", string.format("Live Admin Speed Multiplier (%.2gx)", liveTuners.speedMult), { 56, 189, 248 }, 202)
+	pushLiveTuner("rarityLuckMult", liveTuners.rarityLuckMult, "rbxassetid://79797501520977", FormatUtil.Number(liveTuners.rarityLuckMult) .. "x Crate Luck", string.format("Live Crate Rarity Luck (%.2gx)", liveTuners.rarityLuckMult), { 250, 204, 21 }, 203)
+	pushLiveTuner("mutationLuckMult", liveTuners.mutationLuckMult, "rbxassetid://105582749718875", FormatUtil.Number(liveTuners.mutationLuckMult) .. "x Mut Luck", string.format("Live Mutation Luck (%.2gx)", liveTuners.mutationLuckMult), { 192, 132, 252 }, 204)
+	pushLiveTuner("resistanceMult", liveTuners.resistanceMult, "rbxassetid://88653368604507", string.format("%.2gx Res", liveTuners.resistanceMult), string.format("Live Crate Resistance Multiplier (%.2gx)", liveTuners.resistanceMult), { 94, 234, 212 }, 205)
+	pushLiveTuner("poacherSpeedMult", liveTuners.poacherSpeedMult, "rbxassetid://128245499878256", string.format("%.2gx Poacher", liveTuners.poacherSpeedMult), string.format("Live Poacher Speed Multiplier (%.2gx)", liveTuners.poacherSpeedMult), { 248, 113, 113 }, 206)
 
 	table.sort(buffs, function(a, b)
 		if a.order ~= b.order then
@@ -1080,7 +1080,7 @@ function AdminService.OnPlayerJoined(player: Player)
 				AdminService.BroadcastActiveBuffs(player)
 				if PassManager.OwnsPass(player, "VIP") then
 					Remotes.Get("NotifyClient"):FireAllClients(
-						string.format("👑 VIP RANGER %s joined the server!", player.DisplayName),
+						string.format("[VIP] %s joined the server", player.DisplayName),
 						Color3.fromRGB(255, 214, 62)
 					)
 				end
@@ -1423,7 +1423,7 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			AdminService.BroadcastActiveBuffs(nil)
 
 			local bannerDurText = if totalRem >= 60 then string.format("%dm %ds", math.floor(totalRem / 60), totalRem % 60) else (tostring(totalRem) .. "s")
-			Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("%s %s (%s) — %s", def.icon or "🔥", def.title, bannerDurText, def.description), def.color, 9)
+			Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("%s (%s) - %s", def.title, bannerDurText, def.description), def.color, 9)
 			if eventId == "CrateRain" and crateRainCallback then
 				task.spawn(crateRainCallback)
 			elseif eventId == "TitanicZoo" then
@@ -1464,7 +1464,7 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 		local bannerSender: string
 		if adminPlayer then
 			local rec = verifiedRoles[adminPlayer.UserId] or refreshRoleCacheForPlayer(adminPlayer)
-			local tag = if rec.title == "Owner" then "📢 [OWNER " else "📢 [ADMIN "
+			local tag = if rec.title == "Owner" then "[OWNER " else "[ADMIN "
 			local filtered = filterBroadcastMessage(adminPlayer, tostring(payload.message or "Hello Rangers!"))
 			if not filtered then
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Broadcast diblokir: Roblox Text Filter sedang tidak tersedia. Coba lagi sebentar.", Color3.fromRGB(255, 96, 96))
@@ -1549,14 +1549,14 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
 		AdminService.LogSecurityEvent("Admin", actor, string.format("Weather -> %s (%ds)", wId, dur))
 		if wId ~= "Clear" then
-			Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("%s — %s (%ds)", def.title, def.desc, dur), def.color, 8)
+			Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("%s: %s (%ds)", def.title, def.desc, dur), def.color, 8)
 			Remotes.Get("ServerChatAnnounce"):FireAllClients({
-				text = string.format("[WEATHER] %s triggered %s — %s", actor, def.title, def.desc),
+				text = string.format("[WEATHER] %s started %s: %s", actor, def.title, def.desc),
 				colorHex = def.hex,
 				kind = "Weather",
 			})
 		else
-			Remotes.Get("GlobalEventBanner"):FireAllClients("☀️ Clear skies restored by Owner!", def.color, 4)
+			Remotes.Get("GlobalEventBanner"):FireAllClients("Clear skies restored by Owner", def.color, 4)
 		end
 		return true, true
 	elseif action == "GlobalGiveaway" then
@@ -1628,7 +1628,7 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			end
 		end
 		AdminService.LogSecurityEvent("Admin", actor, string.format("Giveaway %s -> %d players", rewardLabel, grantedCount))
-		local bannerMsg = string.format("🎁 OWNER GIVEAWAY! %s gifted EVERYONE %s!%s", actor, rewardLabel, if note ~= "" then (" (" .. note .. ")") else "")
+		local bannerMsg = string.format("OWNER GIVEAWAY: %s gifted everyone %s%s", actor, rewardLabel, if note ~= "" then (" (" .. note .. ")") else "")
 		Remotes.Get("GlobalEventBanner"):FireAllClients(bannerMsg, Color3.fromRGB(255, 214, 72), 9)
 		Remotes.Get("ServerChatAnnounce"):FireAllClients({
 			text = bannerMsg,
@@ -1649,7 +1649,7 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 		AdminService.LogSecurityEvent("Admin", actor, "Triggered Soft-Shutdown: " .. msgText)
 		serverLocked = true
 		serverLockReason = "Server updating — please rejoin fresh server!"
-		Remotes.Get("GlobalEventBanner"):FireAllClients("🔄 SOFT-SHUTDOWN (10s): " .. msgText, Color3.fromRGB(255, 168, 48), 10)
+		Remotes.Get("GlobalEventBanner"):FireAllClients("SERVER RESTARTING (10s): " .. msgText, Color3.fromRGB(255, 168, 48), 10)
 		Remotes.Get("ServerChatAnnounce"):FireAllClients({
 			text = "[UPDATE] " .. msgText .. " Teleporting in 10 seconds (data auto-saved)!",
 			colorHex = "#FFA830",
@@ -1659,7 +1659,7 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			for sec = 9, 1, -1 do
 				task.wait(1)
 				if sec <= 5 then
-					Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("🔄 Migrating server in %ds... Saving data!", sec), Color3.fromRGB(255, 118, 56), 2)
+					Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("Migrating server in %ds, saving data...", sec), Color3.fromRGB(255, 118, 56), 2)
 				end
 			end
 			task.wait(1)
@@ -2115,9 +2115,9 @@ function AdminService.Init()
 				DataService.SyncProfile(target, true)
 				task.spawn(DataService.SaveProfile, target, false)
 				local mult = MonetizationConfig.GetSpeedLadderMultiplier(tier)
-				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("⚡ Set %s Speed Ladder -> Tier %d (%dx)!", target.Name, tier, mult), Color3.fromRGB(84, 245, 255))
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Set %s Speed Ladder to Tier %d (%dx)", target.Name, tier, mult), Color3.fromRGB(84, 245, 255))
 				if target ~= adminPlayer then
-					Remotes.Get("NotifyClient"):FireClient(target, string.format("👑 Owner set your Treadmill Speed Multiplier to %dx!", mult), Color3.fromRGB(84, 245, 255))
+					Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner set your Treadmill Speed Multiplier to %dx!", mult), Color3.fromRGB(84, 245, 255))
 				end
 			else
 				local gearType = tostring(payload.gearType or "")
@@ -2408,7 +2408,7 @@ function AdminService.Init()
 							if passKey == "ALL" then
 								local ok, count = PassManager.OwnerRemoveAllPasses(localTarget)
 								if ok and adminPlayer.Parent then
-									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed ALL passes (%d active) from %s.", count, localTarget.Name), Color3.fromRGB(255, 142, 92))
+									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Removed ALL passes (%d active) from %s", count, localTarget.Name), Color3.fromRGB(255, 142, 92))
 								end
 								if localTarget ~= adminPlayer then
 									Remotes.Get("NotifyClient"):FireClient(localTarget, "Owner removed all active Game Passes from your account.", Color3.fromRGB(255, 112, 92))
@@ -2416,7 +2416,7 @@ function AdminService.Init()
 							else
 								local ok, info = PassManager.OwnerRemovePass(localTarget, passKey)
 								if ok and adminPlayer.Parent then
-									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed [%s] from %s.", info, localTarget.Name), Color3.fromRGB(255, 142, 92))
+									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Removed [%s] from %s", info, localTarget.Name), Color3.fromRGB(255, 142, 92))
 								end
 								if ok and localTarget ~= adminPlayer then
 									Remotes.Get("NotifyClient"):FireClient(localTarget, string.format("Owner removed Game Pass: %s from your account.", info), Color3.fromRGB(255, 112, 92))
@@ -2426,12 +2426,12 @@ function AdminService.Init()
 							if passKey == "ALL" then
 								local ok, count = PassManager.OwnerRestoreAllPasses(localTarget)
 								if ok and adminPlayer.Parent then
-									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("♻️ Restored %d revoked pass(es) for %s.", count, localTarget.Name), Color3.fromRGB(84, 245, 148))
+									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Restored %d revoked pass(es) for %s", count, localTarget.Name), Color3.fromRGB(84, 245, 148))
 								end
 							else
 								local ok, info = PassManager.OwnerRestorePass(localTarget, passKey)
 								if ok and adminPlayer.Parent then
-									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("♻️ Restored [%s] for %s.", info, localTarget.Name), Color3.fromRGB(84, 245, 148))
+									Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Restored [%s] for %s", info, localTarget.Name), Color3.fromRGB(84, 245, 148))
 								end
 							end
 						end
@@ -2454,10 +2454,10 @@ function AdminService.Init()
 					end)
 					if adminPlayer.Parent then
 						if okDs then
-							local verb = if revoke then "🗑️ Removed" else "♻️ Restored"
+							local verb = if revoke then "Removed" else "Restored"
 							Remotes.Get("NotifyClient"):FireClient(
 								adminPlayer,
-								string.format("%s [%s] for %s (ID %d) — Offline DataStore + All Servers synced!", verb, labelPass, resolvedName, resolvedUid),
+								string.format("%s [%s] for %s (ID %d), synced all servers", verb, labelPass, resolvedName, resolvedUid),
 								if revoke then Color3.fromRGB(255, 142, 92) else Color3.fromRGB(84, 245, 148)
 							)
 						else
@@ -2482,9 +2482,9 @@ function AdminService.Init()
 				local passKey = tostring(payload.passKey or "")
 				local ok, info = PassManager.OwnerGiftPass(target, passKey)
 				if ok then
-					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("👑 Gifted [%s] (FREE) -> %s!", info, target.Name), Color3.fromRGB(84, 245, 148))
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Gifted [%s] to %s", info, target.Name), Color3.fromRGB(84, 245, 148))
 					if target ~= adminPlayer then
-						Remotes.Get("NotifyClient"):FireClient(target, string.format("👑 Owner gifted you Game Pass: %s (FREE)!", info), Color3.fromRGB(255, 214, 62))
+						Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner gifted you Game Pass: %s!", info), Color3.fromRGB(255, 214, 62))
 					end
 				else
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, tostring(info), Color3.fromRGB(255, 96, 96))
@@ -2493,7 +2493,7 @@ function AdminService.Init()
 				local passKey = tostring(payload.passKey or "")
 				local ok, info = PassManager.OwnerRemovePass(target, passKey)
 				if ok then
-					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed [%s] from %s.", info, target.Name), Color3.fromRGB(255, 142, 92))
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Removed [%s] from %s", info, target.Name), Color3.fromRGB(255, 142, 92))
 					if target ~= adminPlayer then
 						Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner removed Game Pass: %s from your account.", info), Color3.fromRGB(255, 112, 92))
 					end
@@ -2504,7 +2504,7 @@ function AdminService.Init()
 				local passKey = tostring(payload.passKey or "")
 				local ok, info = PassManager.OwnerRestorePass(target, passKey)
 				if ok then
-					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("♻️ Restored [%s] for %s.", info, target.Name), Color3.fromRGB(84, 245, 148))
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Restored [%s] for %s", info, target.Name), Color3.fromRGB(84, 245, 148))
 					if target ~= adminPlayer then
 						Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner restored Game Pass: %s.", info), Color3.fromRGB(84, 245, 148))
 					end
@@ -2514,15 +2514,15 @@ function AdminService.Init()
 			elseif action == "GiftAllGamePasses" then
 				local ok, count = PassManager.OwnerGiftAllPasses(target)
 				if ok then
-					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("👑 Gifted ALL %d Game Passes (FREE) -> %s!", count, target.Name), Color3.fromRGB(84, 245, 148))
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Gifted all %d Game Passes to %s", count, target.Name), Color3.fromRGB(84, 245, 148))
 					if target ~= adminPlayer then
-						Remotes.Get("NotifyClient"):FireClient(target, string.format("👑 Owner gifted you ALL %d Game Passes (FREE)!", count), Color3.fromRGB(255, 214, 62))
+						Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner gifted you all %d Game Passes!", count), Color3.fromRGB(255, 214, 62))
 					end
 				end
 			elseif action == "RemoveAllGamePasses" then
 				local ok, count = PassManager.OwnerRemoveAllPasses(target)
 				if ok then
-					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Removed %d active Game Pass(es) from %s.", count, target.Name), Color3.fromRGB(255, 142, 92))
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Removed %d active Game Pass(es) from %s", count, target.Name), Color3.fromRGB(255, 142, 92))
 					if target ~= adminPlayer then
 						Remotes.Get("NotifyClient"):FireClient(target, "Owner removed all active Game Passes from your account.", Color3.fromRGB(255, 112, 92))
 					end
@@ -2530,7 +2530,7 @@ function AdminService.Init()
 			elseif action == "RestoreAllGamePasses" then
 				local ok, count = PassManager.OwnerRestoreAllPasses(target)
 				if ok then
-					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("♻️ Restored %d revoked Game Pass(es) for %s.", count, target.Name), Color3.fromRGB(84, 245, 148))
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Restored %d revoked Game Pass(es) for %s", count, target.Name), Color3.fromRGB(84, 245, 148))
 					if target ~= adminPlayer and count > 0 then
 						Remotes.Get("NotifyClient"):FireClient(target, "Owner restored your revoked Game Passes.", Color3.fromRGB(84, 245, 148))
 					end

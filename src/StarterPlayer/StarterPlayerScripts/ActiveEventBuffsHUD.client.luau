@@ -220,9 +220,36 @@ ttLayout.SortOrder = Enum.SortOrder.LayoutOrder
 ttLayout.Padding = UDim.new(0, 1)
 ttLayout.Parent = tooltip
 
+local ttTitleRow = Instance.new("Frame")
+ttTitleRow.Name = "TitleRow"
+ttTitleRow.LayoutOrder = 1
+ttTitleRow.AutomaticSize = Enum.AutomaticSize.XY
+ttTitleRow.Size = UDim2.fromOffset(0, 18)
+ttTitleRow.BackgroundTransparency = 1
+ttTitleRow.ZIndex = 61
+ttTitleRow.Parent = tooltip
+
+local ttRowLayout = Instance.new("UIListLayout")
+ttRowLayout.FillDirection = Enum.FillDirection.Horizontal
+ttRowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+ttRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+ttRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ttRowLayout.Padding = UDim.new(0, 5)
+ttRowLayout.Parent = ttTitleRow
+
+local ttIcon = Instance.new("ImageLabel")
+ttIcon.Name = "TitleIcon"
+ttIcon.LayoutOrder = 1
+ttIcon.Size = UDim2.fromOffset(18, 18)
+ttIcon.BackgroundTransparency = 1
+ttIcon.ScaleType = Enum.ScaleType.Fit
+ttIcon.Visible = false
+ttIcon.ZIndex = 61
+ttIcon.Parent = ttTitleRow
+
 local ttTitle = Instance.new("TextLabel")
 ttTitle.Name = "TitleLabel"
-ttTitle.LayoutOrder = 1
+ttTitle.LayoutOrder = 2
 ttTitle.AutomaticSize = Enum.AutomaticSize.X
 ttTitle.Size = UDim2.fromOffset(0, 18)
 ttTitle.BackgroundTransparency = 1
@@ -231,7 +258,7 @@ ttTitle.TextSize = 15
 ttTitle.TextColor3 = Color3.fromRGB(255, 224, 96)
 ttTitle.Text = ""
 ttTitle.ZIndex = 61
-ttTitle.Parent = tooltip
+ttTitle.Parent = ttTitleRow
 
 local ttTitleStroke = Instance.new("UIStroke")
 ttTitleStroke.Thickness = 1.6
@@ -312,7 +339,14 @@ local function refreshTooltip()
 
 	ttStroke.Color = buff.color
 	ttTitle.TextColor3 = buff.color:Lerp(Color3.new(1, 1, 1), 0.35)
-	ttTitle.Text = string.format("%s %s%s", buff.icon, buff.shortLabel, remText)
+	local isImg = string.sub(buff.icon, 1, 13) == "rbxassetid://"
+	ttIcon.Visible = isImg
+	if isImg then
+		ttIcon.Image = buff.icon
+		ttTitle.Text = buff.shortLabel .. remText
+	else
+		ttTitle.Text = string.format("%s %s%s", buff.icon, buff.shortLabel, remText)
+	end
 	ttDetail.Text = buff.detail
 
 	-- Right-align tooltip above the target icon button, clamped <= 1.0 so it never clips off the right screen edge
@@ -329,20 +363,20 @@ local function refreshTooltip()
 end
 
 local function applyBadgeStyling(btn: TextButton, buff: BuffEntry)
-	local stroke = btn:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		stroke.Color = buff.color
-	end
-	local grad = btn:FindFirstChildOfClass("UIGradient")
-	if grad then
-		grad.Color = ColorSequence.new(
-			buff.color:Lerp(Color3.fromRGB(28, 34, 52), 0.58),
-			buff.color:Lerp(Color3.fromRGB(12, 15, 24), 0.82)
-		)
+	local isImg = string.sub(buff.icon, 1, 13) == "rbxassetid://"
+	local iconImg = btn:FindFirstChild("IconImage")
+	if iconImg and iconImg:IsA("ImageLabel") then
+		iconImg.Visible = isImg
+		if isImg then
+			iconImg.Image = buff.icon
+		end
 	end
 	local glyph = btn:FindFirstChild("IconGlyph")
 	if glyph and glyph:IsA("TextLabel") then
-		glyph.Text = buff.icon
+		glyph.Visible = not isImg
+		if not isImg then
+			glyph.Text = buff.icon
+		end
 	end
 	local pill = btn:FindFirstChild("TimerPill")
 	local pStroke = if pill then pill:FindFirstChildOfClass("UIStroke") else nil
@@ -356,36 +390,35 @@ local function createIconBadge(buff: BuffEntry, orderIdx: number): IconWidget
 	btn.Name = "BuffIcon_" .. buff.id
 	btn.LayoutOrder = orderIdx
 	btn.Size = UDim2.fromOffset(44, 44)
-	btn.BackgroundColor3 = Color3.new(1, 1, 1)
+	btn.BackgroundTransparency = 1
 	btn.AutoButtonColor = false
 	btn.Text = ""
 	btn.ZIndex = 26
 	btn.Parent = iconRow
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 11)
-	corner.Parent = btn
+	local isImg = string.sub(buff.icon, 1, 13) == "rbxassetid://"
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2.2
-	stroke.Color = buff.color
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = btn
-
-	local grad = Instance.new("UIGradient")
-	grad.Rotation = 90
-	grad.Color = ColorSequence.new(
-		buff.color:Lerp(Color3.fromRGB(28, 34, 52), 0.58),
-		buff.color:Lerp(Color3.fromRGB(12, 15, 24), 0.82)
-	)
-	grad.Parent = btn
+	local iconImg = Instance.new("ImageLabel")
+	iconImg.Name = "IconImage"
+	iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+	iconImg.Size = UDim2.fromScale(0.90, 0.78)
+	iconImg.Position = UDim2.fromScale(0.5, 0.40)
+	iconImg.BackgroundTransparency = 1
+	iconImg.ScaleType = Enum.ScaleType.Fit
+	iconImg.Image = if isImg then buff.icon else ""
+	iconImg.Visible = isImg
+	iconImg.Active = false
+	iconImg.Interactable = false
+	iconImg.ZIndex = 27
+	iconImg.Parent = btn
 
 	local glyph = Instance.new("TextLabel")
 	glyph.Name = "IconGlyph"
 	glyph.Size = UDim2.fromScale(1, 0.72)
 	glyph.Position = UDim2.fromScale(0, 0.03)
 	glyph.BackgroundTransparency = 1
-	glyph.Text = buff.icon
+	glyph.Text = if isImg then "" else buff.icon
+	glyph.Visible = not isImg
 	glyph.TextScaled = true
 	glyph.Font = Enum.Font.FredokaOne
 	glyph.TextColor3 = Color3.new(1, 1, 1)
@@ -519,7 +552,7 @@ local function rebuildBuffIcons(rawBuffs: { any })
 				else Color3.fromRGB(255, 214, 72)
 			local entry: BuffEntry = {
 				id = raw.id,
-				icon = tostring(raw.icon or "🔥"),
+				icon = tostring(raw.icon or "rbxassetid://131873598241809"),
 				shortLabel = tostring(raw.shortLabel or raw.id),
 				detail = tostring(raw.detail or ""),
 				color = col,
