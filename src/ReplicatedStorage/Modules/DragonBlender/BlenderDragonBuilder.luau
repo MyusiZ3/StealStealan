@@ -311,7 +311,7 @@ local function buildRawTemplate(source: ModuleScript?): Model
 					end
 					nextJobIdx = idx + 1
 					local job = meshJobs[idx]
-					if firstErr == nil then
+					if firstErr == nil and ReplicatedStorage:GetAttribute("ServerShuttingDown") ~= true then
 						local ok, part, rad = pcall(buildMeshPart, job.groupName, job.bucketKey, job.payload, job.wheelPivot)
 						if ok then
 							if part then
@@ -321,6 +321,8 @@ local function buildRawTemplate(source: ModuleScript?): Model
 						elseif firstErr == nil then
 							firstErr = part
 						end
+					elseif firstErr == nil and ReplicatedStorage:GetAttribute("ServerShuttingDown") == true then
+						firstErr = "ServerShuttingDown"
 					end
 					remaining -= 1
 					if remaining == 0 and yielded then

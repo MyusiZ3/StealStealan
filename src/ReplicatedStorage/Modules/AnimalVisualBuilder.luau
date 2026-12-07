@@ -522,7 +522,7 @@ function AnimalVisualBuilder.BuildAnimalModel(speciesId: string, sizeRatio: numb
 	if VoxelPets.IsVoxelRigSpecies(spec.id) then
 		return VoxelPets.Build(spec.id, sizeRatio, mutation, lowVFX)
 	end
-	local s = math.clamp(sizeRatio, 0.42, 6.0)
+	local s = math.clamp(sizeRatio, 0.42, 50.0)
 	if RunService:IsClient() then
 		local key = spec.id .. "|" .. tostring(mutation) .. "|" .. (if lowVFX == true then "S" else "D")
 		local tpl = bakedLegacyTemplates[key]
@@ -609,6 +609,19 @@ function AnimalVisualBuilder.StepLegacyRig(model: Model, mode: string, now: numb
 		tailD = CFrame.Angles(0.12, math.sin(u * 0.7) * 0.22, 0)
 		wingLD = CFrame.Angles(0, 0, -0.25 - flap)
 		wingRD = CFrame.Angles(0, 0, 0.25 + flap)
+	elseif mode == "Dizzy" then
+		local wobble = math.sin(u * 1.4)
+		local roll = math.cos(u * 1.4)
+		local dangle = math.sin(u * 2.4) * 0.28
+		flD = CFrame.Angles(0.24 + dangle, 0, -0.10)
+		frD = CFrame.Angles(0.24 - dangle, 0, 0.10)
+		blD = CFrame.Angles(-0.22 - dangle, 0, -0.08)
+		brD = CFrame.Angles(-0.22 + dangle, 0, 0.08)
+		headD = CFrame.Angles(wobble * 0.18, roll * 0.26, math.sin(u * 0.9) * 0.20)
+		tailD = CFrame.Angles(0.08, math.sin(u * 2.2) * 0.28, 0)
+		local wf = math.sin(u * 2.4) * 0.24
+		wingLD = CFrame.Angles(0, 0, -0.14 - wf)
+		wingRD = CFrame.Angles(0, 0, 0.14 + wf)
 	else
 		local br = math.sin(u)
 		headD = CFrame.Angles(br * 0.05, math.sin(u * 0.5) * 0.12, 0)
@@ -628,13 +641,24 @@ function AnimalVisualBuilder.StepLegacyRig(model: Model, mode: string, now: numb
 		WingLJoint = wingLD,
 		WingRJoint = wingRD,
 	}
+	local heldOverhead = (model:GetAttribute("_HeldOverhead") == true)
 	for jName, j in pairs(entry.joints) do
 		local m = j.motor
 		if m.Parent then
 			local base = j.baseC0
 			local baseScaled = if math.abs(scale - 1) >= 0.001 then (CFrame.new(base.Position * scale) * base.Rotation) else base
 			local d = deltas[jName]
-			m.C0 = if d then (baseScaled * d) else baseScaled
+			if heldOverhead then
+				if m.C0 ~= baseScaled then
+					m.C0 = baseScaled
+				end
+				m.Transform = d or CFrame.identity
+			else
+				m.C0 = if d then (baseScaled * d) else baseScaled
+				if m.Transform ~= CFrame.identity then
+					m.Transform = CFrame.identity
+				end
+			end
 		end
 	end
 end
@@ -1110,13 +1134,12 @@ function AnimalVisualBuilder.BuildCrateModel(
 	local variant = if opts and opts.variant ~= nil then opts.variant else 1
 	local lowDetail = if opts and opts.lowDetail ~= nil then opts.lowDetail else false
 
-	-- Quantize scale to 0.10 steps + bounded LRU/FIFO eviction so template cache never leaks RAM!
+	-- Quantize scale to 0.10 steps + omit unused variant from cache key (VoxelCrateBuilder geometry is variant-invariant -> 3x fewer templates!)
 	local scKey = math.round(sc * 10)
 	local key = string.format(
-		"%s|%s|%d|%d|%d|%d|%d",
+		"%s|%s|%d|%d|%d|%d",
 		tostring(rarity),
 		bId,
-		variant,
 		if isBuried then 1 else 0,
 		if showBeacon then 1 else 0,
 		if lowDetail then 1 else 0,
@@ -1128,13 +1151,14 @@ function AnimalVisualBuilder.BuildCrateModel(
 			isBuried = isBuried,
 			canCollide = false,
 			showBeacon = showBeacon,
-			variant = variant,
+			variant = 1,
 			lowDetail = lowDetail,
 		})
 		cacheTemplateBounded(worldCrateTemplates, worldCrateOrder, MAX_WORLD_CRATE_TEMPLATES, key, tpl)
 	end
 
 	local cloned = tpl:Clone()
+	cloned:SetAttribute("CrateVariant", variant)
 	if canCollide and cloned.PrimaryPart then
 		cloned.PrimaryPart.CanCollide = true
 	end
@@ -1332,6 +1356,29 @@ function AnimalVisualBuilder.AttachMountAnchor(model: Model, isFlying: boolean?)
 		local torsoPoseCF = if rootJoint and rootJoint:IsA("Motor6D")
 			then (rootRestCF * rootJoint.C0 * rootJoint.C1:Inverse())
 			else torsoRestCF
+
+		local customOffset = model:GetAttribute("CustomMountLocalOffset")
+		if typeof(customOffset) == "Vector3" then
+			local modelScale = model:GetScale()
+			local localAnchorPos = (customOffset :: Vector3) * modelScale
+			local posedAnchorWorld = torsoPoseCF:PointToWorldSpace(localAnchorPos)
+
+			local existing = torso:FindFirstChild("MountAnchor")
+			if existing then
+				existing:Destroy()
+			end
+			local mountAnchor = Instance.new("Attachment")
+			mountAnchor.Name = "MountAnchor"
+			mountAnchor.CFrame = CFrame.new(localAnchorPos)
+			mountAnchor.Parent = torso
+
+			local anchorHeightAboveFeet = math.max(1.0, posedAnchorWorld.Y - restMinY)
+			if not isFlying then
+				VoxelPets.ResetRig(model)
+			end
+			model:SetAttribute("MountAnchorHeight", anchorHeightAboveFeet)
+			return mountAnchor, anchorHeightAboveFeet, restMinY
+		end
 
 		local candidateParts: { BasePart } = {}
 		local fallbackParts: { BasePart } = {}

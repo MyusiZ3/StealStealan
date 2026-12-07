@@ -175,6 +175,10 @@ local function buildBucketMeshPart(
 	local retainedEdit: EditableMesh = edit
 	local content: Content
 	if persistContent then
+		if ReplicatedStorage:GetAttribute("ServerShuttingDown") == true then
+			pcall(function() edit:Destroy() end)
+			error("ServerShuttingDown")
+		end
 		local result, dmContent = AssetService:CreateDataModelContentAsync(Content.fromObject(edit))
 		assert(result == Enum.CreateContentResult.Success, "CreateDataModelContentAsync failed: " .. tostring(result))
 		content = dmContent
@@ -323,6 +327,7 @@ function AncientCelestialGuardianBuilder.PrebuildServerTemplate(): Model?
 	end
 
 	local ok, result = pcall(buildRawTemplate, true)
+	decodedCache = nil
 	if ok and typeof(result) == "Instance" and result:IsA("Model") then
 		result:SetAttribute("BuiltInLiveSession", true)
 		result.Parent = prefabs
@@ -617,7 +622,7 @@ function AncientCelestialGuardianBuilder.PopulateVoxelModel(
 	targetModel:SetAttribute("IsBlenderMesh", true)
 	targetModel:SetAttribute("CustomStepSpecies", "AncientCelestialGuardian")
 
-	local effScale = math.clamp(sizeRatio or 1.0, 0.42, 6.0)
+	local effScale = math.clamp(sizeRatio or 1.0, 0.42, 50.0)
 	if math.abs(effScale - 1.0) > 0.001 then
 		targetModel:ScaleTo(effScale)
 	end
@@ -931,15 +936,23 @@ function AncientCelestialGuardianBuilder.StepRig(model: Model, mode: string, now
 
 	-- Directly drive Motor6D.C0 (with Transform = identity) so rigs without Humanoid/AnimationController
 	-- always articulate reliably across Stepped, RenderStepped, and BulkMoveTo without physics sleep!
+	local heldOverhead = (model:GetAttribute("_HeldOverhead") == true)
 	h.lastAppliedScale = modelScale
 	for jName, entry in pairs(h.joints) do
 		local m = entry.motor
 		if m.Parent then
 			local baseScaled = scaleC0(entry.baseC0, modelScale)
 			local d = deltas[jName]
-			m.C0 = if d then (baseScaled * d) else baseScaled
-			if m.Transform ~= CFrame.identity then
-				m.Transform = CFrame.identity
+			if heldOverhead then
+				if m.C0 ~= baseScaled then
+					m.C0 = baseScaled
+				end
+				m.Transform = d or CFrame.identity
+			else
+				m.C0 = if d then (baseScaled * d) else baseScaled
+				if m.Transform ~= CFrame.identity then
+					m.Transform = CFrame.identity
+				end
 			end
 		end
 	end

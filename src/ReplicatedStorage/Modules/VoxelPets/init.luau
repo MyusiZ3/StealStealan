@@ -162,8 +162,43 @@ function VoxelPets.GetStagingPairs(): { StagingPair }
 	return out
 end
 
+local normalizedSpeciesScales: { [string]: number } = {}
+
 function VoxelPets.GetSpeciesModule(speciesId: string): SpeciesModule?
 	return registry[speciesId]
+end
+
+-- Returns an effective 1.0x species scale so tiny critters at Normal size still read as a proper pet (~2.25u+ tall).
+function VoxelPets.GetNormalizedSpeciesScale(speciesId: string): number
+	local cached = normalizedSpeciesScales[speciesId]
+	if cached then
+		return cached
+	end
+	local mod = registry[speciesId]
+	local baseScale = if mod and mod.DefaultScale then mod.DefaultScale else 1.0
+	if mod and (RunService:IsClient() or not RunService:IsRunning()) then
+		local ok, normScale = pcall(function()
+			local probe = VoxelPets.Build(mod.Id, baseScale, "None", true, false)
+			local _, sz = probe:GetBoundingBox()
+			probe:Destroy()
+			local minPresence = math.max(sz.Y, math.max(sz.X, sz.Z) * 0.52)
+			local boost = 1.0
+			if sz.Y > 0.05 and sz.Y < 2.25 then
+				boost = math.max(boost, 2.25 / sz.Y)
+			end
+			if minPresence > 0.05 and minPresence < 2.85 then
+				boost = math.max(boost, 2.85 / minPresence)
+			end
+			boost = math.clamp(boost, 1.0, 2.35)
+			return baseScale * boost
+		end)
+		if ok and type(normScale) == "number" and normScale > 0 then
+			normalizedSpeciesScales[speciesId] = normScale
+			return normScale
+		end
+	end
+	normalizedSpeciesScales[speciesId] = baseScale
+	return baseScale
 end
 
 function VoxelPets.IsVoxelRigSpecies(speciesId: string): boolean
@@ -248,13 +283,16 @@ function VoxelPets.Build(speciesId: string, sizeRatio: number, mutation: Types.A
 	assert(mod, "[VoxelPets] No registered species available for: " .. tostring(speciesId))
 
 	local mut: Types.AnimalMutation = (mutation or "None") :: Types.AnimalMutation
-	local s = math.clamp(sizeRatio or 1.0, 0.42, 6.0)
+	local s = math.clamp(sizeRatio or 1.0, 0.42, 50.0)
 	local isStatic = (lowVFX == true)
 
 	-- Client-side baked template cache: build canonical 1.0x rig once, then fast C++ Clone() + ScaleTo(s)
-	-- Skip AncientCelestialGuardian (already uses its own EditableMesh template) and AnimSaves builds.
+	-- Skip Blender EditableMesh species (already use their own EditableMesh template) and AnimSaves builds.
 	local canBake = RunService:IsClient()
+		and mod.VisualStyle ~= "BlenderMesh"
 		and mod.Id ~= "AncientCelestialGuardian"
+		and mod.Id ~= "AbyssalShark"
+		and mod.Id ~= "CrystalWolf"
 		and includeAnimSaves ~= true
 	if canBake then
 		local key = mod.Id .. "|" .. mut .. "|" .. (if isStatic then "S" else "D")
@@ -377,6 +415,7 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 			elseif mode == "Roar" then 3.0
 			elseif mode == "Sit" then 1.6
 			elseif mode == "Sleep" then 1.0
+			elseif mode == "Dizzy" then 2.4
 			elseif mode == "StressTest" then 2.0
 			else 1.85
 	else
@@ -388,6 +427,7 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 			elseif mode == "Roar" then 3.6
 			elseif mode == "Sit" then 1.9
 			elseif mode == "Sleep" then 1.15
+			elseif mode == "Dizzy" then 3.2
 			elseif mode == "StressTest" then 2.2
 			else 2.6
 	end
@@ -396,18 +436,26 @@ function VoxelPets.StepRig(model: Model, mode: AnimMode, now: number, phase: num
 	local deltas = AnimArchetypes.SamplePoseDeltas(mode, u, effScale, archetype)
 	local joints = st.joints
 
+	local heldOverhead = (model:GetAttribute("_HeldOverhead") == true)
 	local scaleChanged = math.abs(modelScale - st.lastAppliedScale) >= 0.001
 	st.lastAppliedScale = modelScale
 	for jName, entry in pairs(joints) do
 		local m = entry.motor
 		if m.Parent then
 			local d = deltas[jName]
-			if d ~= nil or scaleChanged or m.C0 ~= scaleCFramePos(entry.baseC0, modelScale) then
-				local baseScaled = scaleCFramePos(entry.baseC0, modelScale)
-				m.C0 = if d then (baseScaled * d) else baseScaled
-			end
-			if m.Transform ~= IDENTITY_CF then
-				m.Transform = IDENTITY_CF
+			local baseScaled = scaleCFramePos(entry.baseC0, modelScale)
+			if heldOverhead then
+				if scaleChanged or m.C0 ~= baseScaled then
+					m.C0 = baseScaled
+				end
+				m.Transform = d or IDENTITY_CF
+			else
+				if d ~= nil or scaleChanged or m.C0 ~= baseScaled then
+					m.C0 = if d then (baseScaled * d) else baseScaled
+				end
+				if m.Transform ~= IDENTITY_CF then
+					m.Transform = IDENTITY_CF
+				end
 			end
 		end
 	end

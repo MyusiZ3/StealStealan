@@ -275,6 +275,61 @@ function AnimArchetypes.SamplePoseDeltas(mode: AnimMode, u: number, s: number, a
 		out.Tail2Joint = CFrame.Angles(math.rad(10), math.sin(u * 2.8 - 0.5) * 0.46, 0)
 		out.Tail3Joint = CFrame.Angles(0, math.sin(u * 2.8 - 1.0) * 0.54, 0)
 		return out
+	elseif mode == "Dizzy" then
+		local wx = math.sin(u)
+		local wz = math.cos(u)
+		local dangle = math.sin(u * 1.8)
+		local wag = math.sin(u * 2.3)
+		out.RootJoint = CFrame.new(wz * 0.06 * s, (0.06 + math.sin(u * 2.0) * 0.06) * s, 0)
+			* CFrame.Angles(wx * 0.11, wz * 0.12, wz * 0.16)
+		out.NeckJoint = CFrame.Angles(wx * 0.20, wz * 0.28, -wx * 0.16)
+		out.HeadJoint = CFrame.Angles(wx * 0.26, wz * 0.42, math.sin(u * 0.8) * 0.34)
+		out.JawJoint = CFrame.Angles(-(0.10 + math.max(0, wx) * 0.22), 0, 0)
+		if isScorpion then
+			out.WingLJoint = CFrame.Angles(0.18 + wx * 0.16, 0.28 + dangle * 0.32, -0.14)
+			out.WingRJoint = CFrame.Angles(0.18 - wx * 0.16, -(0.28 - dangle * 0.32), 0.14)
+			out.WingTipLJoint = CFrame.Angles(0, -0.28 - math.max(0, dangle) * 0.32, 0)
+			out.WingTipRJoint = CFrame.Angles(0, 0.28 + math.max(0, -dangle) * 0.32, 0)
+			out.LegFLJoint = CFrame.Angles(0.28 + dangle * 0.30, 0.14, -0.30 + wz * 0.18)
+			out.LegFRJoint = CFrame.Angles(0.28 - dangle * 0.30, -0.14, 0.30 - wz * 0.18)
+			out.LegBLJoint = CFrame.Angles(-0.28 - dangle * 0.30, -0.14, -0.30 - wz * 0.18)
+			out.LegBRJoint = CFrame.Angles(-0.28 + dangle * 0.30, 0.14, 0.30 + wz * 0.18)
+			out.Tail1Joint = CFrame.Angles(-0.22 + wx * 0.16, wag * 0.32, 0)
+			out.Tail2Joint = CFrame.Angles(-0.26 + wz * 0.18, wag * 0.38, 0)
+			out.Tail3Joint = CFrame.Angles(-0.30, wag * 0.42, 0)
+		else
+			out.LegFLJoint = CFrame.Angles(0.34 + dangle * 0.38, 0, -0.16)
+			out.LegFRJoint = CFrame.Angles(0.34 - dangle * 0.38, 0, 0.16)
+			out.LegBLJoint = CFrame.Angles(-0.32 - dangle * 0.38, 0, -0.14)
+			out.LegBRJoint = CFrame.Angles(-0.32 + dangle * 0.38, 0, 0.14)
+			-- Custom joint support for Blender-style pets (CrystalWolf, AbyssalShark, AncientCelestialGuardian)
+			out.FrontLegLJoint = out.LegFLJoint
+			out.FrontLegRJoint = out.LegFRJoint
+			out.HindLegLJoint = out.LegBLJoint
+			out.HindLegRJoint = out.LegBRJoint
+			local flutter = math.sin(u * 2.4)
+			out.FinLJoint = CFrame.Angles(0.12, -0.18, -(0.22 + flutter * 0.38))
+			out.FinRJoint = CFrame.Angles(0.12, 0.18, 0.22 + flutter * 0.38)
+			out.CaudalJoint = CFrame.Angles(0, wag * 0.48, 0)
+			out.TailJoint = CFrame.Angles(0.14 + wx * 0.10, wag * 0.45, 0)
+			out.HaloJoint = CFrame.Angles(wx * 0.16, u * 0.9, wz * 0.16)
+			out.ShardsJoint = CFrame.Angles(0, -u * 0.7, wx * 0.12)
+			out.ChestCoreJoint = CFrame.Angles(0, 0, wz * 0.20)
+			if hasWings or isColossus then
+				out.WingLJoint = CFrame.Angles(0.10, -0.12, -(0.24 + flutter * 0.46))
+				out.WingRJoint = CFrame.Angles(0.10, 0.12, 0.24 + flutter * 0.46)
+				out.WingTipLJoint = CFrame.Angles(0, 0, -math.cos(u * 2.4) * 0.34)
+				out.WingTipRJoint = CFrame.Angles(0, 0, math.cos(u * 2.4) * 0.34)
+			elseif isCat or isBeast or isSerpent then
+				out.EarLJoint = CFrame.Angles(wx * 0.26, 0, -0.22 - wz * 0.20)
+				out.EarRJoint = CFrame.Angles(-wx * 0.26, 0, 0.22 - wz * 0.20)
+				out.BowJoint = CFrame.Angles(wx * 0.16, 0, wag * 0.34)
+			end
+			out.Tail1Joint = CFrame.Angles(0.14 + wx * 0.10, wag * 0.42, 0)
+			out.Tail2Joint = CFrame.Angles(0.08, math.sin(u * 2.3 - 0.5) * 0.50, 0)
+			out.Tail3Joint = CFrame.Angles(0, math.sin(u * 2.3 - 1.0) * 0.58, 0)
+		end
+		return out
 	end
 
 	if isColossus then

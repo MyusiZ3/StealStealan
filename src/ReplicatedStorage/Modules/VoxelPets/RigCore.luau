@@ -25,6 +25,7 @@ export type AnimMode =
 	| "Treadmill"
 	| "Spawn"
 	| "Capture"
+	| "Dizzy"
 export type ArchetypeId =
 	"WingedDrake"
 	| "WingedAvian"

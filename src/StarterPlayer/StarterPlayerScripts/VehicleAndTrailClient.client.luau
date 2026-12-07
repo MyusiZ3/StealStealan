@@ -111,6 +111,22 @@ local remoteVehicleStates: { [Player]: RemoteVehicleState } = {}
 local remoteVehicleGen: { [Player]: number } = {}
 local remoteMountStates: { [Player]: RemoteMountState } = {}
 local remoteMountGen: { [Player]: number } = {}
+type RemoteHeldPetState = {
+	player: Player,
+	char: Model,
+	speciesId: string,
+	mutation: string,
+	sizeRatio: number,
+	model: Model,
+	motor: Motor6D?,
+	rSh: Motor6D?,
+	lSh: Motor6D?,
+	rElb: Motor6D?,
+	lElb: Motor6D?,
+	isR6: boolean,
+}
+local remoteHeldPetStates: { [Player]: RemoteHeldPetState } = {}
+local remoteHeldPetGen: { [Player]: number } = {}
 local remoteSyncReconcileAccum = 0
 local lastLocalBoostPress = 0
 local activeMountModel: Model? = nil
@@ -125,6 +141,8 @@ local mountLastLook: Vector3 = Vector3.new(0, 0, -1)
 local mountSmoothPitch = 0
 local mountSmoothBank = 0
 local activeHeldModel: Model? = nil
+local activeHeldMotor: Motor6D? = nil
+local activeHeldOverhead = false
 local activeSitTrack: AnimationTrack? = nil
 local activeHoldTrack: AnimationTrack? = nil
 local cachedHoldAnimator: Animator? = nil
@@ -687,12 +705,194 @@ local function syncRemoteMount(p: Player)
 	}
 end
 
+local function computeHeldPetVisualScale(speciesId: string, rawSizeRatio: number): number
+	local vpMod = VoxelPets.GetSpeciesModule(speciesId)
+	local speciesBaseScale = VoxelPets.GetNormalizedSpeciesScale(speciesId)
+	local isColossus = (vpMod ~= nil and vpMod.Archetype == "CataclysmColossus")
+	if compactPetSizeEnabled then
+		local cappedRatio = math.min(math.max(rawSizeRatio, 0.5), 1.0)
+		local cappedSpecies = if isColossus then math.min(speciesBaseScale, 1.15) else math.min(speciesBaseScale, 1.25)
+		return cappedRatio * cappedSpecies
+	end
+	return math.clamp(rawSizeRatio, 0.4, 30.0) * speciesBaseScale
+end
+
+local function attachPetOverheadToCharacter(char: Model, model: Model, modelName: string, motorName: string): Motor6D?
+	local attachRoot = char:FindFirstChild("HumanoidRootPart")
+	local primary = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+	if not attachRoot or not attachRoot:IsA("BasePart") or not primary then
+		model:Destroy()
+		return nil
+	end
+	model.PrimaryPart = primary
+
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+			d.CastShadow = false
+		elseif d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
+			d:Destroy()
+		end
+	end
+
+	-- Measure exact visible bottom bounds so feet/belly sit right on top of raised 2-hand carry height (3.05 studs)
+	local visCenter, visSize = AnimalVisualBuilder.ComputeVisibleBounds(model, true)
+	local pivY = model:GetPivot().Position.Y
+	local botRel = (visCenter.Y - visSize.Y * 0.5) - pivY
+	local targetPivotY = 3.05 - botRel
+
+	local baseOffset = CFrame.new(0, targetPivotY, -0.20)
+	model:PivotTo(attachRoot.CFrame * baseOffset)
+	local relC1 = primary.CFrame:ToObjectSpace(model:GetPivot())
+
+	-- Keep articulated Motor6Ds alive for VoxelRig/LegacyRig pets so they can animate while held overhead;
+	-- only static non-rig models need every BasePart welded directly to primary.
+	local keepRig = (model:GetAttribute("VoxelRig") == true) or (model:GetAttribute("LegacyRig") == true)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Motor6D") then
+			if not keepRig then
+				d.Enabled = false
+			end
+		elseif d:IsA("BasePart") then
+			if not keepRig and d ~= primary then
+				local wc = Instance.new("WeldConstraint")
+				wc.Part0 = primary
+				wc.Part1 = d
+				wc.Parent = primary
+			end
+			d.Anchored = false
+		end
+	end
+	model:SetAttribute("_HeldOverhead", true)
+	model.Name = modelName
+	model.Parent = char
+
+	local motor = Instance.new("Motor6D")
+	motor.Name = motorName
+	motor.Part0 = attachRoot
+	motor.Part1 = primary
+	motor.C0 = baseOffset
+	motor.C1 = relC1
+	motor.Parent = attachRoot
+	return motor
+end
+
+local function stepHeldPetModel(model: Model, motor: Motor6D?, now: number, phase: number)
+	if not model.Parent then
+		return
+	end
+	if motor and motor.Parent then
+		local t = now + phase
+		motor.Transform = CFrame.new(0, math.sin(t * 2.2) * 0.05, 0)
+	end
+	if model:GetAttribute("VoxelRig") == true then
+		VoxelPets.StepRig(model, "Idle", now, phase)
+	elseif model:GetAttribute("LegacyRig") == true then
+		AnimalVisualBuilder.StepLegacyRig(model, "Idle", now, phase)
+	end
+end
+
+local function clearRemoteHeldPet(p: Player)
+	remoteHeldPetGen[p] = (remoteHeldPetGen[p] or 0) + 1
+	local st = remoteHeldPetStates[p]
+	if st then
+		if st.motor then
+			st.motor:Destroy()
+		end
+		if st.model then
+			st.model:Destroy()
+		end
+		remoteHeldPetStates[p] = nil
+	end
+end
+
+local function syncRemoteHeldPet(p: Player)
+	if p == localPlayer then
+		return
+	end
+	local char = p.Character
+	local hType = tostring(p:GetAttribute("HeldItemType") or "")
+	local onTread = (p:GetAttribute("OnTreadmill") == true)
+	local towedCount = tonumber(p:GetAttribute("TowedCrateCount")) or 0
+	local mountedNow = tostring(p:GetAttribute("MountedAnimalUid") or "")
+	if not char or hType ~= "Pet" or onTread or towedCount > 0 or mountedNow ~= "" then
+		clearRemoteHeldPet(p)
+		return
+	end
+	local speciesId = tostring(p:GetAttribute("HeldItemSpecies") or "")
+	if speciesId == "" then
+		clearRemoteHeldPet(p)
+		return
+	end
+	local mutation = tostring(p:GetAttribute("HeldItemMutation") or "None")
+	local sizeRatio = tonumber(p:GetAttribute("HeldItemScale")) or 1.0
+	local existing = remoteHeldPetStates[p]
+	if existing and existing.model.Parent and existing.char == char
+		and existing.speciesId == speciesId and existing.mutation == mutation
+		and math.abs(existing.sizeRatio - sizeRatio) < 0.01 then
+		return
+	end
+
+	clearRemoteHeldPet(p)
+	local myGen = (remoteHeldPetGen[p] or 0) + 1
+	remoteHeldPetGen[p] = myGen
+
+	local visualScale = computeHeldPetVisualScale(speciesId, sizeRatio)
+	local ok, built = pcall(function()
+		return AnimalVisualBuilder.BuildAnimalModel(speciesId, visualScale, mutation :: any, false)
+	end)
+	if not ok or not built then
+		return
+	end
+	local m = built :: Model
+	if not p.Parent or remoteHeldPetGen[p] ~= myGen or p.Character ~= char
+		or tostring(p:GetAttribute("HeldItemType") or "") ~= "Pet"
+		or p:GetAttribute("OnTreadmill") == true
+		or (tonumber(p:GetAttribute("TowedCrateCount")) or 0) > 0 then
+		m:Destroy()
+		return
+	end
+	if disableVFXEnabled then
+		stripModelVFX(m)
+	end
+	local motor = attachPetOverheadToCharacter(char, m, "RemoteHeldPet_" .. p.Name, "RemoteHeldPetMotor_" .. p.UserId)
+	if not motor then
+		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local isR6 = (hum ~= nil and hum.RigType == Enum.HumanoidRigType.R6)
+	local function findMotor(partName: string, jointName: string): Motor6D?
+		local bp = char:FindFirstChild(partName)
+		local j = if bp then bp:FindFirstChild(jointName) else nil
+		return if j and j:IsA("Motor6D") then j else nil
+	end
+	remoteHeldPetStates[p] = {
+		player = p,
+		char = char,
+		speciesId = speciesId,
+		mutation = mutation,
+		sizeRatio = sizeRatio,
+		model = m,
+		motor = motor,
+		rSh = findMotor(if isR6 then "Torso" else "RightUpperArm", if isR6 then "Right Shoulder" else "RightShoulder"),
+		lSh = findMotor(if isR6 then "Torso" else "LeftUpperArm", if isR6 then "Left Shoulder" else "LeftShoulder"),
+		rElb = if isR6 then nil else findMotor("RightLowerArm", "RightElbow"),
+		lElb = if isR6 then nil else findMotor("LeftLowerArm", "LeftElbow"),
+		isR6 = isR6,
+	}
+end
+
 local function cleanupPlayerTracking(p: Player)
 	clearPlayerTrailFX(p)
 	clearRemoteVehicle(p, false)
 	clearRemoteMount(p)
+	clearRemoteHeldPet(p)
 	remoteVehicleGen[p] = nil
 	remoteMountGen[p] = nil
+	remoteHeldPetGen[p] = nil
 	local conns = playerConns[p]
 	if conns then
 		for _, c in ipairs(conns) do
@@ -716,6 +916,7 @@ local function setupPlayerTracking(p: Player)
 			if p ~= localPlayer then
 				task.spawn(syncRemoteVehicle, p)
 				task.spawn(syncRemoteMount, p)
+				task.spawn(syncRemoteHeldPet, p)
 			end
 		end
 	end))
@@ -724,6 +925,7 @@ local function setupPlayerTracking(p: Player)
 		if p ~= localPlayer then
 			clearRemoteVehicle(p, false)
 			clearRemoteMount(p)
+			clearRemoteHeldPet(p)
 		end
 	end))
 	if p ~= localPlayer then
@@ -741,6 +943,14 @@ local function setupPlayerTracking(p: Player)
 		for _, attrName in ipairs({ "MountedAnimalUid", "MountedAnimalId", "MountedAnimalMutation", "MountedAnimalSize" }) do
 			table.insert(conns, p:GetAttributeChangedSignal(attrName):Connect(function()
 				task.spawn(syncRemoteMount, p)
+				if attrName == "MountedAnimalUid" then
+					task.spawn(syncRemoteHeldPet, p)
+				end
+			end))
+		end
+		for _, attrName in ipairs({ "HeldItemType", "HeldItemId", "HeldItemSpecies", "HeldItemMutation", "HeldItemScale", "TowedCrateCount", "OnTreadmill" }) do
+			table.insert(conns, p:GetAttributeChangedSignal(attrName):Connect(function()
+				task.spawn(syncRemoteHeldPet, p)
 			end))
 		end
 	end
@@ -749,6 +959,7 @@ local function setupPlayerTracking(p: Player)
 		if p ~= localPlayer then
 			task.spawn(syncRemoteVehicle, p)
 			task.spawn(syncRemoteMount, p)
+			task.spawn(syncRemoteHeldPet, p)
 		end
 	end
 end
@@ -862,10 +1073,15 @@ local function setHoldAnimation(active: boolean)
 end
 
 local function clearHeldVisual()
+	if activeHeldMotor then
+		activeHeldMotor:Destroy()
+		activeHeldMotor = nil
+	end
 	if activeHeldModel then
 		activeHeldModel:Destroy()
 		activeHeldModel = nil
 	end
+	activeHeldOverhead = false
 	if #towedCrateVisuals == 0 then
 		setHoldAnimation(false)
 	end
@@ -965,17 +1181,29 @@ local function rebuildHeldVisual()
 	end
 
 	if hType == "Pet" then
+		if mountedUid ~= "" then
+			return
+		end
+		local char = localPlayer.Character
+		if not char then return end
 		local speciesId = tostring(localPlayer:GetAttribute("HeldItemSpecies") or "RustyFox")
 		local mutation = tostring(localPlayer:GetAttribute("HeldItemMutation") or "None") :: any
-		local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, 0.36, mutation, true)
-		local _, visSz = AnimalVisualBuilder.ComputeVisibleBounds(m, true)
-		local maxVis = math.max(visSz.X, visSz.Y, visSz.Z, 0.8)
-		if maxVis > 1.85 then
-			pcall(function()
-				m:ScaleTo(math.clamp(1.65 / maxVis, 0.45, 1.0))
-			end)
+		local rawSizeRatio = tonumber(localPlayer:GetAttribute("HeldItemScale")) or 1.0
+		local visualScale = computeHeldPetVisualScale(speciesId, rawSizeRatio)
+		local m = AnimalVisualBuilder.BuildAnimalModel(speciesId, visualScale, mutation, false)
+		if disableVFXEnabled then
+			stripModelVFX(m)
 		end
-		attachModelToRightHand(m, CFrame.new(0, 0.35, -0.55) * CFrame.Angles(0, math.rad(165), 0))
+		local motor = attachPetOverheadToCharacter(char, m, "ClientHeldItemModel", "ClientHeldPetMotor")
+		if motor then
+			activeHeldModel = m
+			activeHeldMotor = motor
+			activeHeldOverhead = true
+			local mountedNow = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+			if not isRidingVehicle and mountedNow == "" then
+				setHoldAnimation(true)
+			end
+		end
 	elseif hType == "Crate" then
 		local biomeId = tostring(localPlayer:GetAttribute("HeldItemBiome") or "PineWoods")
 		local rarity = tostring(localPlayer:GetAttribute("HeldItemRarity") or "Common") :: any
@@ -1032,7 +1260,7 @@ local function scheduleHeldRebuild()
 	heldRebuildQueued = true
 	task.defer(function()
 		heldRebuildQueued = false
-		rebuildHeldVisual()
+		pcall(rebuildHeldVisual)
 	end)
 end
 
@@ -1121,11 +1349,11 @@ local function rebuildMountVisual()
 		if not isRidingVehicle then
 			restoreStandingState()
 		end
-		rebuildHeldVisual()
+		pcall(rebuildHeldVisual)
 		return
 	end
 
-	rebuildHeldVisual()
+	pcall(rebuildHeldVisual)
 	local speciesId = tostring(localPlayer:GetAttribute("MountedAnimalId") or "Capybara")
 	local mutation = tostring(localPlayer:GetAttribute("MountedAnimalMutation") or "Normal")
 	local sizeRatio = tonumber(localPlayer:GetAttribute("MountedAnimalSize")) or 1.0
@@ -1198,7 +1426,7 @@ local function setRidingVehicle(state: boolean)
 			localPlayer:SetAttribute("IsRidingVehicle", false)
 			return
 		end
-		rebuildHeldVisual()
+		pcall(rebuildHeldVisual)
 		local def = findVehicleDef(equippedVehicleId)
 		local isPrim = isPrimordialVehicleDef(def)
 		setSitAnimation(true)
@@ -1214,9 +1442,9 @@ local function setRidingVehicle(state: boolean)
 		end
 	elseif wasRiding and tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") == "" then
 		restoreStandingState()
-		rebuildHeldVisual()
+		pcall(rebuildHeldVisual)
 	else
-		rebuildHeldVisual()
+		pcall(rebuildHeldVisual)
 	end
 end
 
@@ -1343,6 +1571,7 @@ local function refreshAllMountsAndVehiclesForSettings()
 	if isRidingVehicle then
 		setRidingVehicle(true)
 	end
+	pcall(rebuildHeldVisual)
 	for _, rp in ipairs(Players:GetPlayers()) do
 		if rp ~= localPlayer then
 			if remoteMountStates[rp] then
@@ -1352,6 +1581,10 @@ local function refreshAllMountsAndVehiclesForSettings()
 			if remoteVehicleStates[rp] then
 				clearRemoteVehicle(rp, false)
 				task.spawn(syncRemoteVehicle, rp)
+			end
+			if remoteHeldPetStates[rp] then
+				clearRemoteHeldPet(rp)
+				task.spawn(syncRemoteHeldPet, rp)
 			end
 		end
 	end
@@ -1484,6 +1717,9 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 			destroyLocalVehicleVisual(false)
 		end
 		rebuildMountVisual()
+		if attrName == "MountedAnimalUid" then
+			scheduleHeldRebuild()
+		end
 	end
 end)
 
@@ -1546,7 +1782,7 @@ localPlayer.CharacterAdded:Connect(function(char)
 	elseif tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
 		rebuildMountVisual()
 	else
-		rebuildHeldVisual()
+		pcall(rebuildHeldVisual)
 	end
 end)
 if localPlayer.Character then
@@ -1555,7 +1791,7 @@ if localPlayer.Character then
 	if tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
 		rebuildMountVisual()
 	else
-		rebuildHeldVisual()
+		pcall(rebuildHeldVisual)
 	end
 end
 
@@ -1700,7 +1936,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if isVoxelRig then
 			local mountSp = activeMountModel:GetAttribute("SpeciesId")
 			local onTread = (localPlayer:GetAttribute("OnTreadmill") == true)
-			if mountSp == "AncientCelestialGuardian" and onTread then
+			if (activeMountModel:GetAttribute("IsBlenderMesh") == true or mountSp == "AncientCelestialGuardian" or mountSp == "AbyssalShark" or mountSp == "CrystalWolf") and onTread then
 				VoxelPets.StepRig(activeMountModel, "Treadmill" :: any, now, 0)
 			elseif mountIsWinged then
 				mountFlightPhase += dt * (if horizSpeed > 2 then 1.40 else 0.92)
@@ -1837,7 +2073,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local rHorizSpeed = Vector3.new(rVel.X, 0, rVel.Z).Magnitude
 		if rm.isVoxelRig then
 			local onTread = (rp:GetAttribute("OnTreadmill") == true)
-			if rm.speciesId == "AncientCelestialGuardian" and onTread then
+			if (rm.model:GetAttribute("IsBlenderMesh") == true or rm.speciesId == "AncientCelestialGuardian" or rm.speciesId == "AbyssalShark" or rm.speciesId == "CrystalWolf") and onTread then
 				VoxelPets.StepRig(rm.model, "Treadmill" :: any, nowRemote, 0)
 			elseif rm.isWinged then
 				rm.flightPhase += dt * (if rHorizSpeed > 2 then 1.40 else 0.92)
@@ -1913,6 +2149,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 		rm.model:PivotTo(CFrame.new(pivotPos) * rMountRot)
 	end
 
+	-- Held overhead pets are stepped inside RunService.Stepped below using Motor6D.Transform so joints stay synchronized while running.
+
 	-- Self-healing 2 Hz reconciliation for remote vehicles & mounted pets (handles StreamingEnabled stream-in & join races)
 	remoteSyncReconcileAccum += dt
 	if remoteSyncReconcileAccum >= 0.5 then
@@ -1940,6 +2178,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 						end
 					elseif remoteMountStates[rp] then
 						clearRemoteMount(rp)
+					end
+
+					local hType = tostring(rp:GetAttribute("HeldItemType") or "")
+					local onTread = (rp:GetAttribute("OnTreadmill") == true)
+					local towed = tonumber(rp:GetAttribute("TowedCrateCount")) or 0
+					if hType == "Pet" and not onTread and towed == 0 and mUid == "" then
+						local rh = remoteHeldPetStates[rp]
+						local spId = tostring(rp:GetAttribute("HeldItemSpecies") or "")
+						if spId ~= "" and (not rh or not rh.model.Parent or rh.speciesId ~= spId or rh.char ~= rChar) then
+							task.spawn(syncRemoteHeldPet, rp)
+						end
+					elseif remoteHeldPetStates[rp] then
+						clearRemoteHeldPet(rp)
 					end
 				end
 			end
@@ -2029,8 +2280,23 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 end)
 
--- Apply shoulder/arm procedural poses on Stepped (runs after Animator Action4 tracks & before physics solver on Motor6D / R15 AnimationConstraint!)
+-- Apply shoulder/arm procedural poses and held-pet Transform animation on Stepped (after Animator & before physics solver)
 RunService.Stepped:Connect(function()
+	local nowStep = os.clock()
+	local camStep = Workspace.CurrentCamera
+	local camPosStep = if camStep then camStep.CFrame.Position else nil
+	if activeHeldModel and activeHeldModel.Parent and activeHeldOverhead then
+		stepHeldPetModel(activeHeldModel, activeHeldMotor, nowStep, 0)
+	end
+	for rp, st in pairs(remoteHeldPetStates) do
+		if st.model.Parent and st.char.Parent then
+			local rRoot = st.char:FindFirstChild("HumanoidRootPart")
+			if not camPosStep or (rRoot and rRoot:IsA("BasePart") and (rRoot.Position - camPosStep).Magnitude <= 140) then
+				stepHeldPetModel(st.model, st.motor, nowStep, (rp.UserId % 7) * 0.9)
+			end
+		end
+	end
+
 	local char = localPlayer.Character
 	if not char then return end
 	local isTread = localPlayer:GetAttribute("OnTreadmill") == true
@@ -2039,10 +2305,33 @@ RunService.Stepped:Connect(function()
 	end
 
 	local isPulling = localPlayer:GetAttribute("ClientPullingCrate") == true
-	local carryingOverhead = (#towedCrateVisuals > 0)
+	local carryingOverhead = (#towedCrateVisuals > 0) or (activeHeldModel ~= nil and activeHeldOverhead)
 	local isMotorcycleRide = isRidingVehicle
 		and activeVehicleModel ~= nil
 		and activeVehicleModel:GetAttribute("IsMotorcycle") == true
+
+	-- Also apply 2-hand raised-arms pose on nearby remote players holding a full-size Pet overhead
+	local cam = Workspace.CurrentCamera
+	local camPos = if cam then cam.CFrame.Position else nil
+	for rp, st in pairs(remoteHeldPetStates) do
+		if not rp.Parent or not st.model.Parent or rp.Character ~= st.char then
+			clearRemoteHeldPet(rp)
+		else
+			local rRoot = st.char:FindFirstChild("HumanoidRootPart")
+			if not camPos or (rRoot and rRoot:IsA("BasePart") and (rRoot.Position - camPos).Magnitude <= 165) then
+				if st.isR6 then
+					if st.rSh and st.rSh.Parent then st.rSh.Transform = CFrame.Angles(0, 0, math.rad(165)) end
+					if st.lSh and st.lSh.Parent then st.lSh.Transform = CFrame.Angles(0, 0, math.rad(-165)) end
+				else
+					if st.rSh and st.rSh.Parent then st.rSh.Transform = POSE_CARRY_RSH end
+					if st.lSh and st.lSh.Parent then st.lSh.Transform = POSE_CARRY_LSH end
+					if st.rElb and st.rElb.Parent then st.rElb.Transform = POSE_CARRY_ELB end
+					if st.lElb and st.lElb.Parent then st.lElb.Transform = POSE_CARRY_ELB end
+				end
+			end
+		end
+	end
+
 	if not isPulling and not carryingOverhead and not activeHeldModel and not isMotorcycleRide then
 		return
 	end

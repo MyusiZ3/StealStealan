@@ -119,10 +119,30 @@ end)
 local MAX_ANIM_DIST = 180
 local FAR_ANIM_DIST = 95
 local farTick = 0
+local animAccum = 0
+local lowVFXMode = (localPlayer:GetAttribute("Setting_lowVFX") == true)
+	or (localPlayer:GetAttribute("Setting_disableVFX") == true)
+	or (tostring(localPlayer:GetAttribute("Setting_graphicsQuality") or "Medium") == "Low")
+
+localPlayer.AttributeChanged:Connect(function(attr: string)
+	if attr == "Setting_lowVFX" or attr == "Setting_disableVFX" or attr == "Setting_graphicsQuality" then
+		lowVFXMode = (localPlayer:GetAttribute("Setting_lowVFX") == true)
+			or (localPlayer:GetAttribute("Setting_disableVFX") == true)
+			or (tostring(localPlayer:GetAttribute("Setting_graphicsQuality") or "Medium") == "Low")
+	end
+end)
 
 local elapsed = 0
 RunService.Heartbeat:Connect(function(dt: number)
 	elapsed += dt
+	animAccum += dt
+	local targetStep = if lowVFXMode then (1 / 15) else (1 / 30)
+	if animAccum < targetStep then
+		return
+	end
+	local stepDt = math.min(animAccum, 0.12)
+	animAccum = 0
+	dt = stepDt
 	local nowUnix = math.floor(Workspace:GetServerTimeNow())
 	local cam = Workspace.CurrentCamera
 	local camPos = if cam then cam.CFrame.Position else nil
@@ -141,12 +161,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 				continue
 			end
 		end
-		local t = elapsed + rig.phase
-		if rig.jaw then
-			-- Chomp downward around local X
-			local chompRad = math.rad(16) * (0.5 + 0.5 * math.sin(t * 3.6))
-			rig.jaw.model:PivotTo(rig.jaw.basePivot * CFrame.Angles(-chompRad, 0, 0))
-		end
 
 		-- Belt & Roller only run when a player is on the treadmill (always demo-scroll in PetLab showcase)
 		local isShowcase = (m.Name ~= "TreadmillVisual")
@@ -163,6 +177,15 @@ RunService.Heartbeat:Connect(function(dt: number)
 				isOccupied = (localPlayer:GetAttribute("OnTreadmill") == true)
 				isBoosted = ((tonumber(localPlayer:GetAttribute("TreadmillBoostEndsAt")) or 0) > nowUnix)
 			end
+		end
+		if lowVFXMode and not isOccupied then
+			continue
+		end
+		local t = elapsed + rig.phase
+		if rig.jaw then
+			-- Chomp downward around local X
+			local chompRad = math.rad(16) * (0.5 + 0.5 * math.sin(t * 3.6))
+			rig.jaw.model:PivotTo(rig.jaw.basePivot * CFrame.Angles(-chompRad, 0, 0))
 		end
 
 		local targetSpeed = if isOccupied then (if isBoosted then 1.8 else 0.9) else 0
