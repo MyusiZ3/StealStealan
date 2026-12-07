@@ -2532,21 +2532,33 @@ function AdminService.Init()
 			end
 
 		-- SUPERADMIN ONLY: LIVE PROMO CODE CREATOR (Admin Feature #1 — Rank 3 Exclusively)
-		elseif action == "CreatePromoCode" or action == "DeletePromoCode" then
+		elseif action == "CreatePromoCode" or action == "TogglePromoCode" or action == "DeletePromoCode" then
 			if rank < 3 then
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required to manage Promo Codes!", Color3.fromRGB(255, 96, 96))
 				return
 			end
 			if action == "CreatePromoCode" then
+				local durHours = tonumber(payload.durationHours) or 0
+				if type(payload.durationMinutes) == "number" and payload.durationMinutes > 0 then
+					durHours = payload.durationMinutes / 60
+				end
+				local customMeta = if type(payload.customMeta) == "table" then payload.customMeta else nil
+				local customDesc = if type(payload.customDescription) == "string" then payload.customDescription else nil
 				local ok, msg = PromoCodeService.CreateLiveCode(
 					tostring(payload.code or ""),
 					tostring(payload.rewardType or "Cash"),
 					tonumber(payload.amount) or 1,
-					tonumber(payload.durationHours) or 0,
+					durHours,
 					if type(payload.passKey) == "string" then payload.passKey else nil,
-					adminPlayer.Name
+					adminPlayer.Name,
+					tonumber(payload.maxUses) or 0,
+					customMeta,
+					customDesc
 				)
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, msg, if ok then Color3.fromRGB(84, 245, 148) else Color3.fromRGB(255, 96, 96))
+			elseif action == "TogglePromoCode" then
+				local ok, msg = PromoCodeService.ToggleLiveCode(tostring(payload.code or ""))
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, msg, if ok then Color3.fromRGB(255, 214, 72) else Color3.fromRGB(255, 96, 96))
 			else
 				local ok, msg = PromoCodeService.DeleteLiveCode(tostring(payload.code or ""))
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, msg, if ok then Color3.fromRGB(255, 168, 82) else Color3.fromRGB(255, 96, 96))
@@ -3824,6 +3836,10 @@ function AdminService.Init()
 			end
 		end
 
+		AdminService.SyncAdminState(nil)
+	end)
+
+	PromoCodeService.SetOnCodesChangedHook(function()
 		AdminService.SyncAdminState(nil)
 	end)
 
