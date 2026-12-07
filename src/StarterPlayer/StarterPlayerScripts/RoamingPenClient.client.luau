@@ -1992,7 +1992,11 @@ RunService.Stepped:Connect(function(_, dt: number)
 			end
 
 			local entDist = (ent.paddockCF.Position - camPos).Magnitude
-			if entDist > petCullDist then
+			local sizeDistBonus = math.max(0, ent.appliedScale - 1.5)
+			local entCullDist = petCullDist + sizeDistBonus * 28
+			local entFarDist = petFarDist + sizeDistBonus * 22
+			local entRigDist = 85 + sizeDistBonus * 24
+			if entDist > entCullDist then
 				if not ent.vfxCulled then
 					ent.vfxCulled = true
 					for _, vfxInst in ipairs(ent.vfxInstances) do
@@ -2034,11 +2038,11 @@ RunService.Stepped:Connect(function(_, dt: number)
 				end
 			end
 
-			if entDist > petFarDist and not stepFarPets then
+			if entDist > entFarDist and not stepFarPets then
 				continue
 			end
 
-			if (isVoxelRig or ent.model:GetAttribute("LegacyRig") == true) and entDist <= 85 then
+			if (isVoxelRig or ent.model:GetAttribute("LegacyRig") == true) and entDist <= entRigDist then
 				local isMovingState = (ent.aiState == "Walk" or ent.aiState == "Run" or ent.aiState == "Fly" or ent.aiState == "Play" or ent.aiState == "HappyJump" or ent.aiState == "Roar")
 				local rigInterval = if entDist <= 40 then (if isMovingState then (1 / 24) else (1 / 12)) else (1 / 12)
 				ent.rigAccum += dt

@@ -516,30 +516,8 @@ local function attachRuntimeVFX(model: Model, lowVFX: boolean)
 		end
 	end
 
-	-- 4. Abyssal Hydro Vortex Portal (active during "Spawn" mode)
+	-- 4. Abyssal Hydro Vortex Sparkles (particles only; no solid floor disc so giant sharks never block the pen)
 	if root and root:IsA("BasePart") then
-		local portalDisc = Instance.new("Part")
-		portalDisc.Name = "AbyssalSpawnPortalDisc"
-		portalDisc.Shape = Enum.PartType.Cylinder
-		portalDisc.Size = Vector3.new(0.14, 7.2, 7.2)
-		portalDisc.CFrame = root.CFrame * CFrame.new(0, 0.08, 0) * CFrame.Angles(0, 0, math.rad(90))
-		portalDisc.Color = C_CYAN
-		portalDisc.Material = Enum.Material.Neon
-		portalDisc.Transparency = 1
-		portalDisc.Anchored = false
-		portalDisc.CanCollide = false
-		portalDisc.CanQuery = false
-		portalDisc.CanTouch = false
-		portalDisc.CastShadow = false
-		portalDisc.Massless = true
-		portalDisc:SetAttribute("BaseTransparency", 1)
-		portalDisc.Parent = vfxFolder
-
-		local pWeld = Instance.new("WeldConstraint")
-		pWeld.Part0 = root
-		pWeld.Part1 = portalDisc
-		pWeld.Parent = portalDisc
-
 		local portalAtt = Instance.new("Attachment")
 		portalAtt.Name = "AbyssalPortalAnchor"
 		portalAtt.Position = Vector3.new(0, 0.14, 0)
@@ -703,7 +681,6 @@ export type CachedRigHandles = {
 	ribbon: Trail?,
 	finTrails: { Trail },
 	spawnEmitter: ParticleEmitter?,
-	portalDisc: BasePart?,
 }
 
 local rigHandleCache: { [Model]: CachedRigHandles } = setmetatable({}, { __mode = "k" }) :: any
@@ -752,7 +729,6 @@ local function getHandles(model: Model): CachedRigHandles
 		ribbon = if caudal then caudal:FindFirstChild("AbyssalRibbonTrail") :: Trail? else nil,
 		finTrails = finTrails,
 		spawnEmitter = if portalAtt then portalAtt:FindFirstChild("AbyssalPortalParticles") :: ParticleEmitter? else nil,
-		portalDisc = if vfx then vfx:FindFirstChild("AbyssalSpawnPortalDisc") :: BasePart? else nil,
 	}
 	rigHandleCache[model] = handles
 	return handles
@@ -787,8 +763,6 @@ function AbyssalSharkBuilder.StepRig(model: Model, mode: string, now: number, ph
 
 	local showTrail = false
 	local showPortal = false
-	local portalSpin = t * 2.6
-	local portalAlpha = 1
 	local coreBrightness = 1.9
 	local coreRate = 7
 
@@ -868,7 +842,7 @@ function AbyssalSharkBuilder.StepRig(model: Model, mode: string, now: number, ph
 
 	elseif m == "Spawn" then
 		local prog = math.clamp((t % 2.6) / 2.2, 0, 1)
-		local lift = (1 - prog) * 1.4 * modelScale
+		local lift = (1 - prog) * 1.4
 		torsoD = CFrame.new(0, (0.18 + lift) * modelScale, 0) * CFrame.Angles(math.rad((1 - prog) * -18), 0, 0)
 		jawD = CFrame.Angles(-math.rad(18 * (1 - prog) + math.max(0, math.sin(t * 6)) * 6), 0, 0)
 		local finSpread = math.rad(-16 * (1 - prog) + math.sin(t * 5) * 10 * (1 - prog))
@@ -878,7 +852,6 @@ function AbyssalSharkBuilder.StepRig(model: Model, mode: string, now: number, ph
 		t2D = CFrame.Angles(0, math.rad(math.sin(t * 8 - 0.7) * 22), 0)
 		caudalD = CFrame.Angles(0, math.rad(math.sin(t * 8 - 1.4) * 28), 0)
 		showPortal = true
-		portalAlpha = if prog < 0.85 then 0.24 else (0.24 + (prog - 0.85) / 0.15 * 0.76)
 		coreBrightness = 3.4 - prog * 1.1
 		coreRate = 22
 
@@ -945,14 +918,6 @@ function AbyssalSharkBuilder.StepRig(model: Model, mode: string, now: number, ph
 	end
 	if h.spawnEmitter then
 		h.spawnEmitter.Enabled = showPortal
-	end
-	if h.portalDisc then
-		h.portalDisc.Transparency = if showPortal then portalAlpha else 1
-		local root = model.PrimaryPart
-		if root and showPortal then
-			local baseP = root.Position + Vector3.new(0, 0.08 * modelScale, 0)
-			h.portalDisc.CFrame = CFrame.new(baseP) * CFrame.Angles(0, portalSpin, math.rad(90))
-		end
 	end
 end
 
