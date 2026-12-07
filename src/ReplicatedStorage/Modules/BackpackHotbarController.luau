@@ -418,14 +418,13 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	local hoveredTooltipTarget: GuiObject? = nil
 
 	local function getAbsoluteBoundsInOverlay(obj: GuiObject): (Vector2, Vector2)
-		local sg = obj:FindFirstAncestorOfClass("ScreenGui")
+		-- GuiObject.AbsolutePosition is ALWAYS measured relative to the topbar GuiInset origin (0,0 = below topbar),
+		-- even inside ScreenGuis with IgnoreGuiInset=true; GetMouseLocation() and overlayGui (IgnoreGuiInset=true)
+		-- use raw window coordinates (0,0 = very top-left), so always add GuiService:GetGuiInset()!
+		local topInset = GuiService:GetGuiInset()
 		local pos = obj.AbsolutePosition
 		local sz = obj.AbsoluteSize
-		if sg and not sg.IgnoreGuiInset then
-			local topInset = GuiService:GetGuiInset()
-			pos = Vector2.new(pos.X + topInset.X, pos.Y + topInset.Y)
-		end
-		return pos, sz
+		return Vector2.new(pos.X + topInset.X, pos.Y + topInset.Y), sz
 	end
 
 	local function showTooltipForTarget(target: GuiObject, info: TooltipInfo)
@@ -680,7 +679,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 					rarityCol = rarCol,
 					stat1 = string.format("+$%s/s", FormatUtil.Number(inc)),
 					stat1Col = Color3.fromRGB(255, 118, 166),
-					stat2 = string.format("%.2fx Size • %.1f KG • x%s Ride", animal.sizeRatio or 1, animal.weightKg or 5, FormatUtil.Multiplier(mountMult)),
+					stat2 = string.format("%.2fx Size • %s KG • x%s Ride", animal.sizeRatio or 1, FormatUtil.Weight(animal.weightKg or 5), FormatUtil.Multiplier(mountMult)),
 					stat3 = table.concat(stat3Parts, " • "),
 				},
 				builder = function()
@@ -856,6 +855,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		end)
 
 		local newCrates: { ItemDescriptor } = {}
+		local newPets: { ItemDescriptor } = {}
 		if not pinsInitialized then
 			pinsInitialized = true
 			for _, d in ipairs(cratesAndPets) do
@@ -865,13 +865,17 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			for _, d in ipairs(cratesAndPets) do
 				if not knownPinUids[d.uid] then
 					knownPinUids[d.uid] = true
+					manuallyUnpinned[d.key] = nil
 					if d.kind == "Crate" then
-						manuallyUnpinned[d.key] = nil
 						table.insert(newCrates, d)
+					elseif d.kind == "Pet" then
+						table.insert(newPets, d)
 					end
 				end
 			end
 		end
+
+		local replacedSlots: { [number]: boolean } = {}
 
 		-- Newly rescued/received Crates replace a trailing Pet if slots 3..9 are full
 		for _, d in ipairs(newCrates) do
@@ -880,14 +884,71 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				if emptyS then
 					customPins[emptyS] = { kind = "Crate", uid = d.uid }
 					seen[d.key] = true
+					replacedSlots[emptyS] = true
 				else
 					for s = CUSTOM_SLOT_MAX, CUSTOM_SLOT_MIN, -1 do
 						local cur = customPins[s]
-						if cur and cur.kind == "Pet" then
+						if not replacedSlots[s] and cur and cur.kind == "Pet" then
 							customPins[s] = { kind = "Crate", uid = d.uid }
 							seen[d.key] = true
+							replacedSlots[s] = true
 							break
 						end
+					end
+				end
+			end
+		end
+
+		-- Newly hatched / opened Pets automatically appear on the bottom hotbar (fill empty slot, or replace a trailing Pet slot)
+		if #newPets > 1 then
+			table.sort(newPets, function(a, b)
+				if a.sortTime ~= b.sortTime then
+					return a.sortTime > b.sortTime
+				end
+				if a.sortTier ~= b.sortTier then
+					return a.sortTier > b.sortTier
+				end
+				return a.sortIncome > b.sortIncome
+			end)
+		end
+		for _, d in ipairs(newPets) do
+			if not seen[d.key] then
+				local emptyS = findFirstEmptyCustomSlot()
+				if emptyS then
+					customPins[emptyS] = { kind = "Pet", uid = d.uid }
+					seen[d.key] = true
+					replacedSlots[emptyS] = true
+				else
+					local targetSlot: number? = nil
+					-- Prefer replacing a trailing non-selected Pet slot first, then any trailing Pet slot, then any non-fresh slot
+					for s = CUSTOM_SLOT_MAX, CUSTOM_SLOT_MIN, -1 do
+						local cur = customPins[s]
+						if not replacedSlots[s] and s ~= selectedSlot and cur and cur.kind == "Pet" then
+							targetSlot = s
+							break
+						end
+					end
+					if not targetSlot then
+						for s = CUSTOM_SLOT_MAX, CUSTOM_SLOT_MIN, -1 do
+							local cur = customPins[s]
+							if not replacedSlots[s] and cur and cur.kind == "Pet" then
+								targetSlot = s
+								break
+							end
+						end
+					end
+					if not targetSlot then
+						for s = CUSTOM_SLOT_MAX, CUSTOM_SLOT_MIN, -1 do
+							if not replacedSlots[s] then
+								targetSlot = s
+								break
+							end
+						end
+					end
+					if targetSlot then
+						customPins[targetSlot] = { kind = "Pet", uid = d.uid }
+						seen[d.key] = true
+						replacedSlots[targetSlot] = true
 					end
 				end
 			end
@@ -930,9 +991,15 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 
 	local function updateSlotVisualSelection()
 		local ridingVeh = (localPlayer:GetAttribute("IsRidingVehicle") == true)
+		local mountedUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
 		local heldType = tostring(localPlayer:GetAttribute("HeldItemType") or "")
 		if selectedSlot == 1 and heldType ~= "Lasso" and heldType ~= "" then
 			selectedSlot = 0
+		elseif selectedSlot >= CUSTOM_SLOT_MIN and selectedSlot <= CUSTOM_SLOT_MAX then
+			local pin = customPins[selectedSlot]
+			if not pin or (pin.kind == "Pet" and mountedUid ~= "") then
+				selectedSlot = 0
+			end
 		end
 
 		for s = 1, 9 do
@@ -972,6 +1039,11 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		if selectedSlot == slotIdx then
 			selectedSlot = 0
 		else
+			if ui.desc.kind == "Pet" and tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
+				deps.showToast("Dismount first before holding a pet!")
+				updateSlotVisualSelection()
+				return
+			end
 			selectedSlot = slotIdx
 		end
 		syncHeldToServer()
@@ -1041,7 +1113,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	local function findHoveredCustomSlot(screenPt: Vector2): number?
 		for s = CUSTOM_SLOT_MIN, CUSTOM_SLOT_MAX do
 			local ui = hotbarSlots[s]
-			if ui and isScreenPtInObj(screenPt, ui.btn, 6) then
+			if ui and isScreenPtInObj(screenPt, ui.btn, 10) then
 				return s
 			end
 		end
@@ -1133,6 +1205,90 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		end)
 	end
 
+	local function finishDragAt(state: DragState, loc: Vector2)
+		activeDrag = nil
+		invScroll.ScrollingEnabled = true
+		hideTooltip()
+
+		if not state.dragging then
+			destroyDragGhost()
+			if not state.holdShown then
+				deps.playClickSFX()
+				state.onTap()
+			end
+			return
+		end
+
+		local dropSlot = findHoveredCustomSlot(loc)
+		local pKind = state.desc.kind
+		if (pKind == "Pet" or pKind == "Crate") and dropSlot then
+			local kindTyped = pKind :: "Crate" | "Pet"
+			manuallyUnpinned[state.desc.key] = nil
+			local sourceSlot = state.fromSlot or findPinnedSlotByUid(kindTyped, state.desc.uid)
+			if sourceSlot then
+				local targetPin = customPins[dropSlot]
+				local draggedPin = customPins[sourceSlot]
+				if targetPin then
+					customPins[dropSlot] = draggedPin
+					customPins[sourceSlot] = targetPin
+					if selectedSlot == sourceSlot then
+						selectedSlot = dropSlot
+					elseif selectedSlot == dropSlot then
+						selectedSlot = sourceSlot
+					end
+				elseif draggedPin then
+					-- Moving onto an empty trailing slot compacts left and places at end (no left gap)
+					local selPinBefore: PinnedSlotItem? = if selectedSlot >= CUSTOM_SLOT_MIN and selectedSlot <= CUSTOM_SLOT_MAX
+						then customPins[selectedSlot]
+						else nil
+					customPins[sourceSlot] = nil
+					compactCustomPins(nil)
+					local endSlot = findFirstEmptyCustomSlot() or CUSTOM_SLOT_MAX
+					customPins[endSlot] = draggedPin
+					if selPinBefore then
+						selectedSlot = findPinnedSlotByUid(selPinBefore.kind, selPinBefore.uid) or 0
+					end
+				end
+			elseif customPins[dropSlot] then
+				customPins[dropSlot] = { kind = kindTyped, uid = state.desc.uid }
+				if not (kindTyped == "Pet" and tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "") then
+					selectedSlot = dropSlot
+				end
+			else
+				local firstEmpty = findFirstEmptyCustomSlot() or dropSlot
+				customPins[firstEmpty] = { kind = kindTyped, uid = state.desc.uid }
+				if not (kindTyped == "Pet" and tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "") then
+					selectedSlot = firstEmpty
+				end
+			end
+			deps.playClickSFX()
+			destroyDragGhost()
+			renderHotbarFn()
+			syncHeldToServer()
+			if deps.getCurrentModal() == "Inventory" then
+				renderInventoryFn()
+			end
+			return
+		elseif state.fromSlot and invWindow.Visible and isScreenPtInObj(loc, invWindow, 8) then
+			-- Unpin when dragged back into Inventory window, then compact & backfill right away
+			manuallyUnpinned[state.desc.key] = true
+			customPins[state.fromSlot] = nil
+			if selectedSlot == state.fromSlot then
+				selectedSlot = 0
+			end
+			deps.playClickSFX()
+			destroyDragGhost()
+			renderHotbarFn()
+			syncHeldToServer()
+			if deps.getCurrentModal() == "Inventory" then
+				renderInventoryFn()
+			end
+			return
+		end
+
+		destroyDragGhost()
+	end
+
 	UserInputService.InputChanged:Connect(function(inp)
 		if not activeDrag then
 			return
@@ -1144,9 +1300,9 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		elseif inp.UserInputType ~= Enum.UserInputType.MouseMovement then
 			return
 		else
-			-- If mouse button was released outside Roblox window / over core UI, InputEnded may never fire
+			-- If mouse button was released during fast drag movement before InputEnded arrives, complete the drop cleanly!
 			if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-				cancelActiveDrag()
+				finishDragAt(activeDrag, UserInputService:GetMouseLocation())
 				return
 			end
 		end
@@ -1184,7 +1340,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			vpH.Parent = gf
 			-- Register dragGhost BEFORE populateViewportThumb so any cancel during build destroys it cleanly
 			dragGhost = gf
-			populateViewportThumb(vpH, dragRef.desc.builder)
+			populateViewportThumb(vpH, dragRef.desc.builder, dragRef.desc.thumbKey)
 			if destroyed or activeDrag ~= dragRef or not dragRef.dragging or dragGhost ~= gf then
 				gf:Destroy()
 				if dragGhost == gf then
@@ -1232,86 +1388,10 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		end
 
 		local state = activeDrag
-		activeDrag = nil
-		invScroll.ScrollingEnabled = true
-		hideTooltip()
-
-		if not state.dragging then
-			destroyDragGhost()
-			if not state.holdShown then
-				deps.playClickSFX()
-				state.onTap()
-			end
-			return
-		end
-
 		local loc = if state.isTouch
 			then (Vector2.new(inp.Position.X, inp.Position.Y) + GuiService:GetGuiInset())
 			else UserInputService:GetMouseLocation()
-		local dropSlot = findHoveredCustomSlot(loc)
-		local pKind = state.desc.kind
-		if (pKind == "Pet" or pKind == "Crate") and dropSlot then
-			local kindTyped = pKind :: "Crate" | "Pet"
-			manuallyUnpinned[state.desc.key] = nil
-			local sourceSlot = state.fromSlot or findPinnedSlotByUid(kindTyped, state.desc.uid)
-			if sourceSlot then
-				local targetPin = customPins[dropSlot]
-				local draggedPin = customPins[sourceSlot]
-				if targetPin then
-					customPins[dropSlot] = draggedPin
-					customPins[sourceSlot] = targetPin
-					if selectedSlot == sourceSlot then
-						selectedSlot = dropSlot
-					elseif selectedSlot == dropSlot then
-						selectedSlot = sourceSlot
-					end
-				elseif draggedPin then
-					-- Moving onto an empty trailing slot compacts left and places at end (no left gap)
-					local selPinBefore: PinnedSlotItem? = if selectedSlot >= CUSTOM_SLOT_MIN and selectedSlot <= CUSTOM_SLOT_MAX
-						then customPins[selectedSlot]
-						else nil
-					customPins[sourceSlot] = nil
-					compactCustomPins(nil)
-					local endSlot = findFirstEmptyCustomSlot() or CUSTOM_SLOT_MAX
-					customPins[endSlot] = draggedPin
-					if selPinBefore then
-						selectedSlot = findPinnedSlotByUid(selPinBefore.kind, selPinBefore.uid) or 0
-					end
-				end
-			elseif customPins[dropSlot] then
-				customPins[dropSlot] = { kind = kindTyped, uid = state.desc.uid }
-				selectedSlot = dropSlot
-			else
-				local firstEmpty = findFirstEmptyCustomSlot() or dropSlot
-				customPins[firstEmpty] = { kind = kindTyped, uid = state.desc.uid }
-				selectedSlot = firstEmpty
-			end
-			deps.playClickSFX()
-			destroyDragGhost()
-			renderHotbarFn()
-			syncHeldToServer()
-			if deps.getCurrentModal() == "Inventory" then
-				renderInventoryFn()
-			end
-			return
-		elseif state.fromSlot and invWindow.Visible and isScreenPtInObj(loc, invWindow, 8) then
-			-- Unpin when dragged back into Inventory window, then compact & backfill right away
-			manuallyUnpinned[state.desc.key] = true
-			customPins[state.fromSlot] = nil
-			if selectedSlot == state.fromSlot then
-				selectedSlot = 0
-			end
-			deps.playClickSFX()
-			destroyDragGhost()
-			renderHotbarFn()
-			syncHeldToServer()
-			if deps.getCurrentModal() == "Inventory" then
-				renderInventoryFn()
-			end
-			return
-		end
-
-		destroyDragGhost()
+		finishDragAt(state, loc)
 	end)
 
 	-- Initialize persistent Hotbar slot buttons 1..9
@@ -1915,6 +1995,11 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 					return
 				end
 				Remotes.Get("SellAnimal"):FireServer(d.uid)
+				return
+			end
+
+			if tostring(localPlayer:GetAttribute("MountedAnimalUid") or "") ~= "" then
+				deps.showToast("Dismount first before holding a pet!")
 				return
 			end
 

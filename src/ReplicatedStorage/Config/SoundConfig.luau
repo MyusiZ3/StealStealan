@@ -9,9 +9,9 @@ local SoundConfig = {
 	},
 
 	BGM = {
-		Hub = "rbxassetid://1838933509",  -- Little Friends OL (Playful hub loop)
-		Wild = "rbxassetid://1844217603", -- Just Content (Upbeat adventure loop)
-		Boss = "rbxassetid://9039901622", -- Cool & Collected (Tense pursuit pulse)
+		Hub = "rbxassetid://1840007874",  -- Happy Daze (a 60) - Bright & breezy acoustic hub loop (APM Official)
+		Wild = "rbxassetid://9043601821", -- Fun Adventures (a 60) - Playful sneaky adventure loop (APM Official)
+		Boss = "rbxassetid://1835323368", -- Villain's Lair 60A - Tense orchestral pursuit loop (APM Official)
 	},
 
 	SFX = {
@@ -22,7 +22,7 @@ local SoundConfig = {
 		PoacherAlarm = "rbxassetid://138081500",
 		MergeSuccess = "rbxassetid://12222253",
 		ButtonClick = "rbxassetid://6895079853",
-		PoacherCatch = "rbxassetid://12222058",
+		PoacherCatch = "rbxassetid://9114036494", -- Deep Impacts 6 (ProSoundEffects Cartoon hit impact)
 	},
 
 	-- Authorized Roblox ProSoundEffects audio suite for Primordial Void Dragon (Idle, Drive, Cosmic Hum, NOS Boost, Brake, Summon/Despawn)

@@ -67,17 +67,57 @@ local function playSFX(assetId: string, vol: number?)
 	end)
 end
 
+local lastSettingsSnapshot: any = GameConfig.DEFAULT_SETTINGS
+
+local function reconcileAudioOverride(attrName: string, serverVal: any)
+	local ov = localPlayer:GetAttribute(attrName)
+	if ov ~= nil then
+		if type(serverVal) == "number" and type(ov) == "number" then
+			if math.abs(serverVal - ov) <= 0.015 then
+				localPlayer:SetAttribute(attrName, nil)
+			else
+				return ov
+			end
+		elseif serverVal == ov then
+			localPlayer:SetAttribute(attrName, nil)
+		else
+			return ov
+		end
+	end
+	return serverVal
+end
+
 local function applyAudioSettings(settings: any)
-	bgmGroup.Volume = if settings.musicEnabled then (settings.musicVolume or 0.45) else 0
-	sfxGroup.Volume = if settings.sfxEnabled then (settings.sfxVolume or 0.75) else 0
-	if settings.musicEnabled and not bgmPlayer.IsPlaying then
-		pcall(function()
-			bgmPlayer:Play()
-		end)
+	lastSettingsSnapshot = settings
+	local mEnabled = reconcileAudioOverride("LocalOverride_musicEnabled", settings.musicEnabled == true) == true
+	local mVol = tonumber(reconcileAudioOverride("LocalOverride_musicVolume", tonumber(settings.musicVolume) or 0.45)) or 0.45
+	local sEnabled = reconcileAudioOverride("LocalOverride_sfxEnabled", settings.sfxEnabled == true) == true
+	local sVol = tonumber(reconcileAudioOverride("LocalOverride_sfxVolume", tonumber(settings.sfxVolume) or 0.75)) or 0.75
+
+	bgmGroup.Volume = if mEnabled then math.clamp(mVol, 0, 1) else 0
+	sfxGroup.Volume = if sEnabled then math.clamp(sVol, 0, 1) else 0
+	if bgmGroup.Volume > 0 then
+		if not bgmPlayer.IsPlaying then
+			pcall(function()
+				bgmPlayer:Play()
+			end)
+		end
+	else
+		if bgmPlayer.IsPlaying then
+			pcall(function()
+				bgmPlayer:Pause()
+			end)
+		end
 	end
 end
 
 applyAudioSettings(GameConfig.DEFAULT_SETTINGS)
+
+for _, attr in ipairs({ "LocalOverride_musicEnabled", "LocalOverride_musicVolume", "LocalOverride_sfxEnabled", "LocalOverride_sfxVolume" }) do
+	localPlayer:GetAttributeChangedSignal(attr):Connect(function()
+		applyAudioSettings(lastSettingsSnapshot)
+	end)
+end
 
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) == "table" and type(profile.settings) == "table" then

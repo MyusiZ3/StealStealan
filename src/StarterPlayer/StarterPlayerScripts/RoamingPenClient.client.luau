@@ -3,6 +3,8 @@
 -- Spawns & animates free-roaming blocky animals AND up to 30 hatching crates inside each plot's Open-Pen Paddock.
 -- Supports random sizeRatio scaling, 7 mutation VFX, Rainbow hue cycling, varied crate biome/rarity visuals, and live hatch countdowns.
 
+local AvatarEditorService = game:GetService("AvatarEditorService")
+local ExperienceNotificationService = game:GetService("ExperienceNotificationService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -72,6 +74,8 @@ type PlacedCrateVisual = {
 	plotIndex: number,
 	isOwn: boolean,
 	model: Model,
+	root: BasePart,
+	rootRelToPivot: CFrame,
 	baseCF: CFrame,
 	localX: number,
 	localZ: number,
@@ -90,6 +94,31 @@ type PlacedCrateVisual = {
 local function isClientInstantUnbox(isOwnPlot: boolean): boolean
 	return Workspace:GetAttribute("InstantUnboxParty") == true
 		or (isOwnPlot and localPlayer:GetAttribute("AdminInstantUnbox") == true)
+end
+
+local function applyCrateStatusLabel(statLbl: TextLabel, isOwn: boolean, rem: number, instantNow: boolean, prompt: ProximityPrompt?)
+	if rem > 0 and instantNow then
+		statLbl.Visible = isOwn
+		statLbl.Text = if isOwn then "⚡ INSTANT UNBOX! [E]" else ""
+		statLbl.TextColor3 = Color3.fromRGB(56, 224, 255)
+		if prompt then
+			prompt.ActionText = "Open Crate"
+		end
+	elseif rem > 0 then
+		statLbl.Visible = true
+		statLbl.Text = "⏳ Hatch: " .. FormatUtil.Time(rem)
+		statLbl.TextColor3 = Color3.fromRGB(255, 224, 96)
+		if prompt then
+			prompt.ActionText = FormatUtil.Time(rem)
+		end
+	else
+		statLbl.Visible = isOwn
+		statLbl.Text = if isOwn then "✨ READY! Click / [E]" else ""
+		statLbl.TextColor3 = Color3.fromRGB(108, 255, 132)
+		if prompt then
+			prompt.ActionText = "Open Crate"
+		end
+	end
 end
 
 local currentPlotsPayload: any = {}
@@ -371,7 +400,7 @@ local function applyInPlaceSettingsToEntities()
 					buildBase = 1.0
 				end
 				pcall(function()
-					ent.model:ScaleTo(math.clamp(initScale * (targetScale / buildBase), 0.15, 6.0))
+					ent.model:ScaleTo(math.clamp(initScale * (targetScale / buildBase), 0.15, 50.0))
 				end)
 				ent.footBotRel = AnimalVisualBuilder.GetModelVerticalBounds(ent.model)
 				ent.rootRelToPivot = ent.model:GetPivot():ToObjectSpace(ent.root.CFrame)
@@ -431,9 +460,19 @@ local function rebuildEntities(forceReset: boolean?)
 	for _, plotData in pairs(currentPlotsPayload) do
 		local isOwn = (plotData.ownerUserId == localPlayer.UserId)
 		local shouldHideAnimals = (isOwn and currentSettings.hideOwnAnimals) or ((not isOwn) and currentSettings.hideOtherAnimals)
+		local plotModel = plotsFolder:FindFirstChild("Plot_" .. tostring(plotData.plotIndex))
+		local liveAttrOwner = if plotModel then (tonumber(plotModel:GetAttribute("OwnerUserId")) or 0) else -1
+		local ownerInServer = (plotData.ownerUserId == 0) or (Players:GetPlayerByUserId(plotData.ownerUserId) ~= nil)
+		if plotData.ownerUserId ~= 0 and not ownerInServer and liveAttrOwner == 0 then
+			-- Leaving player already vacated on server; clear stale cached plot data immediately
+			plotData.ownerUserId = 0
+			plotData.ownerName = "Vacant"
+			plotData.ownerUsername = ""
+			plotData.roamingAnimals = {}
+			plotData.pendingCrates = {}
+		end
 
 		if plotData.ownerUserId ~= 0 then
-			local plotModel = plotsFolder:FindFirstChild("Plot_" .. tostring(plotData.plotIndex))
 			local paddock = if plotModel then plotModel:FindFirstChild("OpenPaddockFloor") else nil
 			if paddock and paddock:IsA("BasePart") then
 				local paddockCF = paddock.CFrame
@@ -455,7 +494,7 @@ local function rebuildEntities(forceReset: boolean?)
 									existing.model:Destroy()
 								end
 								local vpMod = VoxelPets.GetSpeciesModule(animal.speciesId)
-								local speciesBaseScale = if vpMod and vpMod.DefaultScale then vpMod.DefaultScale else 1.0
+								local speciesBaseScale = VoxelPets.GetNormalizedSpeciesScale(animal.speciesId)
 								local isColossus = (vpMod ~= nil and vpMod.Archetype == "CataclysmColossus")
 								local visualSizeRatio = computeTargetPenVisualScale(animal.sizeRatio, speciesBaseScale, isColossus, compactPet, titanicActive)
 								-- Always keep articulated Motor6D rigs alive even in Low/Disable VFX (only particles/highlights are disabled below)
@@ -651,6 +690,7 @@ local function rebuildEntities(forceReset: boolean?)
 								canCollide = false,
 								showBeacon = false,
 								variant = variantIdx,
+								lowDetail = not isOwn,
 							})
 							crateModel.Name = string.format("PenCrate_%d_%s", slotIdx, string.sub(crate.uid, 1, 6))
 
@@ -694,13 +734,23 @@ local function rebuildEntities(forceReset: boolean?)
 							pcall(function()
 								crateModel:ScaleTo(initRelScale)
 							end)
+							-- Weld crate children to anchored cRoot so 20 Hz wobble/bounce moves 1 rigid root via BulkMoveTo instead of 150+ anchored parts!
+							for _, d in ipairs(crateModel:GetDescendants()) do
+								if d:IsA("BasePart") and d ~= cRoot then
+									d.Massless = true
+									local wc = Instance.new("WeldConstraint")
+									wc.Part0 = cRoot
+									wc.Part1 = d
+									wc.Parent = cRoot
+									d.Anchored = false
+								end
+							end
+							local initRootRel = crateModel:GetPivot():ToObjectSpace(cRoot.CFrame)
 							local instantNow = isClientInstantUnbox(isOwn)
 							local statLbl = Instance.new("TextLabel")
 							statLbl.Size = UDim2.new(1, -4, 0.48, 0)
 							statLbl.Position = UDim2.new(0, 2, 0.50, 0)
 							statLbl.BackgroundTransparency = 1
-							statLbl.Text = if rem > 0 and instantNow then "⚡ INSTANT UNBOX! [E]" elseif rem > 0 then ("⏳ Hatch: " .. FormatUtil.Time(rem)) else "✨ READY! Click / [E]"
-							statLbl.TextColor3 = if rem > 0 and instantNow then Color3.fromRGB(56, 224, 255) elseif rem > 0 then Color3.fromRGB(255, 224, 96) else Color3.fromRGB(108, 255, 132)
 							statLbl.Font = Enum.Font.FredokaOne
 							statLbl.TextScaled = true
 							statLbl.Parent = bb
@@ -708,6 +758,7 @@ local function rebuildEntities(forceReset: boolean?)
 							statSt.Thickness = 2.5
 							statSt.Color = Color3.fromRGB(10, 12, 16)
 							statSt.Parent = statLbl
+							applyCrateStatusLabel(statLbl, isOwn, rem, instantNow, nil)
 
 							local hatchPrompt: ProximityPrompt? = nil
 							if isOwn then
@@ -738,6 +789,8 @@ local function rebuildEntities(forceReset: boolean?)
 								plotIndex = plotData.plotIndex,
 								isOwn = isOwn,
 								model = crateModel,
+								root = cRoot,
+								rootRelToPivot = initRootRel,
 								baseCF = baseCF,
 								localX = localPos.X,
 								localZ = localPos.Z,
@@ -1108,6 +1161,20 @@ Players.PlayerRemoving:Connect(function(p)
 		end
 		playerPrivacyConns[p] = nil
 	end
+	local removedOwner = false
+	for _, plotData in pairs(currentPlotsPayload) do
+		if type(plotData) == "table" and plotData.ownerUserId == p.UserId then
+			plotData.ownerUserId = 0
+			plotData.ownerName = "Vacant"
+			plotData.ownerUsername = ""
+			plotData.roamingAnimals = {}
+			plotData.pendingCrates = {}
+			removedOwner = true
+		end
+	end
+	if removedOwner then
+		rebuildEntities(false)
+	end
 	task.defer(updatePlotPrivacyVisuals)
 end)
 
@@ -1131,7 +1198,22 @@ local function bindPlotModel(plotModel: Instance)
 		return
 	end
 	boundPlotModels[plotModel] = true
-	plotModel:GetAttributeChangedSignal("OwnerUserId"):Connect(updatePlotPrivacyVisuals)
+	plotModel:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
+		local newOwner = tonumber(plotModel:GetAttribute("OwnerUserId")) or 0
+		if newOwner == 0 then
+			local idxStr = string.match(plotModel.Name, "^Plot_(%d+)$")
+			local entry = if idxStr then currentPlotsPayload[idxStr] else nil
+			if type(entry) == "table" and entry.ownerUserId ~= 0 then
+				entry.ownerUserId = 0
+				entry.ownerName = "Vacant"
+				entry.ownerUsername = ""
+				entry.roamingAnimals = {}
+				entry.pendingCrates = {}
+			end
+		end
+		scheduleRebuildEntities()
+		updatePlotPrivacyVisuals()
+	end)
 	plotModel:GetAttributeChangedSignal("OwnerUsername"):Connect(updatePlotPrivacyVisuals)
 	plotModel:GetAttributeChangedSignal("AppliedTreadTier"):Connect(function()
 		task.defer(updatePlotPrivacyVisuals)
@@ -1168,6 +1250,42 @@ end)
 -- ============================================================================
 -- TIERED CINEMATIC HATCH REVEAL (#4, #6, #7 + Biome/Rarity VFX)
 -- ============================================================================
+local sessionHatchesCompleted = 0
+local promptedFavoriteThisSession = false
+
+local function maybePromptFavoriteGame(rarity: string)
+	if promptedFavoriteThisSession or game.PlaceId <= 0 then
+		return
+	end
+	sessionHatchesCompleted += 1
+	local tier = GameConfig.GetRarityTier(rarity)
+	-- Trigger naturally at a peak dopamine moment (first Rare+ hatch or 2nd hatch in session), at most once per session
+	if tier < 3 and sessionHatchesCompleted < 2 then
+		return
+	end
+	promptedFavoriteThisSession = true
+	task.delay(1.4, function()
+		local okFav, alreadyFav = pcall(function()
+			return AvatarEditorService:GetFavorite(game.PlaceId, Enum.AvatarItemType.Asset)
+		end)
+		if okFav and alreadyFav == true then
+			-- Already favorited: gently offer Roblox Experience Notifications if eligible
+			local okCan, canOptIn = pcall(function()
+				return ExperienceNotificationService:CanPromptOptInAsync()
+			end)
+			if okCan and canOptIn == true then
+				pcall(function()
+					ExperienceNotificationService:PromptOptIn()
+				end)
+			end
+			return
+		end
+		pcall(function()
+			AvatarEditorService:PromptSetFavorite(game.PlaceId, Enum.AvatarItemType.Asset, true)
+		end)
+	end)
+end
+
 Remotes.Get("CrateHatchReveal").OnClientEvent:Connect(function(data)
 	if type(data) ~= "table" then return end
 	local gw = Workspace:FindFirstChild("GameWorld")
@@ -1209,6 +1327,9 @@ Remotes.Get("CrateHatchReveal").OnClientEvent:Connect(function(data)
 			if type(data.animalUid) == "string" then
 				delayedAnimalUids[data.animalUid] = nil
 				rebuildEntities(false)
+			end
+			if isLocalOpener then
+				maybePromptFavoriteGame(tostring(data.rarity or "Common"))
 			end
 		end,
 	})
@@ -1487,6 +1608,7 @@ end)
 
 local timerAccum = 0
 local farPetAccum = 0
+local stalePlotAccum = 0
 
 local crateAnimAccum = 0
 local hlBudgetAccum = 0
@@ -1497,11 +1619,38 @@ RunService.Stepped:Connect(function(_, dt: number)
 	local now = os.clock()
 	timerAccum += dt
 	farPetAccum += dt
+	stalePlotAccum += dt
 	crateAnimAccum += dt
 	hlBudgetAccum += dt
 	local refreshTimers = timerAccum >= 0.35
 	if refreshTimers then
 		timerAccum = 0
+	end
+	if stalePlotAccum >= 1.2 then
+		stalePlotAccum = 0
+		if next(currentPlotsPayload) ~= nil then
+			local gw = Workspace:FindFirstChild("GameWorld")
+			local hub = if gw then gw:FindFirstChild("SanctuaryHub") else nil
+			local plotsFolder = if hub then hub:FindFirstChild("Plots") else nil
+			local clearedAny = false
+			for _, plotData in pairs(currentPlotsPayload) do
+				if type(plotData) == "table" and plotData.ownerUserId ~= 0 and not Players:GetPlayerByUserId(plotData.ownerUserId) then
+					local pm = if plotsFolder then plotsFolder:FindFirstChild("Plot_" .. tostring(plotData.plotIndex)) else nil
+					if pm and (tonumber(pm:GetAttribute("OwnerUserId")) or 0) == 0 then
+						plotData.ownerUserId = 0
+						plotData.ownerName = "Vacant"
+						plotData.ownerUsername = ""
+						plotData.roamingAnimals = {}
+						plotData.pendingCrates = {}
+						clearedAny = true
+					end
+				end
+			end
+			if clearedAny then
+				rebuildEntities(false)
+				updatePlotPrivacyVisuals()
+			end
+		end
 	end
 	local stepFarPets = farPetAccum >= 0.05
 	if stepFarPets then
@@ -1550,11 +1699,14 @@ RunService.Stepped:Connect(function(_, dt: number)
 		destroyPlacementGhost()
 	end
 
-	-- Update Placed Crates inside Pens (distance-culled + 20 Hz throttled to avoid 350-part PivotTo storms!)
+	-- Update Placed Crates inside Pens (distance-culled + 20 Hz BulkMoveTo on welded root -> zero multi-part BVH storms!)
 	if #activePlacedCrates > 0 and (refreshTimers or stepPenCrateAnim) then
 		local nowUnix = math.floor(Workspace:GetServerTimeNow())
+		table.clear(petBulkParts)
+		table.clear(petBulkCFs)
+		local crateBulkCount = 0
 		for _, cr in ipairs(activePlacedCrates) do
-			if cr.model and cr.model.Parent then
+			if cr.model and cr.model.Parent and cr.root and cr.root.Parent then
 				local crDist = (cr.baseCF.Position - camPos).Magnitude
 				if crDist > 165 then
 					continue
@@ -1568,27 +1720,10 @@ RunService.Stepped:Connect(function(_, dt: number)
 						pcall(function()
 							cr.model:ScaleTo(targetRelScale)
 						end)
+						cr.rootRelToPivot = cr.model:GetPivot():ToObjectSpace(cr.root.CFrame)
 					end
 					local instantNow = isClientInstantUnbox(cr.isOwn)
-					if rem > 0 and instantNow then
-						cr.statusLabel.Text = "⚡ INSTANT UNBOX! [E]"
-						cr.statusLabel.TextColor3 = Color3.fromRGB(56, 224, 255)
-						if cr.prompt then
-							cr.prompt.ActionText = "Open Crate"
-						end
-					elseif rem > 0 then
-						cr.statusLabel.Text = "⏳ Hatch: " .. FormatUtil.Time(rem)
-						cr.statusLabel.TextColor3 = Color3.fromRGB(255, 224, 96)
-						if cr.prompt then
-							cr.prompt.ActionText = FormatUtil.Time(rem)
-						end
-					else
-						cr.statusLabel.Text = "✨ READY! Click / [E]"
-						cr.statusLabel.TextColor3 = Color3.fromRGB(108, 255, 132)
-						if cr.prompt then
-							cr.prompt.ActionText = "Open Crate"
-						end
-					end
+					applyCrateStatusLabel(cr.statusLabel, cr.isOwn, rem, instantNow, cr.prompt)
 				end
 
 				if stepPenCrateAnim and not currentSettings.lowVFX and not ((currentSettings :: any).disableVFX == true) then
@@ -1597,24 +1732,35 @@ RunService.Stepped:Connect(function(_, dt: number)
 							cr.atRest = false
 							local jump = math.abs(math.sin(now * 6.5 + cr.phase)) * 0.45
 							local wob = math.sin(now * 14 + cr.phase) * 0.11
-							cr.model:PivotTo(cr.baseCF * CFrame.new(0, jump, 0) * CFrame.Angles(wob, 0, wob * 0.7))
+							crateBulkCount += 1
+							petBulkParts[crateBulkCount] = cr.root
+							petBulkCFs[crateBulkCount] = cr.baseCF * CFrame.new(0, jump, 0) * CFrame.Angles(wob, 0, wob * 0.7) * cr.rootRelToPivot
 						else
 							local pulse = (now + cr.phase) % 2.6
 							if pulse < 0.35 then
 								cr.atRest = false
 								local wob = math.sin(pulse * 26) * 0.08
-								cr.model:PivotTo(cr.baseCF * CFrame.Angles(0, 0, wob))
+								crateBulkCount += 1
+								petBulkParts[crateBulkCount] = cr.root
+								petBulkCFs[crateBulkCount] = cr.baseCF * CFrame.Angles(0, 0, wob) * cr.rootRelToPivot
 							elseif not cr.atRest then
 								cr.atRest = true
-								cr.model:PivotTo(cr.baseCF)
+								crateBulkCount += 1
+								petBulkParts[crateBulkCount] = cr.root
+								petBulkCFs[crateBulkCount] = cr.baseCF * cr.rootRelToPivot
 							end
 						end
 					elseif not cr.atRest then
 						cr.atRest = true
-						cr.model:PivotTo(cr.baseCF)
+						crateBulkCount += 1
+						petBulkParts[crateBulkCount] = cr.root
+						petBulkCFs[crateBulkCount] = cr.baseCF * cr.rootRelToPivot
 					end
 				end
 			end
+		end
+		if crateBulkCount > 0 then
+			Workspace:BulkMoveTo(petBulkParts, petBulkCFs, Enum.BulkMoveMode.FireCFrameChanged)
 		end
 	end
 

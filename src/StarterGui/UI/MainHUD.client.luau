@@ -35,6 +35,7 @@ local SoundConfig = require(ReplicatedStorage.Config.SoundConfig)
 local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 local AnimalVisualBuilder = require(ReplicatedStorage.Modules.AnimalVisualBuilder)
 local RarityEffects = require(ReplicatedStorage.Modules.RarityEffects)
+local AvatarCatalogModal = require(ReplicatedStorage.Modules.AvatarCatalogModal)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 RarityEffects.BindWorldCrateEffects()
@@ -163,10 +164,23 @@ do
 	end, function(inst)
 		if inst:IsA("TextLabel") then pulseLabels[inst] = nil end
 	end)
+	local titleRainbowGrads: { [UIGradient]: boolean } = {}
+	local titleLiveDots: { [GuiObject]: boolean } = {}
+
 	bindTag("OwnerVfxRainbow", function(inst)
 		if inst:IsA("ParticleEmitter") or inst:IsA("Beam") then rainbowVfx[inst] = true end
 	end, function(inst)
 		rainbowVfx[inst] = nil
+	end)
+	bindTag("TitleRainbowGrad", function(inst)
+		if inst:IsA("UIGradient") then titleRainbowGrads[inst] = true end
+	end, function(inst)
+		titleRainbowGrads[inst] = nil
+	end)
+	bindTag("TitleLiveBlink", function(inst)
+		if inst:IsA("GuiObject") then titleLiveDots[inst] = true end
+	end, function(inst)
+		titleLiveDots[inst] = nil
 	end)
 
 	local shimmerAcc = 0
@@ -251,6 +265,35 @@ do
 					(inst :: any).Color = seq
 				else
 					rainbowVfx[inst] = nil
+				end
+			end
+		end
+
+		if next(titleRainbowGrads) ~= nil then
+			local h0 = (now * 0.28) % 1
+			local seq = ColorSequence.new({
+				ColorSequenceKeypoint.new(0.00, Color3.fromHSV(h0, 0.88, 1)),
+				ColorSequenceKeypoint.new(0.25, Color3.fromHSV((h0 + 0.18) % 1, 0.85, 1)),
+				ColorSequenceKeypoint.new(0.50, Color3.fromHSV((h0 + 0.36) % 1, 0.55, 1)),
+				ColorSequenceKeypoint.new(0.75, Color3.fromHSV((h0 + 0.54) % 1, 0.85, 1)),
+				ColorSequenceKeypoint.new(1.00, Color3.fromHSV((h0 + 0.72) % 1, 0.88, 1)),
+			})
+			for inst in pairs(titleRainbowGrads) do
+				if inst.Parent then
+					inst.Color = seq
+				else
+					titleRainbowGrads[inst] = nil
+				end
+			end
+		end
+
+		if next(titleLiveDots) ~= nil then
+			local blink = 0.08 + (0.5 + 0.5 * math.sin(now * 6.4)) * 0.72
+			for inst in pairs(titleLiveDots) do
+				if inst.Parent then
+					inst.BackgroundTransparency = blink
+				else
+					titleLiveDots[inst] = nil
 				end
 			end
 		end
@@ -510,8 +553,10 @@ do
 end
 
 local settingsTopBtn: TextButton
+local avatarShopTopBtn: TextButton
 local dayNightTopBtn: TextButton
-local refreshDayNightTopBtn: (isNight: boolean) -> ()
+local refreshDayNightTopBtn: (mode: string) -> ()
+local avatarCatalogModal: AvatarCatalogModal.CatalogController? = nil
 do
 	local UNIBAR_BG = Color3.fromRGB(18, 18, 22)
 	local UNIBAR_HOVER_BG = Color3.fromRGB(36, 36, 44)
@@ -624,13 +669,87 @@ do
 
 	settingsTopBtn = btn
 
-	-- Day / Night Toggle Circle Button (to the right of Settings)
+	-- Avatar Catalog Shop Circle Button (directly to the right of Settings in TopBar)
+	local shirtCollarRef: Frame? = nil
+	local avBtn = makeTopBarCircleButton("TopBarAvatarShopButton", 2, function(bg: Color3)
+		if shirtCollarRef then
+			shirtCollarRef.BackgroundColor3 = bg
+		end
+	end)
+	do
+		local shirtHolder = Instance.new("Frame")
+		shirtHolder.Name = "ShirtVectorIcon"
+		shirtHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+		shirtHolder.Position = UDim2.fromScale(0.5, 0.51)
+		shirtHolder.Size = UDim2.fromScale(0.56, 0.56)
+		shirtHolder.BackgroundTransparency = 1
+		shirtHolder.Active = false
+		shirtHolder.Interactable = false
+		shirtHolder.Parent = avBtn
+
+		-- Torso
+		local torso = Instance.new("Frame")
+		torso.AnchorPoint = Vector2.new(0.5, 0)
+		torso.Position = UDim2.fromScale(0.5, 0.14)
+		torso.Size = UDim2.fromScale(0.54, 0.76)
+		torso.BackgroundColor3 = Color3.new(1, 1, 1)
+		torso.BorderSizePixel = 0
+		torso.Active = false
+		torso.Interactable = false
+		torso.Parent = shirtHolder
+		makeCorner(torso, 3)
+
+		-- Left & Right Sleeves
+		local sleeveL = Instance.new("Frame")
+		sleeveL.AnchorPoint = Vector2.new(0.5, 0.5)
+		sleeveL.Position = UDim2.fromScale(0.18, 0.30)
+		sleeveL.Size = UDim2.fromScale(0.32, 0.28)
+		sleeveL.Rotation = -28
+		sleeveL.BackgroundColor3 = Color3.new(1, 1, 1)
+		sleeveL.BorderSizePixel = 0
+		sleeveL.Active = false
+		sleeveL.Interactable = false
+		sleeveL.Parent = shirtHolder
+		makeCorner(sleeveL, 3)
+
+		local sleeveR = Instance.new("Frame")
+		sleeveR.AnchorPoint = Vector2.new(0.5, 0.5)
+		sleeveR.Position = UDim2.fromScale(0.82, 0.30)
+		sleeveR.Size = UDim2.fromScale(0.32, 0.28)
+		sleeveR.Rotation = 28
+		sleeveR.BackgroundColor3 = Color3.new(1, 1, 1)
+		sleeveR.BorderSizePixel = 0
+		sleeveR.Active = false
+		sleeveR.Interactable = false
+		sleeveR.Parent = shirtHolder
+		makeCorner(sleeveR, 3)
+
+		-- Collar Cutout
+		local collar = Instance.new("Frame")
+		collar.AnchorPoint = Vector2.new(0.5, 0.5)
+		collar.Position = UDim2.fromScale(0.5, 0.14)
+		collar.Size = UDim2.fromScale(0.24, 0.20)
+		collar.BackgroundColor3 = UNIBAR_BG
+		collar.BorderSizePixel = 0
+		collar.ZIndex = 3
+		collar.Active = false
+		collar.Interactable = false
+		collar.Parent = shirtHolder
+		makeCorner(collar, 999)
+		shirtCollarRef = collar
+	end
+	avatarShopTopBtn = avBtn
+
+	-- Day / Night Toggle Circle Button (moved to Top-Right corner of TopBar)
 	local moonCutoutRef: Frame? = nil
-	local dnBtn = makeTopBarCircleButton("TopBarDayNightButton", 2, function(bg: Color3)
+	local dnBtn = makeTopBarCircleButton("TopBarDayNightButton", 3, function(bg: Color3)
 		if moonCutoutRef then
 			moonCutoutRef.BackgroundColor3 = bg
 		end
 	end)
+	dnBtn.AnchorPoint = Vector2.new(1, 0)
+	dnBtn.Position = UDim2.new(1, -8, 0, 4)
+	dnBtn.Parent = topBarGui
 
 	local sunHolder = Instance.new("Frame")
 	sunHolder.Name = "SunVectorIcon"
@@ -683,6 +802,41 @@ do
 	sunCore.Parent = sunHolder
 	makeCorner(sunCore, 999)
 
+	local sunsetHolder = Instance.new("Frame")
+	sunsetHolder.Name = "SunsetVectorIcon"
+	sunsetHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	sunsetHolder.Position = UDim2.fromScale(0.5, 0.5)
+	sunsetHolder.Size = UDim2.fromScale(0.62, 0.62)
+	sunsetHolder.BackgroundTransparency = 1
+	sunsetHolder.Visible = false
+	sunsetHolder.Active = false
+	sunsetHolder.Interactable = false
+	sunsetHolder.Parent = dnBtn
+
+	local sunsetSun = Instance.new("Frame")
+	sunsetSun.AnchorPoint = Vector2.new(0.5, 0.5)
+	sunsetSun.Position = UDim2.fromScale(0.5, 0.42)
+	sunsetSun.Size = UDim2.fromScale(0.56, 0.56)
+	sunsetSun.BackgroundColor3 = Color3.fromRGB(255, 146, 56)
+	sunsetSun.BorderSizePixel = 0
+	sunsetSun.ZIndex = 2
+	sunsetSun.Active = false
+	sunsetSun.Interactable = false
+	sunsetSun.Parent = sunsetHolder
+	makeCorner(sunsetSun, 999)
+
+	local sunsetBar = Instance.new("Frame")
+	sunsetBar.AnchorPoint = Vector2.new(0.5, 0.5)
+	sunsetBar.Position = UDim2.fromScale(0.5, 0.72)
+	sunsetBar.Size = UDim2.fromScale(0.88, 0.16)
+	sunsetBar.BackgroundColor3 = Color3.fromRGB(255, 206, 98)
+	sunsetBar.BorderSizePixel = 0
+	sunsetBar.ZIndex = 3
+	sunsetBar.Active = false
+	sunsetBar.Interactable = false
+	sunsetBar.Parent = sunsetHolder
+	makeCorner(sunsetBar, 999)
+
 	local moonHolder = Instance.new("Frame")
 	moonHolder.Name = "MoonVectorIcon"
 	moonHolder.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -732,11 +886,18 @@ do
 	starDot.Parent = moonHolder
 	makeCorner(starDot, 2)
 
-	refreshDayNightTopBtn = function(isNight: boolean)
-		sunHolder.Visible = not isNight
-		moonHolder.Visible = isNight
+	refreshDayNightTopBtn = function(mode: string)
+		sunHolder.Visible = (mode == "Day")
+		sunsetHolder.Visible = (mode == "Sunset")
+		moonHolder.Visible = (mode == "Night")
 	end
-	refreshDayNightTopBtn(localPlayer:GetAttribute("Setting_nightMode") == true)
+	do
+		local initSky = tostring(localPlayer:GetAttribute("Setting_skyMode") or "")
+		if initSky ~= "Day" and initSky ~= "Sunset" and initSky ~= "Night" then
+			initSky = if localPlayer:GetAttribute("Setting_nightMode") == true then "Night" else "Sunset"
+		end
+		refreshDayNightTopBtn(initSky)
+	end
 	dayNightTopBtn = dnBtn
 end
 
@@ -753,7 +914,9 @@ do
 		topBarPillRow.Size = UDim2.fromOffset(sz * 2 + 8, sz)
 		topBarPillRow.Position = UDim2.fromOffset(8, topY)
 		settingsTopBtn.Size = UDim2.fromOffset(sz, sz)
+		avatarShopTopBtn.Size = UDim2.fromOffset(sz, sz)
 		dayNightTopBtn.Size = UDim2.fromOffset(sz, sz)
+		dayNightTopBtn.Position = UDim2.new(1, -8, 0, topY)
 	end
 	syncTopBarButtonSize()
 	topBarGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncTopBarButtonSize)
@@ -1198,11 +1361,16 @@ do
 			end
 		end
 
+		local stackW = popupStack.AbsoluteSize.X
+		local maxPillW = if stackW > 60 then math.max(240, math.floor(stackW - 16)) else 560
+		local maxTextW = math.max(220, maxPillW - 16)
+
 		orderSeq += 1
 		local wrap = Instance.new("Frame")
 		wrap.Name = "PopupEntry_" .. tostring(orderSeq)
 		wrap.LayoutOrder = orderSeq
-		wrap.Size = UDim2.new(1, 0, 0, 34)
+		wrap.Size = UDim2.new(1, 0, 0, 32)
+		wrap.AutomaticSize = Enum.AutomaticSize.Y
 		wrap.BackgroundTransparency = 1
 		wrap.Active = false
 		wrap.Interactable = false
@@ -1212,15 +1380,15 @@ do
 		pill.Name = "PopupPill"
 		pill.AnchorPoint = Vector2.new(0.5, 0.5)
 		pill.Position = UDim2.fromScale(0.5, 0.5)
-		pill.Size = UDim2.fromOffset(0, 34)
-		pill.AutomaticSize = Enum.AutomaticSize.X
+		pill.Size = UDim2.fromOffset(0, 0)
+		pill.AutomaticSize = Enum.AutomaticSize.XY
 		pill.BackgroundTransparency = 1
 		pill.Active = false
 		pill.Interactable = false
 		pill.Parent = wrap
 
 		local pMax = Instance.new("UISizeConstraint")
-		pMax.MaxSize = Vector2.new(610, 38)
+		pMax.MaxSize = Vector2.new(maxPillW, 96)
 		pMax.Parent = pill
 
 		local pScale = Instance.new("UIScale")
@@ -1229,36 +1397,38 @@ do
 
 		local shadowLbl = Instance.new("TextLabel")
 		shadowLbl.Name = "PopupShadow"
-		shadowLbl.AutomaticSize = Enum.AutomaticSize.X
-		shadowLbl.Size = UDim2.fromOffset(0, 30)
+		shadowLbl.AutomaticSize = Enum.AutomaticSize.XY
+		shadowLbl.Size = UDim2.fromOffset(0, 0)
 		shadowLbl.Position = UDim2.fromOffset(0, 2)
 		shadowLbl.BackgroundTransparency = 1
 		shadowLbl.Font = Enum.Font.FredokaOne
-		shadowLbl.TextSize = 23
+		shadowLbl.TextSize = 21
+		shadowLbl.TextXAlignment = Enum.TextXAlignment.Center
 		shadowLbl.TextColor3 = Color3.fromRGB(0, 0, 0)
 		shadowLbl.TextTransparency = 0.42
 		shadowLbl.Text = displayMsg
-		shadowLbl.TextWrapped = false
-		shadowLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		shadowLbl.TextWrapped = true
+		shadowLbl.TextTruncate = Enum.TextTruncate.None
 		shadowLbl.ZIndex = 1
 		shadowLbl.Active = false
 		shadowLbl.Interactable = false
 		shadowLbl.Parent = pill
 		local sMax = Instance.new("UISizeConstraint")
-		sMax.MaxSize = Vector2.new(590, 34)
+		sMax.MaxSize = Vector2.new(maxTextW, 92)
 		sMax.Parent = shadowLbl
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = "PopupText"
-		lbl.AutomaticSize = Enum.AutomaticSize.X
-		lbl.Size = UDim2.fromOffset(0, 30)
+		lbl.AutomaticSize = Enum.AutomaticSize.XY
+		lbl.Size = UDim2.fromOffset(0, 0)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.FredokaOne
-		lbl.TextSize = 23
+		lbl.TextSize = 21
+		lbl.TextXAlignment = Enum.TextXAlignment.Center
 		lbl.TextColor3 = col:Lerp(Color3.new(1, 1, 1), 0.20)
 		lbl.Text = displayMsg
-		lbl.TextWrapped = false
-		lbl.TextTruncate = Enum.TextTruncate.AtEnd
+		lbl.TextWrapped = true
+		lbl.TextTruncate = Enum.TextTruncate.None
 		lbl.ZIndex = 2
 		lbl.Active = false
 		lbl.Interactable = false
@@ -1269,7 +1439,7 @@ do
 		lblGrad.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(224, 232, 244))
 		lblGrad.Parent = lbl
 		local lMax = Instance.new("UISizeConstraint")
-		lMax.MaxSize = Vector2.new(590, 34)
+		lMax.MaxSize = Vector2.new(maxTextW, 92)
 		lMax.Parent = lbl
 
 		local entry: PopupEntry = {
@@ -1981,7 +2151,7 @@ rightEdgeBtns.Parent = gui
 local rightDrawerWrap = Instance.new("Frame")
 rightDrawerWrap.Name = "RightSideDrawer"
 rightDrawerWrap.AnchorPoint = Vector2.new(1, 0.5)
-rightDrawerWrap.Size = UDim2.fromOffset(388, 436)
+rightDrawerWrap.Size = UDim2.fromOffset(416, 436)
 rightDrawerWrap.Position = UDim2.new(1, -98, 0.48, 0)
 rightDrawerWrap.BackgroundTransparency = 1
 rightDrawerWrap.Active = false
@@ -2571,10 +2741,10 @@ do
 						return AnimalVisualBuilder.BuildViewportAnimalClone(animal.speciesId, animal.mutation)
 					end)
 
-					local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -172, 0, 22), UDim2.fromOffset(70, 7), rarCol:Lerp(Color3.new(1, 1, 1), 0.45), 2.2)
+					local nLbl = makeOutlinedLabel(card, spec and spec.name or animal.speciesId, UDim2.new(1, -242, 0, 22), UDim2.fromOffset(70, 7), rarCol:Lerp(Color3.new(1, 1, 1), 0.45), 2.2)
 					nLbl.TextXAlignment = Enum.TextXAlignment.Left
 					nLbl.TextScaled = false
-					nLbl.TextSize = 16
+					nLbl.TextSize = 15
 					nLbl.TextTruncate = Enum.TextTruncate.AtEnd
 					if spec and GameConfig.IsCosmicOrAbove(spec.rarity) then
 						require(ReplicatedStorage.Modules.RarityEffects).ApplyTextEffect(nLbl, spec.rarity)
@@ -2590,15 +2760,50 @@ do
 					incIcon.Interactable = false
 					incIcon.Parent = card
 
-					local incLbl = makeOutlinedLabel(card, FormatUtil.Number(inc) .. "/s", UDim2.new(1, -191, 0, 18), UDim2.fromOffset(89, 31), Color3.fromRGB(122, 248, 128), 1.8)
+					local incLbl = makeOutlinedLabel(card, FormatUtil.Number(inc) .. "/s", UDim2.new(1, -261, 0, 18), UDim2.fromOffset(89, 31), Color3.fromRGB(122, 248, 128), 1.8)
 					incLbl.TextXAlignment = Enum.TextXAlignment.Left
 					incLbl.TextScaled = false
 					incLbl.TextSize = 13
 					incLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
+					local unequipBtn = Instance.new("TextButton")
+					unequipBtn.Name = "UnequipButton"
+					unequipBtn.Size = UDim2.fromOffset(76, 46)
+					unequipBtn.Position = UDim2.new(1, -166, 0, 8)
+					unequipBtn.BackgroundColor3 = Color3.new(1, 1, 1)
+					unequipBtn.Text = ""
+					unequipBtn.Parent = card
+					makeCorner(unequipBtn, 9)
+					makeStroke(unequipBtn, 2.2)
+					makeGradient(unequipBtn, Color3.fromRGB(255, 96, 96), Color3.fromRGB(204, 42, 54))
+					local uLbl = Instance.new("TextLabel")
+					uLbl.Name = "BtnLabel"
+					uLbl.Size = UDim2.new(1, -8, 1, 0)
+					uLbl.Position = UDim2.fromOffset(4, 0)
+					uLbl.BackgroundTransparency = 1
+					uLbl.Text = "UNEQUIP"
+					uLbl.TextColor3 = Color3.new(1, 1, 1)
+					uLbl.Font = Enum.Font.FredokaOne
+					uLbl.TextScaled = true
+					uLbl.ZIndex = 2
+					uLbl.Interactable = false
+					uLbl.Parent = unequipBtn
+					do
+						local uCap = Instance.new("UITextSizeConstraint")
+						uCap.MinTextSize = 10
+						uCap.MaxTextSize = 15
+						uCap.Parent = uLbl
+					end
+					makeTextStroke(uLbl, 1.8, Color3.fromRGB(10, 12, 16))
+					unequipBtn.MouseButton1Click:Connect(function()
+						playClickSFX()
+						Remotes.Get("UnequipPenAnimal"):FireServer(uid)
+					end)
+
 					local rideBtn = Instance.new("TextButton")
-					rideBtn.Size = UDim2.fromOffset(88, 46)
-					rideBtn.Position = UDim2.new(1, -96, 0, 8)
+					rideBtn.Name = "RideButton"
+					rideBtn.Size = UDim2.fromOffset(76, 46)
+					rideBtn.Position = UDim2.new(1, -84, 0, 8)
 					rideBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 					rideBtn.Text = ""
 					rideBtn.Parent = card
@@ -2612,7 +2817,7 @@ do
 					rLbl.Text = if isMounted then "STOP" else "RIDE"
 					rLbl.TextColor3 = Color3.new(1, 1, 1)
 					rLbl.Font = Enum.Font.FredokaOne
-					rLbl.TextSize = 20
+					rLbl.TextSize = 19
 					rLbl.ZIndex = 2
 					rLbl.Interactable = false
 					rLbl.Parent = rideBtn
@@ -3174,16 +3379,16 @@ end
 		local heldType = tostring(localPlayer:GetAttribute("HeldItemType") or "")
 		local heldId = tostring(localPlayer:GetAttribute("HeldItemId") or "")
 		local activeMountUid = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
-		local showRideHeldPet = (heldType == "Pet") and (heldId ~= "") and (currentModal == nil) and (not isVeh) and (not showBoost)
+		local showRideHeldPet = ((heldType == "Pet" and heldId ~= "") or activeMountUid ~= "") and (currentModal == nil) and (not isVeh) and (not showBoost)
 
 		mountActionBtn.Visible = showRideHeldPet
 		dropCrateBtn.Visible = showDrop
 		voidBoostBtn.Visible = showBoost
 
 		if showRideHeldPet then
-			local isThisMounted = (activeMountUid == heldId)
-			mountTextLbl.Text = if isThisMounted then "Dismount" else "Ride"
-			mountBtnGrad.Color = if isThisMounted
+			local isMountedNow = (activeMountUid ~= "")
+			mountTextLbl.Text = if isMountedNow then "Dismount" else "Ride"
+			mountBtnGrad.Color = if isMountedNow
 				then ColorSequence.new(Color3.fromRGB(255, 118, 86), Color3.fromRGB(204, 42, 42))
 				else ColorSequence.new(Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18))
 		end
@@ -3333,6 +3538,9 @@ openModal = function(name: string?, fromStandZone: boolean?)
 		currentModal = name
 	else
 		currentModal = if currentModal == name then nil else name
+	end
+	if currentModal ~= nil and avatarCatalogModal then
+		avatarCatalogModal.Close()
 	end
 	if currentModal ~= nil and trailState.activePreviewId ~= nil and trailState.stopPreview then
 		trailState.stopPreview()
@@ -3522,7 +3730,7 @@ local function addShopGridCard(
 end
 
 -- A1. FEATURED & ROBUX SHOP MODAL (5 Categorized Tabs: Featured/VIP, Exclusive Cages, Game Passes, Boosts/Events, Dynamic Cash Packs)
-local shopWindow, shopScroll = makeDedicatedModal("ShopModal", "Ranger Shop", Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18), false)
+local shopWindow, shopScroll = makeDedicatedModal("ShopModal", "SHOP", Color3.fromRGB(132, 255, 42), Color3.fromRGB(64, 198, 18), false)
 shopWindow.Size = UDim2.fromOffset(640, 426)
 local renderShopModal: () -> ()
 do
@@ -3530,14 +3738,14 @@ do
 	if shopHeader then
 		for _, ch in ipairs(shopHeader:GetChildren()) do
 			if ch:IsA("TextLabel") then
-				ch.Position = UDim2.new(0, 48, 0.5, -15)
-				ch.Size = UDim2.new(1, -100, 0, 30)
+				ch.Position = UDim2.new(0, 58, 0.5, -15)
+				ch.Size = UDim2.new(1, -110, 0, 30)
 			end
 		end
 		local cornerIcon = Instance.new("ImageLabel")
 		cornerIcon.Name = "HeaderCornerIcon"
-		cornerIcon.Size = UDim2.fromOffset(48, 48)
-		cornerIcon.Position = UDim2.fromOffset(-8, -6)
+		cornerIcon.Size = UDim2.fromOffset(64, 64)
+		cornerIcon.Position = UDim2.fromOffset(-12, -12)
 		cornerIcon.BackgroundTransparency = 1
 		cornerIcon.Image = RewardConfig.ICONS.Shop
 		cornerIcon.ScaleType = Enum.ScaleType.Fit
@@ -3547,11 +3755,11 @@ do
 
 	-- Compact 5-Tab Navigation Bar below Header
 	local SHOP_TABS = {
-		{ id = "Featured", label = "⭐ Featured", activeCol = Color3.fromRGB(255, 196, 42) },
-		{ id = "Cages", label = "📦 Cages", activeCol = Color3.fromRGB(186, 86, 255) },
-		{ id = "Passes", label = "🎫 Passes", activeCol = Color3.fromRGB(64, 214, 96) },
-		{ id = "Boosts", label = "⚡ Boosts", activeCol = Color3.fromRGB(52, 196, 255) },
-		{ id = "Cash", label = "💵 Cash/Spd", activeCol = Color3.fromRGB(108, 232, 72) },
+		{ id = "Featured", label = "Featured", icon = "rbxassetid://96947640213643", activeCol = Color3.fromRGB(255, 196, 42) },
+		{ id = "Cages", label = "Cages", icon = RewardConfig.ICONS.Crate, activeCol = Color3.fromRGB(186, 86, 255) },
+		{ id = "Passes", label = "Passes", icon = "rbxassetid://122025347321410", activeCol = Color3.fromRGB(64, 214, 96) },
+		{ id = "Boosts", label = "Boosts", icon = "rbxassetid://77659601987094", activeCol = Color3.fromRGB(52, 196, 255) },
+		{ id = "Cash", label = "Cash/Spd", icon = RewardConfig.ICONS.Cash, activeCol = Color3.fromRGB(108, 232, 72) },
 	}
 	local activeShopTab = "Featured"
 	local shopTabBtns: { [string]: { btn: TextButton, stroke: UIStroke, activeCol: Color3 } } = {}
@@ -3645,13 +3853,13 @@ do
 			local nextDef = MonetizationConfig.SPEED_LADDER[curTier + 1]
 			if nextDef then
 				shopNextSpeedKey = nextDef.key
-				speedLadderTitleRef.Text = string.format("⚡ TREADMILL SPEED MULTIPLIER: %dx → %dx", curMult, nextDef.multiplier)
+				speedLadderTitleRef.Text = string.format("TREADMILL SPEED MULTIPLIER: %dx → %dx", curMult, nextDef.multiplier)
 				speedLadderSubRef.Text = string.format("Step %d/%d • Step-by-step ladder (2x → 4x → 6x → 12x → 20x → 32x MAX)", nextDef.tier, #MonetizationConfig.SPEED_LADDER)
 				speedLadderBtnRef.Text = string.format("Upgrade %dx • %d R$", nextDef.multiplier, nextDef.priceRobux)
 				speedLadderBtnRef.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
 			else
 				shopNextSpeedKey = ""
-				speedLadderTitleRef.Text = "⚡ TREADMILL SPEED MULTIPLIER: MAX 32x!"
+				speedLadderTitleRef.Text = "TREADMILL SPEED MULTIPLIER: MAX 32x!"
 				speedLadderSubRef.Text = "All 6 Treadmill Speed Ladder tiers permanently unlocked!"
 				speedLadderBtnRef.Text = "MAX OWNED ✓"
 				speedLadderBtnRef.BackgroundColor3 = Color3.fromRGB(52, 74, 62)
@@ -3666,11 +3874,12 @@ do
 			local gain = MonetizationConfig.ComputePctSpeedGain(profile.speedStat, entry.pct, entry.minBase, profile.rebirths)
 			entry.lbl.Text = "+" .. FormatUtil.Number(gain) .. " Spd"
 		end
-		-- 5. Cash-purchasable 15m Potion Costs
+		-- 5. Cash-purchasable 15m Potion Costs (2 Hours of current Passive Income)
+		local curIncomePerSec = tonumber(localPlayer:GetAttribute("IncomePerSec")) or currentPenIncome or 0
 		for _, entry in ipairs(cashPotionCostBtns) do
-			local cost = MonetizationConfig.ComputeCashPotionCost(entry.baseCost, profile.rebirths)
+			local cost = MonetizationConfig.ComputeCashPotionCost(entry.baseCost, profile.rebirths, curIncomePerSec)
 			local afford = (profile.coins or 0) >= cost
-			entry.btn.Text = "💵 $" .. FormatUtil.Number(cost)
+			entry.btn.Text = "$" .. FormatUtil.Number(cost)
 			entry.btn.BackgroundColor3 = if afford then Color3.fromRGB(48, 178, 96) else Color3.fromRGB(72, 78, 92)
 		end
 		-- 5. Active personal boost badges
@@ -3716,6 +3925,18 @@ do
 		makeCorner(tBtn, 7)
 		local st = makeStroke(tBtn, 1.6, Color3.fromRGB(20, 24, 34))
 		makeTextStroke(tBtn, 1.5)
+		local tPad = Instance.new("UIPadding")
+		tPad.PaddingLeft = UDim.new(0, 20)
+		tPad.PaddingRight = UDim.new(0, 4)
+		tPad.Parent = tBtn
+		local tIco = Instance.new("ImageLabel")
+		tIco.Size = UDim2.fromOffset(17, 17)
+		tIco.Position = UDim2.new(0, -16, 0.5, -8)
+		tIco.BackgroundTransparency = 1
+		tIco.Image = tabDef.icon
+		tIco.ScaleType = Enum.ScaleType.Fit
+		tIco.ZIndex = 2
+		tIco.Parent = tBtn
 		local cap = Instance.new("UITextSizeConstraint")
 		cap.MinTextSize = 10
 		cap.MaxTextSize = 14
@@ -3761,22 +3982,38 @@ do
 		local featCont = makeTabContainer("Featured")
 		local vipDef = MonetizationConfig.GAME_PASSES.VIP
 
-		-- Hero VIP Banner Card
+		-- Hero VIP Banner Card (Icon Badge + Clean Aligned Layout)
 		local vipCard = Instance.new("Frame")
 		vipCard.LayoutOrder = 1
-		vipCard.Size = UDim2.new(1, 0, 0, 128)
+		vipCard.Size = UDim2.new(1, 0, 0, 134)
 		vipCard.BackgroundColor3 = Color3.new(1, 1, 1)
 		vipCard.Parent = featCont
 		makeCorner(vipCard, 10)
 		makeStroke(vipCard, 2.6, Color3.fromRGB(255, 224, 82))
 		makeGradient(vipCard, Color3.fromRGB(255, 198, 42), Color3.fromRGB(196, 98, 16))
 
-		local vipCrown = makeOutlinedLabel(vipCard, "👑 VIP RANGER PASS", UDim2.new(0.65, 0, 0, 26), UDim2.fromOffset(12, 6), Color3.new(1, 1, 1), 2.2)
+		local vipIconBox = Instance.new("Frame")
+		vipIconBox.Size = UDim2.fromOffset(72, 72)
+		vipIconBox.Position = UDim2.fromOffset(10, 10)
+		vipIconBox.BackgroundColor3 = Color3.fromRGB(24, 28, 44)
+		vipIconBox.BackgroundTransparency = 0.14
+		vipIconBox.Parent = vipCard
+		makeCorner(vipIconBox, 10)
+		makeStroke(vipIconBox, 2.2, Color3.fromRGB(255, 224, 82))
+		local vipIconImg = Instance.new("ImageLabel")
+		vipIconImg.Size = UDim2.fromScale(0.86, 0.86)
+		vipIconImg.Position = UDim2.fromScale(0.07, 0.07)
+		vipIconImg.BackgroundTransparency = 1
+		vipIconImg.Image = "rbxassetid://107104613960666"
+		vipIconImg.ScaleType = Enum.ScaleType.Fit
+		vipIconImg.Parent = vipIconBox
+
+		local vipCrown = makeOutlinedLabel(vipCard, "VIP RANGER PASS", UDim2.new(1, -214, 0, 26), UDim2.fromOffset(92, 8), Color3.new(1, 1, 1), 2.2)
 		vipCrown.TextScaled = false
-		vipCrown.TextSize = 20
+		vipCrown.TextSize = 19
 		vipCrown.TextXAlignment = Enum.TextXAlignment.Left
 
-		local vipTag = makeOutlinedLabel(vipCard, "MOST POPULAR", UDim2.fromOffset(104, 20), UDim2.new(1, -114, 0, 8), Color3.new(1, 1, 1), 1.6)
+		local vipTag = makeOutlinedLabel(vipCard, "MOST POPULAR", UDim2.fromOffset(104, 20), UDim2.new(1, -114, 0, 10), Color3.new(1, 1, 1), 1.6)
 		vipTag.TextScaled = false
 		vipTag.TextSize = 11
 		vipTag.BackgroundColor3 = Color3.fromRGB(224, 46, 56)
@@ -3784,8 +4021,8 @@ do
 		makeCorner(vipTag, 6)
 		makeStroke(vipTag, 1.6)
 
-		local perkLines = "• +50% Cash Income  • 1.5x Treadmill Speed  • Golden [👑 VIP] Tag\n• Armored Golden Jeep Unlocked  • +1 Free Lucky Cage every Daily Reward!"
-		local vipPerksLbl = makeOutlinedLabel(vipCard, perkLines, UDim2.new(1, -24, 0, 44), UDim2.fromOffset(12, 34), Color3.fromRGB(255, 250, 220), 1.6)
+		local perkLines = "• +50% Cash Income  • 1.5x Treadmill Speed  • Golden VIP Tag\n• Armored Golden Jeep  • +1 Free Lucky Cage every Daily Reward"
+		local vipPerksLbl = makeOutlinedLabel(vipCard, perkLines, UDim2.new(1, -104, 0, 46), UDim2.fromOffset(92, 36), Color3.fromRGB(255, 250, 220), 1.5)
 		vipPerksLbl.TextScaled = false
 		vipPerksLbl.TextSize = 12
 		vipPerksLbl.TextWrapped = true
@@ -3793,8 +4030,8 @@ do
 		vipPerksLbl.TextYAlignment = Enum.TextYAlignment.Top
 
 		local vipBuyBtn = Instance.new("TextButton")
-		vipBuyBtn.Size = UDim2.new(1, -24, 0, 34)
-		vipBuyBtn.Position = UDim2.new(0, 12, 1, -42)
+		vipBuyBtn.Size = UDim2.new(1, -20, 0, 34)
+		vipBuyBtn.Position = UDim2.new(0, 10, 1, -42)
 		vipBuyBtn.BackgroundColor3 = Color3.fromRGB(64, 214, 52)
 		vipBuyBtn.Text = "R$ " .. tostring(vipDef.priceRobux)
 		vipBuyBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -3825,7 +4062,7 @@ do
 		local spCrateBox = makeCrateThumbBox(starterCard, "Legendary", "SavannaCamp", 68)
 		spCrateBox.Position = UDim2.fromOffset(10, 11)
 
-		local spTitle = makeOutlinedLabel(starterCard, "🎒 STARTER RANGER PACK (ONE-TIME)", UDim2.new(1, -230, 0, 22), UDim2.fromOffset(88, 10), Color3.fromRGB(255, 232, 92), 1.9)
+		local spTitle = makeOutlinedLabel(starterCard, "STARTER RANGER PACK (ONE-TIME)", UDim2.new(1, -230, 0, 22), UDim2.fromOffset(88, 10), Color3.fromRGB(255, 232, 92), 1.9)
 		spTitle.TextScaled = false
 		spTitle.TextSize = 15
 		spTitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -3878,7 +4115,7 @@ do
 		makeCorner(tagNew, 6)
 		makeStroke(tagNew, 1.6)
 
-		local fTitle = makeOutlinedLabel(featCard, "🐉 FANTASY RESCUE PACK", UDim2.new(1, -90, 0, 24), UDim2.fromOffset(78, 6), Color3.fromRGB(255, 214, 62), 2.1)
+		local fTitle = makeOutlinedLabel(featCard, "FANTASY RESCUE PACK", UDim2.new(1, -90, 0, 24), UDim2.fromOffset(78, 6), Color3.fromRGB(255, 214, 62), 2.1)
 		fTitle.TextScaled = false
 		fTitle.TextSize = 18
 		fTitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -3949,7 +4186,7 @@ do
 		local cagesCont = makeTabContainer("Cages")
 		local cageOffers = {
 			{
-				title = "🍀 LUCKY CAGE",
+				title = "LUCKY CAGE",
 				rarity = "Legendary" :: Types.AnimalRarity,
 				biomeId = "SavannaCamp",
 				topC = Color3.fromRGB(56, 198, 92),
@@ -3958,7 +4195,7 @@ do
 				key3 = "LuckyCage3x",
 			},
 			{
-				title = "🔮 ULTRA LUCKY CAGE (3x MUTATION!)",
+				title = "ULTRA LUCKY CAGE (3x MUTATION!)",
 				rarity = "Mythic" :: Types.AnimalRarity,
 				biomeId = "AlpinePeaks",
 				topC = Color3.fromRGB(192, 74, 255),
@@ -3967,7 +4204,7 @@ do
 				key3 = "UltraLuckyCage3x",
 			},
 			{
-				title = "🔥 MYTHIC SOVEREIGN CAGE",
+				title = "MYTHIC SOVEREIGN CAGE",
 				rarity = "Cosmic" :: Types.AnimalRarity,
 				biomeId = "VolcanicJungle",
 				topC = Color3.fromRGB(255, 112, 48),
@@ -3976,7 +4213,7 @@ do
 				key3 = nil,
 			},
 			{
-				title = "🌌 PRIMORDIAL SINGULARITY CAGE (100% MUT!)",
+				title = "PRIMORDIAL SINGULARITY CAGE (100% MUT!)",
 				rarity = "Primordial" :: Types.AnimalRarity,
 				biomeId = "VolcanicJungle",
 				topC = Color3.fromRGB(255, 62, 186),
@@ -4072,14 +4309,31 @@ do
 		makeStroke(iuCard, 2.2, Color3.fromRGB(68, 224, 255))
 		makeGradient(iuCard, Color3.fromRGB(36, 132, 206), Color3.fromRGB(22, 62, 124))
 
-		local iuTitle = makeOutlinedLabel(iuCard, "⚡ INSTANT UNBOX PEN CRATES", UDim2.new(0.52, 0, 0, 24), UDim2.fromOffset(12, 8), Color3.new(1, 1, 1), 1.9)
-		iuTitle.TextScaled = false
-		iuTitle.TextSize = 15
-		iuTitle.TextXAlignment = Enum.TextXAlignment.Left
+		local iuBadge = Instance.new("Frame")
+		iuBadge.Size = UDim2.fromOffset(52, 52)
+		iuBadge.Position = UDim2.fromOffset(10, 11)
+		iuBadge.BackgroundColor3 = Color3.fromRGB(20, 26, 38)
+		iuBadge.BackgroundTransparency = 0.2
+		iuBadge.Parent = iuCard
+		makeCorner(iuBadge, 10)
+		makeStroke(iuBadge, 1.8)
+		local iuImg = Instance.new("ImageLabel")
+		iuImg.Size = UDim2.fromScale(0.84, 0.84)
+		iuImg.Position = UDim2.fromScale(0.08, 0.08)
+		iuImg.BackgroundTransparency = 1
+		iuImg.Image = "rbxassetid://131873598241809"
+		iuImg.ScaleType = Enum.ScaleType.Fit
+		iuImg.Parent = iuBadge
 
-		local iuSub = makeOutlinedLabel(iuCard, "Skip hatch countdowns on placed crates in your Pen!", UDim2.new(0.52, 0, 0, 32), UDim2.fromOffset(12, 34), Color3.fromRGB(218, 244, 255), 1.5)
+		local iuTitle = makeOutlinedLabel(iuCard, "INSTANT UNBOX PEN CRATES", UDim2.new(1, -352, 0, 24), UDim2.fromOffset(72, 8), Color3.new(1, 1, 1), 1.9)
+		iuTitle.TextScaled = false
+		iuTitle.TextSize = 14
+		iuTitle.TextXAlignment = Enum.TextXAlignment.Left
+		iuTitle.TextTruncate = Enum.TextTruncate.AtEnd
+
+		local iuSub = makeOutlinedLabel(iuCard, "Skip hatch countdowns on placed crates in your Pen!", UDim2.new(1, -352, 0, 32), UDim2.fromOffset(72, 34), Color3.fromRGB(218, 244, 255), 1.5)
 		iuSub.TextScaled = false
-		iuSub.TextSize = 12
+		iuSub.TextSize = 11
 		iuSub.TextWrapped = true
 		iuSub.TextXAlignment = Enum.TextXAlignment.Left
 
@@ -4134,7 +4388,23 @@ do
 		makeStroke(slCard, 2.4, Color3.fromRGB(112, 244, 255))
 		makeGradient(slCard, Color3.fromRGB(48, 206, 255), Color3.fromRGB(36, 78, 212))
 
-		local slTitle = makeOutlinedLabel(slCard, "⚡ TREADMILL SPEED MULTIPLIER: 1x → 2x", UDim2.new(1, -182, 0, 22), UDim2.fromOffset(12, 8), Color3.new(1, 1, 1), 1.9)
+		local slBadge = Instance.new("Frame")
+		slBadge.Size = UDim2.fromOffset(52, 52)
+		slBadge.Position = UDim2.fromOffset(10, 11)
+		slBadge.BackgroundColor3 = Color3.fromRGB(20, 26, 38)
+		slBadge.BackgroundTransparency = 0.2
+		slBadge.Parent = slCard
+		makeCorner(slBadge, 10)
+		makeStroke(slBadge, 1.8)
+		local slImg = Instance.new("ImageLabel")
+		slImg.Size = UDim2.fromScale(0.84, 0.84)
+		slImg.Position = UDim2.fromScale(0.08, 0.08)
+		slImg.BackgroundTransparency = 1
+		slImg.Image = RewardConfig.ICONS.Speed
+		slImg.ScaleType = Enum.ScaleType.Fit
+		slImg.Parent = slBadge
+
+		local slTitle = makeOutlinedLabel(slCard, "TREADMILL SPEED MULTIPLIER: 1x → 2x", UDim2.new(1, -248, 0, 22), UDim2.fromOffset(72, 8), Color3.new(1, 1, 1), 1.9)
 		slTitle.TextScaled = true
 		slTitle.TextXAlignment = Enum.TextXAlignment.Left
 		local slTCap = Instance.new("UITextSizeConstraint")
@@ -4143,7 +4413,7 @@ do
 		slTCap.Parent = slTitle
 		speedLadderTitleRef = slTitle
 
-		local slSub = makeOutlinedLabel(slCard, "Step-by-step ladder (2x → 4x → 6x → 12x → 20x → 32x MAX)", UDim2.new(1, -182, 0, 32), UDim2.fromOffset(12, 34), Color3.fromRGB(224, 248, 255), 1.4)
+		local slSub = makeOutlinedLabel(slCard, "Step-by-step ladder (2x → 4x → 6x → 12x → 20x → 32x MAX)", UDim2.new(1, -248, 0, 32), UDim2.fromOffset(72, 34), Color3.fromRGB(224, 248, 255), 1.4)
 		slSub.TextScaled = false
 		slSub.TextSize = 11
 		slSub.TextWrapped = true
@@ -4177,14 +4447,14 @@ do
 		end)
 
 		local gpConfigs = {
-			{ key = "DoubleCash", icon = "💵", topC = Color3.fromRGB(58, 224, 96), botC = Color3.fromRGB(24, 134, 62) },
-			{ key = "VIP", icon = "👑", topC = Color3.fromRGB(255, 212, 62), botC = Color3.fromRGB(224, 122, 22) },
-			{ key = "PersonalLuck", icon = "🍀", topC = Color3.fromRGB(112, 238, 72), botC = Color3.fromRGB(38, 148, 52) },
-			{ key = "DoublePull", icon = "🪢", topC = Color3.fromRGB(48, 214, 242), botC = Color3.fromRGB(24, 118, 198) },
-			{ key = "DualTowHook", icon = "🪝", topC = Color3.fromRGB(72, 232, 162), botC = Color3.fromRGB(28, 142, 102) },
-			{ key = "AutoUnboxCollect", icon = "📦", topC = Color3.fromRGB(255, 168, 52), botC = Color3.fromRGB(212, 68, 42) },
-			{ key = "ExtraZooCapacity", icon = "🐾", topC = Color3.fromRGB(255, 112, 178), botC = Color3.fromRGB(176, 48, 118) },
-			{ key = "StealthCloak", icon = "🛡️", topC = Color3.fromRGB(118, 138, 238), botC = Color3.fromRGB(46, 56, 128) },
+			{ key = "DoubleCash", icon = "rbxassetid://114208508456921", topC = Color3.fromRGB(58, 224, 96), botC = Color3.fromRGB(24, 134, 62) },
+			{ key = "VIP", icon = "rbxassetid://95171795624663", topC = Color3.fromRGB(255, 212, 62), botC = Color3.fromRGB(224, 122, 22) },
+			{ key = "PersonalLuck", icon = "rbxassetid://99875220370358", topC = Color3.fromRGB(112, 238, 72), botC = Color3.fromRGB(38, 148, 52) },
+			{ key = "DoublePull", icon = "rbxassetid://103550393547659", topC = Color3.fromRGB(48, 214, 242), botC = Color3.fromRGB(24, 118, 198) },
+			{ key = "DualTowHook", icon = "rbxassetid://90023016797817", topC = Color3.fromRGB(72, 232, 162), botC = Color3.fromRGB(28, 142, 102) },
+			{ key = "AutoUnboxCollect", icon = "rbxassetid://111762209270142", topC = Color3.fromRGB(255, 168, 52), botC = Color3.fromRGB(212, 68, 42) },
+			{ key = "ExtraZooCapacity", icon = "rbxassetid://81876541751634", topC = Color3.fromRGB(255, 112, 178), botC = Color3.fromRGB(176, 48, 118) },
+			{ key = "StealthCloak", icon = "rbxassetid://106672694243460", topC = Color3.fromRGB(118, 138, 238), botC = Color3.fromRGB(46, 56, 128) },
 		}
 
 		local rows = math.ceil(#gpConfigs / 2)
@@ -4208,16 +4478,21 @@ do
 			makeStroke(card, 2.2)
 			makeGradient(card, gpc.topC, gpc.botC)
 
-			local badge = Instance.new("TextLabel")
+			local badge = Instance.new("Frame")
 			badge.Size = UDim2.fromOffset(52, 52)
 			badge.Position = UDim2.fromOffset(9, 10)
 			badge.BackgroundColor3 = Color3.fromRGB(22, 28, 42)
 			badge.BackgroundTransparency = 0.18
-			badge.Text = gpc.icon
-			badge.TextScaled = true
 			badge.Parent = card
 			makeCorner(badge, 26)
 			makeStroke(badge, 2.0)
+			local badgeImg = Instance.new("ImageLabel")
+			badgeImg.Size = UDim2.fromScale(0.84, 0.84)
+			badgeImg.Position = UDim2.fromScale(0.08, 0.08)
+			badgeImg.BackgroundTransparency = 1
+			badgeImg.Image = gpc.icon
+			badgeImg.ScaleType = Enum.ScaleType.Fit
+			badgeImg.Parent = badge
 
 			local gpTitle = makeOutlinedLabel(card, def.name, UDim2.new(1, -74, 0, 22), UDim2.fromOffset(68, 6), Color3.new(1, 1, 1), 1.9)
 			gpTitle.TextScaled = false
@@ -4257,11 +4532,11 @@ do
 		-- =====================================================================
 		local boostsCont = makeTabContainer("Boosts")
 		local boostDefs = {
-			{ key = "CashPotion15m", icon = "💵", attr = "PersonalBoost_Cash2x", topC = Color3.fromRGB(48, 206, 112), botC = Color3.fromRGB(22, 112, 64), isServer = false },
-			{ key = "SpeedPotion15m", icon = "👟", attr = "PersonalBoost_Speed2x", topC = Color3.fromRGB(48, 186, 255), botC = Color3.fromRGB(24, 88, 178), isServer = false },
-			{ key = "RainbowPotion15m", icon = "🌈", attr = "PersonalBoost_RainbowMut", topC = Color3.fromRGB(224, 78, 255), botC = Color3.fromRGB(118, 32, 188), isServer = false },
-			{ key = "ServerLuckBoost", icon = "🍀", attr = nil, topC = Color3.fromRGB(186, 68, 255), botC = Color3.fromRGB(82, 28, 152), isServer = true },
-			{ key = "CosmicCrateRain", icon = "☄️", attr = nil, topC = Color3.fromRGB(255, 118, 48), botC = Color3.fromRGB(142, 34, 96), isServer = true },
+			{ key = "CashPotion15m", icon = "rbxassetid://84137979772384", attr = "PersonalBoost_Cash2x", topC = Color3.fromRGB(48, 206, 112), botC = Color3.fromRGB(22, 112, 64), isServer = false },
+			{ key = "SpeedPotion15m", icon = "rbxassetid://77659601987094", attr = "PersonalBoost_Speed2x", topC = Color3.fromRGB(48, 186, 255), botC = Color3.fromRGB(24, 88, 178), isServer = false },
+			{ key = "RainbowPotion15m", icon = "rbxassetid://105582749718875", attr = "PersonalBoost_RainbowMut", topC = Color3.fromRGB(224, 78, 255), botC = Color3.fromRGB(118, 32, 188), isServer = false },
+			{ key = "ServerLuckBoost", icon = "rbxassetid://79797501520977", attr = nil, topC = Color3.fromRGB(186, 68, 255), botC = Color3.fromRGB(82, 28, 152), isServer = true },
+			{ key = "CosmicCrateRain", icon = "rbxassetid://99169106570041", attr = nil, topC = Color3.fromRGB(255, 118, 48), botC = Color3.fromRGB(142, 34, 96), isServer = true },
 		}
 
 		for idx, bd in ipairs(boostDefs) do
@@ -4275,16 +4550,21 @@ do
 			makeStroke(card, 2.2)
 			makeGradient(card, bd.topC, bd.botC)
 
-			local iconLbl = Instance.new("TextLabel")
-			iconLbl.Size = UDim2.fromOffset(54, 54)
-			iconLbl.Position = UDim2.fromOffset(10, 14)
-			iconLbl.BackgroundColor3 = Color3.fromRGB(20, 26, 38)
-			iconLbl.BackgroundTransparency = 0.2
-			iconLbl.Text = bd.icon
-			iconLbl.TextScaled = true
-			iconLbl.Parent = card
-			makeCorner(iconLbl, 10)
-			makeStroke(iconLbl, 1.8)
+			local iconBox = Instance.new("Frame")
+			iconBox.Size = UDim2.fromOffset(54, 54)
+			iconBox.Position = UDim2.fromOffset(10, 14)
+			iconBox.BackgroundColor3 = Color3.fromRGB(20, 26, 38)
+			iconBox.BackgroundTransparency = 0.2
+			iconBox.Parent = card
+			makeCorner(iconBox, 10)
+			makeStroke(iconBox, 1.8)
+			local iconImg = Instance.new("ImageLabel")
+			iconImg.Size = UDim2.fromScale(0.84, 0.84)
+			iconImg.Position = UDim2.fromScale(0.08, 0.08)
+			iconImg.BackgroundTransparency = 1
+			iconImg.Image = bd.icon
+			iconImg.ScaleType = Enum.ScaleType.Fit
+			iconImg.Parent = iconBox
 
 			local bTitle = makeOutlinedLabel(card, def.name, UDim2.new(1, -240, 0, 22), UDim2.fromOffset(74, 8), Color3.new(1, 1, 1), 1.9)
 			bTitle.TextScaled = false
@@ -4292,7 +4572,11 @@ do
 			bTitle.TextXAlignment = Enum.TextXAlignment.Left
 			bTitle.TextTruncate = Enum.TextTruncate.AtEnd
 
-			local bDesc = makeOutlinedLabel(card, def.description, UDim2.new(1, -240, 0, 42), UDim2.fromOffset(74, 32), Color3.fromRGB(235, 248, 255), 1.4)
+			local descTxt = tostring(def.description or "")
+			if def.cashCostBase then
+				descTxt = descTxt .. "  (Cash: 2h Income)"
+			end
+			local bDesc = makeOutlinedLabel(card, descTxt, UDim2.new(1, -240, 0, 42), UDim2.fromOffset(74, 32), Color3.fromRGB(235, 248, 255), 1.4)
 			bDesc.TextScaled = false
 			bDesc.TextSize = 11
 			bDesc.TextWrapped = true
@@ -4324,7 +4608,7 @@ do
 				cashBtn.Size = UDim2.fromOffset(104, 32)
 				cashBtn.Position = UDim2.new(1, -218, 1, -40)
 				cashBtn.BackgroundColor3 = Color3.fromRGB(48, 178, 96)
-				cashBtn.Text = "💵 Cash"
+				cashBtn.Text = "$0"
 				cashBtn.TextColor3 = Color3.new(1, 1, 1)
 				cashBtn.Font = Enum.Font.FredokaOne
 				cashBtn.TextScaled = true
@@ -4390,13 +4674,31 @@ do
 
 		local function buildPctSection(
 			orderBase: number,
+			headerIcon: string,
 			headerTxt: string,
 			headerCol: Color3,
 			isCash: boolean,
 			items: { { key: string, icon: string, topC: Color3, botC: Color3 } }
 		)
-			local hdr = makeOutlinedLabel(cashCont, headerTxt, UDim2.new(1, 0, 0, 22), UDim2.new(), headerCol, 1.8)
-			hdr.LayoutOrder = orderBase
+			local hdrRow = Instance.new("Frame")
+			hdrRow.LayoutOrder = orderBase
+			hdrRow.Size = UDim2.new(1, 0, 0, 24)
+			hdrRow.BackgroundTransparency = 1
+			hdrRow.Parent = cashCont
+			local hdrLay = Instance.new("UIListLayout")
+			hdrLay.FillDirection = Enum.FillDirection.Horizontal
+			hdrLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+			hdrLay.VerticalAlignment = Enum.VerticalAlignment.Center
+			hdrLay.Padding = UDim.new(0, 6)
+			hdrLay.Parent = hdrRow
+			local hdrImg = Instance.new("ImageLabel")
+			hdrImg.Size = UDim2.fromOffset(20, 20)
+			hdrImg.BackgroundTransparency = 1
+			hdrImg.Image = headerIcon
+			hdrImg.ScaleType = Enum.ScaleType.Fit
+			hdrImg.Parent = hdrRow
+			local hdr = makeOutlinedLabel(hdrRow, headerTxt, UDim2.fromOffset(0, 22), UDim2.new(), headerCol, 1.8)
+			hdr.AutomaticSize = Enum.AutomaticSize.X
 			hdr.TextScaled = false
 			hdr.TextSize = 15
 
@@ -4425,12 +4727,12 @@ do
 				pctBadge.TextScaled = false
 				pctBadge.TextSize = 21
 
-				local ico = Instance.new("TextLabel")
-				ico.Size = UDim2.fromOffset(36, 36)
-				ico.Position = UDim2.new(0.5, -18, 0, 34)
+				local ico = Instance.new("ImageLabel")
+				ico.Size = UDim2.fromOffset(38, 38)
+				ico.Position = UDim2.new(0.5, -19, 0, 33)
 				ico.BackgroundTransparency = 1
-				ico.Text = item.icon
-				ico.TextScaled = true
+				ico.Image = item.icon
+				ico.ScaleType = Enum.ScaleType.Fit
 				ico.Parent = card
 
 				local amtLbl = makeOutlinedLabel(card, if isCash then "+$0" else "+0 Spd", UDim2.new(1, -10, 0, 26), UDim2.fromOffset(5, 74), Color3.fromRGB(255, 244, 128), 1.8)
@@ -4465,18 +4767,18 @@ do
 			end
 		end
 
-		buildPctSection(0, "💵 INSTANT +TOTAL CASH NOW (Live % of your Cash)", Color3.fromRGB(132, 255, 148), true, {
-			{ key = "CashPct20", icon = "🪙", topC = Color3.fromRGB(72, 212, 118), botC = Color3.fromRGB(28, 128, 72) },
-			{ key = "CashPct40", icon = "💵", topC = Color3.fromRGB(58, 206, 178), botC = Color3.fromRGB(24, 112, 112) },
-			{ key = "CashPct100", icon = "💼", topC = Color3.fromRGB(58, 186, 242), botC = Color3.fromRGB(24, 88, 178) },
-			{ key = "CashPct225", icon = "🏦", topC = Color3.fromRGB(255, 198, 46), botC = Color3.fromRGB(214, 102, 24) },
+		buildPctSection(0, RewardConfig.ICONS.Cash, "INSTANT +TOTAL CASH NOW (Live % of your Cash)", Color3.fromRGB(132, 255, 148), true, {
+			{ key = "CashPct20", icon = RewardConfig.ICONS.Cash, topC = Color3.fromRGB(72, 212, 118), botC = Color3.fromRGB(28, 128, 72) },
+			{ key = "CashPct40", icon = "rbxassetid://116893812774345", topC = Color3.fromRGB(58, 206, 178), botC = Color3.fromRGB(24, 112, 112) },
+			{ key = "CashPct100", icon = RewardConfig.ICONS.OpChest, topC = Color3.fromRGB(58, 186, 242), botC = Color3.fromRGB(24, 88, 178) },
+			{ key = "CashPct225", icon = "rbxassetid://71310761779466", topC = Color3.fromRGB(255, 198, 46), botC = Color3.fromRGB(214, 102, 24) },
 		})
 
-		buildPctSection(2, "⚡ INSTANT +TOTAL SPEED NOW (Live % of your Speed)", Color3.fromRGB(118, 232, 255), false, {
-			{ key = "SpeedPct20", icon = "👟", topC = Color3.fromRGB(68, 206, 255), botC = Color3.fromRGB(24, 106, 198) },
-			{ key = "SpeedPct40", icon = "💨", topC = Color3.fromRGB(122, 148, 255), botC = Color3.fromRGB(52, 68, 196) },
-			{ key = "SpeedPct100", icon = "⚡", topC = Color3.fromRGB(206, 86, 255), botC = Color3.fromRGB(108, 34, 192) },
-			{ key = "SpeedPct225", icon = "🔥", topC = Color3.fromRGB(255, 96, 62), botC = Color3.fromRGB(186, 32, 68) },
+		buildPctSection(2, RewardConfig.ICONS.Speed, "INSTANT +TOTAL SPEED NOW (Live % of your Speed)", Color3.fromRGB(118, 232, 255), false, {
+			{ key = "SpeedPct20", icon = RewardConfig.ICONS.Speed, topC = Color3.fromRGB(68, 206, 255), botC = Color3.fromRGB(24, 106, 198) },
+			{ key = "SpeedPct40", icon = "rbxassetid://77659601987094", topC = Color3.fromRGB(122, 148, 255), botC = Color3.fromRGB(52, 68, 196) },
+			{ key = "SpeedPct100", icon = "rbxassetid://131873598241809", topC = Color3.fromRGB(206, 86, 255), botC = Color3.fromRGB(108, 34, 192) },
+			{ key = "SpeedPct225", icon = "rbxassetid://139625974528133", topC = Color3.fromRGB(255, 96, 62), botC = Color3.fromRGB(186, 32, 68) },
 		})
 
 		selectShopTab(activeShopTab)
@@ -5611,7 +5913,7 @@ local function renderFuseModal()
 				makeOutlinedLabel(card, a.mutation, UDim2.new(1, -8, 0, 14), UDim2.fromOffset(4, 2), Color3.new(1, 1, 1), 1.6).TextXAlignment = Enum.TextXAlignment.Left
 			end
 			makeOutlinedLabel(card, sp and sp.name or a.speciesId, UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 1, -38), Color3.new(1, 1, 1), 1.8)
-			makeOutlinedLabel(card, string.format("(%sKG)", FormatUtil.Number(math.floor(a.weightKg + 0.5))), UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 1, -20), Color3.fromRGB(118, 224, 255), 1.8)
+			makeOutlinedLabel(card, string.format("(%s KG)", FormatUtil.Weight(a.weightKg)), UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 1, -20), Color3.fromRGB(118, 224, 255), 1.8)
 
 			card.MouseButton1Click:Connect(function()
 				playClickSFX()
@@ -5698,7 +6000,7 @@ local function renderFuseModal()
 				return AnimalVisualBuilder.BuildViewportAnimalClone(a.speciesId, a.mutation)
 			end)
 			makeOutlinedLabel(box, sp and sp.name or a.speciesId, UDim2.new(1, -10, 0, 20), UDim2.fromOffset(5, 4), Color3.new(1, 1, 1), 1.6).ZIndex = 3
-			makeOutlinedLabel(box, string.format("%s%.1fkg", mutText, a.weightKg), UDim2.new(1, -58, 0, 18), UDim2.fromOffset(6, 26), Color3.fromRGB(168, 224, 255), 1.4).ZIndex = 3
+			makeOutlinedLabel(box, string.format("%s%s kg", mutText, FormatUtil.Weight(a.weightKg)), UDim2.new(1, -58, 0, 18), UDim2.fromOffset(6, 26), Color3.fromRGB(168, 224, 255), 1.4).ZIndex = 3
 
 			local rmBtn = Instance.new("TextButton")
 			rmBtn.Name = "RemoveBtn_" .. slotNum
@@ -5797,7 +6099,7 @@ local function renderFuseModal()
 		end
 		makeOutlinedLabel(
 			resultBox,
-			string.format("+%d%% Size -> %.2fx (%s KG) | Crate %.2fx", fMeta.sizeGainPct, boostedSize, FormatUtil.Number(fMeta.expectedKg), crateScale),
+			string.format("+%d%% Size -> %.2fx (%s KG) | Crate %.2fx", fMeta.sizeGainPct, boostedSize, FormatUtil.Weight(fMeta.expectedKg), crateScale),
 			UDim2.new(1, -10, 0, 20),
 			UDim2.new(0, 5, 1, -42),
 			Color3.fromRGB(118, 255, 148),
@@ -5882,7 +6184,7 @@ do
 
 	local function formatShortRewardText(templateOrText: string, baseCoins: number, rebirths: number): string
 		if baseCoins > 0 and string.find(templateOrText, "%s", 1, true) then
-			local mult = 1 + rebirths * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
+			local mult = GameConfig.ComputeRebirthCashMultiplier(rebirths)
 			return string.format(templateOrText, FormatUtil.Number(math.floor(baseCoins * mult)))
 		end
 		return templateOrText
@@ -6107,8 +6409,8 @@ do
 		local reqCoins = math.floor(GameConfig.ECONOMY.REBIRTH_BASE_COINS * math.pow(GameConfig.ECONOMY.REBIRTH_GROWTH, curReb))
 		local ready = (profile.speedStat >= reqSpd) and (profile.coins >= reqCoins)
 
-		local curMult = 1 + curReb * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
-		local nextMult = 1 + (curReb + 1) * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
+		local curMult = GameConfig.ComputeRebirthCashMultiplier(curReb)
+		local nextMult = GameConfig.ComputeRebirthCashMultiplier(curReb + 1)
 
 		makeRebMultTile(0, "Rebirth " .. tostring(curReb), "X" .. FormatUtil.Multiplier(curMult) .. " Money", Color3.fromRGB(128, 255, 62), Color3.fromRGB(52, 198, 24))
 		local arrowLbl = makeOutlinedLabel(rebirthBody, ">>", UDim2.new(0.15, 0, 0, 64), UDim2.new(0.425, 0, 0, 10), Color3.fromRGB(118, 212, 255), 2.5)
@@ -6847,7 +7149,7 @@ do
 		wtPill.Parent = inspectPanel
 		makeCorner(wtPill, 5)
 		makeStroke(wtPill, 1.5, Color3.fromRGB(12, 14, 18))
-		makeOutlinedLabel(wtPill, if selIsDisc then string.format("%.1fkg", selSpec.baseWeightKg) else "??? kg", UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 1.4)
+		makeOutlinedLabel(wtPill, if selIsDisc then (FormatUtil.Weight(selSpec.baseWeightKg) .. " kg") else "??? kg", UDim2.fromScale(1, 1), UDim2.new(), Color3.new(1, 1, 1), 1.4)
 
 		local biomeName = selSpec.biomeId
 		for _, b in ipairs(BiomeConfig) do
@@ -7344,7 +7646,14 @@ sbPad.PaddingTop = UDim.new(0, 7)
 sbPad.PaddingBottom = UDim.new(0, 9)
 sbPad.Parent = settingsBody
 
+local isDraggingSettingsSlider = false
+local pendingSettingsRefreshAfterDrag = false
+
 local function renderSettingsModal()
+	if isDraggingSettingsSlider then
+		pendingSettingsRefreshAfterDrag = true
+		return
+	end
 	local tabAccent: { [string]: Color3 } = {
 		General = Color3.fromRGB(64, 148, 236),
 		Performance = Color3.fromRGB(62, 198, 92),
@@ -7364,53 +7673,168 @@ local function renderSettingsModal()
 	if not profile then return end
 	local s = profile.settings
 
-	local function addSliderRow(titleStr: string, subStr: string, currentVal: number, onCommit: (number) -> ())
+	local function addSliderRow(titleStr: string, subStr: string, currentVal: number, fallbackVol: number, onPreview: (number) -> (), onCommit: (number) -> ())
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(0.96, 0, 0, 44)
+		row.Size = UDim2.new(0.96, 0, 0, 48)
 		row.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
 		row.Parent = settingsBody
 		makeCorner(row, 6)
 		makeStroke(row, 1.8)
 
-		local titleLbl = makeOutlinedLabel(row, titleStr, UDim2.fromOffset(170, 22), UDim2.fromOffset(10, 4), Color3.new(1, 1, 1), 1.9)
+		local titleLbl = makeOutlinedLabel(row, titleStr, UDim2.fromOffset(156, 22), UDim2.fromOffset(10, 5), Color3.new(1, 1, 1), 1.9)
 		titleLbl.TextScaled = false
 		titleLbl.TextSize = 16
 		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 
-		local subLbl = makeOutlinedLabel(row, subStr, UDim2.fromOffset(170, 14), UDim2.fromOffset(10, 26), Color3.fromRGB(210, 215, 224), 1.4)
+		local subLbl = makeOutlinedLabel(row, subStr, UDim2.fromOffset(156, 14), UDim2.fromOffset(10, 27), Color3.fromRGB(210, 215, 224), 1.4)
 		subLbl.TextScaled = false
 		subLbl.TextSize = 11
 		subLbl.TextXAlignment = Enum.TextXAlignment.Left
 
-		local track = Instance.new("TextButton")
-		track.Size = UDim2.new(0.50, 0, 0, 14)
-		track.Position = UDim2.new(0.47, 0, 0.5, -7)
-		track.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
-		track.Text = ""
+		-- Visual track (spacious, with edge-to-edge thumb + fill bar)
+		local track = Instance.new("Frame")
+		track.Size = UDim2.new(0.41, 0, 0, 12)
+		track.Position = UDim2.new(0.43, 0, 0.5, -6)
+		track.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
 		track.Parent = row
-		makeCorner(track, 4)
+		makeCorner(track, 6)
 		makeStroke(track, 1.8)
 
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(math.clamp(currentVal, 0, 1), 1)
+		fill.BackgroundColor3 = if currentVal > 0 then Color3.fromRGB(82, 224, 96) else Color3.fromRGB(185, 58, 58)
+		fill.BorderSizePixel = 0
+		fill.Parent = track
+		makeCorner(fill, 6)
+
 		local thumb = Instance.new("Frame")
-		thumb.Size = UDim2.fromOffset(18, 20)
-		thumb.Position = UDim2.new(math.clamp(currentVal, 0, 1), -9, 0.5, -10)
-		thumb.BackgroundColor3 = Color3.fromRGB(248, 204, 34)
+		thumb.AnchorPoint = Vector2.new(0.5, 0.5)
+		thumb.Size = UDim2.fromOffset(22, 22)
+		thumb.Position = UDim2.fromScale(math.clamp(currentVal, 0, 1), 0.5)
+		thumb.BackgroundColor3 = Color3.fromRGB(252, 206, 42)
+		thumb.ZIndex = 3
 		thumb.Parent = track
-		makeCorner(thumb, 4)
+		makeCorner(thumb, 11)
 		makeStroke(thumb, 1.8)
 
-		local function applyFromX(mouseX: number)
-			local absPos = track.AbsolutePosition.X
-			local absSize = math.max(1, track.AbsoluteSize.X)
-			local ratio = math.clamp((mouseX - absPos) / absSize, 0, 1)
-			thumb.Position = UDim2.new(ratio, -9, 0.5, -10)
-			onCommit(math.floor(ratio * 100 + 0.5) / 100)
+		-- Tall + horizontally padded invisible hit box so grabbing 0% or 100% is effortless
+		local hitArea = Instance.new("TextButton")
+		hitArea.Size = UDim2.new(1, 24, 0, 34)
+		hitArea.Position = UDim2.new(0, -12, 0.5, -17)
+		hitArea.BackgroundTransparency = 1
+		hitArea.Text = ""
+		hitArea.ZIndex = 4
+		hitArea.Parent = track
+
+		-- 1-click Mute / Percentage Toggle Pill on the right
+		local muteBtn = Instance.new("TextButton")
+		muteBtn.Size = UDim2.fromOffset(58, 28)
+		muteBtn.Position = UDim2.new(1, -66, 0.5, -14)
+		muteBtn.BackgroundColor3 = if currentVal > 0 then Color3.fromRGB(46, 178, 86) else Color3.fromRGB(192, 48, 56)
+		muteBtn.Text = if currentVal > 0 then (tostring(math.round(currentVal * 100)) .. "%") else "OFF"
+		muteBtn.TextColor3 = Color3.new(1, 1, 1)
+		muteBtn.Font = Enum.Font.FredokaOne
+		muteBtn.TextScaled = false
+		muteBtn.TextSize = 13
+		muteBtn.Parent = row
+		makeCorner(muteBtn, 6)
+		makeStroke(muteBtn, 1.6)
+		makeTextStroke(muteBtn, 1.5)
+
+		local curSliderVal = math.clamp(currentVal, 0, 1)
+		local lastNonZero = if curSliderVal > 0.04 then curSliderVal else fallbackVol
+
+		local function setVisualRatio(v: number)
+			local c = math.clamp(v, 0, 1)
+			curSliderVal = c
+			if c > 0.04 then
+				lastNonZero = c
+			end
+			fill.Size = UDim2.fromScale(c, 1)
+			fill.BackgroundColor3 = if c > 0 then Color3.fromRGB(82, 224, 96) else Color3.fromRGB(185, 58, 58)
+			thumb.Position = UDim2.fromScale(c, 0.5)
+			muteBtn.BackgroundColor3 = if c > 0 then Color3.fromRGB(46, 178, 86) else Color3.fromRGB(192, 48, 56)
+			muteBtn.Text = if c > 0 then (tostring(math.round(c * 100)) .. "%") else "OFF"
 		end
 
-		track.InputBegan:Connect(function(inp)
-			if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-				applyFromX(inp.Position.X)
+		local function computeSnappedVal(mouseX: number): number
+			local absPos = track.AbsolutePosition.X
+			local absSize = math.max(1, track.AbsoluteSize.X)
+			local raw = (mouseX - absPos) / absSize
+			if raw <= 0.05 then
+				return 0
+			elseif raw >= 0.96 then
+				return 1
 			end
+			return math.floor(math.clamp(raw, 0, 1) * 100 + 0.5) / 100
+		end
+
+		local activeInput: InputObject? = nil
+		local moveConn: RBXScriptConnection? = nil
+		local endConn: RBXScriptConnection? = nil
+		local lastPreviewVal = -1
+
+		local function finishDrag()
+			if not activeInput then
+				return
+			end
+			activeInput = nil
+			if moveConn then moveConn:Disconnect(); moveConn = nil end
+			if endConn then endConn:Disconnect(); endConn = nil end
+			isDraggingSettingsSlider = false
+			onCommit(curSliderVal)
+			if pendingSettingsRefreshAfterDrag then
+				pendingSettingsRefreshAfterDrag = false
+				task.defer(renderSettingsModal)
+			end
+		end
+
+		hitArea.InputBegan:Connect(function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+				if activeInput then
+					finishDrag()
+				end
+				activeInput = inp
+				isDraggingSettingsSlider = true
+				local v = computeSnappedVal(inp.Position.X)
+				setVisualRatio(v)
+				lastPreviewVal = v
+				onPreview(v)
+
+				moveConn = UserInputService.InputChanged:Connect(function(ch)
+					if not activeInput then return end
+					if ch.UserInputType == Enum.UserInputType.MouseMovement or (ch.UserInputType == Enum.UserInputType.Touch and ch == activeInput) then
+						local nextV = computeSnappedVal(ch.Position.X)
+						setVisualRatio(nextV)
+						if math.abs(nextV - lastPreviewVal) >= 0.01 then
+							lastPreviewVal = nextV
+							onPreview(nextV)
+						end
+					end
+				end)
+				endConn = UserInputService.InputEnded:Connect(function(ended)
+					if ended == activeInput or ended.UserInputType == Enum.UserInputType.MouseButton1 then
+						finishDrag()
+					end
+				end)
+			end
+		end)
+
+		row.Destroying:Connect(function()
+			if activeInput then
+				activeInput = nil
+				if moveConn then moveConn:Disconnect(); moveConn = nil end
+				if endConn then endConn:Disconnect(); endConn = nil end
+				isDraggingSettingsSlider = false
+			end
+		end)
+
+		muteBtn.MouseButton1Click:Connect(function()
+			playClickSFX()
+			local targetVal = if curSliderVal > 0 then 0 else math.max(0.25, lastNonZero)
+			setVisualRatio(targetVal)
+			onPreview(targetVal)
+			onCommit(targetVal)
 		end)
 	end
 
@@ -7467,11 +7891,33 @@ local function renderSettingsModal()
 	end
 
 	if activeSettingsTab == "General" then
-		addSliderRow("Music", "Background Music!", if s.musicEnabled then s.musicVolume else 0, function(val)
-			Remotes.Get("UpdateSettings"):FireServer({ musicEnabled = val > 0.02, musicVolume = val })
+		addSliderRow("Music", "Background Music!", if s.musicEnabled then s.musicVolume else 0, 0.45, function(val)
+			local en = val > 0.02
+			s.musicEnabled = en
+			s.musicVolume = val
+			localPlayer:SetAttribute("LocalOverride_musicEnabled", en)
+			localPlayer:SetAttribute("LocalOverride_musicVolume", val)
+		end, function(val)
+			local en = val > 0.02
+			s.musicEnabled = en
+			s.musicVolume = val
+			localPlayer:SetAttribute("LocalOverride_musicEnabled", en)
+			localPlayer:SetAttribute("LocalOverride_musicVolume", val)
+			Remotes.Get("UpdateSettings"):FireServer({ musicEnabled = en, musicVolume = val })
 		end)
-		addSliderRow("SFX", "Sfx Volume!", if s.sfxEnabled then s.sfxVolume else 0, function(val)
-			Remotes.Get("UpdateSettings"):FireServer({ sfxEnabled = val > 0.02, sfxVolume = val })
+		addSliderRow("SFX", "Sfx Volume!", if s.sfxEnabled then s.sfxVolume else 0, 0.75, function(val)
+			local en = val > 0.02
+			s.sfxEnabled = en
+			s.sfxVolume = val
+			localPlayer:SetAttribute("LocalOverride_sfxEnabled", en)
+			localPlayer:SetAttribute("LocalOverride_sfxVolume", val)
+		end, function(val)
+			local en = val > 0.02
+			s.sfxEnabled = en
+			s.sfxVolume = val
+			localPlayer:SetAttribute("LocalOverride_sfxEnabled", en)
+			localPlayer:SetAttribute("LocalOverride_sfxVolume", val)
+			Remotes.Get("UpdateSettings"):FireServer({ sfxEnabled = en, sfxVolume = val })
 		end)
 		addSwitchRow("Show Pet Names", (s :: any).showPetNames ~= false, function()
 			flipSetting("showPetNames", true)
@@ -7487,6 +7933,60 @@ local function renderSettingsModal()
 			viewCratesEnabled = not viewCratesEnabled
 			renderSettingsModal()
 		end)
+		local skyRow = Instance.new("Frame")
+		skyRow.Name = "SkyModeRow"
+		skyRow.Size = UDim2.new(0.96, 0, 0, 44)
+		skyRow.BackgroundColor3 = Color3.fromRGB(48, 50, 56)
+		skyRow.Parent = settingsBody
+		makeCorner(skyRow, 6)
+		makeStroke(skyRow, 1.8)
+
+		local skyTitle = makeOutlinedLabel(skyRow, "Sky Mode", UDim2.fromOffset(180, 22), UDim2.fromOffset(10, 4), Color3.new(1, 1, 1), 1.9)
+		skyTitle.TextScaled = false
+		skyTitle.TextSize = 16
+		skyTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+		local skySub = makeOutlinedLabel(skyRow, "Day, Sunset, or Starry Night!", UDim2.fromOffset(190, 14), UDim2.fromOffset(10, 26), Color3.fromRGB(210, 215, 224), 1.4)
+		skySub.TextScaled = false
+		skySub.TextSize = 11
+		skySub.TextXAlignment = Enum.TextXAlignment.Left
+
+		local curSky = tostring((s :: any).skyMode or (if (s :: any).nightMode == true then "Night" else "Sunset"))
+		local skyBtn = Instance.new("TextButton")
+		skyBtn.Name = "SkyModeButton"
+		skyBtn.Size = UDim2.fromOffset(112, 28)
+		skyBtn.Position = UDim2.new(1, -122, 0.5, -14)
+		skyBtn.BackgroundColor3 = if curSky == "Day"
+			then Color3.fromRGB(64, 178, 244)
+			elseif curSky == "Sunset" then Color3.fromRGB(238, 142, 48)
+			else Color3.fromRGB(72, 86, 168)
+		skyBtn.Text = string.upper(curSky)
+		skyBtn.TextColor3 = Color3.new(1, 1, 1)
+		skyBtn.Font = Enum.Font.FredokaOne
+		skyBtn.TextScaled = false
+		skyBtn.TextSize = 15
+		skyBtn.Parent = skyRow
+		makeCorner(skyBtn, 6)
+		makeStroke(skyBtn, 1.8)
+		makeTextStroke(skyBtn, 1.6)
+		skyBtn.MouseButton1Click:Connect(function()
+			playClickSFX()
+			local ov = localPlayer:GetAttribute("LocalOverride_skyMode")
+			local curM = if (ov == "Day" or ov == "Sunset" or ov == "Night")
+				then tostring(ov)
+				elseif profile and type(profile.settings) == "table" and ((profile.settings :: any).skyMode == "Day" or (profile.settings :: any).skyMode == "Sunset" or (profile.settings :: any).skyMode == "Night") then tostring((profile.settings :: any).skyMode)
+				else "Sunset"
+			local nextM = if curM == "Sunset" then "Night" elseif curM == "Night" then "Day" else "Sunset"
+			if profile and type(profile.settings) == "table" then
+				(profile.settings :: any).skyMode = nextM
+				;(profile.settings :: any).nightMode = (nextM == "Night")
+			end
+			localPlayer:SetAttribute("LocalOverride_skyMode", nextM)
+			refreshDayNightTopBtn(nextM)
+			Remotes.Get("UpdateSettings"):FireServer({ skyMode = nextM, nightMode = (nextM == "Night") })
+			renderSettingsModal()
+		end)
+
 		local cutsceneOn = ((s :: any).hatchCutsceneEnabled ~= false)
 		addSwitchRow("Hatch Cutscene (Mythic+)", cutsceneOn, function()
 			playClickSFX()
@@ -7551,14 +8051,15 @@ local function renderSettingsModal()
 		addSwitchRow("Disable Pet Names", (s :: any).showPetNames == false, function()
 			flipSetting("showPetNames", true)
 		end)
-		addSwitchRow("Disable VFX (Potato Mode)", (s :: any).disableVFX == true, function()
+		local vfxEnabled = ((s :: any).disableVFX ~= true)
+		addSwitchRow("VFX", vfxEnabled, function()
 			playClickSFX()
 			if not profile or type(profile.settings) ~= "table" then return end
-			local nextVal = not ((profile.settings :: any).disableVFX == true)
-			;(profile.settings :: any).disableVFX = nextVal
-			profile.settings.lowVFX = nextVal
-			localPlayer:SetAttribute("LocalOverride_disableVFX", nextVal)
-			Remotes.Get("UpdateSettings"):FireServer({ disableVFX = nextVal, lowVFX = nextVal })
+			local nextDisable = ((profile.settings :: any).disableVFX ~= true)
+			;(profile.settings :: any).disableVFX = nextDisable
+			profile.settings.lowVFX = nextDisable
+			localPlayer:SetAttribute("LocalOverride_disableVFX", nextDisable)
+			Remotes.Get("UpdateSettings"):FireServer({ disableVFX = nextDisable, lowVFX = nextDisable })
 			renderSettingsModal()
 		end)
 		addSwitchRow("Disable Shadows", (s :: any).disableShadows == true, function()
@@ -8358,23 +8859,41 @@ if leftUI.managePetsBtn then
 		openModal("Inventory")
 	end)
 end
+avatarCatalogModal = AvatarCatalogModal.Mount(playerGui, function(isOpen: boolean)
+	if isOpen then
+		openModal(nil)
+	end
+	gui.Enabled = not isOpen
+end)
+
 settingsTopBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
 	openModal("Settings")
 end)
+avatarShopTopBtn.MouseButton1Click:Connect(function()
+	playClickSFX()
+	if avatarCatalogModal then
+		avatarCatalogModal.Toggle()
+	end
+end)
 dayNightTopBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
-	local curNight = if localPlayer:GetAttribute("LocalOverride_nightMode") ~= nil
-		then (localPlayer:GetAttribute("LocalOverride_nightMode") == true)
-		elseif profile and type(profile.settings) == "table" then ((profile.settings :: any).nightMode == true)
-		else (localPlayer:GetAttribute("Setting_nightMode") == true)
-	local nextNight = not curNight
+	local ov = localPlayer:GetAttribute("LocalOverride_skyMode")
+	local curMode = if (ov == "Day" or ov == "Sunset" or ov == "Night")
+		then tostring(ov)
+		elseif profile and type(profile.settings) == "table" and ((profile.settings :: any).skyMode == "Day" or (profile.settings :: any).skyMode == "Sunset" or (profile.settings :: any).skyMode == "Night") then tostring((profile.settings :: any).skyMode)
+		elseif tostring(localPlayer:GetAttribute("Setting_skyMode") or "") ~= "" then tostring(localPlayer:GetAttribute("Setting_skyMode"))
+		elseif localPlayer:GetAttribute("Setting_nightMode") == true then "Night"
+		else "Sunset"
+	local nextMode = if curMode == "Sunset" then "Night" elseif curMode == "Night" then "Day" else "Sunset"
 	if profile and type(profile.settings) == "table" then
-		(profile.settings :: any).nightMode = nextNight
+		(profile.settings :: any).skyMode = nextMode
+		;(profile.settings :: any).nightMode = (nextMode == "Night")
 	end
-	localPlayer:SetAttribute("LocalOverride_nightMode", nextNight)
-	refreshDayNightTopBtn(nextNight)
-	Remotes.Get("UpdateSettings"):FireServer({ nightMode = nextNight })
+	localPlayer:SetAttribute("LocalOverride_skyMode", nextMode)
+	refreshDayNightTopBtn(nextMode)
+	toastUI.show("Sky Mode: " .. nextMode, if nextMode == "Sunset" then Color3.fromRGB(255, 178, 86) elseif nextMode == "Night" then Color3.fromRGB(132, 186, 255) else Color3.fromRGB(118, 232, 255))
+	Remotes.Get("UpdateSettings"):FireServer({ skyMode = nextMode, nightMode = (nextMode == "Night") })
 end)
 speedIconBtn.MouseButton1Click:Connect(function()
 	playClickSFX()
@@ -8401,6 +8920,9 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		refreshMountButton()
 		if refreshSpeedAndCashDisplay then
 			refreshSpeedAndCashDisplay()
+		end
+		if currentModal == "Shop" then
+			renderShopModal()
 		end
 		if (attrName == "MountedAnimalUid" or attrName == "IsRidingVehicle") and (not drawerCollapsed) and drawerMode == "Active" then
 			refreshRightDrawerMountButtons()
@@ -8457,6 +8979,9 @@ localPlayer.AttributeChanged:Connect(function(attrName)
 		end
 		if refreshSpeedAndCashDisplay then
 			refreshSpeedAndCashDisplay()
+		end
+		if currentModal == "Shop" then
+			renderShopModal()
 		end
 	elseif attrName == "OnTreadmill" or attrName == "ClientOnTreadmill" or attrName == "SpeedLadderTier" or string.sub(attrName, 1, 9) == "OwnsPass_" or string.sub(attrName, 1, 14) == "PersonalBoost_" then
 		if attrName == "OnTreadmill" then
@@ -8584,24 +9109,26 @@ yourBaseAnchor.Parent = Workspace
 
 local yourBaseGui = Instance.new("BillboardGui")
 yourBaseGui.Name = "YourBaseBillboard"
-yourBaseGui.Size = UDim2.fromOffset(145, 95)
+yourBaseGui.Size = UDim2.fromOffset(145, 112)
 yourBaseGui.AlwaysOnTop = true
 yourBaseGui.Active = false
 yourBaseGui.MaxDistance = 550
 yourBaseGui.Enabled = false
 yourBaseGui.Parent = yourBaseAnchor
 
-local ybIcon = Instance.new("TextLabel")
-ybIcon.Size = UDim2.fromScale(1, 0.62)
+local ybIcon = Instance.new("ImageLabel")
+ybIcon.Name = "BaseIcon"
+ybIcon.Size = UDim2.fromScale(0.68, 0.68)
+ybIcon.AnchorPoint = Vector2.new(0.5, 0)
+ybIcon.Position = UDim2.fromScale(0.5, 0)
 ybIcon.BackgroundTransparency = 1
-ybIcon.Text = "🏠"
-ybIcon.TextColor3 = Color3.fromRGB(82, 188, 255)
-ybIcon.TextScaled = true
+ybIcon.Image = RewardConfig.ICONS.Base
+ybIcon.ScaleType = Enum.ScaleType.Fit
 ybIcon.Parent = yourBaseGui
 
 local ybText = Instance.new("TextLabel")
-ybText.Size = UDim2.fromScale(1, 0.36)
-ybText.Position = UDim2.fromScale(0, 0.62)
+ybText.Size = UDim2.fromScale(1, 0.32)
+ybText.Position = UDim2.fromScale(0, 0.68)
 ybText.BackgroundTransparency = 1
 ybText.Text = "Your Base"
 ybText.TextColor3 = Color3.new(1, 1, 1)
@@ -8762,22 +9289,18 @@ refreshSpeedAndCashDisplay = function()
 	local biomeFactor = tonumber(localPlayer:GetAttribute("BiomeSpeedFactor")) or 1.0
 	local weightPct = tonumber(localPlayer:GetAttribute("AppliedCrateWeightPct")) or 0
 	local weightKg = tonumber(localPlayer:GetAttribute("TowedCrateWeightKg")) or 0
-	local actualWs = tonumber(localPlayer:GetAttribute("ActualWalkSpeed"))
 	speedValLbl.Text = FormatUtil.Number(displayedSpeed)
 	if isSlowModeOn then
 		speedMultLbl.Text = "(SLOW x1)"
 		speedMultLbl.TextColor3 = Color3.fromRGB(255, 196, 72)
 	elseif weightPct > 0 then
-		local kgTag = if weightKg >= 1000 then FormatUtil.Number(weightKg) .. "kg" else string.format("%.0fkg", weightKg)
-		speedMultLbl.Text = string.format("(%d WS • -%d%% Heavy %s)", actualWs or 0, weightPct, kgTag)
+		local kgTag = FormatUtil.Weight(weightKg) .. " kg"
+		speedMultLbl.Text = string.format("(-%d%% Heavy %s)", weightPct, kgTag)
 		speedMultLbl.TextColor3 = Color3.fromRGB(255, 178, 82)
 	elseif biomeFactor < 0.96 then
 		local dragPct = math.max(1, math.round((1 - biomeFactor) * 100))
 		speedMultLbl.Text = string.format("(x%s • -%d%% Drag)", FormatUtil.Multiplier(effectiveMult), dragPct)
 		speedMultLbl.TextColor3 = Color3.fromRGB(255, 134, 92)
-	elseif actualWs then
-		speedMultLbl.Text = string.format("(x%s • %d WS)", FormatUtil.Multiplier(effectiveMult), actualWs)
-		speedMultLbl.TextColor3 = Color3.fromRGB(96, 248, 108)
 	else
 		speedMultLbl.Text = "(x" .. FormatUtil.Multiplier(effectiveMult) .. ")"
 		speedMultLbl.TextColor3 = Color3.fromRGB(96, 248, 108)
@@ -8850,12 +9373,13 @@ do
 		lastSpeedStat = newProfile.speedStat
 		profile = newProfile
 		do
-			local ovNight = localPlayer:GetAttribute("LocalOverride_nightMode")
-			local nightNow = if type(ovNight) == "boolean"
-				then ovNight
-				elseif type(newProfile.settings) == "table" then ((newProfile.settings :: any).nightMode == true)
-				else false
-			refreshDayNightTopBtn(nightNow)
+			local ovSky = localPlayer:GetAttribute("LocalOverride_skyMode")
+			local skyNow = if (ovSky == "Day" or ovSky == "Sunset" or ovSky == "Night")
+				then tostring(ovSky)
+				elseif type(newProfile.settings) == "table" and ((newProfile.settings :: any).skyMode == "Day" or (newProfile.settings :: any).skyMode == "Sunset" or (newProfile.settings :: any).skyMode == "Night") then tostring((newProfile.settings :: any).skyMode)
+				elseif type(newProfile.settings) == "table" and ((newProfile.settings :: any).nightMode == true) then "Night"
+				else "Sunset"
+			refreshDayNightTopBtn(skyNow)
 		end
 
 		local cashMultAttr = tonumber(localPlayer:GetAttribute("CashMult"))
@@ -9769,7 +10293,7 @@ do
 
 	clearLegacyScale(rightDrawerWrap)
 	rightDrawerWrap.LayoutOrder = 1
-	rightDrawerWrap.Size = UDim2.fromOffset(388, 436)
+	rightDrawerWrap.Size = UDim2.fromOffset(416, 436)
 	rightDrawerWrap.Active = false
 	rightDrawerWrap.Visible = (leftUI.drawerOpen == true) and (currentModal == nil)
 	rightDrawerWrap.Parent = rightZone
@@ -9975,10 +10499,10 @@ do
 			local maxDrawerH = math.clamp(math.floor(logicalH - currentTopLogical - 110), 220, 436)
 			rightDrawerWrap.Size = UDim2.fromOffset(388, maxDrawerH)
 		else
-			rightDrawerWrap.Size = UDim2.fromOffset(388, 436)
+			rightDrawerWrap.Size = UDim2.fromOffset(416, 436)
 		end
 
-		-- Bottom-Right Event Timer: compact & lower on touch so countdown + event buffs never collide with Pets
+		-- Bottom-Right Event Timer: sit low at bottom (left of mobile JumpButton on landscape touch) so countdown + active event icons never climb into the Pets rail
 		local timerStroke = timerLbl:FindFirstChildOfClass("UIStroke")
 		local iconStroke = eventTimerIcon:FindFirstChildOfClass("UIStroke")
 		if isTouch then
@@ -9989,7 +10513,12 @@ do
 			timerLbl.Position = UDim2.fromOffset(24, 2)
 			if timerStroke then timerStroke.Thickness = 1.8 end
 			if iconStroke then iconStroke.Thickness = 1.5 end
-			eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -math.round(86 / hudScale))
+			if isPortraitPhone then
+				eventTimerBox.Position = UDim2.new(1, -rightEdgePad, 1, -54)
+			else
+				-- Stay at bottom edge, tucked just left of the touch Jump button so active event icons stack well below the Pets UI
+				eventTimerBox.Position = UDim2.new(1, -(rightEdgePad + 86), 1, -10)
+			end
 		else
 			eventTimerBox.Size = UDim2.fromOffset(164, 40)
 			eventTimerIcon.Size = UDim2.fromOffset(36, 36)
