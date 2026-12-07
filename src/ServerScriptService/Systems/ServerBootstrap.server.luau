@@ -24,6 +24,7 @@ local AnalyticsTracker = require(Services.AnalyticsTracker)
 local LeaderboardService = require(Services.LeaderboardService)
 local PromoCodeService = require(Services.PromoCodeService)
 local MissionService = require(Services.MissionService)
+local AvatarCatalogService = require(Services.AvatarCatalogService)
 local MissionConfig = require(ReplicatedStorage.Config.MissionConfig)
 
 local PoacherAISystem = require(Systems.PoacherAISystem)
@@ -51,6 +52,7 @@ end
 safeInit("PassManager", PassManager.Init)
 safeInit("PlotService", PlotService.Init)
 safeInit("BackpackToolService", BackpackToolService.Init)
+safeInit("AvatarCatalogService", AvatarCatalogService.Init)
 PassManager.RegisterRewardCallbacks({
 	addCrateToInventory = function(p, biomeId, rarity, speciesId, sizeScale, customStats)
 		return PlotService.AddCrateToInventory(p, biomeId, rarity, speciesId, sizeScale, customStats)
@@ -277,6 +279,8 @@ Remotes.Get("RequestInitialSync").OnServerEvent:Connect(function(player)
 	end
 end)
 
+local isShuttingDown = false
+
 -- Stagger heavy EditableMesh template prebuilds AFTER PlayerAdded & RequestInitialSync are bound so initial join sync is never starved!
 task.spawn(function()
 	task.wait(0.25)
@@ -285,6 +289,18 @@ task.spawn(function()
 			name = "AncientCelestialGuardianBuilder",
 			run = function()
 				require(ReplicatedStorage.Modules.AncientCelestialGuardianBuilder).PrebuildServerTemplate()
+			end,
+		},
+		{
+			name = "AbyssalSharkBuilder",
+			run = function()
+				require(ReplicatedStorage.Modules.AbyssalSharkBuilder).PrebuildServerTemplate()
+			end,
+		},
+		{
+			name = "CrystalWolfBuilder",
+			run = function()
+				require(ReplicatedStorage.Modules.CrystalWolfBuilder).PrebuildServerTemplate()
 			end,
 		},
 		{
@@ -307,11 +323,47 @@ task.spawn(function()
 		{ name = "ThunderRacerBuilder", run = function() require(ReplicatedStorage.Modules.ThunderRacerBuilder).PrebuildServerTemplate() end },
 		{ name = "CyberSpeedsterBuilder", run = function() require(ReplicatedStorage.Modules.CyberSpeedsterBuilder).PrebuildServerTemplate() end },
 		{ name = "RallySportBuilder", run = function() require(ReplicatedStorage.Modules.RallySportBuilder).PrebuildServerTemplate() end },
+		{ name = "WildTreadmillVisuals", run = function() require(ReplicatedStorage.Modules.WildTreadmillVisuals).PrewarmAll() end },
+		{
+			name = "AlpinePeaksStudVoxelPrebuilds",
+			run = function()
+				local alpineFolder = ReplicatedStorage.Modules.VoxelPets.Species:FindFirstChild("04_AlpinePeaks")
+				if not alpineFolder then
+					return
+				end
+				for _, spName in ipairs({
+					"PermafrostTortoise",
+					"BorealStormGriffin",
+					"CryoTitanYeti",
+					"CryoVoidLeviathan",
+					"SingularityMammoth",
+					"CelestialFrostFenrir",
+				}) do
+					local mod = alpineFolder:FindFirstChild(spName)
+					if mod and mod:IsA("ModuleScript") then
+						local sp = require(mod) :: any
+						if type(sp) == "table" and sp.Builder and type(sp.Builder.PrebuildServerTemplate) == "function" then
+							sp.Builder.PrebuildServerTemplate()
+						end
+					end
+					if isShuttingDown then
+						break
+					end
+					task.wait(0.05)
+				end
+			end,
+		},
 	}
 	for _, item in ipairs(prebuilds) do
+		if isShuttingDown then
+			break
+		end
 		local ok, err = pcall(item.run)
 		if not ok then
 			warn("[ServerBootstrap] " .. item.name .. " prebuild skipped:", err)
+		end
+		if isShuttingDown then
+			break
 		end
 		task.wait(0.15)
 	end
@@ -339,7 +391,13 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 	if type(newSettings.disableVFX) == "boolean" then (profile.settings :: any).disableVFX = newSettings.disableVFX end
 	if type(newSettings.disableShadows) == "boolean" then (profile.settings :: any).disableShadows = newSettings.disableShadows end
 	if type(newSettings.showPetNames) == "boolean" then (profile.settings :: any).showPetNames = newSettings.showPetNames end
-	if type(newSettings.nightMode) == "boolean" then (profile.settings :: any).nightMode = newSettings.nightMode end
+	if newSettings.skyMode == "Day" or newSettings.skyMode == "Sunset" or newSettings.skyMode == "Night" then
+		(profile.settings :: any).skyMode = newSettings.skyMode
+		;(profile.settings :: any).nightMode = (newSettings.skyMode == "Night")
+	elseif type(newSettings.nightMode) == "boolean" then
+		(profile.settings :: any).nightMode = newSettings.nightMode
+		;(profile.settings :: any).skyMode = if newSettings.nightMode then "Night" else "Sunset"
+	end
 	if type(newSettings.hatchCutsceneEnabled) == "boolean" then profile.settings.hatchCutsceneEnabled = newSettings.hatchCutsceneEnabled end
 	if type(newSettings.depthOfFieldEnabled) == "boolean" then profile.settings.depthOfFieldEnabled = newSettings.depthOfFieldEnabled end
 	if type(newSettings.autoUnboxEnabled) == "boolean" then profile.settings.autoUnboxEnabled = newSettings.autoUnboxEnabled end
@@ -378,6 +436,19 @@ Remotes.Get("SetHeldItem").OnServerEvent:Connect(function(player, itemType, item
 	if not profile then return end
 
 	if itemType == "Pet" and typeof(itemId) == "string" then
+		if tostring(player:GetAttribute("MountedAnimalUid") or "") ~= "" then
+			if player:GetAttribute("HeldItemType") == "Pet" then
+				player:SetAttribute("HeldItemType", "")
+				player:SetAttribute("HeldItemId", "")
+				player:SetAttribute("HeldItemSpecies", "")
+				player:SetAttribute("HeldItemMutation", "")
+				player:SetAttribute("HeldItemBiome", "")
+				player:SetAttribute("HeldItemRarity", "")
+				player:SetAttribute("HeldItemScale", 1)
+				player:SetAttribute("HeldItemMerged", false)
+			end
+			return
+		end
 		local animal = profile.inventoryAnimals[itemId]
 		if animal then
 			player:SetAttribute("HeldItemType", "Pet")
@@ -386,7 +457,7 @@ Remotes.Get("SetHeldItem").OnServerEvent:Connect(function(player, itemType, item
 			player:SetAttribute("HeldItemMutation", animal.mutation)
 			player:SetAttribute("HeldItemBiome", "")
 			player:SetAttribute("HeldItemRarity", "")
-			player:SetAttribute("HeldItemScale", 1)
+			player:SetAttribute("HeldItemScale", animal.sizeRatio or 1)
 			player:SetAttribute("HeldItemMerged", false)
 			return
 		end
@@ -483,19 +554,36 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 game:BindToClose(function()
+	isShuttingDown = true
+	ReplicatedStorage:SetAttribute("ServerShuttingDown", true)
+	DataService.BeginShutdown()
 	local players = Players:GetPlayers()
-	local remaining = #players
-	if remaining == 0 then
-		return
-	end
+	local toSave: { Player } = {}
 	for _, player in ipairs(players) do
-		task.spawn(function()
-			DataService.SaveProfile(player, true)
-			remaining -= 1
-		end)
+		if DataService.GetProfile(player) ~= nil then
+			table.insert(toSave, player)
+		end
 	end
-	local deadline = os.clock() + 8
-	while remaining > 0 and os.clock() < deadline do
-		task.wait(0.05)
+	local remaining = #toSave
+	if remaining > 0 then
+		for _, player in ipairs(toSave) do
+			task.spawn(function()
+				local ok, err = pcall(DataService.SaveProfile, player, true)
+				if not ok then
+					warn("[ServerBootstrap] BindToClose save error:", err)
+				end
+				remaining -= 1
+			end)
+		end
+		local deadline = os.clock() + (if RunService:IsStudio() then 1.5 else 8)
+		while remaining > 0 and os.clock() < deadline do
+			task.wait(0.05)
+		end
+	end
+	local prefabs = ReplicatedStorage:FindFirstChild("Prefabs")
+	if prefabs then
+		pcall(function()
+			prefabs:Destroy()
+		end)
 	end
 end)

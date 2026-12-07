@@ -90,6 +90,7 @@ local EVENT_NAMES = {
 	"ClaimMission",
 	"ServerChatAnnounce",
 	"AdminInspectSync",
+	"AvatarCatalogAction",
 }
 
 local function getFolder(): Folder
