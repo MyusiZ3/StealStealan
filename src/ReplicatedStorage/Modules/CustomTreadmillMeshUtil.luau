@@ -145,6 +145,7 @@ function CustomTreadmillMeshUtil.BuildMeshPart(
 	end
 
 	local colorCache: { [number]: number } = {}
+	local normalCache: { [string]: number } = {}
 	for t = 1, triCount do
 		local off = triStart + (t - 1) * 9
 		local i0 = buffer.readu16(buf, off) + 1
@@ -156,6 +157,18 @@ function CustomTreadmillMeshUtil.BuildMeshPart(
 		local v0, v1, v2 = vIds[i0], vIds[i1], vIds[i2]
 		if v0 and v1 and v2 and v0 ~= v1 and v1 ~= v2 and v0 ~= v2 then
 			local fId = edit:AddTriangle(v0, v1, v2)
+			local p0, p1, p2 = rawPositions[i0], rawPositions[i1], rawPositions[i2]
+			local fn = (p1 - p0):Cross(p2 - p0)
+			if fn.Magnitude > 1e-6 then
+				fn = fn.Unit
+				local nKey = string.format("%d,%d,%d", math.round(fn.X * 100), math.round(fn.Y * 100), math.round(fn.Z * 100))
+				local nId = normalCache[nKey]
+				if not nId then
+					nId = edit:AddNormal(fn)
+					normalCache[nKey] = nId
+				end
+				edit:SetFaceNormals(fId, { nId, nId, nId })
+			end
 			local key = r * 65536 + g * 256 + b
 			local cId = colorCache[key]
 			if not cId then

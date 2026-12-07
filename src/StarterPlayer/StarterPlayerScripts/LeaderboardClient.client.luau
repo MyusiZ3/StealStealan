@@ -3,6 +3,7 @@
 -- Renders up to 100 entries on each of the 3 3D Hub Leaderboards (Top Money/s, Top Speed, Top Playtime)
 -- with avatar thumbnails, rank badges, formatted values, StreamingEnabled re-render recovery, and 10-minute refresh countdown.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -10,9 +11,21 @@ local Workspace = game:GetService("Workspace")
 local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+local boardGuiFolder = playerGui:FindFirstChild("LeaderboardBoardsGui") :: Folder?
+if not boardGuiFolder then
+	local f = Instance.new("Folder")
+	f.Name = "LeaderboardBoardsGui"
+	f.Parent = playerGui
+	boardGuiFolder = f
+end
+
 local currentPayload: any = nil
 local nextRefreshAt = math.floor(Workspace:GetServerTimeNow()) + 600
 local renderedScrollByBoard: { [string]: ScrollingFrame } = {}
+local boardGuisByName: { [string]: SurfaceGui } = {}
 local renderedPayloadSeq = 0
 local payloadSeq = 0
 
@@ -37,19 +50,73 @@ local function makeStroke(inst: Instance, thickness: number, color: Color3?)
 	st.Parent = inst
 end
 
+local function configureInteractiveSurfaceGui(gui: SurfaceGui, screenPart: BasePart, boardName: string): ScrollingFrame?
+	screenPart.CanQuery = true
+	gui.Name = "BoardGui_" .. boardName
+	gui.Adornee = screenPart
+	gui.Active = true
+	gui.ResetOnSpawn = false
+	gui.MaxDistance = 65
+	if gui.Parent ~= boardGuiFolder then
+		-- Destroy any older clone when StreamingEnabled / rebuild recreates DisplaySurface.BoardGui
+		local existing = boardGuisByName[boardName]
+		if existing and existing ~= gui then
+			existing:Destroy()
+		end
+		gui.Parent = boardGuiFolder
+	end
+	boardGuisByName[boardName] = gui
+
+	local scroll = gui:FindFirstChild("ScrollList", true)
+	if not scroll or not scroll:IsA("ScrollingFrame") then
+		return nil
+	end
+	scroll.Active = true
+	scroll.ScrollingEnabled = true
+	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	scroll.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar
+	scroll.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+	scroll.ScrollBarThickness = 14
+	scroll.ClipsDescendants = true
+	return scroll
+end
+
+local function resolveBoardGui(wall: Instance?, boardName: string): (SurfaceGui?, ScrollingFrame?)
+	local boardModel = if wall then wall:FindFirstChild(boardName) else nil
+	local screenPart = if boardModel then boardModel:FindFirstChild("DisplaySurface") else nil
+	if not screenPart or not screenPart:IsA("BasePart") then
+		local tracked = boardGuisByName[boardName]
+		if tracked then
+			tracked.Adornee = nil
+		end
+		return tracked, nil
+	end
+
+	local worldGui = screenPart:FindFirstChild("BoardGui")
+	if worldGui and worldGui:IsA("SurfaceGui") then
+		local scroll = configureInteractiveSurfaceGui(worldGui, screenPart, boardName)
+		return worldGui, scroll
+	end
+
+	local tracked = boardGuisByName[boardName]
+	if tracked and tracked.Parent then
+		local scroll = configureInteractiveSurfaceGui(tracked, screenPart, boardName)
+		return tracked, scroll
+	end
+	return nil, nil
+end
+
 local function populateBoard(boardName: string, entries: { any }, iconStr: string, accentColor: Color3, formatFn: (number) -> string)
 	local gw = Workspace:FindFirstChild("GameWorld")
 	local hub = if gw then gw:FindFirstChild("SanctuaryHub") else nil
 	local wall = if hub then hub:FindFirstChild("LeaderboardWall") else nil
-	local boardModel = if wall then wall:FindFirstChild(boardName) else nil
-	local screenPart = if boardModel then boardModel:FindFirstChild("DisplaySurface") else nil
-	local gui = if screenPart then screenPart:FindFirstChild("BoardGui") else nil
-	local scroll = if gui then gui:FindFirstChild("ScrollList", true) else nil
-	if not scroll or not scroll:IsA("ScrollingFrame") then
+	local _, scroll = resolveBoardGui(wall, boardName)
+	if not scroll then
 		renderedScrollByBoard[boardName] = nil
 		return
 	end
 	renderedScrollByBoard[boardName] = scroll
+	local prevCanvasY = scroll.CanvasPosition.Y
 
 	for _, ch in ipairs(scroll:GetChildren()) do
 		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then
@@ -58,13 +125,17 @@ local function populateBoard(boardName: string, entries: { any }, iconStr: strin
 	end
 
 	local count = math.min(100, #entries)
+	local totalHeight = 14
 	for i = 1, count do
 		local entry = entries[i]
 		local isTop3 = (i <= 3)
+		local rowH = if isTop3 then 62 else 54
+		totalHeight += rowH + (if i > 1 then 8 else 0)
 		local row = Instance.new("Frame")
 		row.Name = "Row_" .. tostring(i)
 		row.LayoutOrder = i
-		row.Size = UDim2.new(1, -8, 0, if isTop3 then 62 else 54)
+		row.Active = false
+		row.Size = UDim2.new(1, -8, 0, rowH)
 		row.BackgroundColor3 = if isTop3
 			then Color3.fromRGB(255, 248, 234)
 			elseif i % 2 == 1 then Color3.fromRGB(246, 232, 206)
@@ -182,6 +253,11 @@ local function populateBoard(boardName: string, entries: { any }, iconStr: strin
 		vtsc.Parent = valLbl
 		makeStroke(valLbl, 1.4, Color3.fromRGB(40, 24, 12))
 	end
+
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.None
+	scroll.CanvasSize = UDim2.fromOffset(0, totalHeight)
+	local maxScrollY = math.max(0, totalHeight - scroll.AbsoluteWindowSize.Y)
+	scroll.CanvasPosition = Vector2.new(0, math.clamp(prevCanvasY, 0, maxScrollY))
 end
 
 local function renderAllBoards()
@@ -228,19 +304,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local rem = math.max(0, nextRefreshAt - math.floor(Workspace:GetServerTimeNow()))
 	local txt = string.format("Top 100 • Updates in %d:%02d", math.floor(rem / 60), rem % 60)
 	for _, bName in ipairs({ "TopMoneyBoard", "TopSpeedBoard", "TopPlaytimeBoard" }) do
-		local bm = wall:FindFirstChild(bName)
-		local sp = if bm then bm:FindFirstChild("DisplaySurface") else nil
-		local bg = if sp then sp:FindFirstChild("BoardGui") else nil
+		local bg, scroll = resolveBoardGui(wall, bName)
 		local foot = if bg then bg:FindFirstChild("FooterLabel", true) else nil
 		if foot and foot:IsA("TextLabel") then
 			foot.Text = txt
 		end
-		if type(currentPayload) == "table" and bg then
-			local scroll = bg:FindFirstChild("ScrollList", true)
-			if scroll and scroll:IsA("ScrollingFrame") then
-				if renderedScrollByBoard[bName] ~= scroll or renderedPayloadSeq ~= payloadSeq then
-					needsRender = true
-				end
+		if type(currentPayload) == "table" and scroll then
+			if renderedScrollByBoard[bName] ~= scroll or renderedPayloadSeq ~= payloadSeq then
+				needsRender = true
 			end
 		end
 	end

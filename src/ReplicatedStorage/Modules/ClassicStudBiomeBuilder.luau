@@ -1678,28 +1678,50 @@ function ClassicStudBiomeBuilder.ApplyReferenceLighting()
 	local Lighting = game:GetService("Lighting")
 	local Workspace = game:GetService("Workspace")
 	pcall(function()
-		Lighting.ClockTime = 14.8
-		Lighting.Brightness = 1.85
-		Lighting.ExposureCompensation = -0.06
-		Lighting.Ambient = Color3.fromRGB(108, 124, 146)
-		Lighting.OutdoorAmbient = Color3.fromRGB(128, 148, 174)
-		Lighting.EnvironmentDiffuseScale = 0.65
-		Lighting.EnvironmentSpecularScale = 0.28
+		Lighting.ClockTime = 16.95
+		Lighting.GeographicLatitude = 18
+		Lighting.Brightness = 1.62
+		Lighting.ExposureCompensation = -0.04
+		Lighting.Ambient = Color3.fromRGB(128, 116, 124)
+		Lighting.OutdoorAmbient = Color3.fromRGB(168, 146, 134)
+		Lighting.ColorShift_Top = Color3.fromRGB(255, 224, 178)
+		Lighting.ColorShift_Bottom = Color3.fromRGB(132, 118, 136)
+		Lighting.EnvironmentDiffuseScale = 0.56
+		Lighting.EnvironmentSpecularScale = 0.18
 		Lighting.GlobalShadows = true
 	end)
 
-	local atm = Lighting:FindFirstChild("GameAtmosphere") :: Atmosphere?
-	if not atm or not atm:IsA("Atmosphere") then
-		atm = Instance.new("Atmosphere")
-		atm.Name = "GameAtmosphere"
-		atm.Parent = Lighting
+	for _, ch in ipairs(Lighting:GetChildren()) do
+		if ch:IsA("Sky") and ch.Name ~= "GameSky" then
+			ch:Destroy()
+		end
 	end
-	atm.Density = 0.17
-	atm.Offset = 0.22
-	atm.Color = Color3.fromRGB(196, 230, 255)
-	atm.Decay = Color3.fromRGB(164, 206, 246)
-	atm.Glare = 0.12
-	atm.Haze = 0.45
+	local sky = Lighting:FindFirstChild("GameSky") :: Sky?
+	if not sky or not sky:IsA("Sky") then
+		sky = Instance.new("Sky")
+		sky.Name = "GameSky"
+		sky.Parent = Lighting
+	end
+	sky.SkyboxBk = "rbxassetid://116125630991600"
+	sky.SkyboxDn = "rbxassetid://129095827049856"
+	sky.SkyboxFt = "rbxassetid://102861865671030"
+	sky.SkyboxLf = "rbxassetid://101856865035667"
+	sky.SkyboxRt = "rbxassetid://91813273790778"
+	sky.SkyboxUp = "rbxassetid://72828282060364"
+	sky.CelestialBodiesShown = true
+	sky.StarCount = 1200
+
+	-- Remove Atmosphere so floating-island maps never show a flat gray lower-hemisphere horizon cut
+	for _, ch in ipairs(Lighting:GetChildren()) do
+		if ch:IsA("Atmosphere") then
+			ch:Destroy()
+		end
+	end
+	pcall(function()
+		Lighting.FogColor = Color3.fromRGB(255, 206, 162)
+		Lighting.FogStart = 650
+		Lighting.FogEnd = 2400
+	end)
 
 	local cc = Lighting:FindFirstChild("GameColorCorrection") :: ColorCorrectionEffect?
 	if not cc or not cc:IsA("ColorCorrectionEffect") then
@@ -1708,8 +1730,9 @@ function ClassicStudBiomeBuilder.ApplyReferenceLighting()
 		cc.Parent = Lighting
 	end
 	cc.Saturation = 0.14
-	cc.Contrast = 0.08
+	cc.Contrast = 0.06
 	cc.Brightness = 0.0
+	cc.TintColor = Color3.fromRGB(255, 248, 240)
 
 	local bloom = Lighting:FindFirstChild("GameBloom") :: BloomEffect?
 	if not bloom or not bloom:IsA("BloomEffect") then
@@ -1717,9 +1740,9 @@ function ClassicStudBiomeBuilder.ApplyReferenceLighting()
 		bloom.Name = "GameBloom"
 		bloom.Parent = Lighting
 	end
-	bloom.Intensity = 0.14
-	bloom.Size = 18
-	bloom.Threshold = 2.15
+	bloom.Intensity = 0.08
+	bloom.Size = 12
+	bloom.Threshold = 2.65
 
 	local sunRays = Lighting:FindFirstChild("GameSunRays") :: SunRaysEffect?
 	if not sunRays or not sunRays:IsA("SunRaysEffect") then
@@ -1727,13 +1750,14 @@ function ClassicStudBiomeBuilder.ApplyReferenceLighting()
 		sunRays.Name = "GameSunRays"
 		sunRays.Parent = Lighting
 	end
-	sunRays.Intensity = 0.04
-	sunRays.Spread = 0.25
+	sunRays.Intensity = 0.02
+	sunRays.Spread = 0.35
 
 	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
-	clouds.Cover = 0.52
-	clouds.Density = 0.48
-	clouds.Color = Color3.fromRGB(244, 249, 255)
+	clouds.Enabled = false
+	clouds.Cover = 0
+	clouds.Density = 0
+	clouds.Color = Color3.fromRGB(255, 214, 178)
 	clouds.Parent = Workspace.Terrain
 end
 

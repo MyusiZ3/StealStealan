@@ -1,18 +1,29 @@
 --!strict
 -- VoxelCrateBuilder.luau
--- Comprehensive 10-Archetype Modular 3D Voxel Crate & Reliquary System
--- Implements the 10 voxel containment cage designs from the official concept turnaround sheet:
---   Top Apex Row: Void/Singularity (Spiked Crown), Astral (Floating Halo), Divine (Angel Wings + Halo),
---                 Cosmic (Orb + Satellites), Primordial (Dorsal Horn Spire)
---   Bottom Progression Row: Legendary (Solar Crown), Epic (Amethyst Cluster), Rare (Glacier Spires),
---                           Uncommon (Forest Leaf Spires), Common (Stone Battlement Crenels)
--- Also supports intermediate rarities (Mythic, Secret, Eternal, Infinity, Omega) and Biome-specific variations.
+-- Comprehensive 15-Rarity Modular 3D Voxel Cage & Reliquary System
+-- Gives every single rarity tier (Common through Primordial) a distinct structural body silhouette,
+-- palette contrast (including Pitch-Black/Cyan Singularity vs Purple Amethyst Epic), and unique crown:
+--   1. Common      : Iron Bar Cage (Stone Battlement Crenels + Vertical Bars)
+--   2. Uncommon    : Forest Bramble Cage (Emerald Leaf Spires + Timber Bars)
+--   3. Rare        : Glacier Vault (Sapphire Ice Spires + Frosted Bars)
+--   4. Epic        : Amethyst Crystal Coffer (Magenta-Purple Shards + Side Crystals)
+--   5. Legendary   : Solar Gold Reliquary (Radiant Sun-Ray Crown + Gold Blades)
+--   6. Mythic      : Abyssal Flame Vault (Rose-Crimson Flame Plume + Twin Blade Fins)
+--   7. Cosmic      : Celestial Star Pod (Floating Nebula Sphere + Orbiting Satellites + Halo Ring)
+--   8. Secret      : Mystic Prism Vault (Interlocking Diamond Prisms + Tilted Frame Rings)
+--   9. Eternal     : Eternal Pyre Shrine (Molten Amber Brazier Horns + Twin Side Pyres)
+--  10. Divine      : Seraph Divine Sanctum (White Marble + Wide Sweeping Angel Wings + Sun Halo)
+--  11. Infinity    : Spacetime Infinity Vault (Dual Crossed Orbit Rings + Levitating Tesseract Core)
+--  12. Astral      : Astral Halo Reliquary (Giant Starlight Halo Ring + 4 Crescent Star Pylons)
+--  13. Omega       : Omega Colossus Fortress (Heavy Curved Colossus Horns + Flared Side Buttresses)
+--  14. Singularity : Void Singularity Monolith (Pitch-Black Event-Horizon Core + Slanted Cyan Accretion Disk + 4 Obelisks)
+--  15. Primordial  : Primordial Cataclysm Reliquary (Obsidian-Gold Dorsal Horn Spire)
 --
 -- Guaranteed Contract:
 --   - PrimaryPart: CrateRoot (CanQuery = true, Anchored = true)
 --   - Ground-anchored bottom pivot: PivotOffset at Y = 0 (groundDelta = 0.000)
 --   - TowRing preserved for lasso/tow attachment compatibility
---   - Optional RarityBeacon & CosmicBeaconCore when showBeacon == true
+--   - Optional RarityBeacon when showBeacon == true
 --   - Anti-glare compliant: strictly ZERO PointLights
 
 local GameConfig = require(script.Parent.Parent.Config.GameConfig)
@@ -28,9 +39,12 @@ export type BuildOpts = {
 	iconMode: boolean?,
 }
 
+export type BodyStyle = "BarCage" | "Coffer" | "PylonVault" | "SanctumShrine" | "ColossusApex"
+
 export type CrateProfile = {
 	title: string,
 	crownStyle: string,
+	bodyStyle: BodyStyle,
 	frameDark: Color3,
 	frameMid: Color3,
 	frameRim: Color3,
@@ -47,96 +61,104 @@ export type CrateProfile = {
 local MAT_PLASTIC = Enum.Material.SmoothPlastic
 local MAT_NEON = Enum.Material.Neon
 
--- Canonical Profiles matching the 10 designs in the reference sheet
+-- Canonical Profiles across all 15 rarities
 local PROFILES: { [string]: CrateProfile } = {
 	Common = {
-		title = "Iron Stone Reliquary",
+		title = "Iron Stone Cage",
 		crownStyle = "IronBattlement",
-		frameDark = Color3.fromRGB(48, 52, 58),
-		frameMid = Color3.fromRGB(72, 78, 86),
-		frameRim = Color3.fromRGB(102, 110, 120),
-		trimMetal = Color3.fromRGB(180, 186, 194),
-		trimAccent = Color3.fromRGB(130, 136, 144),
-		chamberCol = Color3.fromRGB(28, 30, 34),
-		neonPrimary = Color3.fromRGB(220, 230, 242),
+		bodyStyle = "BarCage",
+		frameDark = Color3.fromRGB(54, 58, 66),
+		frameMid = Color3.fromRGB(82, 88, 98),
+		frameRim = Color3.fromRGB(118, 126, 138),
+		trimMetal = Color3.fromRGB(184, 190, 198),
+		trimAccent = Color3.fromRGB(134, 140, 148),
+		chamberCol = Color3.fromRGB(24, 26, 30),
+		neonPrimary = Color3.fromRGB(214, 224, 236),
 		neonSecondary = Color3.fromRGB(255, 255, 255),
-		chainCol = Color3.fromRGB(96, 102, 112),
+		chainCol = Color3.fromRGB(106, 112, 122),
 	},
 	Uncommon = {
 		title = "Forest Emerald Cage",
 		crownStyle = "EmeraldSpire",
-		frameDark = Color3.fromRGB(26, 42, 28),
-		frameMid = Color3.fromRGB(38, 64, 42),
-		frameRim = Color3.fromRGB(56, 92, 60),
-		trimMetal = Color3.fromRGB(68, 178, 84),
-		trimAccent = Color3.fromRGB(42, 128, 54),
+		bodyStyle = "BarCage",
+		frameDark = Color3.fromRGB(36, 48, 28),
+		frameMid = Color3.fromRGB(52, 74, 42),
+		frameRim = Color3.fromRGB(72, 108, 60),
+		trimMetal = Color3.fromRGB(74, 196, 88),
+		trimAccent = Color3.fromRGB(48, 138, 56),
 		chamberCol = Color3.fromRGB(16, 32, 18),
-		neonPrimary = Color3.fromRGB(68, 235, 88),
-		neonSecondary = Color3.fromRGB(154, 255, 128),
-		chainCol = Color3.fromRGB(34, 58, 36),
+		neonPrimary = Color3.fromRGB(74, 238, 92),
+		neonSecondary = Color3.fromRGB(168, 255, 138),
+		chainCol = Color3.fromRGB(44, 72, 42),
 	},
 	Rare = {
-		title = "Glacier Sapphire Vault",
+		title = "Glacier Sapphire Cage",
 		crownStyle = "GlacierSpires",
-		frameDark = Color3.fromRGB(22, 38, 64),
-		frameMid = Color3.fromRGB(34, 60, 98),
-		frameRim = Color3.fromRGB(52, 90, 144),
-		trimMetal = Color3.fromRGB(74, 168, 235),
-		trimAccent = Color3.fromRGB(42, 118, 186),
-		chamberCol = Color3.fromRGB(14, 26, 48),
+		bodyStyle = "BarCage",
+		frameDark = Color3.fromRGB(22, 42, 72),
+		frameMid = Color3.fromRGB(36, 68, 112),
+		frameRim = Color3.fromRGB(58, 102, 162),
+		trimMetal = Color3.fromRGB(86, 184, 248),
+		trimAccent = Color3.fromRGB(46, 128, 198),
+		chamberCol = Color3.fromRGB(14, 28, 52),
 		neonPrimary = Color3.fromRGB(72, 218, 255),
-		neonSecondary = Color3.fromRGB(196, 246, 255),
-		chainCol = Color3.fromRGB(48, 84, 132),
+		neonSecondary = Color3.fromRGB(204, 248, 255),
+		chainCol = Color3.fromRGB(56, 98, 152),
 	},
 	Epic = {
 		title = "Amethyst Crystal Coffer",
 		crownStyle = "AmethystCluster",
-		frameDark = Color3.fromRGB(36, 30, 48),
-		frameMid = Color3.fromRGB(56, 44, 76),
-		frameRim = Color3.fromRGB(82, 62, 112),
-		trimMetal = Color3.fromRGB(178, 112, 238),
-		trimAccent = Color3.fromRGB(128, 72, 186),
-		chamberCol = Color3.fromRGB(26, 18, 38),
-		neonPrimary = Color3.fromRGB(198, 92, 255),
-		neonSecondary = Color3.fromRGB(240, 178, 255),
-		chainCol = Color3.fromRGB(64, 50, 84),
+		bodyStyle = "Coffer",
+		frameDark = Color3.fromRGB(48, 30, 62),
+		frameMid = Color3.fromRGB(76, 48, 98),
+		frameRim = Color3.fromRGB(112, 72, 146),
+		trimMetal = Color3.fromRGB(214, 132, 255),
+		trimAccent = Color3.fromRGB(154, 82, 206),
+		chamberCol = Color3.fromRGB(36, 18, 52),
+		neonPrimary = Color3.fromRGB(218, 92, 255),
+		neonSecondary = Color3.fromRGB(252, 186, 255),
+		chainCol = Color3.fromRGB(84, 54, 108),
 	},
 	Legendary = {
 		title = "Solar Gold Reliquary",
 		crownStyle = "SolarCrown",
-		frameDark = Color3.fromRGB(56, 42, 22),
-		frameMid = Color3.fromRGB(92, 68, 32),
-		frameRim = Color3.fromRGB(138, 102, 44),
-		trimMetal = Color3.fromRGB(245, 186, 52),
-		trimAccent = Color3.fromRGB(186, 128, 32),
-		chamberCol = Color3.fromRGB(42, 28, 12),
-		neonPrimary = Color3.fromRGB(255, 208, 62),
-		neonSecondary = Color3.fromRGB(255, 246, 168),
-		chainCol = Color3.fromRGB(168, 118, 38),
+		bodyStyle = "Coffer",
+		frameDark = Color3.fromRGB(64, 46, 20),
+		frameMid = Color3.fromRGB(104, 76, 32),
+		frameRim = Color3.fromRGB(152, 112, 44),
+		trimMetal = Color3.fromRGB(255, 202, 62),
+		trimAccent = Color3.fromRGB(198, 136, 32),
+		chamberCol = Color3.fromRGB(48, 30, 12),
+		neonPrimary = Color3.fromRGB(255, 216, 68),
+		neonSecondary = Color3.fromRGB(255, 250, 182),
+		chainCol = Color3.fromRGB(186, 128, 38),
 	},
 	Mythic = {
-		title = "Abyssal Flame Reliquary",
+		title = "Abyssal Flame Vault",
 		crownStyle = "AbyssalFlame",
-		frameDark = Color3.fromRGB(34, 22, 32),
-		frameMid = Color3.fromRGB(64, 34, 56),
-		frameRim = Color3.fromRGB(98, 48, 84),
-		trimMetal = Color3.fromRGB(242, 74, 138),
-		trimAccent = Color3.fromRGB(182, 42, 96),
-		chamberCol = Color3.fromRGB(28, 14, 24),
-		neonPrimary = Color3.fromRGB(255, 54, 138),
-		neonSecondary = Color3.fromRGB(255, 168, 214),
-		chainCol = Color3.fromRGB(78, 36, 64),
+		bodyStyle = "PylonVault",
+		frameDark = Color3.fromRGB(36, 18, 26),
+		frameMid = Color3.fromRGB(68, 28, 46),
+		frameRim = Color3.fromRGB(108, 42, 72),
+		trimMetal = Color3.fromRGB(255, 78, 142),
+		trimAccent = Color3.fromRGB(192, 38, 94),
+		chamberCol = Color3.fromRGB(28, 12, 20),
+		neonPrimary = Color3.fromRGB(255, 48, 128),
+		neonSecondary = Color3.fromRGB(255, 178, 214),
+		chainCol = Color3.fromRGB(255, 78, 142),
+		isNeonChain = true,
 	},
 	Cosmic = {
 		title = "Celestial Star Pod",
 		crownStyle = "CosmicOrb",
-		frameDark = Color3.fromRGB(24, 20, 42),
-		frameMid = Color3.fromRGB(42, 34, 74),
-		frameRim = Color3.fromRGB(68, 54, 116),
-		trimMetal = Color3.fromRGB(192, 92, 255),
-		trimAccent = Color3.fromRGB(64, 216, 255),
-		chamberCol = Color3.fromRGB(18, 14, 34),
-		neonPrimary = Color3.fromRGB(242, 68, 212),
+		bodyStyle = "PylonVault",
+		frameDark = Color3.fromRGB(22, 18, 44),
+		frameMid = Color3.fromRGB(40, 32, 78),
+		frameRim = Color3.fromRGB(68, 54, 124),
+		trimMetal = Color3.fromRGB(168, 96, 255),
+		trimAccent = Color3.fromRGB(64, 218, 255),
+		chamberCol = Color3.fromRGB(16, 12, 36),
+		neonPrimary = Color3.fromRGB(242, 74, 224),
 		neonSecondary = Color3.fromRGB(68, 236, 255),
 		chainCol = Color3.fromRGB(78, 226, 255),
 		isNeonChain = true,
@@ -144,101 +166,113 @@ local PROFILES: { [string]: CrateProfile } = {
 	Secret = {
 		title = "Mystic Prism Vault",
 		crownStyle = "MysticPrism",
-		frameDark = Color3.fromRGB(22, 36, 44),
-		frameMid = Color3.fromRGB(38, 62, 76),
-		frameRim = Color3.fromRGB(58, 96, 118),
-		trimMetal = Color3.fromRGB(72, 238, 212),
-		trimAccent = Color3.fromRGB(246, 112, 198),
-		chamberCol = Color3.fromRGB(14, 28, 34),
-		neonPrimary = Color3.fromRGB(52, 248, 218),
-		neonSecondary = Color3.fromRGB(255, 142, 228),
+		bodyStyle = "PylonVault",
+		frameDark = Color3.fromRGB(16, 38, 42),
+		frameMid = Color3.fromRGB(28, 68, 74),
+		frameRim = Color3.fromRGB(44, 108, 118),
+		trimMetal = Color3.fromRGB(54, 246, 214),
+		trimAccent = Color3.fromRGB(255, 104, 204),
+		chamberCol = Color3.fromRGB(12, 28, 32),
+		neonPrimary = Color3.fromRGB(36, 248, 214),
+		neonSecondary = Color3.fromRGB(255, 134, 224),
 		chainCol = Color3.fromRGB(52, 248, 218),
 		isNeonChain = true,
 	},
 	Eternal = {
-		title = "Eternal Pyre Reliquary",
+		title = "Eternal Pyre Shrine",
 		crownStyle = "EternalPyre",
-		frameDark = Color3.fromRGB(48, 30, 22),
-		frameMid = Color3.fromRGB(86, 52, 34),
-		frameRim = Color3.fromRGB(132, 78, 48),
-		trimMetal = Color3.fromRGB(255, 154, 48),
-		trimAccent = Color3.fromRGB(255, 214, 72),
-		chamberCol = Color3.fromRGB(36, 20, 14),
-		neonPrimary = Color3.fromRGB(255, 128, 38),
-		neonSecondary = Color3.fromRGB(255, 228, 118),
-		chainCol = Color3.fromRGB(168, 86, 36),
+		bodyStyle = "SanctumShrine",
+		frameDark = Color3.fromRGB(52, 30, 18),
+		frameMid = Color3.fromRGB(92, 52, 28),
+		frameRim = Color3.fromRGB(144, 82, 42),
+		trimMetal = Color3.fromRGB(255, 162, 48),
+		trimAccent = Color3.fromRGB(255, 224, 92),
+		chamberCol = Color3.fromRGB(38, 18, 10),
+		neonPrimary = Color3.fromRGB(255, 134, 34),
+		neonSecondary = Color3.fromRGB(255, 236, 128),
+		chainCol = Color3.fromRGB(255, 152, 52),
+		isNeonChain = true,
 	},
 	Divine = {
 		title = "Seraph Divine Sanctum",
 		crownStyle = "DivineWings",
-		frameDark = Color3.fromRGB(236, 240, 246), -- Pure white marble / ivory
-		frameMid = Color3.fromRGB(214, 220, 230),
-		frameRim = Color3.fromRGB(186, 194, 208),
-		trimMetal = Color3.fromRGB(248, 198, 48),  -- Sovereign gold
-		trimAccent = Color3.fromRGB(198, 146, 28),
-		chamberCol = Color3.fromRGB(98, 76, 34),
-		neonPrimary = Color3.fromRGB(255, 226, 78),
+		bodyStyle = "SanctumShrine",
+		frameDark = Color3.fromRGB(238, 242, 248),
+		frameMid = Color3.fromRGB(214, 220, 232),
+		frameRim = Color3.fromRGB(186, 196, 212),
+		trimMetal = Color3.fromRGB(252, 204, 52),
+		trimAccent = Color3.fromRGB(204, 152, 32),
+		chamberCol = Color3.fromRGB(108, 84, 36),
+		neonPrimary = Color3.fromRGB(255, 230, 86),
 		neonSecondary = Color3.fromRGB(255, 255, 255),
-		chainCol = Color3.fromRGB(242, 188, 44),
+		chainCol = Color3.fromRGB(248, 198, 52),
+		isNeonChain = true,
 	},
 	Infinity = {
 		title = "Spacetime Infinity Vault",
 		crownStyle = "InfinityShards",
-		frameDark = Color3.fromRGB(20, 28, 52),
-		frameMid = Color3.fromRGB(34, 48, 88),
-		frameRim = Color3.fromRGB(54, 76, 138),
-		trimMetal = Color3.fromRGB(68, 204, 255),
+		bodyStyle = "SanctumShrine",
+		frameDark = Color3.fromRGB(18, 30, 60),
+		frameMid = Color3.fromRGB(32, 54, 104),
+		frameRim = Color3.fromRGB(52, 86, 158),
+		trimMetal = Color3.fromRGB(68, 212, 255),
 		trimAccent = Color3.fromRGB(168, 112, 255),
-		chamberCol = Color3.fromRGB(14, 18, 42),
-		neonPrimary = Color3.fromRGB(64, 228, 255),
-		neonSecondary = Color3.fromRGB(214, 148, 255),
+		chamberCol = Color3.fromRGB(12, 20, 48),
+		neonPrimary = Color3.fromRGB(56, 226, 255),
+		neonSecondary = Color3.fromRGB(206, 144, 255),
 		chainCol = Color3.fromRGB(64, 228, 255),
 		isNeonChain = true,
 	},
 	Astral = {
 		title = "Astral Halo Reliquary",
 		crownStyle = "AstralHalo",
-		frameDark = Color3.fromRGB(18, 24, 38),
-		frameMid = Color3.fromRGB(32, 42, 66),
-		frameRim = Color3.fromRGB(48, 64, 102),
-		trimMetal = Color3.fromRGB(68, 198, 255),
-		trimAccent = Color3.fromRGB(112, 142, 220),
-		chamberCol = Color3.fromRGB(12, 18, 32),
-		neonPrimary = Color3.fromRGB(56, 212, 255),
-		neonSecondary = Color3.fromRGB(186, 242, 255),
-		chainCol = Color3.fromRGB(56, 212, 255),
+		bodyStyle = "SanctumShrine",
+		frameDark = Color3.fromRGB(16, 24, 42),
+		frameMid = Color3.fromRGB(28, 44, 76),
+		frameRim = Color3.fromRGB(48, 74, 122),
+		trimMetal = Color3.fromRGB(84, 204, 255),
+		trimAccent = Color3.fromRGB(154, 148, 255),
+		chamberCol = Color3.fromRGB(10, 16, 34),
+		neonPrimary = Color3.fromRGB(86, 220, 255),
+		neonSecondary = Color3.fromRGB(218, 248, 255),
+		chainCol = Color3.fromRGB(86, 220, 255),
 		isNeonChain = true,
 	},
 	Omega = {
-		title = "Omega Colossus Coffer",
+		title = "Omega Colossus Fortress",
 		crownStyle = "OmegaHorns",
-		frameDark = Color3.fromRGB(24, 20, 26),
-		frameMid = Color3.fromRGB(46, 38, 52),
-		frameRim = Color3.fromRGB(72, 60, 82),
-		trimMetal = Color3.fromRGB(238, 148, 52),
-		trimAccent = Color3.fromRGB(168, 92, 32),
-		chamberCol = Color3.fromRGB(30, 22, 34),
-		neonPrimary = Color3.fromRGB(255, 128, 44),
-		neonSecondary = Color3.fromRGB(255, 218, 122),
-		chainCol = Color3.fromRGB(86, 72, 94),
+		bodyStyle = "ColossusApex",
+		frameDark = Color3.fromRGB(26, 18, 22),
+		frameMid = Color3.fromRGB(52, 32, 42),
+		frameRim = Color3.fromRGB(86, 48, 62),
+		trimMetal = Color3.fromRGB(255, 162, 56),
+		trimAccent = Color3.fromRGB(196, 72, 42),
+		chamberCol = Color3.fromRGB(36, 14, 22),
+		neonPrimary = Color3.fromRGB(255, 58, 92),
+		neonSecondary = Color3.fromRGB(255, 188, 72),
+		chainCol = Color3.fromRGB(255, 118, 54),
+		isNeonChain = true,
 	},
 	Singularity = {
-		title = "Void Singularity Vault",
+		title = "Void Singularity Monolith",
 		crownStyle = "VoidCrown",
-		frameDark = Color3.fromRGB(20, 16, 28),
-		frameMid = Color3.fromRGB(38, 28, 54),
-		frameRim = Color3.fromRGB(62, 44, 88),
-		trimMetal = Color3.fromRGB(174, 76, 255),
-		trimAccent = Color3.fromRGB(116, 42, 182),
-		chamberCol = Color3.fromRGB(24, 14, 38),
-		neonPrimary = Color3.fromRGB(182, 58, 255),
-		neonSecondary = Color3.fromRGB(236, 158, 255),
-		chainCol = Color3.fromRGB(142, 48, 224),
+		bodyStyle = "ColossusApex",
+		-- Pitch-Black Void Obsidian + Electric Singularity Cyan + Ultraviolet accent (never looks like Epic purple!)
+		frameDark = Color3.fromRGB(10, 10, 16),
+		frameMid = Color3.fromRGB(22, 24, 38),
+		frameRim = Color3.fromRGB(46, 52, 84),
+		trimMetal = Color3.fromRGB(24, 218, 255),
+		trimAccent = Color3.fromRGB(122, 62, 255),
+		chamberCol = Color3.fromRGB(6, 6, 12),
+		neonPrimary = Color3.fromRGB(24, 224, 255),
+		neonSecondary = Color3.fromRGB(168, 92, 255),
+		chainCol = Color3.fromRGB(24, 224, 255),
 		isNeonChain = true,
 	},
 	Primordial = {
 		title = "Primordial Cataclysm Reliquary",
 		crownStyle = "Spire",
+		bodyStyle = "ColossusApex",
 		frameDark = Color3.fromRGB(22, 20, 26),
 		frameMid = Color3.fromRGB(44, 39, 52),
 		frameRim = Color3.fromRGB(64, 56, 74),
@@ -292,6 +326,7 @@ function VoxelCrateBuilder.GetProfile(rarity: string, biomeId: string?): CratePr
 	return {
 		title = base.title,
 		crownStyle = base.crownStyle,
+		bodyStyle = base.bodyStyle,
 		frameDark = tintColor(base.frameDark, tint.darkMul),
 		frameMid = base.frameMid,
 		frameRim = tintColor(base.frameRim, tint.rimMul),
@@ -311,7 +346,7 @@ function VoxelCrateBuilder.GetTitle(rarity: string): string
 	return prof.title
 end
 
--- Helper: Stepped Diamond Medallion Lock on given face
+-- Helper: Rotated Diamond Medallion Lock on given face (6 crisp parts instead of 20 micro-steps!)
 local function buildFaceDiamond(
 	vox: (string, number, number, number, number, number, number, Color3, Enum.Material, CFrame?) -> Part,
 	face: string,
@@ -325,49 +360,40 @@ local function buildFaceDiamond(
 	starRadius: number,
 	lowDetail: boolean
 )
-	local function placeOnFace(name: string, u: number, y: number, wU: number, hY: number, thick: number, outOff: number, col: Color3, mat: Enum.Material)
+	local rot45 = if face == "Front" or face == "Back"
+		then CFrame.Angles(0, 0, math.rad(45))
+		else CFrame.Angles(math.rad(45), 0, 0)
+
+	local function placeOnFace(name: string, u: number, y: number, wU: number, hY: number, thick: number, outOff: number, col: Color3, mat: Enum.Material, rotCF: CFrame?)
 		local d = faceDepth + normalSign * (outOff + thick * 0.5)
 		if face == "Front" or face == "Back" then
 			local lx = if face == "Front" then u else -u
-			vox(name, wU, hY, thick, lx, y - hY * 0.5, d, col, mat)
+			vox(name, wU, hY, thick, lx, y - hY * 0.5, d, col, mat, rotCF)
 		else
 			local lz = if face == "Right" then u else -u
-			vox(name, thick, hY, wU, d, y - hY * 0.5, lz, col, mat)
+			vox(name, thick, hY, wU, d, y - hY * 0.5, lz, col, mat, rotCF)
 		end
 	end
 
-	-- Stepped dark backing diamond
-	for row = -ringSteps, ringSteps do
-		local span = (ringSteps - math.abs(row)) * 2 + 1
-		local uWidth = span * voxelStep
-		local relief = (math.abs(row) % 2) * 0.005
-		placeOnFace("LockBackRow", centerU, centerY + row * voxelStep, uWidth, voxelStep, 0.08, 0.00 + relief, prof.frameDark, MAT_PLASTIC)
-	end
+	local outerDiag = (ringSteps * 2 + 1) * voxelStep
+	local outerSide = outerDiag * 0.7071
+	local metalSide = math.max(voxelStep * 1.6, ((ringSteps - 1) * 2 + 1) * voxelStep * 0.7071)
+	local innerSide = math.max(voxelStep * 1.1, metalSide * 0.62)
 
-	-- Stepped metallic diamond bezel
-	local metalHalf = ringSteps - 1
-	for row = -metalHalf, metalHalf do
-		local span = (metalHalf - math.abs(row)) * 2 + 1
-		local uWidth = span * voxelStep
-		local col = if math.abs(row) >= metalHalf - 1 then prof.trimAccent else prof.trimMetal
-		local relief = (math.abs(row) % 2) * 0.005
-		placeOnFace("LockMetalRow", centerU, centerY + row * voxelStep, uWidth, voxelStep, 0.09, 0.06 + relief, col, MAT_PLASTIC)
-	end
-
-	-- Inner dark socket
-	local innerHalf = math.max(1, metalHalf - 2)
-	local sockSize = (innerHalf * 2 + 1) * voxelStep * 0.85
-	placeOnFace("LockSocket", centerU, centerY, sockSize, sockSize, 0.07, 0.13, prof.frameDark, MAT_PLASTIC)
+	-- Crisp diamond backing, metallic bezel, and dark gem socket
+	placeOnFace("LockBackDiamond", centerU, centerY, outerSide, outerSide, 0.08, 0.00, prof.frameDark, MAT_PLASTIC, rot45)
+	placeOnFace("LockMetalDiamond", centerU, centerY, metalSide, metalSide, 0.09, 0.055, prof.trimMetal, MAT_PLASTIC, rot45)
+	placeOnFace("LockSocket", centerU, centerY, innerSide, innerSide, 0.07, 0.12, prof.frameDark, MAT_PLASTIC, rot45)
 
 	-- 4-Point Neon Star Gem + Secondary Pin Core
 	local armLen = starRadius * 2.0
 	local armThick = if lowDetail then voxelStep * 1.15 else voxelStep * 0.95
-	placeOnFace("LockGemH", centerU, centerY, armLen, armThick, 0.08, 0.18, prof.neonPrimary, MAT_NEON)
-	placeOnFace("LockGemV", centerU, centerY, armThick, armLen, 0.08, 0.186, prof.neonPrimary, MAT_NEON)
-	placeOnFace("LockGemCore", centerU, centerY, armThick * 1.15, armThick * 1.15, 0.08, 0.22, prof.neonSecondary, MAT_NEON)
+	placeOnFace("LockGemH", centerU, centerY, armLen, armThick, 0.08, 0.17, prof.neonPrimary, MAT_NEON, nil)
+	placeOnFace("LockGemV", centerU, centerY, armThick, armLen, 0.08, 0.176, prof.neonPrimary, MAT_NEON, nil)
+	placeOnFace("LockGemCore", centerU, centerY, armThick * 1.15, armThick * 1.15, 0.08, 0.21, prof.neonSecondary, MAT_NEON, nil)
 end
 
--- Helper: Stepped X-Brace arms for side/back faces
+-- Helper: Crossed X-Brace arms for side/back faces (4 clean diagonal bars instead of 24 stepped micro-blocks!)
 local function buildSteppedXBrace(
 	vox: (string, number, number, number, number, number, number, Color3, Enum.Material, CFrame?) -> Part,
 	face: string,
@@ -376,46 +402,40 @@ local function buildSteppedXBrace(
 	spanU: number,
 	centerY: number,
 	spanY: number,
-	steps: number,
+	_steps: number,
 	prof: CrateProfile
 )
-	local function placeArmPart(name: string, u: number, y: number, wU: number, hY: number, thick: number, outOff: number, col: Color3)
-		local d = faceDepth + normalSign * (outOff + thick * 0.5)
-		if face == "Back" then
-			vox(name, wU, hY, thick, -u, y - hY * 0.5, d, col, MAT_PLASTIC)
-		elseif face == "Right" then
-			vox(name, thick, hY, wU, d, y - hY * 0.5, u, col, MAT_PLASTIC)
-		else
-			vox(name, thick, hY, wU, d, y - hY * 0.5, -u, col, MAT_PLASTIC)
-		end
-	end
+	local diagLen = math.sqrt((spanU * 1.92) ^ 2 + (spanY * 1.92) ^ 2)
+	local ang = math.atan2(spanY, spanU)
+	local backW = 0.28
+	local trimW = 0.17
 
-	local stepW = (spanU / steps) * 1.24
-	local stepH = (spanY / steps) * 1.24
-	for _, su in ipairs({ -1, 1 }) do
-		for _, sy in ipairs({ -1, 1 }) do
-			for i = 1, steps do
-				local t = (i - 0.5) / steps
-				local u = su * spanU * (0.20 + t * 0.78)
-				local y = centerY + sy * spanY * (0.20 + t * 0.78)
-				local relief = (i % 2) * 0.008
-				placeArmPart("XBraceBack", u, y, stepW * 1.14, stepH * 1.14, 0.08, 0.00 + relief, prof.frameDark)
-				local trimCol = if i % 2 == 1 then prof.trimMetal else prof.trimAccent
-				placeArmPart("XBraceTrim", u, y, stepW * 0.84, stepH * 0.84, 0.09, 0.06 + relief, trimCol)
-			end
+	for idx, sign in ipairs({ 1, -1 }) do
+		local rotCF = if face == "Back"
+			then CFrame.Angles(0, 0, sign * ang)
+			else CFrame.Angles(sign * ang, 0, 0)
+		local relief = (idx - 1) * 0.008
+		local dBack = faceDepth + normalSign * (0.04 + relief)
+		local dTrim = faceDepth + normalSign * (0.10 + relief)
+		if face == "Back" then
+			vox("XBraceBack", diagLen, backW, 0.08, 0, centerY - backW * 0.5, dBack, prof.frameDark, MAT_PLASTIC, rotCF)
+			vox("XBraceTrim", diagLen * 0.96, trimW, 0.08, 0, centerY - trimW * 0.5, dTrim, prof.trimMetal, MAT_PLASTIC, rotCF)
+		else
+			vox("XBraceBack", 0.08, backW, diagLen, dBack, centerY - backW * 0.5, 0, prof.frameDark, MAT_PLASTIC, rotCF)
+			vox("XBraceTrim", 0.08, trimW, diagLen * 0.96, dTrim, centerY - trimW * 0.5, 0, prof.trimMetal, MAT_PLASTIC, rotCF)
 		end
 	end
 end
 
 -- Helper: Diagonal Wrapped Exterior Chains circling the cage
--- Accurately recreates the crossing diagonal chains seen in all 10 turnaround designs!
+-- Accurately recreates the crossing diagonal chains with lean part count
 local function buildWrappedChains(
 	vox: (string, number, number, number, number, number, number, Color3, Enum.Material, CFrame?) -> Part,
 	prof: CrateProfile,
 	lowDetail: boolean
 )
 	local chainMat = if prof.isNeonChain then MAT_NEON else (prof.chainMat or MAT_PLASTIC)
-	local stepsPerFace = if lowDetail then 3 else 5
+	local stepsPerFace = if lowDetail then 2 else 3
 	local yBottom = 0.85
 	local yTop = 3.25
 	local yMid = (yBottom + yTop) * 0.5
@@ -465,7 +485,7 @@ local function buildWrappedChains(
 	end
 end
 
--- Distinct Crown Generators
+-- Distinct Crown Generators (all 15 rarities have an unmistakable apex silhouette)
 local function buildCrownOrnaments(
 	vox: (string, number, number, number, number, number, number, Color3, Enum.Material, CFrame?) -> Part,
 	prof: CrateProfile,
@@ -474,7 +494,7 @@ local function buildCrownOrnaments(
 	local style = prof.crownStyle
 
 	if style == "Spire" then
-		-- Primordial / Cataclysm Dorsal Horn Spire (Peak at ly = 5.14)
+		-- 15. Primordial / Cataclysm Dorsal Horn Spire (Peak at ly = 5.14)
 		vox("SpireBase", 0.96, 0.28, 1.76, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
 		vox("SpireRibStep", 0.64, 0.26, 1.24, 0, 4.30, 0, prof.frameMid, MAT_PLASTIC)
 		vox("SpireObsPeak", 0.36, 0.24, 0.56, 0, 4.56, 0, prof.frameDark, MAT_PLASTIC)
@@ -485,72 +505,124 @@ local function buildCrownOrnaments(
 		vox("SpireBackFlank", 0.24, 0.28, 0.26, 0, 4.18, 0.66, prof.neonPrimary, MAT_NEON)
 
 	elseif style == "VoidCrown" then
-		-- Singularity Spiked Void Crystal Crown (Towering crystal needle + 4 flanking spiked crystal peaks)
-		vox("VoidSpireBase", 0.88, 0.26, 0.88, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
-		vox("VoidSpireShaft", 0.44, 0.54, 0.44, 0, 4.28, 0, prof.frameMid, MAT_PLASTIC)
-		vox("VoidSpireCore", 0.26, 0.62, 0.26, 0, 4.50, 0, prof.neonPrimary, MAT_NEON)
-		vox("VoidSpireTip", 0.14, 0.28, 0.14, 0, 4.88, 0, prof.neonSecondary, MAT_NEON)
-		-- 4 Flanking jagged crystal peaks
-		for _, cx in ipairs({ -1, 1 }) do
-			for _, cz in ipairs({ -1, 1 }) do
-				vox("VoidSpikeFoot", 0.32, 0.36, 0.32, cx * 0.92, 4.04, cz * 0.92, prof.frameMid, MAT_PLASTIC)
-				vox("VoidSpikeCrystal", 0.18, 0.44, 0.18, cx * 0.92, 4.36, cz * 0.92, prof.neonPrimary, MAT_NEON)
-				vox("VoidSpikeTip", 0.10, 0.18, 0.10, cx * 0.92, 4.76, cz * 0.92, prof.neonSecondary, MAT_NEON)
-			end
+		-- 14. Singularity Black-Hole Event Horizon + Slanted Cyan/Violet Accretion Disk
+		-- Visually 100% distinct from Epic: floating pitch-black sphere inside a glowing tilted ring!
+		vox("VoidPedestal", 0.78, 0.20, 0.78, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
+		vox("VoidPedestalRing", 0.96, 0.10, 0.96, 0, 4.14, 0, prof.neonPrimary, MAT_NEON)
+
+		local blackHole = vox("SingularityBlackHole", 1.12, 1.12, 1.12, 0, 4.52, 0, prof.chamberCol, MAT_PLASTIC)
+		blackHole.Shape = Enum.PartType.Ball
+		-- Inner thin violet photon shell glow (horizontal disk: Cylinder X-axis rotated 90 deg Z)
+		local photonHalo = vox("SingularityPhotonRim", 0.14, 1.28, 1.28, 0, 4.44, 0, prof.neonSecondary, MAT_NEON, CFrame.Angles(0, 0, math.rad(90)))
+		photonHalo.Shape = Enum.PartType.Cylinder
+
+		-- Tilted Accretion Disk Ring surrounding the black hole
+		local tiltCF = CFrame.Angles(math.rad(18), 0, math.rad(-14))
+		local diskSegs = if lowDetail then 8 else 12
+		local diskR = 1.44
+		local segW = (2 * math.pi * diskR / diskSegs) * 1.10
+		for i = 1, diskSegs do
+			local ang = ((i - 0.5) / diskSegs) * math.pi * 2
+			local flatOff = Vector3.new(math.cos(ang) * diskR, 0, math.sin(ang) * diskR)
+			local tiltedOff = tiltCF:VectorToWorldSpace(flatOff)
+			local col = if i % 2 == 1 then prof.neonPrimary else prof.neonSecondary
+			local segRot = tiltCF * CFrame.Angles(0, -ang + math.pi * 0.5, 0)
+			vox("AccretionSeg_" .. i, segW, 0.12, 0.24, tiltedOff.X, 4.98 + tiltedOff.Y, tiltedOff.Z, col, MAT_NEON, segRot)
+		end
+
+	elseif style == "OmegaHorns" then
+		-- 13. Omega Twin Curved Colossus Horns + Crimson Omega Core
+		vox("OmegaCenterBase", 0.96, 0.26, 0.96, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
+		vox("OmegaCrimsonCore", 0.52, 0.56, 0.52, 0, 4.28, 0, prof.neonPrimary, MAT_NEON)
+		vox("OmegaGoldCrown", 0.28, 0.34, 0.28, 0, 4.78, 0, prof.neonSecondary, MAT_NEON)
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("OmegaHornRoot", 0.44, 0.42, 0.44, sx * 0.88, 4.08, 0, prof.frameMid, MAT_PLASTIC, CFrame.Angles(0, 0, math.rad(-sx * 24)))
+			vox("OmegaHornMid", 0.36, 0.56, 0.36, sx * 1.24, 4.42, 0, prof.trimAccent, MAT_PLASTIC, CFrame.Angles(0, 0, math.rad(-sx * 12)))
+			vox("OmegaHornTip", 0.24, 0.58, 0.24, sx * 1.12, 4.92, 0, prof.trimMetal, MAT_PLASTIC, CFrame.Angles(0, 0, math.rad(sx * 22)))
+			vox("OmegaHornGlow", 0.14, 0.32, 0.14, sx * 0.94, 5.40, 0, prof.neonSecondary, MAT_NEON, CFrame.Angles(0, 0, math.rad(sx * 28)))
 		end
 
 	elseif style == "AstralHalo" then
-		-- Astral Floating Celestial Halo Ring
-		-- Levitates at ly = 4.35 .. 4.55, formed by an 8-segmented ring + central stellar apex
+		-- 12. Astral Floating Celestial Halo Ring + 4 Crescent Prongs
 		vox("HaloMountShaft", 0.20, 0.36, 0.20, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
 		vox("HaloZenithGem", 0.26, 0.34, 0.26, 0, 4.34, 0, prof.neonSecondary, MAT_NEON)
 		vox("HaloZenithPeak", 0.12, 0.22, 0.12, 0, 4.64, 0, prof.neonSecondary, MAT_NEON)
-		-- Circular floating halo ring (radius 1.12 studs)
 		local ringSegments = if lowDetail then 6 else 10
 		for i = 1, ringSegments do
 			local ang = ((i - 0.5) / ringSegments) * math.pi * 2
-			local rx = math.cos(ang) * 1.12
-			local rz = math.sin(ang) * 1.12
-			local segW = (2 * math.pi * 1.12 / ringSegments) * 1.08
+			local rx = math.cos(ang) * 1.18
+			local rz = math.sin(ang) * 1.18
+			local segW = (2 * math.pi * 1.18 / ringSegments) * 1.08
 			local rotCF = CFrame.Angles(0, -ang + math.pi * 0.5, 0)
-			vox("HaloRingSeg", segW, 0.16, 0.20, rx, 4.40, rz, prof.neonPrimary, MAT_NEON, rotCF)
+			vox("HaloRingSeg", segW, 0.16, 0.20, rx, 4.46, rz, prof.neonPrimary, MAT_NEON, rotCF)
 		end
-		-- 4 Under-halo support prongs
 		for _, cx in ipairs({ -1, 1 }) do
 			for _, cz in ipairs({ -1, 1 }) do
-				vox("HaloProngBase", 0.24, 0.34, 0.24, cx * 1.20, 4.00, cz * 1.20, prof.frameMid, MAT_PLASTIC)
-				vox("HaloProngTip", 0.14, 0.22, 0.14, cx * 1.16, 4.28, cz * 1.16, prof.trimMetal, MAT_PLASTIC)
+				vox("HaloProngBase", 0.24, 0.34, 0.24, cx * 1.24, 4.00, cz * 1.24, prof.frameMid, MAT_PLASTIC)
+				vox("HaloProngTip", 0.14, 0.26, 0.14, cx * 1.18, 4.32, cz * 1.18, prof.trimMetal, MAT_PLASTIC)
+			end
+		end
+
+	elseif style == "InfinityShards" then
+		-- 11. Infinity Tilted Tesseract Cube + Dual Interlocking Spacetime Rings
+		vox("InfBase", 0.72, 0.22, 0.72, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
+		local cubeRot = CFrame.Angles(math.rad(35), math.rad(45), math.rad(15))
+		vox("InfTesseractOuter", 0.62, 0.62, 0.62, 0, 4.42, 0, prof.neonPrimary, MAT_NEON, cubeRot)
+		vox("InfTesseractInner", 0.42, 0.42, 0.42, 0, 4.52, 0, prof.neonSecondary, MAT_NEON, cubeRot * CFrame.Angles(math.rad(45), 0, 0))
+		local infSegs = if lowDetail then 6 else 8
+		local ringR = 1.16
+		local segW = (2 * math.pi * ringR / infSegs) * 1.12
+		for rIdx, tiltAngle in ipairs({ 32, -32 }) do
+			local tiltCF = CFrame.Angles(math.rad(tiltAngle), math.rad(if rIdx == 1 then 18 else -18), 0)
+			local col = if rIdx == 1 then prof.neonPrimary else prof.neonSecondary
+			for i = 1, infSegs do
+				local ang = ((i - 0.5) / infSegs) * math.pi * 2
+				local off = tiltCF:VectorToWorldSpace(Vector3.new(math.cos(ang) * ringR, 0, math.sin(ang) * ringR))
+				vox("InfRingSeg", segW, 0.10, 0.12, off.X, 4.66 + off.Y, off.Z, col, MAT_NEON, tiltCF * CFrame.Angles(0, -ang + math.pi * 0.5, 0))
 			end
 		end
 
 	elseif style == "DivineWings" then
-		-- Divine Angelic Wings & Holy Sun Halo
-		-- Twin white marble voxel wings flanking outwards + central radiant golden halo
+		-- 10. Divine Angelic Wings & Holy Sun Halo
 		vox("DivineHaloBase", 0.54, 0.32, 0.54, 0, 4.02, 0, prof.trimMetal, MAT_PLASTIC)
-		vox("DivineHaloRing", 0.72, 0.18, 0.72, 0, 4.30, 0, prof.neonPrimary, MAT_NEON)
-		vox("DivineHaloCore", 0.28, 0.44, 0.28, 0, 4.22, 0, prof.neonSecondary, MAT_NEON)
-		vox("DivineHaloPeak", 0.14, 0.26, 0.14, 0, 4.62, 0, prof.neonSecondary, MAT_NEON)
-		-- Left & Right Angelic Feathers (stepped outward & upward)
+		vox("DivineHaloRing", 0.76, 0.18, 0.76, 0, 4.30, 0, prof.neonPrimary, MAT_NEON)
+		vox("DivineHaloCore", 0.30, 0.48, 0.30, 0, 4.22, 0, prof.neonSecondary, MAT_NEON)
+		vox("DivineHaloPeak", 0.14, 0.28, 0.14, 0, 4.66, 0, prof.neonSecondary, MAT_NEON)
 		for _, side in ipairs({ -1, 1 }) do
-			-- Base wing joint
-			vox("WingBaseJoint", 0.38, 0.28, 0.42, side * 0.72, 4.04, 0, prof.trimMetal, MAT_PLASTIC)
-			-- Feather 1 (Low outer)
-			vox("WingFeather1", 0.46, 0.22, 0.28, side * 1.12, 4.18, 0, prof.frameDark, MAT_PLASTIC)
-			-- Feather 2 (Mid swept)
-			vox("WingFeather2", 0.50, 0.24, 0.26, side * 1.48, 4.38, 0, prof.frameDark, MAT_PLASTIC)
-			-- Feather 3 (High crest tip)
-			vox("WingFeather3", 0.38, 0.26, 0.22, side * 1.76, 4.62, 0, prof.frameMid, MAT_PLASTIC)
-			vox("WingGoldTip", 0.22, 0.18, 0.18, side * 1.88, 4.82, 0, prof.trimMetal, MAT_PLASTIC)
+			vox("WingBaseJoint", 0.40, 0.28, 0.42, side * 0.74, 4.04, 0, prof.trimMetal, MAT_PLASTIC)
+			vox("WingFeather1", 0.52, 0.24, 0.28, side * 1.18, 4.18, 0, prof.frameDark, MAT_PLASTIC)
+			vox("WingFeather2", 0.56, 0.26, 0.26, side * 1.58, 4.42, 0, prof.frameDark, MAT_PLASTIC)
+			vox("WingFeather3", 0.44, 0.28, 0.22, side * 1.90, 4.68, 0, prof.frameMid, MAT_PLASTIC)
+			vox("WingGoldTip", 0.24, 0.20, 0.18, side * 2.04, 4.92, 0, prof.trimMetal, MAT_PLASTIC)
+		end
+
+	elseif style == "EternalPyre" then
+		-- 9. Eternal Golden Brazier & Roaring Pyre Crown
+		vox("PyreStem", 0.64, 0.26, 0.64, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
+		vox("PyreBowl", 1.38, 0.26, 1.38, 0, 4.26, 0, prof.trimMetal, MAT_PLASTIC)
+		vox("PyreFireBase", 1.06, 0.24, 1.06, 0, 4.46, 0, prof.neonPrimary, MAT_NEON)
+		vox("PyreFireMid", 0.64, 0.44, 0.64, 0, 4.64, 0, prof.neonPrimary, MAT_NEON)
+		vox("PyreFirePeak", 0.28, 0.42, 0.28, 0, 5.02, 0, prof.neonSecondary, MAT_NEON)
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("PyreHorn", 0.24, 0.56, 0.24, sx * 0.88, 4.30, 0, prof.trimAccent, MAT_PLASTIC, CFrame.Angles(0, 0, math.rad(-sx * 18)))
+		end
+
+	elseif style == "MysticPrism" then
+		-- 8. Secret Interlocking Rotated Prisms
+		vox("PrismBed", 0.86, 0.22, 0.86, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
+		vox("PrismDiamondMain", 0.68, 0.68, 0.68, 0, 4.34, 0, prof.neonPrimary, MAT_NEON, CFrame.Angles(math.rad(45), math.rad(45), 0))
+		vox("PrismDiamondSub", 0.46, 0.46, 0.46, 0, 4.78, 0, prof.neonSecondary, MAT_NEON, CFrame.Angles(math.rad(45), 0, math.rad(45)))
+		for _, ang in ipairs({ 0, 90, 180, 270 }) do
+			local rad = math.rad(ang)
+			vox("PrismFlankShard", 0.20, 0.52, 0.20, math.cos(rad) * 0.86, 4.18, math.sin(rad) * 0.86, prof.trimMetal, MAT_PLASTIC, CFrame.Angles(0, rad, math.rad(20)))
 		end
 
 	elseif style == "CosmicOrb" then
-		-- Cosmic Floating Celestial Orb + Orbiting Satellite Spheres
+		-- 7. Cosmic Floating Celestial Orb + Orbiting Satellite Spheres
 		vox("CosmicOrbPedestal", 0.52, 0.24, 0.52, 0, 4.02, 0, prof.frameMid, MAT_PLASTIC)
 		vox("CosmicPedestalGem", 0.30, 0.18, 0.30, 0, 4.22, 0, prof.neonPrimary, MAT_NEON)
-		-- Central Celestial Nebula Sphere
 		local centerOrb = vox("CosmicCentralOrb", 0.94, 0.94, 0.94, 0, 4.32, 0, prof.neonSecondary, MAT_NEON)
 		centerOrb.Shape = Enum.PartType.Ball
-		-- 4 Orbiting Satellite Micro-Spheres
 		local satellites = {
 			{ x = 1.05, z = 0.00, col = prof.neonPrimary, s = 0.30 },
 			{ x = -1.05, z = 0.00, col = prof.neonPrimary, s = 0.30 },
@@ -562,13 +634,22 @@ local function buildCrownOrnaments(
 			p.Shape = Enum.PartType.Ball
 		end
 
+	elseif style == "AbyssalFlame" then
+		-- 6. Mythic Jagged Triple Flame Crest
+		vox("FlameCrestBase", 0.96, 0.24, 0.72, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
+		vox("FlameCenter1", 0.42, 0.58, 0.34, 0, 4.24, 0, prof.neonPrimary, MAT_NEON)
+		vox("FlameCenter2", 0.24, 0.42, 0.22, 0, 4.78, 0, prof.neonSecondary, MAT_NEON)
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("FlameSideTongue", 0.26, 0.52, 0.26, sx * 0.58, 4.18, 0, prof.neonPrimary, MAT_NEON, CFrame.Angles(0, 0, math.rad(-sx * 20)))
+			vox("FlameSideTip", 0.14, 0.28, 0.14, sx * 0.78, 4.62, 0, prof.neonSecondary, MAT_NEON, CFrame.Angles(0, 0, math.rad(-sx * 24)))
+		end
+
 	elseif style == "SolarCrown" then
-		-- Legendary Multi-Pointed Radiant Sun-Ray Crown
+		-- 5. Legendary Multi-Pointed Radiant Sun-Ray Crown
 		vox("SolarBaseHub", 0.88, 0.26, 0.88, 0, 4.02, 0, prof.trimAccent, MAT_PLASTIC)
 		vox("SolarCenterRay", 0.38, 0.68, 0.38, 0, 4.24, 0, prof.trimMetal, MAT_PLASTIC)
 		vox("SolarCenterGem", 0.24, 0.52, 0.24, 0, 4.40, 0, prof.neonPrimary, MAT_NEON)
 		vox("SolarApexTip", 0.14, 0.26, 0.14, 0, 4.88, 0, prof.neonSecondary, MAT_NEON)
-		-- Radiating rays on 4 cardinals
 		for _, dir in ipairs({ { x = 0.72, z = 0 }, { x = -0.72, z = 0 }, { x = 0, z = 0.72 }, { x = 0, z = -0.72 } }) do
 			vox("SolarRayMid", 0.28, 0.48, 0.28, dir.x, 4.16, dir.z, prof.trimMetal, MAT_PLASTIC)
 			vox("SolarRayGem", 0.16, 0.32, 0.16, dir.x, 4.36, dir.z, prof.neonPrimary, MAT_NEON)
@@ -576,24 +657,24 @@ local function buildCrownOrnaments(
 		end
 
 	elseif style == "AmethystCluster" then
-		-- Epic Faceted Amethyst Crystal Spires
-		vox("AmethystBaseBed", 0.92, 0.24, 0.92, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
-		vox("AmethystCenterShard", 0.38, 0.58, 0.38, 0, 4.22, 0, prof.neonPrimary, MAT_NEON)
-		vox("AmethystCenterTip", 0.18, 0.26, 0.18, 0, 4.76, 0, prof.neonSecondary, MAT_NEON)
-		-- Flanking crystal shards of varied heights
+		-- 4. Epic Faceted Amethyst Crystal Geode Cluster (Tilted chunky purple crystal shards)
+		vox("AmethystBaseBed", 1.04, 0.26, 1.04, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
+		vox("AmethystCenterShard", 0.42, 0.62, 0.42, 0, 4.24, 0, prof.neonPrimary, MAT_NEON, CFrame.Angles(math.rad(6), math.rad(15), 0))
+		vox("AmethystCenterTip", 0.22, 0.26, 0.22, 0, 4.82, 0, prof.neonSecondary, MAT_NEON)
 		local shards = {
-			{ x = 0.56, z = 0.34, h = 0.46, col = prof.trimMetal },
-			{ x = -0.56, z = -0.34, h = 0.50, col = prof.neonPrimary },
-			{ x = -0.42, z = 0.52, h = 0.40, col = prof.trimAccent },
-			{ x = 0.42, z = -0.52, h = 0.44, col = prof.neonPrimary },
+			{ x = 0.56, z = 0.34, h = 0.52, col = prof.trimMetal, rx = 18, rz = -22 },
+			{ x = -0.56, z = -0.34, h = 0.56, col = prof.neonPrimary, rx = -16, rz = 20 },
+			{ x = -0.42, z = 0.52, h = 0.46, col = prof.trimAccent, rx = 20, rz = 16 },
+			{ x = 0.42, z = -0.52, h = 0.48, col = prof.neonPrimary, rx = -20, rz = -16 },
 		}
 		for i, sh in ipairs(shards) do
-			vox("AmethystShard_" .. i, 0.24, sh.h, 0.24, sh.x, 4.14, sh.z, sh.col, MAT_PLASTIC)
-			vox("AmethystShardTip_" .. i, 0.12, 0.18, 0.12, sh.x, 4.14 + sh.h, sh.z, prof.neonSecondary, MAT_NEON)
+			local rot = CFrame.Angles(math.rad(sh.rx), 0, math.rad(sh.rz))
+			vox("AmethystShard_" .. i, 0.28, sh.h, 0.28, sh.x, 4.14, sh.z, sh.col, MAT_PLASTIC, rot)
+			vox("AmethystShardTip_" .. i, 0.16, 0.20, 0.16, sh.x * 1.12, 4.14 + sh.h, sh.z * 1.12, prof.neonSecondary, MAT_NEON, rot)
 		end
 
 	elseif style == "GlacierSpires" then
-		-- Rare Glacier / Sapphire Pointed Ice Spires
+		-- 3. Rare Glacier / Sapphire Pointed Ice Spires
 		vox("GlacierBaseBlock", 0.88, 0.24, 0.88, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
 		vox("GlacierCenterSpire", 0.36, 0.62, 0.36, 0, 4.24, 0, prof.neonPrimary, MAT_NEON)
 		vox("GlacierApexIce", 0.16, 0.24, 0.16, 0, 4.82, 0, prof.neonSecondary, MAT_NEON)
@@ -603,7 +684,7 @@ local function buildCrownOrnaments(
 		end
 
 	elseif style == "EmeraldSpire" then
-		-- Uncommon Forest / Emerald Bramble Leaf Spires
+		-- 2. Uncommon Forest / Emerald Bramble Leaf Spires
 		vox("EmeraldBase", 0.86, 0.24, 0.86, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
 		vox("EmeraldCenterLeaf", 0.32, 0.52, 0.32, 0, 4.22, 0, prof.trimMetal, MAT_PLASTIC)
 		vox("EmeraldCenterGem", 0.18, 0.34, 0.18, 0, 4.38, 0, prof.neonPrimary, MAT_NEON)
@@ -613,8 +694,8 @@ local function buildCrownOrnaments(
 			vox("EmeraldSideTip", 0.12, 0.18, 0.12, 0, 4.50, cz * 0.68, prof.neonPrimary, MAT_NEON)
 		end
 
-	elseif style == "IronBattlement" then
-		-- Common Medieval Stone Battlement Crenels
+	else
+		-- 1. Common IronBattlement
 		vox("IronRoofSlab", 1.10, 0.24, 1.10, 0, 4.02, 0, prof.frameMid, MAT_PLASTIC)
 		vox("IronCenterPost", 0.44, 0.34, 0.44, 0, 4.24, 0, prof.frameDark, MAT_PLASTIC)
 		vox("IronPyramidCap", 0.24, 0.22, 0.24, 0, 4.54, 0, prof.trimMetal, MAT_PLASTIC)
@@ -624,13 +705,115 @@ local function buildCrownOrnaments(
 		for _, cz in ipairs({ -1, 1 }) do
 			vox("CrenelBlockZ", 0.54, 0.30, 0.28, 0, 4.14, cz * 0.82, prof.frameDark, MAT_PLASTIC)
 		end
+	end
+end
 
-	else
-		-- Fallback / Specialty (Mythic, Secret, Eternal, Infinity, Omega)
-		vox("SpecialtySpireBase", 0.84, 0.26, 0.84, 0, 4.02, 0, prof.frameDark, MAT_PLASTIC)
-		vox("SpecialtySpireShaft", 0.40, 0.54, 0.40, 0, 4.24, 0, prof.trimMetal, MAT_PLASTIC)
-		vox("SpecialtySpireCore", 0.24, 0.42, 0.24, 0, 4.40, 0, prof.neonPrimary, MAT_NEON)
-		vox("SpecialtySpireApex", 0.14, 0.24, 0.14, 0, 4.78, 0, prof.neonSecondary, MAT_NEON)
+-- Distinct Side & Structural Body Silhouettes per Rarity / BodyStyle
+local function buildBodyExtensions(
+	vox: (string, number, number, number, number, number, number, Color3, Enum.Material, CFrame?) -> Part,
+	prof: CrateProfile,
+	lowDetail: boolean,
+	iconMode: boolean
+)
+	local style = prof.crownStyle
+
+	if prof.bodyStyle == "BarCage" then
+		-- Starter / Lower-Tier Barred Animal Cage look (visible iron/wood/ice vertical prison bars on all 4 faces!)
+		for _, sx in ipairs({ -0.66, 0.66 }) do
+			vox("FrontJailBar", 0.14, 2.74, 0.14, sx, 0.68, -1.94, prof.trimMetal, MAT_PLASTIC)
+			if not iconMode then
+				vox("BackJailBar", 0.14, 2.74, 0.14, sx, 0.68, 1.94, prof.trimMetal, MAT_PLASTIC)
+			end
+		end
+		for _, sz in ipairs({ -0.60, 0.60 }) do
+			vox("SideJailBarL", 0.14, 2.74, 0.14, -2.02, 0.68, sz, prof.trimMetal, MAT_PLASTIC)
+			vox("SideJailBarR", 0.14, 2.74, 0.14, 2.02, 0.68, sz, prof.trimMetal, MAT_PLASTIC)
+		end
+		if style == "GlacierSpires" then
+			-- Rare: icy crystal fin ribs on left/right
+			for _, sx in ipairs({ -1, 1 }) do
+				vox("GlacierSideFin", 0.24, 1.68, 0.34, sx * 2.24, 1.15, 0, prof.neonPrimary, MAT_NEON)
+			end
+		elseif style == "EmeraldSpire" then
+			-- Uncommon: forest leaf side brackets
+			for _, sx in ipairs({ -1, 1 }) do
+				vox("ForestSideLeaf", 0.22, 0.42, 0.62, sx * 2.20, 2.86, 0, prof.trimMetal, MAT_PLASTIC)
+			end
+		end
+
+	elseif style == "AmethystCluster" then
+		-- Epic: Side & Shoulder Amethyst Crystal Shards jutting outward
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("EpicSideCrystalBase", 0.36, 0.46, 0.56, sx * 2.24, 1.78, 0, prof.frameMid, MAT_PLASTIC)
+			vox("EpicSideCrystalUp", 0.28, 0.92, 0.32, sx * 2.38, 2.12, 0, prof.neonPrimary, MAT_NEON, CFrame.Angles(0, 0, math.rad(-sx * 24)))
+			vox("EpicSideCrystalTip", 0.16, 0.36, 0.18, sx * 2.58, 2.94, 0, prof.neonSecondary, MAT_NEON, CFrame.Angles(0, 0, math.rad(-sx * 26)))
+		end
+
+	elseif style == "SolarCrown" then
+		-- Legendary: Wide Golden Sun-Fin Wing Buttresses
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("SolarSideWingLow", 0.44, 0.32, 0.56, sx * 2.32, 1.44, 0, prof.trimAccent, MAT_PLASTIC)
+			vox("SolarSideWingMid", 0.56, 0.36, 0.48, sx * 2.46, 2.24, 0, prof.trimMetal, MAT_PLASTIC)
+			vox("SolarSideWingTip", 0.32, 0.88, 0.28, sx * 2.66, 2.66, 0, prof.neonPrimary, MAT_NEON)
+		end
+
+	elseif style == "AbyssalFlame" then
+		-- Mythic: Sweeping Flame Blade Fins on Left/Right
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("FlameBladeLower", 0.38, 0.88, 0.46, sx * 2.30, 1.24, 0, prof.frameMid, MAT_PLASTIC)
+			vox("FlameBladeCore", 0.24, 1.48, 0.28, sx * 2.44, 1.98, 0, prof.neonPrimary, MAT_NEON, CFrame.Angles(0, 0, math.rad(-sx * 14)))
+			vox("FlameBladeTip", 0.14, 0.54, 0.18, sx * 2.62, 3.36, 0, prof.neonSecondary, MAT_NEON, CFrame.Angles(0, 0, math.rad(-sx * 18)))
+		end
+
+	elseif style == "CosmicOrb" then
+		-- Cosmic: Equatorial Neon Ring orbiting the cage waist
+		local segs = if lowDetail or iconMode then 8 else 12
+		local ringR = 2.62
+		local segW = (2 * math.pi * ringR / segs) * 1.08
+		local tilt = CFrame.Angles(math.rad(12), 0, math.rad(10))
+		for i = 1, segs do
+			local ang = ((i - 0.5) / segs) * math.pi * 2
+			local off = tilt:VectorToWorldSpace(Vector3.new(math.cos(ang) * ringR, 0, math.sin(ang) * ringR))
+			local col = if i % 2 == 1 then prof.neonPrimary else prof.neonSecondary
+			vox("CosmicWaistSeg", segW, 0.14, 0.18, off.X, 2.15 + off.Y, off.Z, col, MAT_NEON, tilt * CFrame.Angles(0, -ang + math.pi * 0.5, 0))
+		end
+
+	elseif style == "MysticPrism" then
+		-- Secret: Tilted Floating Diamond Prism Shields on Left/Right
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("PrismWingDiamond", 0.20, 1.26, 1.26, sx * 2.48, 1.42, 0, prof.neonPrimary, MAT_NEON, CFrame.Angles(math.rad(45), 0, 0))
+			vox("PrismWingCore", 0.28, 0.68, 0.68, sx * 2.52, 1.72, 0, prof.neonSecondary, MAT_NEON, CFrame.Angles(math.rad(45), 0, 0))
+		end
+
+	elseif style == "DivineWings" then
+		-- Divine: Grand Sweeping Side Seraph Wings extending outward from mid-body
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("SideWingJoint", 0.42, 0.42, 0.42, sx * 2.26, 2.10, 0, prof.trimMetal, MAT_PLASTIC)
+			vox("SideWingFeatherA", 0.64, 0.28, 0.34, sx * 2.68, 2.38, 0, prof.frameDark, MAT_PLASTIC, CFrame.Angles(0, 0, math.rad(-sx * 16)))
+			vox("SideWingFeatherB", 0.72, 0.28, 0.28, sx * 3.04, 2.78, 0, prof.frameDark, MAT_PLASTIC, CFrame.Angles(0, 0, math.rad(-sx * 24)))
+			vox("SideWingGoldEdge", 0.34, 0.24, 0.22, sx * 3.36, 3.16, 0, prof.neonPrimary, MAT_NEON, CFrame.Angles(0, 0, math.rad(-sx * 26)))
+		end
+
+	elseif style == "VoidCrown" then
+		-- Singularity: 4 Detached Outer Pitch-Black Void Monolith Obelisks + Cyan Halo Bands (ZERO overlap with Epic!)
+		for _, cx in ipairs({ -1, 1 }) do
+			for _, cz in ipairs({ -1, 1 }) do
+				local mx, mz = cx * 2.42, cz * 2.34
+				vox("VoidObeliskBase", 0.44, 0.34, 0.44, mx, 0.00, mz, prof.frameDark, MAT_PLASTIC)
+				vox("VoidObeliskShaft", 0.32, 2.65, 0.32, mx, 0.58, mz, prof.chamberCol, MAT_PLASTIC)
+				vox("VoidObeliskBand", 0.40, 0.16, 0.40, mx, 1.85, mz, prof.neonPrimary, MAT_NEON)
+				vox("VoidObeliskCrown", 0.20, 0.48, 0.20, mx, 3.32, mz, prof.neonSecondary, MAT_NEON)
+			end
+		end
+
+	elseif prof.bodyStyle == "SanctumShrine" or prof.bodyStyle == "ColossusApex" then
+		-- Eternal, Infinity, Astral, Omega, Primordial: Wide Stepped Fortress Buttress Pylons on Left/Right
+		for _, sx in ipairs({ -1, 1 }) do
+			vox("ButtressFoot", 0.48, 0.56, 1.24, sx * 2.28, 0.00, 0, prof.frameDark, MAT_PLASTIC)
+			vox("ButtressMid", 0.38, 1.92, 0.86, sx * 2.22, 0.56, 0, prof.frameMid, MAT_PLASTIC)
+			vox("ButtressNeon", 0.16, 1.62, 0.22, sx * 2.44, 0.72, 0, prof.neonPrimary, MAT_NEON)
+			vox("ButtressCap", 0.44, 0.30, 0.94, sx * 2.24, 2.48, 0, prof.trimMetal, MAT_PLASTIC)
+		end
 	end
 end
 
@@ -724,11 +907,8 @@ function VoxelCrateBuilder.Build(
 		for _, cz in ipairs({ -1, 1 }) do
 			vox("CornerFoot", 0.98, 0.44, 0.94, cx * 1.82, 0.00, cz * 1.74, prof.frameDark, MAT_PLASTIC)
 			vox("CornerFootRim", 0.88, 0.20, 0.84, cx * 1.82, 0.44, cz * 1.74, prof.frameRim, MAT_PLASTIC)
-			if not iconMode then
-				-- Flared corner claws / toe brackets
-				vox("FootClawZ", 0.34, 0.24, 0.22, cx * 1.74, 0.00, cz * 2.18, prof.trimMetal, MAT_PLASTIC)
-				vox("FootClawX", 0.22, 0.24, 0.34, cx * 2.26, 0.00, cz * 1.66, prof.trimMetal, MAT_PLASTIC)
-				vox("FootClawToe", 0.24, 0.16, 0.24, cx * 2.22, 0.24, cz * 2.12, prof.trimAccent, MAT_PLASTIC)
+			if not iconMode and not lowDetail then
+				vox("FootClawToe", 0.36, 0.24, 0.36, cx * 2.16, 0.00, cz * 2.08, prof.trimMetal, MAT_PLASTIC)
 			end
 		end
 	end
@@ -737,47 +917,31 @@ function VoxelCrateBuilder.Build(
 	vox("FrontSillBar", 2.48, 0.22, 0.18, 0, 0.24, -2.04, prof.trimAccent, MAT_PLASTIC)
 	if not iconMode then
 		vox("FrontSillNotch", 0.36, 0.14, 0.12, 0, 0.34, -2.09, prof.neonPrimary, MAT_NEON)
-		for _, sx in ipairs({ -1, 1 }) do
-			vox("FrontFangBase", 0.26, 0.42, 0.20, sx * 0.32, 0.24, -2.07, prof.trimMetal, MAT_PLASTIC)
-			vox("FrontFangTip", 0.16, 0.26, 0.16, sx * 0.32, 0.66, -2.07, prof.trimMetal, MAT_PLASTIC)
-			vox("FrontSillStud", 0.22, 0.18, 0.16, sx * 0.92, 0.30, -2.06, prof.frameRim, MAT_PLASTIC)
+		if not lowDetail then
+			for _, sx in ipairs({ -1, 1 }) do
+				vox("FrontFangBase", 0.24, 0.56, 0.18, sx * 0.32, 0.24, -2.07, prof.trimMetal, MAT_PLASTIC)
+			end
 		end
 
 		-- Back & Side lower sill horizontal energy slits
 		vox("BackSillSlit", 2.16, 0.10, 0.10, 0, 0.42, 2.04, prof.neonPrimary, MAT_NEON)
-		vox("BackSillStep", 2.38, 0.16, 0.16, 0, 0.24, 2.02, prof.frameDark, MAT_PLASTIC)
 		for _, sx in ipairs({ -1, 1 }) do
 			vox("SideSillSlit", 0.10, 0.10, 2.00, sx * 2.12, 0.42, 0, prof.neonPrimary, MAT_NEON)
-			vox("SideSillStep", 0.16, 0.16, 2.24, sx * 2.10, 0.24, 0, prof.frameDark, MAT_PLASTIC)
 		end
 	end
 
-	-- 2. Inner Chamber & 4-Face Glowing Panes
+	-- 2. Inner Chamber & 4-Face Glowing Panes (consolidated: 4-8 parts instead of 16)
 	vox("InnerChamberCore", 3.68, 2.94, 3.52, 0, 0.60, 0, prof.chamberCol, MAT_PLASTIC)
 
-	if iconMode then
-		-- Single continuous neon pane per visible face (4 parts vs 16)
-		vox("GlowPaneFront", 2.40, 2.68, 0.09, 0, 0.72, -1.80, prof.neonPrimary, MAT_NEON)
-		vox("GlowPaneRight", 0.09, 2.68, 2.20, 1.88, 0.72, 0, prof.neonPrimary, MAT_NEON)
-		vox("GlowPaneLeft", 0.09, 2.68, 2.20, -1.88, 0.72, 0, prof.neonPrimary, MAT_NEON)
-		vox("GlowPaneBack", 2.40, 2.68, 0.09, 0, 0.72, 1.80, prof.neonPrimary, MAT_NEON)
-	else
-		for _, sz in ipairs({ -1, 1 }) do
-			local zPane = sz * 1.80
-			local zCore = sz * 1.835
-			for _, sx in ipairs({ -1, 1 }) do
-				vox("GlowPaneFB", 1.08, 2.68, 0.09, sx * 0.66, 0.72, zPane, prof.neonPrimary, MAT_NEON)
-				vox("CoreFB", 0.34, 2.48, 0.06, sx * 0.66, 0.82, zCore, prof.neonSecondary, MAT_NEON)
-			end
-		end
-		for _, sx in ipairs({ -1, 1 }) do
-			local xPane = sx * 1.88
-			local xCore = sx * 1.915
-			for _, sz in ipairs({ -1, 1 }) do
-				vox("GlowPaneSide", 0.09, 2.68, 0.98, xPane, 0.72, sz * 0.60, prof.neonPrimary, MAT_NEON)
-				vox("CoreSide", 0.06, 2.48, 0.32, xCore, 0.82, sz * 0.60, prof.neonSecondary, MAT_NEON)
-			end
-		end
+	vox("GlowPaneFront", 2.40, 2.68, 0.09, 0, 0.72, -1.80, prof.neonPrimary, MAT_NEON)
+	vox("GlowPaneRight", 0.09, 2.68, 2.20, 1.88, 0.72, 0, prof.neonPrimary, MAT_NEON)
+	vox("GlowPaneLeft", 0.09, 2.68, 2.20, -1.88, 0.72, 0, prof.neonPrimary, MAT_NEON)
+	vox("GlowPaneBack", 2.40, 2.68, 0.09, 0, 0.72, 1.80, prof.neonPrimary, MAT_NEON)
+	if not iconMode and not lowDetail then
+		vox("CoreFront", 0.72, 2.42, 0.06, 0, 0.84, -1.835, prof.neonSecondary, MAT_NEON)
+		vox("CoreBack", 0.72, 2.42, 0.06, 0, 0.84, 1.835, prof.neonSecondary, MAT_NEON)
+		vox("CoreRight", 0.06, 2.42, 0.64, 1.915, 0.84, 0, prof.neonSecondary, MAT_NEON)
+		vox("CoreLeft", 0.06, 2.42, 0.64, -1.915, 0.84, 0, prof.neonSecondary, MAT_NEON)
 	end
 
 	-- 3. Four Stepped Corner Pillars + Recessed Vertical Rune Slits & Metallic Collars
@@ -785,30 +949,19 @@ function VoxelCrateBuilder.Build(
 		for _, cz in ipairs({ -1, 1 }) do
 			local px, pz = cx * 1.72, cz * 1.64
 			vox("CornerPillar", 0.72, 3.24, 0.70, px, 0.56, pz, prof.frameDark, MAT_PLASTIC)
-			vox("PillarRuneZV", 0.15, 2.78, 0.06, px, 0.64, cz * 2.01, prof.neonPrimary, MAT_NEON)
-			vox("PillarRuneXV", 0.06, 2.78, 0.15, cx * 2.10, 0.64, pz, prof.neonPrimary, MAT_NEON)
-			vox("PillarGoldCollar", 0.88, 0.26, 0.86, cx * 1.76, 3.44, cz * 1.68, prof.trimMetal, MAT_PLASTIC)
+			vox("PillarRuneZV", 0.16, 2.78, 0.06, px, 0.64, cz * 2.01, prof.neonPrimary, MAT_NEON)
+			vox("PillarRuneXV", 0.06, 2.78, 0.16, cx * 2.10, 0.64, pz, prof.neonPrimary, MAT_NEON)
+			vox("PillarGoldCollar", 0.88, 0.28, 0.86, cx * 1.76, 3.44, cz * 1.68, prof.trimMetal, MAT_PLASTIC)
 
-			if not iconMode then
-				local fzCheek = cz * 2.02
-				vox("PillarCheekZ_Out", 0.24, 2.74, 0.10, px + cx * 0.24, 0.66, fzCheek, prof.frameMid, MAT_PLASTIC)
-				vox("PillarCheekZ_In", 0.24, 2.74, 0.10, px - cx * 0.24, 0.66, fzCheek, prof.frameMid, MAT_PLASTIC)
-				vox("PillarRuneZTopPlus", 0.52, 0.15, 0.10, px, 3.16, cz * 2.04, prof.neonPrimary, MAT_NEON)
-				vox("PillarRuneZBotPlus", 0.52, 0.15, 0.10, px, 0.72, cz * 2.04, prof.neonPrimary, MAT_NEON)
-
-				local fxCheek = cx * 2.11
-				vox("PillarCheekX_Out", 0.10, 2.74, 0.24, fxCheek, 0.66, pz + cz * 0.24, prof.frameMid, MAT_PLASTIC)
-				vox("PillarCheekX_In", 0.10, 2.74, 0.24, fxCheek, 0.66, pz - cz * 0.24, prof.frameMid, MAT_PLASTIC)
-				vox("PillarRuneXTopPlus", 0.10, 0.15, 0.50, cx * 2.13, 3.16, pz, prof.neonPrimary, MAT_NEON)
-				vox("PillarRuneXBotPlus", 0.10, 0.15, 0.50, cx * 2.13, 0.72, pz, prof.neonPrimary, MAT_NEON)
-
-				vox("PillarBronzeStep", 0.76, 0.14, 0.74, cx * 1.80, 3.30, cz * 1.72, prof.trimAccent, MAT_PLASTIC)
+			if not iconMode and not lowDetail then
+				vox("PillarRuneBandTop", 0.76, 0.14, 0.74, px, 3.16, pz, prof.neonPrimary, MAT_NEON)
+				vox("PillarRuneBandBot", 0.76, 0.14, 0.74, px, 0.72, pz, prof.neonPrimary, MAT_NEON)
 			end
 		end
 	end
 
-	-- 4. Diagonal Wrapped Exterior Chains (The hallmark feature of the 10 designs)
-	if not iconMode then
+	-- 4. Diagonal Wrapped Exterior Chains (skip on BarCage & Singularity so cage bars / obelisk ring read clearly)
+	if not iconMode and prof.bodyStyle ~= "BarCage" and prof.crownStyle ~= "VoidCrown" then
 		buildWrappedChains(vox, prof, lowDetail)
 	end
 
@@ -841,15 +994,11 @@ function VoxelCrateBuilder.Build(
 	vox("ClaspCenterObs", 0.46, 0.78, 0.20, 0, 3.12, -2.04, prof.frameDark, MAT_PLASTIC)
 	vox("ClaspCenterGem", 0.16, 0.38, 0.10, 0, 3.30, -2.11, prof.neonPrimary, MAT_NEON)
 	vox("ClaspCrownPeak", 0.22, 0.46, 0.16, 0, 3.90, -2.04, prof.trimMetal, MAT_PLASTIC)
-	if not iconMode then
-		vox("ClaspCenterFang", 0.24, 0.44, 0.18, 0, 2.76, -2.07, prof.trimMetal, MAT_PLASTIC)
-		vox("ClaspFangTip", 0.12, 0.16, 0.16, 0, 2.62, -2.08, prof.trimMetal, MAT_PLASTIC)
-		vox("ClaspCrownTip", 0.12, 0.22, 0.14, 0, 4.36, -2.04, prof.trimMetal, MAT_PLASTIC)
+	if not iconMode and not lowDetail then
+		vox("ClaspCenterFang", 0.24, 0.52, 0.18, 0, 2.68, -2.07, prof.trimMetal, MAT_PLASTIC)
 		for _, sx in ipairs({ -1, 1 }) do
-			vox("ClaspWingOuter", 0.56, 0.24, 0.18, sx * 0.88, 3.66, -2.04, prof.trimMetal, MAT_PLASTIC)
-			vox("ClaspWingMid", 0.48, 0.24, 0.18, sx * 0.50, 3.44, -2.05, prof.trimMetal, MAT_PLASTIC)
-			vox("ClaspWingLow", 0.34, 0.24, 0.18, sx * 0.24, 3.20, -2.06, prof.trimAccent, MAT_PLASTIC)
-			vox("ClaspWingTooth", 0.16, 0.20, 0.14, sx * 0.72, 3.46, -2.06, prof.frameRim, MAT_PLASTIC)
+			vox("ClaspWingOuter", 0.68, 0.26, 0.18, sx * 0.72, 3.58, -2.04, prof.trimMetal, MAT_PLASTIC)
+			vox("ClaspWingLow", 0.42, 0.24, 0.18, sx * 0.32, 3.26, -2.06, prof.trimAccent, MAT_PLASTIC)
 		end
 	end
 
@@ -887,29 +1036,21 @@ function VoxelCrateBuilder.Build(
 		end
 	end
 
-	-- 7. Roof Chamber, Lattice Crossbeams, Cornice & Corner Turrets
+	-- 7. Roof Chamber, Crossbeams, Cornice & Corner Turrets
 	vox("RoofChamberBase", 3.60, 0.22, 3.44, 0, 3.74, 0, prof.chamberCol, MAT_PLASTIC)
 	vox("RoofNeonGlow", 3.24, 0.12, 3.08, 0, 3.90, 0, prof.neonPrimary, MAT_NEON)
 	if not iconMode then
-		for _, gx in ipairs({ -1.04, 0, 1.04 }) do
-			vox("RoofLatticeZ", 0.22, 0.18, 3.04, gx, 3.92, 0, prof.frameDark, MAT_PLASTIC)
-		end
-		for _, gz in ipairs({ -0.98, 0, 0.98 }) do
-			vox("RoofLatticeX", 3.22, 0.16, 0.22, 0, 3.91, gz, prof.frameDark, MAT_PLASTIC)
-		end
+		vox("RoofLatticeZ", 0.24, 0.18, 3.04, 0, 3.92, 0, prof.frameDark, MAT_PLASTIC)
+		vox("RoofLatticeX", 3.22, 0.16, 0.24, 0, 3.91, 0, prof.frameDark, MAT_PLASTIC)
 	end
 
 	for _, sz in ipairs({ -1, 1 }) do
 		vox("CrownRimZ", 2.82, 0.30, 0.42, 0, 3.80, sz * 1.76, prof.frameDark, MAT_PLASTIC)
-		if not iconMode then
-			vox("CrownCrenelMidZ", 0.62, 0.22, 0.38, 0, 4.10, sz * 1.78, prof.frameMid, MAT_PLASTIC)
-		end
 	end
 	for _, sx in ipairs({ -1, 1 }) do
 		vox("CrownRimX", 0.42, 0.30, 2.66, sx * 1.84, 3.80, 0, prof.frameDark, MAT_PLASTIC)
-		if not iconMode then
-			vox("CrownCrenelMidX", 0.38, 0.22, 0.62, sx * 1.86, 4.10, 0, prof.frameMid, MAT_PLASTIC)
-			vox("CrownSideGold", 0.24, 0.20, 0.34, sx * 1.90, 4.16, 0, prof.trimMetal, MAT_PLASTIC)
+		if not iconMode and not lowDetail then
+			vox("CrownSideGold", 0.28, 0.24, 0.44, sx * 1.88, 4.10, 0, prof.trimMetal, MAT_PLASTIC)
 		end
 	end
 
@@ -918,14 +1059,12 @@ function VoxelCrateBuilder.Build(
 		for _, cz in ipairs({ -1, 1 }) do
 			local tx, tz = cx * 1.76, cz * 1.68
 			vox("CornerTurretBase", 0.68, 0.34, 0.68, tx, 3.80, tz, prof.frameDark, MAT_PLASTIC)
-			if not iconMode then
-				vox("CornerTurretStep", 0.46, 0.28, 0.46, cx * 1.78, 4.14, cz * 1.70, prof.frameMid, MAT_PLASTIC)
-			end
-			vox("CornerTurretFinial", 0.28, 0.28, 0.28, cx * 1.80, 4.42, cz * 1.72, prof.trimMetal, MAT_PLASTIC)
+			vox("CornerTurretFinial", 0.32, 0.36, 0.32, cx * 1.79, 4.14, cz * 1.71, prof.trimMetal, MAT_PLASTIC)
 		end
 	end
 
-	-- 8. Unique Crown Ornaments for Each Rarity Archetype
+	-- 8. Unique Crown & Side Silhouette Ornaments for Each Rarity Archetype
+	buildBodyExtensions(vox, prof, lowDetail, iconMode)
 	buildCrownOrnaments(vox, prof, lowDetail)
 
 	-- 9. TowRing preserved invisibly for gameplay tow attachment compatibility

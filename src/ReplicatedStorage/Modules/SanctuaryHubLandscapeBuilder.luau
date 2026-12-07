@@ -1711,186 +1711,432 @@ local function buildGrandTransitionGate(hub: Instance)
 	end
 
 	local gateZ = 143.0
-	local towerX = 22.3 -- |X| = [19.8..24.8] clears LassoShop (-24.9) & TrailShop (+25.1), Z<146.9 clears BiomeResetBarrier!
+	local towerX = 22.3 -- |X| = [19.88..24.72] at base clears SanctuaryResetGate3D (|X|<=19.775) & flanking shops
 
-	for sideIdx, xSign in ipairs({ -1, 1 }) do
+	for _, xSign in ipairs({ -1, 1 }) do
 		local tx = xSign * towerX
 		local colTag = if xSign < 0 then "L" else "R"
 
-		-- Gate tower base & shaft (CanCollide = false so players/vehicles never snag)
-		makePart({
-			name = "GateTowerBase_" .. colTag,
-			size = Vector3.new(4.8, 4.2, 5.2),
-			cframe = CFrame.new(tx, 2.1, gateZ),
-			color = STONE_DARK,
+		-- 1. Stepped Stone Bastion Plinth & Buttresses (Y = 0.52..5.36, CanCollide = false)
+		makeNonCollidePart({
+			name = "GateTowerPlinth_" .. colTag,
+			size = Vector3.new(4.84, 1.2, 6.0),
+			cframe = CFrame.new(tx, 1.12, gateZ),
+			color = STONE_DEEP,
 			material = Enum.Material.Cobblestone,
-			canCollide = false,
 			parent = m,
 		})
-		makePart({
-			name = "GateTowerShaft_" .. colTag,
-			size = Vector3.new(3.8, 16.5, 4.2),
-			cframe = CFrame.new(tx, 12.2, gateZ),
-			color = WOOD_DARK,
-			material = Enum.Material.Wood,
-			canCollide = false,
+		makeNonCollidePart({
+			name = "GateTowerBase_" .. colTag,
+			size = Vector3.new(4.36, 3.2, 5.2),
+			cframe = CFrame.new(tx, 3.30, gateZ),
+			color = STONE_DARK,
+			material = Enum.Material.Cobblestone,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "GateTowerBaseTrim_" .. colTag,
+			size = Vector3.new(4.64, 0.48, 5.5),
+			cframe = CFrame.new(tx, 5.12, gateZ),
+			color = STONE_GOLD_TRIM,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+		for _, zFace in ipairs({ -1, 1 }) do
+			local zTag = if zFace < 0 then "F" else "B"
+			makeNonCollidePart({
+				name = string.format("TowerButtress_%s_%s", colTag, zTag),
+				size = Vector3.new(2.2, 3.4, 0.72),
+				cframe = CFrame.new(tx, 2.9, gateZ + zFace * 2.88) * CFrame.Angles(zFace * math.rad(10), 0, 0),
+				color = STONE_MID,
+				material = Enum.Material.Cobblestone,
+				parent = m,
+			})
+			makeNonCollidePart({
+				name = string.format("TowerBaseRune_%s_%s", colTag, zTag),
+				size = Vector3.new(1.1, 1.35, 0.24),
+				cframe = CFrame.new(tx, 3.2, gateZ + zFace * 3.22),
+				color = CRYSTAL_EMERALD,
+				material = Enum.Material.Neon,
+				parent = m,
+			})
+		end
+
+		-- Front Guardian Brazier Pedestal (hub-facing foot of tower)
+		local bzZ = gateZ - 3.95
+		makeNonCollidePart({
+			name = "BrazierBase_" .. colTag,
+			size = Vector3.new(1.85, 1.9, 1.85),
+			cframe = CFrame.new(tx, 1.48, bzZ),
+			color = STONE_DEEP,
+			material = Enum.Material.Cobblestone,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "BrazierRim_" .. colTag,
+			size = Vector3.new(2.1, 0.42, 2.1),
+			cframe = CFrame.new(tx, 2.62, bzZ),
+			color = STONE_GOLD_TRIM,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "BrazierFlame_" .. colTag,
+			size = Vector3.new(1.15, 1.15, 1.15),
+			cframe = CFrame.new(tx, 3.15, bzZ) * CFrame.Angles(math.rad(25), math.rad(45), math.rad(15)),
+			color = LANTERN_GLOW,
+			material = Enum.Material.Neon,
 			parent = m,
 		})
 
-		-- Stepped stone collars & glowing emerald rune inlays
-		for _, cy in ipairs({ 4.5, 11.5, 18.8 }) do
+		-- 2. Sculpted Timber Tower Shaft + Corner Stone Pilasters + Gold-Banded Collars (Y = 5.36..20.4)
+		makeNonCollidePart({
+			name = "GateTowerShaft_" .. colTag,
+			size = Vector3.new(3.6, 15.1, 4.0),
+			cframe = CFrame.new(tx, 12.9, gateZ),
+			color = WOOD_DARK,
+			material = Enum.Material.Wood,
+			parent = m,
+		})
+		for _, cx in ipairs({ -1.62, 1.62 }) do
+			for _, cz in ipairs({ -1.82, 1.82 }) do
+				makeNonCollidePart({
+					name = string.format("TowerPilaster_%s_%d_%d", colTag, if cx > 0 then 1 else 0, if cz > 0 then 1 else 0),
+					size = Vector3.new(0.76, 15.0, 0.76),
+					cframe = CFrame.new(tx + cx, 12.9, gateZ + cz),
+					color = STONE_DEEP,
+					material = Enum.Material.Cobblestone,
+					parent = m,
+				})
+			end
+		end
+
+		for _, cy in ipairs({ 8.3, 13.6, 18.6 }) do
 			makeNonCollidePart({
-				name = "TowerCollar_" .. colTag .. "_" .. cy,
-				size = Vector3.new(4.6, 0.85, 4.9),
+				name = "TowerCollar_" .. colTag .. "_" .. tostring(cy),
+				size = Vector3.new(4.48, 0.72, 4.86),
 				cframe = CFrame.new(tx, cy, gateZ),
 				color = STONE_MID,
 				material = Enum.Material.Cobblestone,
 				parent = m,
 			})
+			makeNonCollidePart({
+				name = "TowerCollarGold_" .. colTag .. "_" .. tostring(cy),
+				size = Vector3.new(4.64, 0.24, 5.02),
+				cframe = CFrame.new(tx, cy + 0.44, gateZ),
+				color = STONE_GOLD_TRIM,
+				material = Enum.Material.SmoothPlastic,
+				parent = m,
+			})
 		end
+
+		-- Proud Emerald Rune Channels (cleanly offset so zero Z-fighting)
 		makeNonCollidePart({
-			name = "TowerRuneStrip_" .. colTag,
-			size = Vector3.new(1.1, 8.2, 4.5),
-			cframe = CFrame.new(tx, 11.5, gateZ),
+			name = "TowerRuneOuterFrame_" .. colTag,
+			size = Vector3.new(0.28, 9.8, 1.48),
+			cframe = CFrame.new(tx + xSign * 1.94, 11.4, gateZ),
+			color = STONE_GOLD_TRIM,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "TowerRuneOuter_" .. colTag,
+			size = Vector3.new(0.24, 9.2, 0.96),
+			cframe = CFrame.new(tx + xSign * 2.08, 11.4, gateZ),
+			color = CRYSTAL_EMERALD,
+			material = Enum.Material.Neon,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "TowerRuneBack_" .. colTag,
+			size = Vector3.new(0.96, 8.2, 0.24),
+			cframe = CFrame.new(tx, 11.4, gateZ + 2.12),
 			color = CRYSTAL_EMERALD,
 			material = Enum.Material.Neon,
 			parent = m,
 		})
 
-		-- Tiered adventure pagoda tower roof cap (Y = 20.5..25.5)
+		-- 3. Multi-Tiered Flared Pagoda Tower Roofs & Crystal Spire (Y = 20.4..29.0)
 		makeNonCollidePart({
-			name = "TowerRoofLower_" .. colTag,
-			size = Vector3.new(5.0, 1.1, 5.2),
-			cframe = CFrame.new(tx, 21.0, gateZ),
+			name = "TowerRoof1Under_" .. colTag,
+			size = Vector3.new(5.6, 0.65, 5.8),
+			cframe = CFrame.new(tx, 20.75, gateZ),
 			color = WOOD_WARM,
 			material = Enum.Material.Wood,
 			parent = m,
 		})
 		makeNonCollidePart({
-			name = "TowerRoofUpper_" .. colTag,
-			size = Vector3.new(3.8, 1.4, 4.0),
-			cframe = CFrame.new(tx, 22.2, gateZ),
+			name = "TowerRoof1Leaf_" .. colTag,
+			size = Vector3.new(6.5, 0.96, 6.7),
+			cframe = CFrame.new(tx, 21.52, gateZ),
 			color = LEAF_DEEP,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "TowerRoof1Gold_" .. colTag,
+			size = Vector3.new(6.74, 0.32, 6.94),
+			cframe = CFrame.new(tx, 22.14, gateZ),
+			color = STONE_GOLD_TRIM,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+		for _, rx in ipairs({ -1, 1 }) do
+			for _, rz in ipairs({ -1, 1 }) do
+				makeNonCollidePart({
+					name = string.format("TowerRoof1Horn_%s_%d_%d", colTag, if rx > 0 then 1 else 0, if rz > 0 then 1 else 0),
+					size = Vector3.new(1.15, 0.42, 1.15),
+					cframe = CFrame.new(tx + rx * 3.35, 22.28, gateZ + rz * 3.45)
+						* CFrame.Angles(rz * math.rad(-18), 0, rx * math.rad(18)),
+					color = BANNER_GOLD,
+					material = Enum.Material.SmoothPlastic,
+					parent = m,
+				})
+			end
+		end
+
+		-- Pagoda Lantern Story with Emerald Windows (Y = 22.3..24.3)
+		makeNonCollidePart({
+			name = "TowerLanternStory_" .. colTag,
+			size = Vector3.new(3.5, 2.0, 3.7),
+			cframe = CFrame.new(tx, 23.3, gateZ),
+			color = WOOD_DEEP,
+			material = Enum.Material.Wood,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "TowerLanternWindowX_" .. colTag,
+			size = Vector3.new(3.74, 1.15, 1.8),
+			cframe = CFrame.new(tx, 23.3, gateZ),
+			color = CRYSTAL_EMERALD,
+			material = Enum.Material.Neon,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "TowerLanternWindowZ_" .. colTag,
+			size = Vector3.new(1.8, 1.15, 3.94),
+			cframe = CFrame.new(tx, 23.3, gateZ),
+			color = CRYSTAL_EMERALD,
+			material = Enum.Material.Neon,
+			parent = m,
+		})
+
+		-- Upper Pagoda Tier + Gold Finial Crystal Obelisk
+		makeNonCollidePart({
+			name = "TowerRoof2Leaf_" .. colTag,
+			size = Vector3.new(4.8, 0.92, 5.0),
+			cframe = CFrame.new(tx, 24.76, gateZ),
+			color = LEAF_MID,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "TowerRoof2Gold_" .. colTag,
+			size = Vector3.new(5.06, 0.34, 5.26),
+			cframe = CFrame.new(tx, 25.38, gateZ),
+			color = STONE_GOLD_TRIM,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "TowerFinialPedestal_" .. colTag,
+			size = Vector3.new(2.2, 0.85, 2.2),
+			cframe = CFrame.new(tx, 25.95, gateZ) * CFrame.Angles(0, math.rad(45), 0),
+			color = STONE_DEEP,
+			material = Enum.Material.Cobblestone,
 			parent = m,
 		})
 		makeNonCollidePart({
 			name = "TowerFinialGem_" .. colTag,
-			size = Vector3.new(1.5, 1.8, 1.5),
-			cframe = CFrame.new(tx, 23.8, gateZ) * CFrame.Angles(0, math.rad(45), 0),
+			size = Vector3.new(1.35, 2.6, 1.35),
+			cframe = CFrame.new(tx, 27.65, gateZ) * CFrame.Angles(0, math.rad(45), 0),
 			color = GOLD_GLOW,
 			material = Enum.Material.Neon,
 			parent = m,
 		})
 
-		-- Hanging warm lantern suspended inward from tower bracket (Y=16.8, plenty high above vehicles/pets)
-		local bracketX = tx - xSign * 3.8
+		-- 4. Diagonal Corbel Arch Knee-Brace & Ornate Hanging Cage Lantern (Y = 14.6..19.0)
+		makeNonCollidePart({
+			name = "ArchKneeBrace_" .. colTag,
+			size = Vector3.new(6.8, 1.1, 2.2),
+			cframe = CFrame.new(tx - xSign * 3.7, 17.5, gateZ) * CFrame.Angles(0, 0, xSign * math.rad(-42)),
+			color = WOOD_DARK,
+			material = Enum.Material.Wood,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "ArchKneeTrim_" .. colTag,
+			size = Vector3.new(6.9, 0.32, 2.42),
+			cframe = CFrame.new(tx - xSign * 3.5, 17.95, gateZ) * CFrame.Angles(0, 0, xSign * math.rad(-42)),
+			color = STONE_GOLD_TRIM,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+
+		local bracketX = tx - xSign * 4.7
 		makeNonCollidePart({
 			name = "GateBracketArm_" .. colTag,
-			size = Vector3.new(3.6, 0.65, 0.85),
-			cframe = CFrame.new(tx - xSign * 2.5, 19.0, gateZ),
+			size = Vector3.new(4.6, 0.62, 0.92),
+			cframe = CFrame.new(tx - xSign * 3.1, 18.8, gateZ),
 			color = WOOD_DARK,
 			material = Enum.Material.Wood,
 			parent = m,
 		})
 		makeNonCollidePart({
 			name = "GateLanternChain_" .. colTag,
-			size = Vector3.new(0.32, 1.6, 0.32),
-			cframe = CFrame.new(bracketX, 18.0, gateZ),
+			size = Vector3.new(0.28, 1.5, 0.28),
+			cframe = CFrame.new(bracketX, 17.8, gateZ),
 			color = STONE_DEEP,
-			parent = m,
-		})
-		local lanOrb = makeNonCollidePart({
-			name = "GateLanternGlow_" .. colTag,
-			size = Vector3.new(1.5, 1.75, 1.5),
-			cframe = CFrame.new(bracketX, 16.5, gateZ),
-			color = LANTERN_GLOW,
-			material = Enum.Material.Neon,
 			parent = m,
 		})
 		makeNonCollidePart({
 			name = "GateLanternRoof_" .. colTag,
-			size = Vector3.new(2.0, 0.45, 2.0),
-			cframe = CFrame.new(bracketX, 17.5, gateZ),
+			size = Vector3.new(2.3, 0.48, 2.3),
+			cframe = CFrame.new(bracketX, 17.0, gateZ),
 			color = STONE_DEEP,
 			parent = m,
 		})
-		addWarmPointLight(lanOrb, 28, 1.5, LANTERN_GLOW, "GrandGateLantern")
+		makeNonCollidePart({
+			name = "GateLanternRoofGold_" .. colTag,
+			size = Vector3.new(1.5, 0.32, 1.5),
+			cframe = CFrame.new(bracketX, 17.35, gateZ),
+			color = STONE_GOLD_TRIM,
+			parent = m,
+		})
+		local lanOrb = makeNonCollidePart({
+			name = "GateLanternGlow_" .. colTag,
+			size = Vector3.new(1.42, 1.85, 1.42),
+			cframe = CFrame.new(bracketX, 15.85, gateZ),
+			color = LANTERN_GLOW,
+			material = Enum.Material.Neon,
+			parent = m,
+		})
+		for _, lx in ipairs({ -0.82, 0.82 }) do
+			for _, lz in ipairs({ -0.82, 0.82 }) do
+				makeNonCollidePart({
+					name = string.format("LanternCageBar_%s_%d_%d", colTag, if lx > 0 then 1 else 0, if lz > 0 then 1 else 0),
+					size = Vector3.new(0.22, 2.0, 0.22),
+					cframe = CFrame.new(bracketX + lx, 15.85, gateZ + lz),
+					color = STONE_DEEP,
+					parent = m,
+				})
+			end
+		end
+		makeNonCollidePart({
+			name = "GateLanternDrop_" .. colTag,
+			size = Vector3.new(1.85, 0.35, 1.85),
+			cframe = CFrame.new(bracketX, 14.78, gateZ),
+			color = STONE_GOLD_TRIM,
+			parent = m,
+		})
+		addWarmPointLight(lanOrb, 32, 1.6, LANTERN_GLOW, "GrandGateLantern")
 
-		-- Draped emerald voxel vines on the towers
+		-- Draped emerald voxel vines on tower outer flanks
 		for vIdx = 1, 3 do
 			makeNonCollidePart({
 				name = string.format("GateVine_%s_%d", colTag, vIdx),
-				size = Vector3.new(0.55, 2.8 + vIdx * 1.1, 0.75),
-				cframe = CFrame.new(tx + xSign * 2.1, 18.5 - vIdx * 1.4, gateZ + (vIdx - 2) * 1.2),
+				size = Vector3.new(0.55, 2.9 + vIdx * 1.15, 0.72),
+				cframe = CFrame.new(tx + xSign * 2.15, 19.2 - vIdx * 1.55, gateZ + (vIdx - 2) * 1.35),
 				color = if vIdx % 2 == 0 then LEAF_LIME else LEAF_MID,
 				parent = m,
 			})
 		end
 
-		-- Hanging Crimson/Gold Sanctuary Banner outside SanctuaryExitGate (Hub-facing, Z=141.1)
+		-- 5. Animated Crimson & Gold Royal Sanctuary Banner (preserves GrandGateBanner contract)
 		local bName = "GateBanner" .. colTag
 		local banModel = Instance.new("Model")
 		banModel.Name = bName
 		banModel:SetAttribute("GrandGateBanner", true)
-		local pivCF = CFrame.new(tx, 16.5, gateZ - 2.65)
+		local pivCF = CFrame.new(tx, 16.5, gateZ - 2.82)
 		banModel:SetAttribute("PivotCFrame", pivCF)
 		banModel.Parent = m
 
-		makeNonCollidePart({
-			name = "BannerRod",
-			size = Vector3.new(2.8, 0.35, 0.35),
-			cframe = pivCF,
-			color = WOOD_DARK,
-			parent = banModel,
-		}):SetAttribute("StaticHanger", true)
-		makeNonCollidePart({
-			name = "BannerCloth",
-			size = Vector3.new(2.3, 4.6, 0.25),
-			cframe = pivCF * CFrame.new(0, -2.5, 0),
-			color = BANNER_RED,
-			parent = banModel,
-		})
-		makeNonCollidePart({
-			name = "BannerTrim",
-			size = Vector3.new(2.5, 0.55, 0.32),
-			cframe = pivCF * CFrame.new(0, -5.05, 0),
-			color = BANNER_GOLD,
-			parent = banModel,
-		})
-		buildVoxelPawRel(pivCF * CFrame.new(0, -2.3, -0.18) * CFrame.Angles(0, math.pi, 0), 0.72, Color3.fromRGB(252, 246, 232), Enum.Material.SmoothPlastic, banModel, "BannerPaw", 0.14)
+		makeNonCollidePart({ name = "BannerRod", size = Vector3.new(3.1, 0.36, 0.36), cframe = pivCF, color = WOOD_DARK, parent = banModel }):SetAttribute("StaticHanger", true)
+		makeNonCollidePart({ name = "BannerMountL", size = Vector3.new(0.32, 0.34, 0.85), cframe = pivCF * CFrame.new(-1.1, 0, 0.45), color = STONE_DEEP, parent = banModel }):SetAttribute("StaticHanger", true)
+		makeNonCollidePart({ name = "BannerMountR", size = Vector3.new(0.32, 0.34, 0.85), cframe = pivCF * CFrame.new(1.1, 0, 0.45), color = STONE_DEEP, parent = banModel }):SetAttribute("StaticHanger", true)
+		makeNonCollidePart({ name = "BannerRodTipL", size = Vector3.new(0.32, 0.52, 0.52), cframe = pivCF * CFrame.new(-1.62, 0, 0), color = BANNER_GOLD, parent = banModel }):SetAttribute("StaticHanger", true)
+		makeNonCollidePart({ name = "BannerRodTipR", size = Vector3.new(0.32, 0.52, 0.52), cframe = pivCF * CFrame.new(1.62, 0, 0), color = BANNER_GOLD, parent = banModel }):SetAttribute("StaticHanger", true)
+		makeNonCollidePart({ name = "BannerCloth", size = Vector3.new(2.45, 5.1, 0.25), cframe = pivCF * CFrame.new(0, -2.75, 0), color = BANNER_RED, parent = banModel })
+		makeNonCollidePart({ name = "BannerSideBorder", size = Vector3.new(2.62, 4.9, 0.16), cframe = pivCF * CFrame.new(0, -2.75, 0.02), color = BANNER_RED_DARK, parent = banModel })
+		makeNonCollidePart({ name = "BannerTrim", size = Vector3.new(2.65, 0.56, 0.32), cframe = pivCF * CFrame.new(0, -5.56, 0), color = BANNER_GOLD, parent = banModel })
+		buildVoxelPawRel(pivCF * CFrame.new(0, -2.4, -0.22) * CFrame.Angles(0, math.pi, 0), 0.78, Color3.fromRGB(252, 246, 232), Enum.Material.SmoothPlastic, banModel, "BannerPaw", 0.14)
 	end
 
-	-- Massive Spanning Timber & Stone Arch Lintel (Portal clear height = 19.5 studs, width = 40 studs!)
+	-- 6. Monumental Stepped Timber & Stone Archway Span (Portal clear height = 19.3+, width = 40 studs)
+	makeNonCollidePart({
+		name = "ArchLowerBeamWide",
+		size = Vector3.new(40.6, 1.0, 3.3),
+		cframe = CFrame.new(0, 19.35, gateZ),
+		color = WOOD_WARM,
+		material = Enum.Material.Wood,
+		parent = m,
+	})
+	makeNonCollidePart({
+		name = "ArchLowerStepInner",
+		size = Vector3.new(28.0, 0.68, 3.65),
+		cframe = CFrame.new(0, 20.02, gateZ),
+		color = STONE_GOLD_TRIM,
+		material = Enum.Material.SmoothPlastic,
+		parent = m,
+	})
 	makeNonCollidePart({
 		name = "ArchLintelMain",
-		size = Vector3.new(47.2, 3.2, 4.2),
-		cframe = CFrame.new(0, 21.1, gateZ),
+		size = Vector3.new(46.2, 3.4, 4.35),
+		cframe = CFrame.new(0, 21.85, gateZ),
 		color = WOOD_DARK,
 		material = Enum.Material.Wood,
 		parent = m,
 	})
 	makeNonCollidePart({
+		name = "ArchLintelCornice",
+		size = Vector3.new(47.8, 0.78, 4.95),
+		cframe = CFrame.new(0, 24.02, gateZ),
+		color = WOOD_WARM,
+		material = Enum.Material.Wood,
+		parent = m,
+	})
+	makeNonCollidePart({
 		name = "ArchLintelRoof",
-		size = Vector3.new(49.5, 1.35, 5.2),
-		cframe = CFrame.new(0, 23.2, gateZ),
+		size = Vector3.new(49.2, 1.15, 5.45),
+		cframe = CFrame.new(0, 24.95, gateZ),
 		color = STONE_DARK,
 		material = Enum.Material.Cobblestone,
 		parent = m,
 	})
 	makeNonCollidePart({
-		name = "ArchLowerBeam",
-		size = Vector3.new(41.5, 1.1, 3.4),
-		cframe = CFrame.new(0, 19.3, gateZ),
-		color = WOOD_WARM,
-		material = Enum.Material.Wood,
+		name = "ArchLintelRoofGold",
+		size = Vector3.new(49.6, 0.34, 5.7),
+		cframe = CFrame.new(0, 25.66, gateZ),
+		color = STONE_GOLD_TRIM,
+		material = Enum.Material.SmoothPlastic,
 		parent = m,
 	})
 
-	-- Dual-sided Crisp Wood Signboard on the Arch
+	-- Battlement Merlon Studs along the Arch Roof
+	for _, mx in ipairs({ -16.8, -13.2, -9.6, 9.6, 13.2, 16.8 }) do
+		makeNonCollidePart({
+			name = "ArchMerlon_" .. tostring(mx),
+			size = Vector3.new(1.85, 1.1, 2.2),
+			cframe = CFrame.new(mx, 26.35, gateZ),
+			color = STONE_DEEP,
+			material = Enum.Material.Cobblestone,
+			parent = m,
+		})
+		makeNonCollidePart({
+			name = "ArchMerlonGold_" .. tostring(mx),
+			size = Vector3.new(2.05, 0.3, 2.4),
+			cframe = CFrame.new(mx, 27.02, gateZ),
+			color = STONE_GOLD_TRIM,
+			material = Enum.Material.SmoothPlastic,
+			parent = m,
+		})
+	end
+
+	-- Dual-sided Ornate Framed Signboard on the Arch
 	local signPart = makeNonCollidePart({
 		name = "GateArchSignboard",
-		size = Vector3.new(26, 3.4, 4.6),
-		cframe = CFrame.new(0, 21.1, gateZ),
+		size = Vector3.new(26.6, 3.25, 4.75),
+		cframe = CFrame.new(0, 21.85, gateZ),
 		color = WOOD_DEEP,
 		material = Enum.Material.Wood,
 		parent = m,
@@ -1912,24 +2158,98 @@ local function buildGrandTransitionGate(hub: Instance)
 		CRYSTAL_EMERALD
 	)
 
-	-- Centerpiece Glowing Golden Paw Crest Crowning the Grand Gate
+	makeNonCollidePart({ name = "SignFrameTop", size = Vector3.new(27.4, 0.42, 5.05), cframe = CFrame.new(0, 23.62, gateZ), color = STONE_GOLD_TRIM, parent = m })
+	makeNonCollidePart({ name = "SignFrameBottom", size = Vector3.new(27.4, 0.42, 5.05), cframe = CFrame.new(0, 20.12, gateZ), color = STONE_GOLD_TRIM, parent = m })
+	for _, sx in ipairs({ -13.9, 13.9 }) do
+		makeNonCollidePart({ name = "SignFramePillar_" .. tostring(sx), size = Vector3.new(0.85, 3.95, 5.1), cframe = CFrame.new(sx, 21.85, gateZ), color = STONE_GOLD_TRIM, parent = m })
+		makeNonCollidePart({ name = "SignSconceGem_" .. tostring(sx), size = Vector3.new(0.65, 1.35, 5.35), cframe = CFrame.new(sx, 21.85, gateZ), color = CRYSTAL_EMERALD, material = Enum.Material.Neon, parent = m })
+	end
+
+	-- 7. Heroic Crowning Sanctuary Heraldic Winged Emblem (Y = 25.8..35.4)
 	makeNonCollidePart({
-		name = "CrestBackdrop",
-		size = Vector3.new(8.2, 5.8, 2.2),
-		cframe = CFrame.new(0, 26.6, gateZ),
+		name = "CrestPodiumWide",
+		size = Vector3.new(12.2, 1.05, 3.8),
+		cframe = CFrame.new(0, 26.32, gateZ),
 		color = STONE_DEEP,
 		material = Enum.Material.Cobblestone,
 		parent = m,
 	})
 	makeNonCollidePart({
-		name = "CrestBorder",
-		size = Vector3.new(8.8, 0.7, 2.6),
-		cframe = CFrame.new(0, 29.7, gateZ),
+		name = "CrestPodiumGold",
+		size = Vector3.new(10.6, 0.42, 3.3),
+		cframe = CFrame.new(0, 27.04, gateZ),
 		color = STONE_GOLD_TRIM,
+		material = Enum.Material.SmoothPlastic,
 		parent = m,
 	})
-	buildVoxelPawRel(CFrame.new(0, 26.6, gateZ - 1.25) * CFrame.Angles(0, math.pi, 0), 1.55, GOLD_GLOW, Enum.Material.Neon, m, "CrestPawFront", 0.45)
-	buildVoxelPawRel(CFrame.new(0, 26.6, gateZ + 1.25), 1.55, GOLD_GLOW, Enum.Material.Neon, m, "CrestPawBack", 0.45)
+
+	-- Sculpted Swept Sanctuary Wings flanking the center shield
+	for _, wSign in ipairs({ -1, 1 }) do
+		local wTag = if wSign < 0 then "L" else "R"
+		for feather = 1, 3 do
+			makeNonCollidePart({
+				name = string.format("CrestWing_%s_%d", wTag, feather),
+				size = Vector3.new(3.2 - feather * 0.35, 1.15, 1.25),
+				cframe = CFrame.new(wSign * (4.9 + feather * 1.45), 27.3 + feather * 1.05, gateZ)
+					* CFrame.Angles(0, 0, wSign * math.rad(16 + feather * 6)),
+				color = STONE_GOLD_TRIM,
+				material = Enum.Material.SmoothPlastic,
+				parent = m,
+			})
+			makeNonCollidePart({
+				name = string.format("CrestWingGem_%s_%d", wTag, feather),
+				size = Vector3.new(1.5, 0.42, 1.48),
+				cframe = CFrame.new(wSign * (4.9 + feather * 1.45), 27.3 + feather * 1.05, gateZ)
+					* CFrame.Angles(0, 0, wSign * math.rad(16 + feather * 6)),
+				color = CRYSTAL_EMERALD,
+				material = Enum.Material.Neon,
+				parent = m,
+			})
+		end
+	end
+
+	makeNonCollidePart({
+		name = "CrestBackdrop",
+		size = Vector3.new(8.6, 5.8, 2.3),
+		cframe = CFrame.new(0, 30.05, gateZ),
+		color = STONE_DEEP,
+		material = Enum.Material.Cobblestone,
+		parent = m,
+	})
+	makeNonCollidePart({
+		name = "CrestSideTrimL",
+		size = Vector3.new(0.65, 5.9, 2.55),
+		cframe = CFrame.new(-4.5, 30.05, gateZ),
+		color = STONE_GOLD_TRIM,
+		material = Enum.Material.SmoothPlastic,
+		parent = m,
+	})
+	makeNonCollidePart({
+		name = "CrestSideTrimR",
+		size = Vector3.new(0.65, 5.9, 2.55),
+		cframe = CFrame.new(4.5, 30.05, gateZ),
+		color = STONE_GOLD_TRIM,
+		material = Enum.Material.SmoothPlastic,
+		parent = m,
+	})
+	makeNonCollidePart({
+		name = "CrestCrownBar",
+		size = Vector3.new(9.9, 0.72, 2.75),
+		cframe = CFrame.new(0, 33.25, gateZ),
+		color = STONE_GOLD_TRIM,
+		material = Enum.Material.SmoothPlastic,
+		parent = m,
+	})
+	makeNonCollidePart({
+		name = "CrestSpireGem",
+		size = Vector3.new(1.45, 2.4, 1.45),
+		cframe = CFrame.new(0, 34.6, gateZ) * CFrame.Angles(0, math.rad(45), 0),
+		color = CRYSTAL_EMERALD,
+		material = Enum.Material.Neon,
+		parent = m,
+	})
+	buildVoxelPawRel(CFrame.new(0, 30.05, gateZ - 1.32) * CFrame.Angles(0, math.pi, 0), 1.65, GOLD_GLOW, Enum.Material.Neon, m, "CrestPawFront", 0.45)
+	buildVoxelPawRel(CFrame.new(0, 30.05, gateZ + 1.32), 1.65, GOLD_GLOW, Enum.Material.Neon, m, "CrestPawBack", 0.45)
 
 	m.Parent = hub
 end
@@ -2141,5 +2461,6 @@ function SanctuaryHubLandscapeBuilder.BuildAll(hub: Instance)
 end
 
 SanctuaryHubLandscapeBuilder.BuildCentralLandmark = buildCentralLandmark
+SanctuaryHubLandscapeBuilder.BuildGrandGate = buildGrandTransitionGate
 
 return SanctuaryHubLandscapeBuilder

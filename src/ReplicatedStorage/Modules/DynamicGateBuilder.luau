@@ -27,7 +27,7 @@ type ThemeVisuals = {
 
 local DynamicGateBuilder = {}
 
-local GATE_DESIGN_VERSION = 2
+local GATE_DESIGN_VERSION = 3
 local GATE_Z = 144.5
 local CLOSED_Y = 4.8
 local OPEN_Y = -14.0
@@ -302,19 +302,19 @@ function DynamicGateBuilder.BuildOrGetGate(hub: Instance): Model
 	m:SetAttribute("IsClosed", false)
 	m:SetAttribute("TargetY", OPEN_Y)
 
-	-- 1. Side Anchor Pedestals, Columns, Emitters, Caps & Diamond Crystals (X = +-18.5)
-	for _, side in ipairs({ { key = "L", x = -18.5, innerX = -17.32 }, { key = "R", x = 18.5, innerX = 17.32 } }) do
-		makeGatePart("PillarBase" .. side.key, Vector3.new(3.0, 1.6, 3.0), CFrame.new(side.x, 0.8, GATE_Z), m)
-		makeGatePart("Pillar" .. side.key, Vector3.new(2.2, 8.4, 2.2), CFrame.new(side.x, 5.8, GATE_Z), m)
+	-- 1. Side Anchor Pedestals, Columns, Emitters, Caps & Diamond Crystals (X = +-18.45, clear of SanctuaryGrandGate towers)
+	for _, side in ipairs({ { key = "L", x = -18.45, innerX = -17.24 }, { key = "R", x = 18.45, innerX = 17.24 } }) do
+		makeGatePart("PillarBase" .. side.key, Vector3.new(2.65, 1.50, 2.80), CFrame.new(side.x, 0.85, GATE_Z), m)
+		makeGatePart("Pillar" .. side.key, Vector3.new(2.15, 8.40, 2.15), CFrame.new(side.x, 5.80, GATE_Z), m)
 		local emitterPart = makeGatePart(
 			"Emitter" .. side.key,
-			Vector3.new(0.36, 8.0, 0.68),
-			CFrame.new(side.innerX, 5.6, GATE_Z),
+			Vector3.new(0.32, 8.00, 0.68),
+			CFrame.new(side.innerX, 5.60, GATE_Z),
 			m
 		)
 		emitterPart.Material = Enum.Material.Neon
 		attachMotes("ThemeMotes", 0, emitterPart)
-		makeGatePart("PillarCap" .. side.key, Vector3.new(2.8, 0.8, 2.8), CFrame.new(side.x, 10.4, GATE_Z), m)
+		makeGatePart("PillarCap" .. side.key, Vector3.new(2.75, 0.80, 2.75), CFrame.new(side.x, 10.40, GATE_Z), m)
 		local crystal = makeGatePart(
 			"Crystal" .. side.key,
 			Vector3.new(1.05, 1.05, 1.05),
@@ -324,25 +324,25 @@ function DynamicGateBuilder.BuildOrGetGate(hub: Instance): Model
 		crystal.Material = Enum.Material.Neon
 	end
 
-	-- 2. Ground Sill & Upper Lintel Frame
-	makeGatePart("BottomSill", Vector3.new(35.6, 0.55, 1.5), CFrame.new(0, 0.275, GATE_Z), m)
-	makeGatePart("TopHeaderBeam", Vector3.new(35.6, 0.75, 1.3), CFrame.new(0, 9.65, GATE_Z), m)
+	-- 2. Ground Sill & Upper Lintel Frame (top sits cleanly at Y=0.94 above CentralBoulevard Y=0.55; zero road Z-fighting)
+	makeGatePart("BottomSill", Vector3.new(34.25, 0.44, 1.50), CFrame.new(0, 0.72, GATE_Z), m)
+	makeGatePart("TopHeaderBeam", Vector3.new(34.75, 0.72, 1.30), CFrame.new(0, 9.60, GATE_Z), m)
 
-	-- 3. Translucent Energy Field Curtain (clean sightlines into PineWoods)
-	local veil = makeGatePart("BarrierPane", Vector3.new(34.6, 8.75, 0.24), CFrame.new(0, 4.92, GATE_Z), m)
+	-- 3. Translucent Energy Field Curtain (clean sightlines into PineWoods; zero overlap with sill/header/emitters)
+	local veil = makeGatePart("BarrierPane", Vector3.new(34.16, 8.30, 0.24), CFrame.new(0, 5.09, GATE_Z), m)
 	veil.Material = Enum.Material.SmoothPlastic
 	attachMotes("ThemeMotes", 0, veil)
 
 	-- 4. Four Horizontal Neon Energy Laser Rails
-	local laserHeights = { 1.65, 3.85, 6.15, 8.25 }
+	local laserHeights = { 1.75, 3.88, 6.12, 8.20 }
 	for i, ly in ipairs(laserHeights) do
-		local laser = makeGatePart("LaserBar_" .. tostring(i), Vector3.new(34.6, 0.24, 0.34), CFrame.new(0, ly, GATE_Z), m)
+		local laser = makeGatePart("LaserBar_" .. tostring(i), Vector3.new(34.16, 0.24, 0.34), CFrame.new(0, ly, GATE_Z), m)
 		laser.Material = Enum.Material.Neon
 	end
 
-	-- 5. Center Framed Sign Board (zero parts overlapping Front/Back SurfaceGui!)
-	makeGatePart("PlaqueFrame", Vector3.new(14.5, 6.1, 0.95), CFrame.new(0, 5.1, GATE_Z), m)
-	local plaqueAccent = makeGatePart("PlaqueAccentTop", Vector3.new(9.6, 0.32, 1.05), CFrame.new(0, 8.31, GATE_Z), m)
+	-- 5. Center Framed Sign Board (zero parts overlapping Front/Back SurfaceGui or coplanar seams!)
+	makeGatePart("PlaqueFrame", Vector3.new(14.50, 6.10, 0.95), CFrame.new(0, 5.10, GATE_Z), m)
+	local plaqueAccent = makeGatePart("PlaqueAccentTop", Vector3.new(9.60, 0.30, 1.05), CFrame.new(0, 8.32, GATE_Z), m)
 	plaqueAccent.Material = Enum.Material.Neon
 
 	local plaque = makeGatePart("CenterPlaque", Vector3.new(13.8, 5.4, 1.25), CFrame.new(0, 5.1, GATE_Z), m)

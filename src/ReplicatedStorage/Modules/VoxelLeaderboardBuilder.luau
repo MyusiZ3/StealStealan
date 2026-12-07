@@ -370,11 +370,14 @@ function VoxelLeaderboardBuilder.BuildBoard(spec: BoardThemeSpec, bCF: CFrame, p
 
 	-- 3. Unified Cream DisplaySurface & SurfaceGui (Preserved Hierarchy for LeaderboardClient)
 	local display = makeBoardPart(bm, "DisplaySurface", TEMPLATE.displaySize, bCF * CFrame.new(TEMPLATE.displayOffset), P.CREAM_BG)
+	display.CanQuery = true
 
 	local boardGui = Instance.new("SurfaceGui")
 	boardGui.Name = "BoardGui"
 	boardGui.Face = Enum.NormalId.Front
-	boardGui.Active = false
+	boardGui.Active = true
+	boardGui.ResetOnSpawn = false
+	boardGui.MaxDistance = 65
 	boardGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	boardGui.PixelsPerStud = TEMPLATE.pixelsPerStud
 	boardGui.LightInfluence = 0
@@ -403,8 +406,14 @@ function VoxelLeaderboardBuilder.BuildBoard(spec: BoardThemeSpec, bCF: CFrame, p
 	scroll.Size = UDim2.new(1, -18, 1, -64)
 	scroll.Position = UDim2.fromOffset(9, 10)
 	scroll.BackgroundTransparency = 1
-	scroll.ScrollBarThickness = 8
+	scroll.Active = true
+	scroll.ScrollingEnabled = true
+	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	scroll.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar
+	scroll.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+	scroll.ScrollBarThickness = 14
 	scroll.ScrollBarImageColor3 = spec.headerTop
+	scroll.ClipsDescendants = true
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.CanvasSize = UDim2.fromScale(0, 0)
 	scroll.Parent = container

@@ -262,6 +262,99 @@ function PlotVisualBuilder.GetPlotSurfaceY(plotCF: CFrame): number
 	return plotCF.Position.Y + 1.0 -- PlotBase size.Y=2 centered at plotCF.Y => top is +1.0
 end
 
+type PenTierStyle = {
+	curb: Color3,
+	curbMat: Enum.Material,
+	post: Color3,
+	postMat: Enum.Material,
+	rail: Color3,
+	railMat: Enum.Material,
+	spindle: Color3,
+	spindleMat: Enum.Material,
+	trim: Color3,
+	glow: Color3,
+	paddock: Color3,
+	walkway: Color3,
+}
+
+local PEN_TIER_STYLES: { [number]: PenTierStyle } = {
+	[1] = {
+		-- Tier 1 (Lv.1-3): Sanctuary Cedar Timber & Carved Sandstone
+		curb = Color3.fromRGB(172, 164, 148),
+		curbMat = Enum.Material.Cobblestone,
+		post = Color3.fromRGB(116, 72, 38),
+		postMat = Enum.Material.Wood,
+		rail = Color3.fromRGB(148, 96, 52),
+		railMat = Enum.Material.Wood,
+		spindle = Color3.fromRGB(48, 52, 62),
+		spindleMat = Enum.Material.Metal,
+		trim = Color3.fromRGB(224, 178, 72),
+		glow = Color3.fromRGB(255, 212, 94),
+		paddock = Color3.fromRGB(114, 198, 90),
+		walkway = Color3.fromRGB(194, 182, 156),
+	},
+	[2] = {
+		-- Tier 2 (Lv.4-6): Ivory Manor & Brass Reserve
+		curb = Color3.fromRGB(196, 186, 168),
+		curbMat = Enum.Material.Brick,
+		post = Color3.fromRGB(122, 66, 42),
+		postMat = Enum.Material.Wood,
+		rail = Color3.fromRGB(238, 240, 246),
+		railMat = Enum.Material.SmoothPlastic,
+		spindle = Color3.fromRGB(224, 228, 236),
+		spindleMat = Enum.Material.SmoothPlastic,
+		trim = Color3.fromRGB(236, 188, 62),
+		glow = Color3.fromRGB(255, 224, 128),
+		paddock = Color3.fromRGB(108, 202, 98),
+		walkway = Color3.fromRGB(218, 214, 206),
+	},
+	[3] = {
+		-- Tier 3 (Lv.7-9): Slate Bastion & Wrought-Iron Citadel
+		curb = Color3.fromRGB(108, 114, 128),
+		curbMat = Enum.Material.Cobblestone,
+		post = Color3.fromRGB(78, 84, 98),
+		postMat = Enum.Material.Slate,
+		rail = Color3.fromRGB(36, 40, 48),
+		railMat = Enum.Material.Metal,
+		spindle = Color3.fromRGB(46, 52, 64),
+		spindleMat = Enum.Material.Metal,
+		trim = Color3.fromRGB(212, 158, 64),
+		glow = Color3.fromRGB(255, 184, 72),
+		paddock = Color3.fromRGB(102, 196, 108),
+		walkway = Color3.fromRGB(142, 148, 162),
+	},
+	[4] = {
+		-- Tier 4 (Lv.10-12): Royal Marble & Gilded Conservatory
+		curb = Color3.fromRGB(228, 232, 240),
+		curbMat = Enum.Material.Marble,
+		post = Color3.fromRGB(240, 242, 248),
+		postMat = Enum.Material.Marble,
+		rail = Color3.fromRGB(238, 190, 58),
+		railMat = Enum.Material.Metal,
+		spindle = Color3.fromRGB(232, 184, 54),
+		spindleMat = Enum.Material.Metal,
+		trim = Color3.fromRGB(244, 202, 74),
+		glow = Color3.fromRGB(88, 236, 178),
+		paddock = Color3.fromRGB(96, 204, 124),
+		walkway = Color3.fromRGB(236, 238, 244),
+	},
+	[5] = {
+		-- Tier 5 (Lv.13-15): Celestial Obsidian & Astral Sanctum
+		curb = Color3.fromRGB(30, 28, 44),
+		curbMat = Enum.Material.Basalt,
+		post = Color3.fromRGB(26, 24, 38),
+		postMat = Enum.Material.Basalt,
+		rail = Color3.fromRGB(238, 194, 68),
+		railMat = Enum.Material.Metal,
+		spindle = Color3.fromRGB(58, 208, 242),
+		spindleMat = Enum.Material.SmoothPlastic,
+		trim = Color3.fromRGB(242, 198, 72),
+		glow = Color3.fromRGB(186, 98, 255),
+		paddock = Color3.fromRGB(88, 206, 146),
+		walkway = Color3.fromRGB(44, 42, 66),
+	},
+}
+
 local function buildFenceSegment(
 	parent: Instance,
 	startPos: Vector3,
@@ -281,217 +374,143 @@ local function buildFenceSegment(
 	end
 	local mid = (flatA + flatB) * 0.5
 	local segCF = CFrame.lookAt(mid, flatB)
+	local st = PEN_TIER_STYLES[tier] or PEN_TIER_STYLES[1]
 
+	-- 1. Sculpted Stone/Marble/Obsidian Foundation Curb + Beveled Coping Cap
+	local curbH = if tier >= 3 then 1.15 else 0.78
+	makePart({
+		name = "BaseCurb",
+		size = Vector3.new(1.65, curbH, length),
+		cframe = segCF * CFrame.new(0, curbH * 0.5, 0),
+		color = st.curb,
+		material = st.curbMat,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+	makePart({
+		name = "CurbLedge",
+		size = Vector3.new(1.85, 0.20, length),
+		cframe = segCF * CFrame.new(0, curbH + 0.08, 0),
+		color = st.curb:Lerp(Color3.new(1, 1, 1), 0.12),
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+
+	-- 2. Horizontal Open Rails + Decorative Mid Accent Strip
 	if tier == 1 then
-		-- Rustic Wood Ranch Fence
-		local railCol = Color3.fromRGB(142, 96, 54)
+		-- Dual rich cedar beams with dark wrought-iron top crest
 		makePart({
-			name = "FenceRail",
-			size = Vector3.new(1.3, 3.0, length),
-			cframe = segCF * CFrame.new(0, 1.5, 0),
-			color = railCol,
-			material = Enum.Material.Wood,
+			name = "LowerBeam",
+			size = Vector3.new(0.62, 0.42, length),
+			cframe = segCF * CFrame.new(0, 1.55, 0),
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+		makePart({
+			name = "UpperBeam",
+			size = Vector3.new(0.76, 0.46, length),
+			cframe = segCF * CFrame.new(0, 3.05, 0),
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+		makePart({
+			name = "IronCrestBand",
+			size = Vector3.new(0.42, 0.18, length),
+			cframe = segCF * CFrame.new(0, 3.36, 0),
+			color = st.spindle,
+			material = st.spindleMat,
+			canCollide = false,
+			canQuery = false,
 			parent = parent,
 		})
 	elseif tier == 2 then
-		-- Clean Soft White Picket Fence with Oak Trim
-		local railCol = Color3.fromRGB(224, 228, 236)
-		local postCol = Color3.fromRGB(132, 86, 48)
 		makePart({
 			name = "LowerRail",
-			size = Vector3.new(0.8, 0.55, length),
-			cframe = segCF * CFrame.new(0, 1.0, 0),
-			color = railCol,
+			size = Vector3.new(0.72, 0.40, length),
+			cframe = segCF * CFrame.new(0, 1.35, 0),
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
+			canQuery = false,
 			parent = parent,
 		})
 		makePart({
 			name = "UpperRail",
-			size = Vector3.new(0.85, 0.55, length),
-			cframe = segCF * CFrame.new(0, 2.7, 0),
-			color = railCol,
-			parent = parent,
-		})
-		makePart({
-			name = "InvisibleCollider",
-			size = Vector3.new(1.2, 3.4, length),
-			cframe = segCF * CFrame.new(0, 1.7, 0),
-			color = railCol,
-			transparency = 1,
+			size = Vector3.new(0.84, 0.44, length),
+			cframe = segCF * CFrame.new(0, 3.15, 0),
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
 			canQuery = false,
 			parent = parent,
 		})
-		local step = 2.6
-		local count = math.max(1, math.floor(length / step))
-		for i = 0, count do
-			local zOff = -length * 0.5 + (i / count) * length
-			local isPost = (i == 0 or i == count or i % 4 == 0)
-			makePart({
-				name = if isPost then "OakPost" else "WhitePicket",
-				size = if isPost then Vector3.new(1.2, 3.7, 1.2) else Vector3.new(0.55, 3.3, 0.65),
-				cframe = segCF * CFrame.new(0, if isPost then 1.85 else 1.65, zOff),
-				color = if isPost then postCol else railCol,
-				material = if isPost then Enum.Material.Wood else Enum.Material.SmoothPlastic,
-				canCollide = false,
-				canQuery = false,
-				parent = parent,
-			})
-		end
+		makePart({
+			name = "BrassInlay",
+			size = Vector3.new(0.44, 0.16, length),
+			cframe = segCF * CFrame.new(0, 3.44, 0),
+			color = st.trim,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
 	elseif tier == 3 then
-		-- Stone & Wrought-Iron Bastion with Warm Lanterns
-		local stoneCol = Color3.fromRGB(118, 122, 134)
-		local ironCol = Color3.fromRGB(38, 42, 50)
 		makePart({
-			name = "StoneCurb",
-			size = Vector3.new(1.5, 1.0, length),
-			cframe = segCF * CFrame.new(0, 0.5, 0),
-			color = stoneCol,
-			material = Enum.Material.Plastic,
-			materialVariant = "Studs",
-			studded = true,
-			parent = parent,
-		})
-		makePart({
-			name = "IronTopBar",
-			size = Vector3.new(0.7, 0.45, length),
-			cframe = segCF * CFrame.new(0, 3.8, 0),
-			color = ironCol,
-			material = Enum.Material.Metal,
-			parent = parent,
-		})
-		makePart({
-			name = "InvisibleCollider",
-			size = Vector3.new(1.4, 4.0, length),
-			cframe = segCF * CFrame.new(0, 2.0, 0),
-			color = ironCol,
-			transparency = 1,
+			name = "IronMidRail",
+			size = Vector3.new(0.48, 0.28, length),
+			cframe = segCF * CFrame.new(0, 2.35, 0),
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
 			canQuery = false,
 			parent = parent,
 		})
-		local count = math.max(2, math.floor(length / 2.8))
-		for i = 0, count do
-			local zOff = -length * 0.5 + (i / count) * length
-			local isPier = (i == 0 or i == count or i % 5 == 0)
-			if isPier then
-				makePart({
-					name = "StonePier",
-					size = Vector3.new(1.8, 4.4, 1.8),
-					cframe = segCF * CFrame.new(0, 2.2, zOff),
-					color = stoneCol,
-					material = Enum.Material.Cobblestone,
-					canQuery = false,
-					parent = parent,
-				})
-				makePart({
-					name = "LanternCap",
-					size = Vector3.new(0.95, 0.75, 0.95),
-					cframe = segCF * CFrame.new(0, 4.7, zOff),
-					color = Color3.fromRGB(245, 194, 78),
-					material = Enum.Material.SmoothPlastic,
-					canCollide = false,
-					canQuery = false,
-					parent = parent,
-				})
-			else
-				makePart({
-					name = "IronSpindle",
-					size = Vector3.new(0.32, 2.8, 0.32),
-					cframe = segCF * CFrame.new(0, 2.35, zOff),
-					color = ironCol,
-					material = Enum.Material.Metal,
-					canCollide = false,
-					canQuery = false,
-					parent = parent,
-				})
-			end
-		end
-	elseif tier == 4 then
-		-- Royal Marble & Gold Conservatory with Emerald Finials
-		local marbleCol = Color3.fromRGB(220, 224, 232)
-		local goldCol = Color3.fromRGB(236, 188, 56)
 		makePart({
-			name = "MarbleWall",
-			size = Vector3.new(1.6, 1.4, length),
-			cframe = segCF * CFrame.new(0, 0.7, 0),
-			color = marbleCol,
-			material = Enum.Material.Marble,
-			parent = parent,
-		})
-		makePart({
-			name = "GoldRail",
-			size = Vector3.new(0.65, 0.45, length),
+			name = "IronTopRail",
+			size = Vector3.new(0.70, 0.40, length),
 			cframe = segCF * CFrame.new(0, 3.85, 0),
-			color = goldCol,
-			material = Enum.Material.Metal,
-			parent = parent,
-		})
-		makePart({
-			name = "InvisibleCollider",
-			size = Vector3.new(1.5, 4.2, length),
-			cframe = segCF * CFrame.new(0, 2.1, 0),
-			color = marbleCol,
-			transparency = 1,
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
 			canQuery = false,
 			parent = parent,
 		})
-		local count = math.max(2, math.floor(length / 3.2))
-		for i = 0, count do
-			local zOff = -length * 0.5 + (i / count) * length
-			local isPillar = (i == 0 or i == count or i % 4 == 0)
-			if isPillar then
-				makePart({
-					name = "MarblePillar",
-					size = Vector3.new(1.9, 4.8, 1.9),
-					cframe = segCF * CFrame.new(0, 2.4, zOff),
-					color = marbleCol,
-					material = Enum.Material.Marble,
-					canQuery = false,
-					parent = parent,
-				})
-				makePart({
-					name = "EmeraldFinial",
-					size = Vector3.new(1.1, 1.1, 1.1),
-					cframe = segCF * CFrame.new(0, 5.2, zOff),
-					color = Color3.fromRGB(58, 212, 132),
-					material = Enum.Material.Glass,
-					shape = Enum.PartType.Ball,
-					canCollide = false,
-					canQuery = false,
-					transparency = 0.15,
-					parent = parent,
-				})
-			else
-				makePart({
-					name = "GoldBar",
-					size = Vector3.new(0.32, 2.6, 0.32),
-					cframe = segCF * CFrame.new(0, 2.6, zOff),
-					color = goldCol,
-					material = Enum.Material.Metal,
-					canCollide = false,
-					canQuery = false,
-					parent = parent,
-				})
-			end
-		end
-	else
-		-- Tier 5: Celestial Obsidian & Trim Sanctum (Non-glare)
-		local obsCol = Color3.fromRGB(32, 28, 42)
-		local goldCol = Color3.fromRGB(238, 194, 68)
-		local trimCol = Color3.fromRGB(58, 198, 235)
+	elseif tier == 4 then
 		makePart({
-			name = "ObsidianBase",
-			size = Vector3.new(1.7, 1.6, length),
-			cframe = segCF * CFrame.new(0, 0.8, 0),
-			color = obsCol,
-			material = Enum.Material.Plastic,
-			materialVariant = "Studs",
-			studded = true,
+			name = "GoldMidRail",
+			size = Vector3.new(0.48, 0.28, length),
+			cframe = segCF * CFrame.new(0, 2.25, 0),
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
+			canQuery = false,
 			parent = parent,
 		})
 		makePart({
-			name = "NeonLaserMid",
-			size = Vector3.new(0.3, 0.3, length),
-			cframe = segCF * CFrame.new(0, 2.7, 0),
-			color = trimCol,
+			name = "GoldCrestRail",
+			size = Vector3.new(0.76, 0.42, length),
+			cframe = segCF * CFrame.new(0, 3.95, 0),
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+	else
+		makePart({
+			name = "AstralEnergyBeam",
+			size = Vector3.new(0.28, 0.26, length),
+			cframe = segCF * CFrame.new(0, 2.55, 0),
+			color = st.spindle,
 			material = Enum.Material.SmoothPlastic,
 			canCollide = false,
 			canQuery = false,
@@ -499,87 +518,375 @@ local function buildFenceSegment(
 		})
 		makePart({
 			name = "GoldCrestRail",
-			size = Vector3.new(0.75, 0.5, length),
-			cframe = segCF * CFrame.new(0, 4.1, 0),
-			color = goldCol,
-			material = Enum.Material.Metal,
-			parent = parent,
-		})
-		makePart({
-			name = "InvisibleCollider",
-			size = Vector3.new(1.6, 4.4, length),
-			cframe = segCF * CFrame.new(0, 2.2, 0),
-			color = obsCol,
-			transparency = 1,
+			size = Vector3.new(0.80, 0.46, length),
+			cframe = segCF * CFrame.new(0, 4.15, 0),
+			color = st.rail,
+			material = st.railMat,
+			canCollide = false,
 			canQuery = false,
 			parent = parent,
 		})
-		local count = math.max(2, math.floor(length / 5))
-		for i = 0, count do
-			local zOff = -length * 0.5 + (i / count) * length
+	end
+
+	-- 3. Spaced Sculpted Posts + Vertical Balusters/Grilles (open view inside paddock!)
+	local spanStep = if tier >= 3 then 2.3 else 2.4
+	local count = math.max(2, math.floor(length / spanStep))
+	local pierModulo = if tier >= 4 then 3 else 3
+	for i = 0, count do
+		local zOff = -length * 0.5 + (i / count) * length
+		local isPier = (i == 0 or i == count or i % pierModulo == 0)
+		if isPier then
+			local pW = if tier >= 3 then 1.55 else 1.25
+			local pH = if tier >= 4 then 4.75 elseif tier == 3 then 4.45 else 3.85
 			makePart({
-				name = "ObsidianBeacon",
-				size = Vector3.new(2.0, 5.2, 2.0),
-				cframe = segCF * CFrame.new(0, 2.6, zOff),
-				color = obsCol,
-				material = Enum.Material.Basalt,
-				canQuery = false,
-				parent = parent,
-			})
-			makePart({
-				name = "StarOrb",
-				size = Vector3.new(1.25, 1.25, 1.25),
-				cframe = segCF * CFrame.new(0, 5.8, zOff),
-				color = if i % 2 == 0 then trimCol else Color3.fromRGB(196, 88, 238),
-				material = Enum.Material.SmoothPlastic,
-				shape = Enum.PartType.Ball,
+				name = "PierFoot",
+				size = Vector3.new(pW + 0.42, 0.65, pW + 0.42),
+				cframe = segCF * CFrame.new(0, curbH + 0.30, zOff),
+				color = st.curb,
+				material = st.curbMat,
 				canCollide = false,
 				canQuery = false,
 				parent = parent,
 			})
+			makePart({
+				name = "PierShaft",
+				size = Vector3.new(pW, pH, pW),
+				cframe = segCF * CFrame.new(0, pH * 0.5, zOff),
+				color = st.post,
+				material = st.postMat,
+				canCollide = false,
+				canQuery = false,
+				parent = parent,
+			})
+			makePart({
+				name = "PierCollar",
+				size = Vector3.new(pW + 0.28, 0.24, pW + 0.28),
+				cframe = segCF * CFrame.new(0, pH - 0.55, zOff),
+				color = st.trim,
+				material = Enum.Material.Metal,
+				canCollide = false,
+				canQuery = false,
+				parent = parent,
+			})
+			makePart({
+				name = "PierCap",
+				size = Vector3.new(pW + 0.46, 0.38, pW + 0.46),
+				cframe = segCF * CFrame.new(0, pH + 0.16, zOff),
+				color = if tier >= 4 then st.trim else st.curb,
+				material = if tier >= 4 then Enum.Material.Metal else Enum.Material.SmoothPlastic,
+				canCollide = false,
+				canQuery = false,
+				parent = parent,
+			})
+			-- Accent glowing finial on alternating major piers (Tier 3+ or midpoint)
+			if (tier >= 3 or i % (pierModulo * 2) == 0) and i > 0 and i < count then
+				makePart({
+					name = "PierOrb",
+					size = Vector3.new(0.74, 0.74, 0.74),
+					cframe = segCF * CFrame.new(0, pH + 0.72, zOff) * (if tier >= 5 then CFrame.Angles(0, math.rad(45), math.rad(45)) else CFrame.identity),
+					color = st.glow,
+					material = if tier >= 4 then Enum.Material.Neon else Enum.Material.SmoothPlastic,
+					shape = if tier == 4 then Enum.PartType.Ball else Enum.PartType.Block,
+					canCollide = false,
+					canQuery = false,
+					parent = parent,
+				})
+			end
+		else
+			-- Open intermediate spindles / pickets
+			if tier == 1 then
+				makePart({
+					name = "CedarPicket",
+					size = Vector3.new(0.36, 2.35, 0.48),
+					cframe = segCF * CFrame.new(0, curbH + 1.15, zOff),
+					color = st.rail:Lerp(Color3.new(1, 1, 1), 0.08),
+					material = st.railMat,
+					canCollide = false,
+					canQuery = false,
+					parent = parent,
+				})
+			elseif tier == 2 then
+				makePart({
+					name = "IvoryBaluster",
+					size = Vector3.new(0.42, 2.45, 0.48),
+					cframe = segCF * CFrame.new(0, curbH + 1.22, zOff),
+					color = st.spindle,
+					material = st.spindleMat,
+					canCollide = false,
+					canQuery = false,
+					parent = parent,
+				})
+			elseif tier == 3 then
+				makePart({
+					name = "WroughtBar",
+					size = Vector3.new(0.26, 2.85, 0.26),
+					cframe = segCF * CFrame.new(0, curbH + 1.40, zOff),
+					color = st.spindle,
+					material = st.spindleMat,
+					canCollide = false,
+					canQuery = false,
+					parent = parent,
+				})
+				makePart({
+					name = "SpearTip",
+					size = Vector3.new(0.34, 0.34, 0.34),
+					cframe = segCF * CFrame.new(0, 4.18, zOff) * CFrame.Angles(0, math.rad(45), math.rad(45)),
+					color = st.trim,
+					material = Enum.Material.Metal,
+					canCollide = false,
+					canQuery = false,
+					parent = parent,
+				})
+			elseif tier == 4 then
+				makePart({
+					name = "GoldSpindle",
+					size = Vector3.new(0.28, 2.85, 0.28),
+					cframe = segCF * CFrame.new(0, curbH + 1.42, zOff),
+					color = st.spindle,
+					material = st.spindleMat,
+					canCollide = false,
+					canQuery = false,
+					parent = parent,
+				})
+			else
+				makePart({
+					name = "AstralPylon",
+					size = Vector3.new(0.34, 2.95, 0.34),
+					cframe = segCF * CFrame.new(0, curbH + 1.48, zOff),
+					color = if i % 2 == 0 then st.spindle else st.rail,
+					material = Enum.Material.SmoothPlastic,
+					canCollide = false,
+					canQuery = false,
+					parent = parent,
+				})
+			end
 		end
 	end
 end
 
-local PEN_TIER_ACCENTS: { [number]: { post: Color3, glow: Color3, trim: Color3 } } = {
-	[1] = { post = Color3.fromRGB(112, 74, 42), glow = Color3.fromRGB(255, 198, 76), trim = Color3.fromRGB(142, 96, 54) },
-	[2] = { post = Color3.fromRGB(132, 86, 48), glow = Color3.fromRGB(255, 224, 128), trim = Color3.fromRGB(232, 236, 244) },
-	[3] = { post = Color3.fromRGB(48, 52, 62), glow = Color3.fromRGB(255, 174, 62), trim = Color3.fromRGB(118, 122, 134) },
-	[4] = { post = Color3.fromRGB(238, 192, 64), glow = Color3.fromRGB(128, 224, 255), trim = Color3.fromRGB(242, 242, 248) },
-	[5] = { post = Color3.fromRGB(28, 24, 38), glow = Color3.fromRGB(186, 88, 255), trim = Color3.fromRGB(58, 198, 235) },
-}
-
-local function buildCornerLanternPost(parent: Instance, worldPos: Vector3, pal: { post: Color3, glow: Color3, trim: Color3 }, tag: string)
+local function buildCornerLanternPost(parent: Instance, worldPos: Vector3, st: PenTierStyle, tier: number, tag: string)
+	local baseH = if tier >= 3 then 5.8 else 5.0
+	local rot = CFrame.new(worldPos)
 	makePart({
-		name = "CornerLanternPost_" .. tag,
-		size = Vector3.new(1.5, 5.4, 1.5),
-		cframe = CFrame.new(worldPos + Vector3.new(0, 2.7, 0)),
-		color = pal.post,
+		name = "CornerPlinth_" .. tag,
+		size = Vector3.new(2.35, 1.05, 2.35),
+		cframe = rot * CFrame.new(0, 0.52, 0),
+		color = st.curb,
+		material = st.curbMat,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+	makePart({
+		name = "CornerShaft_" .. tag,
+		size = Vector3.new(1.65, baseH, 1.65),
+		cframe = rot * CFrame.new(0, baseH * 0.5, 0),
+		color = st.post,
+		material = st.postMat,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+	makePart({
+		name = "CornerTrimBand_" .. tag,
+		size = Vector3.new(1.92, 0.32, 1.92),
+		cframe = rot * CFrame.new(0, baseH - 0.65, 0),
+		color = st.trim,
 		material = Enum.Material.Metal,
 		canCollide = false,
 		canQuery = false,
 		parent = parent,
 	})
 	makePart({
-		name = "CornerLanternCap_" .. tag,
-		size = Vector3.new(2.0, 0.55, 2.0),
-		cframe = CFrame.new(worldPos + Vector3.new(0, 5.65, 0)),
-		color = pal.trim,
-		material = Enum.Material.Metal,
+		name = "CornerEave_" .. tag,
+		size = Vector3.new(2.35, 0.42, 2.35),
+		cframe = rot * CFrame.new(0, baseH + 0.18, 0),
+		color = st.curb,
+		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
 		canQuery = false,
 		parent = parent,
 	})
 	makePart({
-		name = "CornerLanternOrb_" .. tag,
-		size = Vector3.new(1.15, 1.15, 1.15),
-		cframe = CFrame.new(worldPos + Vector3.new(0, 6.45, 0)),
-		color = pal.glow,
+		name = "CornerLanternCore_" .. tag,
+		size = Vector3.new(1.18, 1.18, 1.18),
+		cframe = rot * CFrame.new(0, baseH + 0.96, 0),
+		color = st.glow,
 		material = Enum.Material.Neon,
 		canCollide = false,
 		canQuery = false,
 		parent = parent,
 	})
+	makePart({
+		name = "CornerRoofCap_" .. tag,
+		size = Vector3.new(1.65, 0.38, 1.65),
+		cframe = rot * CFrame.new(0, baseH + 1.72, 0),
+		color = st.trim,
+		material = Enum.Material.Metal,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+end
+
+local function buildSanctuaryGateArchway(
+	parent: Instance,
+	plotCF: CFrame,
+	surfaceY: number,
+	zFront: number,
+	st: PenTierStyle,
+	tier: number
+)
+	local rotOnly = plotCF - plotCF.Position
+	local gateHalfW = 7.2
+	local pillarH = if tier >= 4 then 8.4 elseif tier >= 3 then 8.0 else 7.4
+	local gateLeft = (plotCF * CFrame.new(-gateHalfW, 0, zFront)).Position
+	local gateRight = (plotCF * CFrame.new(gateHalfW, 0, zFront)).Position
+
+	for _, gp in ipairs({
+		{ tag = "L", p = gateLeft, inSign = 1 },
+		{ tag = "R", p = gateRight, inSign = -1 },
+	}) do
+		local baseCF = CFrame.new(gp.p.X, surfaceY, gp.p.Z) * rotOnly
+		makePart({
+			name = "GateBastionFoot_" .. gp.tag,
+			size = Vector3.new(2.6, 1.15, 2.6),
+			cframe = baseCF * CFrame.new(0, 0.57, 0),
+			color = st.curb,
+			material = st.curbMat,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+		makePart({
+			name = "GateBastionPillar_" .. gp.tag,
+			size = Vector3.new(1.78, pillarH, 1.78),
+			cframe = baseCF * CFrame.new(0, pillarH * 0.5, 0),
+			color = st.post,
+			material = st.postMat,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+		makePart({
+			name = "GateBastionBand_" .. gp.tag,
+			size = Vector3.new(2.05, 0.34, 2.05),
+			cframe = baseCF * CFrame.new(0, pillarH - 1.1, 0),
+			color = st.trim,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+		makePart({
+			name = "GateBastionRoof_" .. gp.tag,
+			size = Vector3.new(2.45, 0.45, 2.45),
+			cframe = baseCF * CFrame.new(0, pillarH + 0.22, 0),
+			color = st.trim,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+		makePart({
+			name = "GateBastionFinial_" .. gp.tag,
+			size = Vector3.new(0.95, 0.95, 0.95),
+			cframe = baseCF * CFrame.new(0, pillarH + 0.92, 0) * CFrame.Angles(0, math.rad(45), math.rad(45)),
+			color = st.glow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+		-- Hanging iron bracket + warm lantern facing front road
+		makePart({
+			name = "GateLanternArm_" .. gp.tag,
+			size = Vector3.new(1.25, 0.26, 0.32),
+			cframe = baseCF * CFrame.new(gp.inSign * 1.15, pillarH - 1.75, -0.35),
+			color = st.spindle,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+		makePart({
+			name = "GateHangLantern_" .. gp.tag,
+			size = Vector3.new(0.86, 1.05, 0.86),
+			cframe = baseCF * CFrame.new(gp.inSign * 1.55, pillarH - 2.38, -0.35),
+			color = st.glow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+	end
+
+	-- Stepped Sanctuary Crossbeam + Central Crest Crown
+	local gateMid = (gateLeft + gateRight) * 0.5
+	local midCF = CFrame.new(gateMid.X, surfaceY, gateMid.Z) * rotOnly
+	makePart({
+		name = "GateArchLowerBeam",
+		size = Vector3.new(gateHalfW * 2 + 2.2, 0.95, 1.72),
+		cframe = midCF * CFrame.new(0, pillarH + 0.15, 0),
+		color = st.post,
+		material = st.postMat,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+	makePart({
+		name = "GateArchUpperCornice",
+		size = Vector3.new(gateHalfW * 2 + 3.0, 0.44, 2.05),
+		cframe = midCF * CFrame.new(0, pillarH + 0.82, 0),
+		color = st.trim,
+		material = Enum.Material.Metal,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+	makePart({
+		name = "GateCrestBase",
+		size = Vector3.new(5.4, 1.55, 1.85),
+		cframe = midCF * CFrame.new(0, pillarH + 1.55, 0),
+		color = st.curb,
+		material = st.curbMat,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+	makePart({
+		name = "GateCrestCap",
+		size = Vector3.new(6.0, 0.34, 2.15),
+		cframe = midCF * CFrame.new(0, pillarH + 2.48, 0),
+		color = st.trim,
+		material = Enum.Material.Metal,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+	-- Golden Sanctuary Paw/Crown emblem sculpted on front of GateCrestBase (-Z faces road)
+	makePart({
+		name = "GatePawPad",
+		size = Vector3.new(1.55, 0.92, 0.28),
+		cframe = midCF * CFrame.new(0, pillarH + 1.40, -1.0),
+		color = st.glow,
+		material = Enum.Material.Neon,
+		canCollide = false,
+		canQuery = false,
+		parent = parent,
+	})
+	for toeIdx, tx in ipairs({ -0.82, 0, 0.82 }) do
+		makePart({
+			name = "GatePawToe_" .. toeIdx,
+			size = Vector3.new(0.46, 0.46, 0.28),
+			cframe = midCF * CFrame.new(tx, pillarH + 2.06 - math.abs(tx) * 0.14, -1.0),
+			color = st.glow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			canQuery = false,
+			parent = parent,
+		})
+	end
 end
 
 local TERRITORY_SIDE_RAILS: { [string]: boolean } = {
@@ -724,6 +1031,7 @@ function PlotVisualBuilder.BuildPenFences(plotModel: Model, plotCF: CFrame, penL
 	local lv = math.max(1, math.floor(tonumber(penLevel) or 1))
 	local tier = PlotVisualBuilder.GetPenTier(lv)
 	local subLevel = (lv - 1) % 3
+	local st = PEN_TIER_STYLES[tier] or PEN_TIER_STYLES[1]
 	local folder = Instance.new("Model")
 	folder.Name = "PenFenceVisuals"
 	folder.Parent = plotModel
@@ -736,18 +1044,13 @@ function PlotVisualBuilder.BuildPenFences(plotModel: Model, plotCF: CFrame, penL
 	local penDepth = 40.0 + (lv - 1) * 2.5
 	local zBack = zFront + penDepth
 	local zCenter = (zFront + zBack) * 0.5
+	local rotOnly = plotCF - plotCF.Position
 
 	local paddock = plotModel:FindFirstChild("OpenPaddockFloor")
 	if paddock and paddock:IsA("BasePart") then
 		paddock.Size = Vector3.new(penWidth, 0.08, penDepth)
 		paddock.CFrame = plotCF * CFrame.new(0, 1.00, zCenter)
-		if tier >= 5 then
-			paddock.Color = Color3.fromRGB(98, 212, 138)
-		elseif tier >= 3 then
-			paddock.Color = Color3.fromRGB(114, 204, 102)
-		else
-			paddock.Color = Color3.fromRGB(122, 198, 94)
-		end
+		paddock.Color = st.paddock
 	end
 
 	-- Extend PlotBase foundation seamlessly backward (+Z) when pen grows beyond default Z=+32
@@ -766,117 +1069,185 @@ function PlotVisualBuilder.BuildPenFences(plotModel: Model, plotCF: CFrame, penL
 		})
 	end
 
-	buildFenceSegment(folder, Vector3.new(-xFence, 0, zBack), Vector3.new(xFence, 0, zBack), plotCF, surfaceY, tier)
-	buildFenceSegment(folder, Vector3.new(-xFence, 0, zFront), Vector3.new(-xFence, 0, zBack), plotCF, surfaceY, tier)
-	buildFenceSegment(folder, Vector3.new(xFence, 0, zFront), Vector3.new(xFence, 0, zBack), plotCF, surfaceY, tier)
-	buildFenceSegment(folder, Vector3.new(-xFence, 0, zFront), Vector3.new(-6.5, 0, zFront), plotCF, surfaceY, tier)
-	buildFenceSegment(folder, Vector3.new(6.5, 0, zFront), Vector3.new(xFence, 0, zFront), plotCF, surfaceY, tier)
-
-	-- Progressive Accessories: Sub-Level +1 (Lanterns + Gate Arch), Sub-Level +2 (Rear Totems + Planter Trim)
-	local pal = PEN_TIER_ACCENTS[tier] or PEN_TIER_ACCENTS[1]
-	if subLevel >= 1 or tier >= 2 then
-		for idx, cLocal in ipairs({
-			Vector3.new(-xFence, 0, zFront),
-			Vector3.new(xFence, 0, zFront),
-			Vector3.new(-xFence, 0, zBack),
-			Vector3.new(xFence, 0, zBack),
-		}) do
-			local wp = (plotCF * CFrame.new(cLocal)).Position
-			buildCornerLanternPost(folder, Vector3.new(wp.X, surfaceY, wp.Z), pal, tostring(idx))
-		end
-
-		-- Front Gate Archway (keeps entrance clear for player & pets)
-		local gateLeft = (plotCF * CFrame.new(-7.4, 0, zFront)).Position
-		local gateRight = (plotCF * CFrame.new(7.4, 0, zFront)).Position
-		local rotOnly = plotCF - plotCF.Position
-		for _, gp in ipairs({
-			{ tag = "L", p = gateLeft },
-			{ tag = "R", p = gateRight },
-		}) do
-			makePart({
-				name = "GateArchPillar_" .. gp.tag,
-				size = Vector3.new(1.5, 7.8, 1.5),
-				cframe = CFrame.new(gp.p.X, surfaceY + 3.9, gp.p.Z) * rotOnly,
-				color = pal.post,
-				material = Enum.Material.Metal,
-				canCollide = false,
-				canQuery = false,
-				parent = folder,
-			})
-		end
-		local gateMid = (gateLeft + gateRight) * 0.5
+	-- Flush Sanctuary Threshold & Inner Border Trim around OpenPaddockFloor
+	makePart({
+		name = "GateThresholdOuter",
+		size = Vector3.new(12.2, 0.06, 4.2),
+		cframe = plotCF * CFrame.new(0, 1.03, zFront),
+		color = st.curb,
+		material = st.curbMat,
+		canCollide = false,
+		canQuery = false,
+		parent = folder,
+	})
+	makePart({
+		name = "GateThresholdInlay",
+		size = Vector3.new(10.8, 0.07, 3.0),
+		cframe = plotCF * CFrame.new(0, 1.035, zFront),
+		color = st.walkway,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		canQuery = false,
+		parent = folder,
+	})
+	for idx, borderSpec in ipairs({
+		{ sz = Vector3.new(penWidth + 0.6, 0.06, 1.15), pos = Vector3.new(0, 1.03, zBack - 0.6) },
+		{ sz = Vector3.new(1.15, 0.06, penDepth - 0.6), pos = Vector3.new(-penWidth * 0.5 + 0.55, 1.03, zCenter) },
+		{ sz = Vector3.new(1.15, 0.06, penDepth - 0.6), pos = Vector3.new(penWidth * 0.5 - 0.55, 1.03, zCenter) },
+	}) do
 		makePart({
-			name = "GateArchBeam",
-			size = Vector3.new(16.4, 1.15, 1.6),
-			cframe = CFrame.new(gateMid.X, surfaceY + 8.0, gateMid.Z) * rotOnly,
-			color = pal.trim,
-			material = Enum.Material.SmoothPlastic,
-			canCollide = false,
-			canQuery = false,
-			parent = folder,
-		})
-		makePart({
-			name = "GateArchCrestGlow",
-			size = Vector3.new(11.0, 0.35, 1.75),
-			cframe = CFrame.new(gateMid.X, surfaceY + 8.65, gateMid.Z) * rotOnly,
-			color = pal.glow,
-			material = Enum.Material.Neon,
+			name = "PaddockWalkTrim_" .. idx,
+			size = borderSpec.sz,
+			cframe = plotCF * CFrame.new(borderSpec.pos),
+			color = st.walkway,
+			material = st.curbMat,
 			canCollide = false,
 			canQuery = false,
 			parent = folder,
 		})
 	end
 
-	if subLevel >= 2 then
-		local rotOnly = plotCF - plotCF.Position
-		-- Rear Totem / Statue Ornaments + Planter Trim Boxes
-		for sideIdx, sx in ipairs({ -13.0, 0, 13.0 }) do
-			local wp = (plotCF * CFrame.new(sx, 0, zBack - 2.2)).Position
+	-- 5 Sculpted Perimeter Fence Runs
+	buildFenceSegment(folder, Vector3.new(-xFence, 0, zBack), Vector3.new(xFence, 0, zBack), plotCF, surfaceY, tier)
+	buildFenceSegment(folder, Vector3.new(-xFence, 0, zFront), Vector3.new(-xFence, 0, zBack), plotCF, surfaceY, tier)
+	buildFenceSegment(folder, Vector3.new(xFence, 0, zFront), Vector3.new(xFence, 0, zBack), plotCF, surfaceY, tier)
+	buildFenceSegment(folder, Vector3.new(-xFence, 0, zFront), Vector3.new(-6.8, 0, zFront), plotCF, surfaceY, tier)
+	buildFenceSegment(folder, Vector3.new(6.8, 0, zFront), Vector3.new(xFence, 0, zFront), plotCF, surfaceY, tier)
+
+	-- 4 Corner Bastion Lantern Towers (present from Lv. 1+)
+	for idx, cLocal in ipairs({
+		Vector3.new(-xFence, 0, zFront),
+		Vector3.new(xFence, 0, zFront),
+		Vector3.new(-xFence, 0, zBack),
+		Vector3.new(xFence, 0, zBack),
+	}) do
+		local wp = (plotCF * CFrame.new(cLocal)).Position
+		buildCornerLanternPost(folder, Vector3.new(wp.X, surfaceY, wp.Z), st, tier, tostring(idx))
+	end
+
+	-- Signature Multi-Tiered Sanctuary Gate Archway (present from Lv. 1+)
+	buildSanctuaryGateArchway(folder, plotCF, surfaceY, zFront, st, tier)
+
+	-- Flanking Front Entry Hedge Planters (kept cleanly between gate and side fences)
+	for sideIdx, fx in ipairs({ -11.4, 11.4 }) do
+		local fp = (plotCF * CFrame.new(fx, 0, zFront - 1.25)).Position
+		local fCF = CFrame.new(fp.X, surfaceY, fp.Z) * rotOnly
+		makePart({
+			name = "EntryPlanterBox_" .. sideIdx,
+			size = Vector3.new(4.4, 0.72, 1.35),
+			cframe = fCF * CFrame.new(0, 0.36, 0),
+			color = st.curb,
+			material = st.curbMat,
+			canCollide = false,
+			canQuery = false,
+			parent = folder,
+		})
+		makePart({
+			name = "EntryPlanterRim_" .. sideIdx,
+			size = Vector3.new(4.65, 0.16, 1.55),
+			cframe = fCF * CFrame.new(0, 0.74, 0),
+			color = st.trim,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			canQuery = false,
+			parent = folder,
+		})
+		makePart({
+			name = "EntryPlanterBush_" .. sideIdx,
+			size = Vector3.new(3.8, 0.62, 0.95),
+			cframe = fCF * CFrame.new(0, 1.05, 0),
+			color = if tier >= 5 then Color3.fromRGB(48, 178, 152) else Color3.fromRGB(72, 172, 68),
+			material = Enum.Material.Grass,
+			canCollide = false,
+			canQuery = false,
+			parent = folder,
+		})
+		for bIdx, bx in ipairs({ -1.2, 0, 1.2 }) do
 			makePart({
-				name = "RearTotemBase_" .. sideIdx,
-				size = Vector3.new(2.2, 4.4, 2.2),
-				cframe = CFrame.new(wp.X, surfaceY + 2.2, wp.Z) * rotOnly,
-				color = pal.post,
+				name = "EntryBlossom_" .. sideIdx .. "_" .. bIdx,
+				size = Vector3.new(0.42, 0.32, 0.42),
+				cframe = fCF * CFrame.new(bx, 1.44, 0),
+				color = st.glow,
+				material = Enum.Material.SmoothPlastic,
+				canCollide = false,
+				canQuery = false,
+				parent = folder,
+			})
+		end
+	end
+
+	-- Progressive Accessories: Sub-Level +1 / Tier 2+ (Side Wall Planter Beds)
+	if subLevel >= 1 or tier >= 2 then
+		for boxIdx, bLocal in ipairs({
+			Vector3.new(-(xFence + 1.45), 0, zCenter),
+			Vector3.new(xFence + 1.45, 0, zCenter),
+		}) do
+			local bp = (plotCF * CFrame.new(bLocal)).Position
+			local sCF = CFrame.new(bp.X, surfaceY, bp.Z) * rotOnly
+			makePart({
+				name = "SidePlanterBox_" .. boxIdx,
+				size = Vector3.new(1.45, 0.75, 7.2),
+				cframe = sCF * CFrame.new(0, 0.37, 0),
+				color = st.curb,
+				material = st.curbMat,
+				canCollide = false,
+				canQuery = false,
+				parent = folder,
+			})
+			makePart({
+				name = "SidePlanterFlora_" .. boxIdx,
+				size = Vector3.new(1.0, 0.56, 6.4),
+				cframe = sCF * CFrame.new(0, 0.96, 0),
+				color = if tier >= 5 then Color3.fromRGB(52, 186, 158) else Color3.fromRGB(76, 178, 72),
+				material = Enum.Material.Grass,
+				canCollide = false,
+				canQuery = false,
+				parent = folder,
+			})
+		end
+	end
+
+	-- Progressive Accessories: Sub-Level +2 / Tier 3+ (Rear Sanctuary Crystal Pedestals)
+	if subLevel >= 2 or tier >= 3 then
+		for sideIdx, sx in ipairs({ -13.0, 0, 13.0 }) do
+			local wp = (plotCF * CFrame.new(sx, 0, zBack - 2.3)).Position
+			local tCF = CFrame.new(wp.X, surfaceY, wp.Z) * rotOnly
+			makePart({
+				name = "RearPedestalFoot_" .. sideIdx,
+				size = Vector3.new(2.7, 0.9, 2.7),
+				cframe = tCF * CFrame.new(0, 0.45, 0),
+				color = st.curb,
+				material = st.curbMat,
+				canCollide = false,
+				canQuery = false,
+				parent = folder,
+			})
+			makePart({
+				name = "RearPedestalShaft_" .. sideIdx,
+				size = Vector3.new(1.75, 4.1, 1.75),
+				cframe = tCF * CFrame.new(0, 2.5, 0),
+				color = st.post,
+				material = st.postMat,
+				canCollide = false,
+				canQuery = false,
+				parent = folder,
+			})
+			makePart({
+				name = "RearPedestalCap_" .. sideIdx,
+				size = Vector3.new(2.25, 0.36, 2.25),
+				cframe = tCF * CFrame.new(0, 4.7, 0),
+				color = st.trim,
 				material = Enum.Material.Metal,
 				canCollide = false,
 				canQuery = false,
 				parent = folder,
 			})
 			makePart({
-				name = "RearTotemGem_" .. sideIdx,
-				size = Vector3.new(1.3, 1.3, 1.3),
-				cframe = CFrame.new(wp.X, surfaceY + 5.2, wp.Z) * rotOnly * CFrame.Angles(0, math.rad(45), math.rad(45)),
-				color = pal.glow,
+				name = "RearPedestalGem_" .. sideIdx,
+				size = Vector3.new(1.35, 1.35, 1.35),
+				cframe = tCF * CFrame.new(0, 5.8, 0) * CFrame.Angles(0, math.rad(45), math.rad(45)),
+				color = st.glow,
 				material = Enum.Material.Neon,
-				canCollide = false,
-				canQuery = false,
-				parent = folder,
-			})
-		end
-
-		for boxIdx, bLocal in ipairs({
-			Vector3.new(-13.5, 0, zFront - 1.4),
-			Vector3.new(13.5, 0, zFront - 1.4),
-			Vector3.new(-(xFence + 1.3), 0, zCenter),
-			Vector3.new(xFence + 1.3, 0, zCenter),
-		}) do
-			local bp = (plotCF * CFrame.new(bLocal)).Position
-			makePart({
-				name = "DecoPlanter_" .. boxIdx,
-				size = if math.abs(bLocal.X) > xFence then Vector3.new(1.5, 0.85, 6.0) else Vector3.new(5.6, 0.85, 1.4),
-				cframe = CFrame.new(bp.X, surfaceY + 0.42, bp.Z) * rotOnly,
-				color = pal.trim,
-				material = Enum.Material.SmoothPlastic,
-				canCollide = false,
-				canQuery = false,
-				parent = folder,
-			})
-			makePart({
-				name = "DecoFlora_" .. boxIdx,
-				size = if math.abs(bLocal.X) > xFence then Vector3.new(1.0, 0.5, 5.2) else Vector3.new(4.8, 0.5, 0.9),
-				cframe = CFrame.new(bp.X, surfaceY + 1.0, bp.Z) * rotOnly,
-				color = pal.glow,
-				material = Enum.Material.Grass,
 				canCollide = false,
 				canQuery = false,
 				parent = folder,

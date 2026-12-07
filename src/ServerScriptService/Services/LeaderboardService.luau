@@ -323,7 +323,7 @@ function LeaderboardService.Init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		local profile = DataService.GetProfile(player)
-		if profile then
+		if profile and not game:GetService("RunService"):IsStudio() and ReplicatedStorage:GetAttribute("ServerShuttingDown") ~= true then
 			task.spawn(function()
 				writePlayerStatsToStores(player, profile)
 				sessionJoinAt[player.UserId] = nil

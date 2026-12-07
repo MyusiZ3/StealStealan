@@ -317,9 +317,27 @@ end)
 local MAX_ANIM_DIST = 180
 local FAR_ANIM_DIST = 95
 local farTick = 0
+local animAccum = 0
+local lowVFXMode = (localPlayer:GetAttribute("Setting_lowVFX") == true)
+	or (localPlayer:GetAttribute("Setting_disableVFX") == true)
+	or (tostring(localPlayer:GetAttribute("Setting_graphicsQuality") or "Medium") == "Low")
+
+localPlayer.AttributeChanged:Connect(function(attr: string)
+	if attr == "Setting_lowVFX" or attr == "Setting_disableVFX" or attr == "Setting_graphicsQuality" then
+		lowVFXMode = (localPlayer:GetAttribute("Setting_lowVFX") == true)
+			or (localPlayer:GetAttribute("Setting_disableVFX") == true)
+			or (tostring(localPlayer:GetAttribute("Setting_graphicsQuality") or "Medium") == "Low")
+	end
+end)
 
 RunService.Heartbeat:Connect(function(dt: number)
-	local stepDt = math.min(dt, 0.1)
+	animAccum += dt
+	local targetStep = if lowVFXMode then (1 / 15) else (1 / 30)
+	if animAccum < targetStep then
+		return
+	end
+	local stepDt = math.min(animAccum, 0.12)
+	animAccum = 0
 	local nowUnix = os.time()
 	local cam = Workspace.CurrentCamera
 	local camPos = if cam then cam.CFrame.Position else nil
@@ -348,6 +366,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 				(ownerPlr:GetAttribute("OnTreadmill") == true)
 				or (ownerPlr == localPlayer and ownerPlr:GetAttribute("ClientOnTreadmill") == true)
 			)
+		if lowVFXMode and not isRunning then
+			continue
+		end
 		local isBoosted = isRunning
 			and ownerPlr ~= nil
 			and ((tonumber(ownerPlr:GetAttribute("TreadmillBoostEndsAt")) or 0) > nowUnix)
