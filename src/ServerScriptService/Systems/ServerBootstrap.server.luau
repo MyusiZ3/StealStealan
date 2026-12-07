@@ -372,7 +372,7 @@ end)
 Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings)
 	if type(newSettings) ~= "table" then return end
 	local now = os.clock()
-	if now - (lastSettingsAt[player.UserId] or 0) < 0.2 then return end
+	if now - (lastSettingsAt[player.UserId] or 0) < 0.03 then return end
 	lastSettingsAt[player.UserId] = now
 	local profile = DataService.GetProfile(player)
 	if not profile then return end
@@ -386,11 +386,13 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 	end
 	if type(newSettings.hideOtherAnimals) == "boolean" then profile.settings.hideOtherAnimals = newSettings.hideOtherAnimals end
 	if type(newSettings.hideOwnAnimals) == "boolean" then profile.settings.hideOwnAnimals = newSettings.hideOwnAnimals end
+	if type(newSettings.hideOwnCrates) == "boolean" then (profile.settings :: any).hideOwnCrates = newSettings.hideOwnCrates end
 	if type(newSettings.lowVFX) == "boolean" then profile.settings.lowVFX = newSettings.lowVFX end
 	if type(newSettings.compactPetSize) == "boolean" then (profile.settings :: any).compactPetSize = newSettings.compactPetSize end
 	if type(newSettings.disableVFX) == "boolean" then (profile.settings :: any).disableVFX = newSettings.disableVFX end
 	if type(newSettings.disableShadows) == "boolean" then (profile.settings :: any).disableShadows = newSettings.disableShadows end
 	if type(newSettings.showPetNames) == "boolean" then (profile.settings :: any).showPetNames = newSettings.showPetNames end
+	if type(newSettings.petOutline) == "boolean" then (profile.settings :: any).petOutline = newSettings.petOutline end
 	if newSettings.skyMode == "Day" or newSettings.skyMode == "Sunset" or newSettings.skyMode == "Night" then
 		(profile.settings :: any).skyMode = newSettings.skyMode
 		;(profile.settings :: any).nightMode = (newSettings.skyMode == "Night")
@@ -420,7 +422,7 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 	local uid = player.UserId
 	local gen = (settingsSaveGen[uid] or 0) + 1
 	settingsSaveGen[uid] = gen
-	task.delay(1.5, function()
+	task.delay(0.45, function()
 		if settingsSaveGen[uid] == gen and player.Parent and DataService.GetProfile(player) then
 			DataService.SaveProfile(player, false)
 		end

@@ -32,7 +32,43 @@ local isRidingVehicle = false
 local lowVFXEnabled = localPlayer:GetAttribute("Setting_lowVFX") == true
 local disableVFXEnabled = localPlayer:GetAttribute("Setting_disableVFX") == true
 local compactPetSizeEnabled = localPlayer:GetAttribute("Setting_compactPetSize") == true
+local petOutlineEnabled = localPlayer:GetAttribute("Setting_petOutline") ~= false
 local defaultHipHeight = 2.0
+
+local function syncHeldPetOutline(model: Model?)
+	if not model or not model.Parent then
+		return
+	end
+	local existing = model:FindFirstChild("HeldPetCartoonOutline")
+	-- Temporarily disable any competing child aura/mutation Highlight while Pet Cartoon Outline is ON
+	-- (especially on 3D MeshPart pets like CrystalWolf, AbyssalShark & StudVoxel species) and restore when OFF.
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Highlight") and d.Name ~= "HeldPetCartoonOutline" then
+			if d:GetAttribute("_OrigHlEnabled") == nil then
+				d:SetAttribute("_OrigHlEnabled", d.Enabled)
+			end
+			if petOutlineEnabled then
+				d.Enabled = false
+			elseif not disableVFXEnabled then
+				d.Enabled = (d:GetAttribute("_OrigHlEnabled") == true)
+			end
+		end
+	end
+	if not existing or not existing:IsA("Highlight") then
+		local hl = Instance.new("Highlight")
+		hl.Name = "HeldPetCartoonOutline"
+		hl.FillTransparency = 1
+		hl.OutlineColor = Color3.fromRGB(10, 10, 14)
+		hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Adornee = model
+		hl.Parent = model
+		existing = hl
+	end
+	if existing and existing:IsA("Highlight") then
+		existing.Enabled = petOutlineEnabled
+	end
+end
 
 local function stripModelVFX(model: Model)
 	for _, d in ipairs(model:GetDescendants()) do
@@ -678,6 +714,7 @@ local function syncRemoteMount(p: Player)
 	local rootRelPivot = if m.PrimaryPart then m.PrimaryPart.PivotOffset:Inverse() else CFrame.identity
 	local legacyAnchorRelPivot = m:GetPivot():ToObjectSpace(anchor.WorldCFrame)
 	m.Parent = Workspace
+	syncHeldPetOutline(m)
 
 	local flatLook = Vector3.new(curRoot.CFrame.LookVector.X, 0, curRoot.CFrame.LookVector.Z)
 	flatLook = if flatLook.Magnitude > 0.05 then flatLook.Unit else Vector3.new(0, 0, -1)
@@ -769,6 +806,7 @@ local function attachPetOverheadToCharacter(char: Model, model: Model, modelName
 	model:SetAttribute("_HeldOverhead", true)
 	model.Name = modelName
 	model.Parent = char
+	syncHeldPetOutline(model)
 
 	local motor = Instance.new("Motor6D")
 	motor.Name = motorName
@@ -1391,6 +1429,7 @@ local function rebuildMountVisual()
 	activeMountLegacyAnchorRelPivot = m:GetPivot():ToObjectSpace(anchor.WorldCFrame)
 	m.Parent = Workspace
 	activeMountModel = m
+	syncHeldPetOutline(m)
 
 	if hum then
 		local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
@@ -1634,13 +1673,59 @@ localPlayer:GetAttributeChangedSignal("Setting_disableVFX"):Connect(function()
 	end
 end)
 
+local function refreshAllHeldPetOutlines()
+	if activeHeldModel and activeHeldOverhead then
+		syncHeldPetOutline(activeHeldModel)
+	end
+	if activeMountModel and activeMountModel.Parent then
+		syncHeldPetOutline(activeMountModel)
+	end
+	for _, st in pairs(remoteHeldPetStates) do
+		if st.model and st.model.Parent then
+			syncHeldPetOutline(st.model)
+		end
+	end
+	for _, mst in pairs(remoteMountStates) do
+		if mst.model and mst.model.Parent then
+			syncHeldPetOutline(mst.model)
+		end
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_petOutline"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_petOutline")
+	if type(ov) == "boolean" then
+		petOutlineEnabled = ov
+		refreshAllHeldPetOutlines()
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("Setting_petOutline"):Connect(function()
+	if localPlayer:GetAttribute("LocalOverride_petOutline") == nil then
+		petOutlineEnabled = localPlayer:GetAttribute("Setting_petOutline") ~= false
+		refreshAllHeldPetOutlines()
+	end
+end)
+
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) ~= "table" then return end
 	if type(profile.settings) == "table" then
-		local ovDisable = localPlayer:GetAttribute("LocalOverride_disableVFX")
-		local ovCompact = localPlayer:GetAttribute("LocalOverride_compactPetSize")
-		local nextDisable = if type(ovDisable) == "boolean" then ovDisable else ((profile.settings :: any).disableVFX == true)
-		local nextCompact = if type(ovCompact) == "boolean" then ovCompact else ((profile.settings :: any).compactPetSize == true)
+		local nowClk = os.clock()
+		local function pickSettingBool(key: string, defaultTrue: boolean): boolean
+			local srvVal = if defaultTrue then ((profile.settings :: any)[key] ~= false) else ((profile.settings :: any)[key] == true)
+			local ov = localPlayer:GetAttribute("LocalOverride_" .. key)
+			if type(ov) == "boolean" then
+				local ovAt = tonumber(localPlayer:GetAttribute("LocalOverrideAt_" .. key)) or 0
+				if ov ~= srvVal and (ovAt == 0 or (nowClk - ovAt) < 2.5) then
+					return ov
+				end
+			end
+			return srvVal
+		end
+		petOutlineEnabled = pickSettingBool("petOutline", true)
+		refreshAllHeldPetOutlines()
+		local nextDisable = pickSettingBool("disableVFX", false)
+		local nextCompact = pickSettingBool("compactPetSize", false)
 		local nextLow = (profile.settings.lowVFX == true) or (profile.settings.graphicsQuality == "Low") or nextDisable
 		applyClientVFXAndSizeSettings(nextLow, nextDisable, nextCompact)
 	end

@@ -32,6 +32,7 @@ type PetAIState = "Idle" | "Walk" | "Run" | "Fly" | "Play" | "Sit" | "Sleep" | "
 type RoamingEntity = {
 	uid: string,
 	plotIndex: number,
+	isOwn: boolean,
 	speciesId: string,
 	rawSizeRatio: number,
 	speciesBaseScale: number,
@@ -48,6 +49,8 @@ type RoamingEntity = {
 	orbitParts: { { part: BasePart, radius: number, phase: number, y: number } },
 	vfxInstances: { Instance },
 	highlight: Highlight?,
+	highlights: { Highlight },
+	cartoonOutline: Highlight?,
 	vfxCulled: boolean,
 	rigAccum: number,
 	pos: Vector3,
@@ -123,14 +126,36 @@ end
 
 local currentPlotsPayload: any = {}
 local currentSettings: Types.PlayerSettings = table.clone(GameConfig.DEFAULT_SETTINGS) :: any
-do
-	for _, k in ipairs({ "hideOwnAnimals", "hideOtherAnimals", "lowVFX", "compactPetSize", "disableVFX", "showPetNames" }) do
-		local attrVal = localPlayer:GetAttribute("Setting_" .. k)
-		if type(attrVal) == "boolean" then
-			(currentSettings :: any)[k] = attrVal
+local PET_VIEW_KEYS = { "hideOwnAnimals", "hideOtherAnimals", "hideOwnCrates", "compactPetSize", "disableVFX", "lowVFX", "showPetNames", "petOutline" }
+local function syncSettingsFromPlayerAttributes(): boolean
+	local changed = false
+	local nowClk = os.clock()
+	for _, k in ipairs(PET_VIEW_KEYS) do
+		local ov = localPlayer:GetAttribute("LocalOverride_" .. k)
+		local resolved: any = nil
+		if type(ov) == "boolean" then
+			local ovAt = tonumber(localPlayer:GetAttribute("LocalOverrideAt_" .. k)) or 0
+			if ovAt == 0 or (nowClk - ovAt) < 2.5 then
+				resolved = ov
+			else
+				localPlayer:SetAttribute("LocalOverride_" .. k, nil)
+				localPlayer:SetAttribute("LocalOverrideAt_" .. k, nil)
+			end
+		end
+		if resolved == nil then
+			local srvVal = localPlayer:GetAttribute("Setting_" .. k)
+			if type(srvVal) == "boolean" then
+				resolved = srvVal
+			end
+		end
+		if type(resolved) == "boolean" and (currentSettings :: any)[k] ~= resolved then
+			(currentSettings :: any)[k] = resolved
+			changed = true
 		end
 	end
+	return changed
 end
+syncSettingsFromPlayerAttributes()
 local activeEntities: { RoamingEntity } = {}
 local activeEntitiesByUid: { [string]: RoamingEntity } = {}
 local activePlacedCrates: { PlacedCrateVisual } = {}
@@ -138,23 +163,28 @@ local activeCratesByUid: { [string]: PlacedCrateVisual } = {}
 local rainbowParts: { BasePart } = {}
 local delayedAnimalUids: { [string]: boolean } = {}
 local lastAnimalHideSig = ""
+local forceHighlightBudgetNextFrame = true
 
-local function clearAllEntities()
+local function clearAllPetEntities()
 	for _, ent in ipairs(activeEntities) do
 		if ent.model then
 			ent.model:Destroy()
 		end
 	end
+	table.clear(activeEntities)
+	table.clear(activeEntitiesByUid)
+	table.clear(rainbowParts)
+end
+
+local function clearAllEntities()
+	clearAllPetEntities()
 	for _, cr in ipairs(activePlacedCrates) do
 		if cr.model then
 			cr.model:Destroy()
 		end
 	end
-	table.clear(activeEntities)
-	table.clear(activeEntitiesByUid)
 	table.clear(activePlacedCrates)
 	table.clear(activeCratesByUid)
-	table.clear(rainbowParts)
 end
 
 local terrainGroundRayParams = RaycastParams.new()
@@ -381,7 +411,9 @@ local function applyInPlaceSettingsToEntities()
 	local vfxOff = (currentSettings.lowVFX == true) or ((currentSettings :: any).disableVFX == true)
 	local compactPet = ((currentSettings :: any).compactPetSize == true)
 	local showNames = ((currentSettings :: any).showPetNames ~= false)
+	local petOutlineOn = ((currentSettings :: any).petOutline ~= false)
 	local titanicActive = Workspace:GetAttribute("TitanicZooActive") == true
+	forceHighlightBudgetNextFrame = true
 	for _, ent in ipairs(activeEntities) do
 		if ent.model and ent.model.Parent then
 			if ent.rarityLabel and ent.rarityLabel.Parent then
@@ -418,8 +450,15 @@ local function applyInPlaceSettingsToEntities()
 					(vfxInst :: any).Enabled = (not vfxOff) and (not ent.vfxCulled)
 				end
 			end
-			if ent.highlight and ent.highlight.Parent and vfxOff then
-				ent.highlight.Enabled = false
+			if petOutlineOn or vfxOff then
+				for _, childHl in ipairs(ent.highlights) do
+					if childHl.Parent then
+						childHl.Enabled = false
+					end
+				end
+			end
+			if ent.cartoonOutline and ent.cartoonOutline.Parent and not petOutlineOn then
+				ent.cartoonOutline.Enabled = false
 			end
 			for _, orb in ipairs(ent.orbitParts) do
 				if orb.part.Parent then
@@ -434,10 +473,10 @@ local function rebuildEntities(forceReset: boolean?)
 	local vfxOff = (currentSettings.lowVFX == true) or ((currentSettings :: any).disableVFX == true)
 	local compactPet = ((currentSettings :: any).compactPetSize == true)
 	local titanicActive = Workspace:GetAttribute("TitanicZooActive") == true
-	local hideSig = tostring(currentSettings.hideOwnAnimals) .. "|" .. tostring(currentSettings.hideOtherAnimals)
+	local hideSig = tostring(currentSettings.hideOwnAnimals == true) .. "|" .. tostring(currentSettings.hideOtherAnimals == true)
 	if hideSig ~= lastAnimalHideSig then
 		lastAnimalHideSig = hideSig
-		clearAllEntities()
+		clearAllPetEntities()
 	elseif forceReset then
 		applyInPlaceSettingsToEntities()
 	end
@@ -453,6 +492,11 @@ local function rebuildEntities(forceReset: boolean?)
 		entitiesRoot.Name = "ClientRoamingAnimals"
 		entitiesRoot.Parent = gw
 	end
+	local legacyOutlineGrp = entitiesRoot:FindFirstChild("PetsOutlineGroup")
+	if legacyOutlineGrp then
+		legacyOutlineGrp:Destroy()
+	end
+	forceHighlightBudgetNextFrame = true
 
 	local wantedAnimalUids: { [string]: boolean } = {}
 	local wantedCrateUids: { [string]: boolean } = {}
@@ -489,6 +533,25 @@ local function rebuildEntities(forceReset: boolean?)
 								existing.paddockCF = paddockCF
 								existing.topY = paddockTopY
 								existing.halfZ = paddockHalfZ
+								existing.isOwn = isOwn
+								local nextRawSize = tonumber(animal.sizeRatio) or existing.rawSizeRatio
+								if math.abs(nextRawSize - existing.rawSizeRatio) > 0.005 then
+									existing.rawSizeRatio = nextRawSize
+									local targetScale = computeTargetPenVisualScale(existing.rawSizeRatio, existing.speciesBaseScale, existing.isColossus, compactPet, titanicActive)
+									if math.abs(targetScale - existing.appliedScale) > 0.01 then
+										existing.appliedScale = targetScale
+										local buildBase = tonumber(existing.model:GetAttribute("_BuildBaseScale")) or existing.appliedScale
+										local initScale = tonumber(existing.model:GetAttribute("_InitModelScale")) or 1.0
+										if buildBase <= 0.01 then
+											buildBase = 1.0
+										end
+										pcall(function()
+											existing.model:ScaleTo(math.clamp(initScale * (targetScale / buildBase), 0.15, 50.0))
+										end)
+										existing.footBotRel = AnimalVisualBuilder.GetModelVerticalBounds(existing.model)
+										existing.rootRelToPivot = existing.model:GetPivot():ToObjectSpace(existing.root.CFrame)
+									end
+								end
 							else
 								if existing and existing.model then
 									existing.model:Destroy()
@@ -578,6 +641,7 @@ local function rebuildEntities(forceReset: boolean?)
 								local entOrbits: { { part: BasePart, radius: number, phase: number, y: number } } = {}
 								local entVfx: { Instance } = {}
 								local entHighlight: Highlight? = nil
+								local entHighlights: { Highlight } = {}
 								local hasExtraAnchored = false
 								for _, d in ipairs(model:GetDescendants()) do
 									if d:IsA("BasePart") then
@@ -599,9 +663,10 @@ local function rebuildEntities(forceReset: boolean?)
 											hasExtraAnchored = true
 										end
 									elseif d:IsA("Highlight") then
-										-- Managed separately under a strict global GPU Highlight cap (<= 12 nearest pets)
+										-- Managed separately under strict global GPU Highlight cap (and disabled while PetCartoonOutline is ON so 3D pets never override black outline)
 										d.Enabled = false
-										if not vfxOff then
+										table.insert(entHighlights, d)
+										if not vfxOff and not entHighlight then
 											entHighlight = d
 										end
 									elseif
@@ -616,12 +681,23 @@ local function rebuildEntities(forceReset: boolean?)
 									end
 								end
 
+								local cartoonHL = Instance.new("Highlight")
+								cartoonHL.Name = "PetCartoonOutline"
+								cartoonHL.FillTransparency = 1
+								cartoonHL.OutlineColor = Color3.fromRGB(10, 10, 14)
+								cartoonHL.OutlineTransparency = 0
+								cartoonHL.DepthMode = Enum.HighlightDepthMode.Occluded
+								cartoonHL.Adornee = model
+								cartoonHL.Enabled = false
+								cartoonHL.Parent = model
+
 								local isVoxRig = (model:GetAttribute("VoxelRig") == true)
 								local rootRelToPivot = model:GetPivot():ToObjectSpace(root.CFrame)
 								local initNow = os.clock()
 								local newEnt: RoamingEntity = {
 									uid = animal.uid,
 									plotIndex = plotData.plotIndex,
+									isOwn = isOwn,
 									speciesId = animal.speciesId,
 									rawSizeRatio = animal.sizeRatio,
 									speciesBaseScale = speciesBaseScale,
@@ -638,6 +714,8 @@ local function rebuildEntities(forceReset: boolean?)
 									orbitParts = entOrbits,
 									vfxInstances = entVfx,
 									highlight = entHighlight,
+									highlights = entHighlights,
+									cartoonOutline = cartoonHL,
 									vfxCulled = false,
 									rigAccum = 0,
 									pos = startLocal,
@@ -669,7 +747,8 @@ local function rebuildEntities(forceReset: boolean?)
 				end
 
 				-- 2. Diff/Preserve Up to 30 Hatching Crates Physically Inside Open Paddock
-				if type(plotData.pendingCrates) == "table" then
+				local shouldHideCrates = isOwn and ((currentSettings :: any).hideOwnCrates == true)
+				if not shouldHideCrates and type(plotData.pendingCrates) == "table" then
 					local nowUnix = os.time()
 					for idx, crate in ipairs(plotData.pendingCrates) do
 						wantedCrateUids[crate.uid] = true
@@ -1443,6 +1522,7 @@ end)
 local receivedPlotsSync = false
 Remotes.Get("AllPlotsSync").OnClientEvent:Connect(function(payload)
 	receivedPlotsSync = true
+	syncSettingsFromPlayerAttributes()
 	currentPlotsPayload = payload or {}
 	rebuildEntities(false)
 	updatePlotPrivacyVisuals()
@@ -1528,10 +1608,12 @@ Remotes.Get("PlayWorldVFX").OnClientEvent:Connect(function(vfxType, data)
 end)
 
 -- Instant local toggle (settings UI sets these attrs) so pets & cutscenes update without waiting for server sync.
-local PET_VIEW_KEYS = { "hideOwnAnimals", "hideOtherAnimals", "compactPetSize", "disableVFX", "lowVFX", "showPetNames" }
 local CUTSCENE_VIEW_KEY = "hatchCutsceneEnabled"
 local function overrideAttr(key: string): string
 	return "LocalOverride_" .. key
+end
+local function overrideAtAttr(key: string): string
+	return "LocalOverrideAt_" .. key
 end
 local function serverSettingAttr(key: string): string
 	return "Setting_" .. key
@@ -1541,7 +1623,13 @@ for _, key in ipairs(PET_VIEW_KEYS) do
 	localPlayer:GetAttributeChangedSignal(serverSettingAttr(key)):Connect(function()
 		local srvVal = localPlayer:GetAttribute(serverSettingAttr(key))
 		local ov = localPlayer:GetAttribute(overrideAttr(key))
-		if type(srvVal) == "boolean" and ov == nil and (currentSettings :: any)[key] ~= srvVal then
+		local nowClk = os.clock()
+		local ovActive = false
+		if type(ov) == "boolean" then
+			local ovAt = tonumber(localPlayer:GetAttribute(overrideAtAttr(key))) or 0
+			ovActive = (ovAt == 0 or (nowClk - ovAt) < 2.5)
+		end
+		if type(srvVal) == "boolean" and not ovActive and (currentSettings :: any)[key] ~= srvVal then
 			currentSettings = table.clone(currentSettings)
 			;(currentSettings :: any)[key] = srvVal
 			rebuildEntities(true)
@@ -1552,30 +1640,48 @@ end
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 	if type(profile) == "table" and type(profile.settings) == "table" then
 		local merged = table.clone(profile.settings)
+		local nowClk = os.clock()
 		for _, key in ipairs(PET_VIEW_KEYS) do
 			local ov = localPlayer:GetAttribute(overrideAttr(key))
 			if type(ov) == "boolean" then
-				if merged[key] == ov then
+				local srvKeyVal = if key == "showPetNames" or key == "petOutline" then (merged[key] ~= false) else (merged[key] == true)
+				if srvKeyVal == ov then
 					localPlayer:SetAttribute(overrideAttr(key), nil) -- server caught up
+					localPlayer:SetAttribute(overrideAtAttr(key), nil)
 				else
-					merged[key] = ov -- stale sync in flight, keep what the player just chose
+					local ovAt = tonumber(localPlayer:GetAttribute(overrideAtAttr(key))) or 0
+					if ovAt == 0 or (nowClk - ovAt) < 2.5 then
+						merged[key] = ov -- stale sync in flight, keep what the player just chose
+					else
+						localPlayer:SetAttribute(overrideAttr(key), nil)
+						localPlayer:SetAttribute(overrideAtAttr(key), nil)
+					end
 				end
 			end
 		end
 		local cutOv = localPlayer:GetAttribute(overrideAttr(CUTSCENE_VIEW_KEY))
 		if type(cutOv) == "boolean" then
-			if (merged :: any)[CUTSCENE_VIEW_KEY] == cutOv then
+			if ((merged :: any)[CUTSCENE_VIEW_KEY] ~= false) == cutOv then
 				localPlayer:SetAttribute(overrideAttr(CUTSCENE_VIEW_KEY), nil)
+				localPlayer:SetAttribute(overrideAtAttr(CUTSCENE_VIEW_KEY), nil)
 			else
-				(merged :: any)[CUTSCENE_VIEW_KEY] = cutOv
+				local ovAt = tonumber(localPlayer:GetAttribute(overrideAtAttr(CUTSCENE_VIEW_KEY))) or 0
+				if ovAt == 0 or (nowClk - ovAt) < 2.5 then
+					(merged :: any)[CUTSCENE_VIEW_KEY] = cutOv
+				else
+					localPlayer:SetAttribute(overrideAttr(CUTSCENE_VIEW_KEY), nil)
+					localPlayer:SetAttribute(overrideAtAttr(CUTSCENE_VIEW_KEY), nil)
+				end
 			end
 		end
-		local changed = (currentSettings.hideOtherAnimals ~= merged.hideOtherAnimals)
-			or (currentSettings.hideOwnAnimals ~= merged.hideOwnAnimals)
-			or (currentSettings.lowVFX ~= merged.lowVFX)
-			or ((currentSettings :: any).compactPetSize ~= (merged :: any).compactPetSize)
-			or ((currentSettings :: any).disableVFX ~= (merged :: any).disableVFX)
-			or ((currentSettings :: any).showPetNames ~= (merged :: any).showPetNames)
+		local changed = ((currentSettings.hideOtherAnimals == true) ~= (merged.hideOtherAnimals == true))
+			or ((currentSettings.hideOwnAnimals == true) ~= (merged.hideOwnAnimals == true))
+			or (((currentSettings :: any).hideOwnCrates == true) ~= ((merged :: any).hideOwnCrates == true))
+			or ((currentSettings.lowVFX == true) ~= (merged.lowVFX == true))
+			or (((currentSettings :: any).compactPetSize == true) ~= ((merged :: any).compactPetSize == true))
+			or (((currentSettings :: any).disableVFX == true) ~= ((merged :: any).disableVFX == true))
+			or (((currentSettings :: any).showPetNames ~= false) ~= ((merged :: any).showPetNames ~= false))
+			or (((currentSettings :: any).petOutline ~= false) ~= ((merged :: any).petOutline ~= false))
 		currentSettings = merged
 		if changed then
 			rebuildEntities(true)
@@ -1771,35 +1877,78 @@ RunService.Stepped:Connect(function(_, dt: number)
 	local petCullDist = if isLowQ then 135 elseif curQuality == "Medium" then 185 else 220
 	local petFarDist = if isLowQ then 65 elseif curQuality == "Medium" then 95 else 110
 
-	-- Strict GPU Highlight Budget (4 Hz): keep at most 8-12 nearest mutated pet Highlights within 55 studs
-	-- so a 6-plot Hub never exceeds Roblox's 31-Highlight cap or triggers outline GPU pass spikes!
-	if stepHighlightBudget then
-		local maxHl = if isLowQ then 0 elseif curQuality == "Medium" then 8 else 12
-		local maxDistSq = 55 * 55
+	-- Strict GPU Highlight Budget (4 Hz + immediate on settings/rebuild):
+	-- When PetCartoonOutline is ON, disable all competing child aura/mutation Highlights (so 3D MeshPart pets
+	-- never override the crisp black ink outline) and budget up to 24 per-pet PetCartoonOutline Highlights
+	-- (own pen prioritized first, staying safely under Roblox's 31-Highlight global cap).
+	if stepHighlightBudget or forceHighlightBudgetNextFrame then
+		forceHighlightBudgetNextFrame = false
+		local petOutlineOn = ((currentSettings :: any).petOutline ~= false)
 		table.clear(hlCandidates)
-		for _, ent in ipairs(activeEntities) do
-			local hl = ent.highlight
-			if hl and hl.Parent then
-				if maxHl == 0 or not ent.root.Parent then
-					hl.Enabled = false
-				else
-					local d = ent.root.Position - camPos
-					local dSq = d.X * d.X + d.Y * d.Y + d.Z * d.Z
-					if dSq <= maxDistSq then
-						table.insert(hlCandidates, { hl = hl, distSq = dSq })
+		if petOutlineOn then
+			local maxCartoonHl = 24
+			local maxDistSq = 125 * 125
+			for _, ent in ipairs(activeEntities) do
+				for _, childHl in ipairs(ent.highlights) do
+					if childHl.Parent and childHl.Enabled then
+						childHl.Enabled = false
+					end
+				end
+				local cHl = ent.cartoonOutline
+				if cHl and cHl.Parent then
+					if not ent.root.Parent then
+						cHl.Enabled = false
 					else
-						hl.Enabled = false
+						local d = ent.root.Position - camPos
+						local dSq = d.X * d.X + d.Y * d.Y + d.Z * d.Z
+						if dSq <= maxDistSq then
+							-- Prioritize own-plot pets so player's own pen always gets 100% cartoon outline coverage
+							local sortScore = if ent.isOwn then (dSq * 0.05) else (dSq + 4000)
+							table.insert(hlCandidates, { hl = cHl, distSq = sortScore })
+						else
+							cHl.Enabled = false
+						end
 					end
 				end
 			end
-		end
-		if #hlCandidates > maxHl then
-			table.sort(hlCandidates, function(a, b)
-				return a.distSq < b.distSq
-			end)
-		end
-		for idx, item in ipairs(hlCandidates) do
-			item.hl.Enabled = (idx <= maxHl)
+			if #hlCandidates > maxCartoonHl then
+				table.sort(hlCandidates, function(a, b)
+					return a.distSq < b.distSq
+				end)
+			end
+			for idx, item in ipairs(hlCandidates) do
+				item.hl.Enabled = (idx <= maxCartoonHl)
+			end
+		else
+			local maxHl = if isLowQ then 0 elseif curQuality == "Medium" then 8 else 12
+			local maxDistSq = 55 * 55
+			for _, ent in ipairs(activeEntities) do
+				if ent.cartoonOutline and ent.cartoonOutline.Parent and ent.cartoonOutline.Enabled then
+					ent.cartoonOutline.Enabled = false
+				end
+				local hl = ent.highlight
+				if hl and hl.Parent then
+					if maxHl == 0 or not ent.root.Parent then
+						hl.Enabled = false
+					else
+						local d = ent.root.Position - camPos
+						local dSq = d.X * d.X + d.Y * d.Y + d.Z * d.Z
+						if dSq <= maxDistSq then
+							table.insert(hlCandidates, { hl = hl, distSq = dSq })
+						else
+							hl.Enabled = false
+						end
+					end
+				end
+			end
+			if #hlCandidates > maxHl then
+				table.sort(hlCandidates, function(a, b)
+					return a.distSq < b.distSq
+				end)
+			end
+			for idx, item in ipairs(hlCandidates) do
+				item.hl.Enabled = (idx <= maxHl)
+			end
 		end
 	end
 

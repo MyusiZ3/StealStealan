@@ -740,156 +740,57 @@ do
 	end
 	avatarShopTopBtn = avBtn
 
-	-- Day / Night Toggle Circle Button (moved to Top-Right corner of TopBar)
-	local moonCutoutRef: Frame? = nil
-	local dnBtn = makeTopBarCircleButton("TopBarDayNightButton", 3, function(bg: Color3)
-		if moonCutoutRef then
-			moonCutoutRef.BackgroundColor3 = bg
-		end
-	end)
+	-- Day / Sunset / Night Toggle Circle Button (moved to Top-Right corner of TopBar)
+	local SKY_MODE_ICONS: { [string]: string } = {
+		Day = "rbxassetid://92806773768098",
+		Sunset = "rbxassetid://73868532246203",
+		Night = "rbxassetid://103490268975961",
+	}
+	local SKY_MODE_RIM_COLORS: { [string]: Color3 } = {
+		Day = Color3.fromRGB(118, 220, 255),
+		Sunset = Color3.fromRGB(255, 154, 78),
+		Night = Color3.fromRGB(142, 174, 255),
+	}
+	local dnBtn = makeTopBarCircleButton("TopBarDayNightButton", 3)
 	dnBtn.AnchorPoint = Vector2.new(1, 0)
 	dnBtn.Position = UDim2.new(1, -8, 0, 4)
 	dnBtn.Parent = topBarGui
 
-	local sunHolder = Instance.new("Frame")
-	sunHolder.Name = "SunVectorIcon"
-	sunHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-	sunHolder.Position = UDim2.fromScale(0.5, 0.5)
-	sunHolder.Size = UDim2.fromScale(0.56, 0.56)
-	sunHolder.BackgroundTransparency = 1
-	sunHolder.Active = false
-	sunHolder.Interactable = false
-	sunHolder.Parent = dnBtn
+	local dnRimStroke = Instance.new("UIStroke")
+	dnRimStroke.Name = "SkyModeRimStroke"
+	dnRimStroke.Thickness = 1.8
+	dnRimStroke.Transparency = 0.22
+	dnRimStroke.Color = SKY_MODE_RIM_COLORS.Sunset
+	dnRimStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	dnRimStroke.Parent = dnBtn
 
-	for _, rot in ipairs({ 0, 45, 90, 135 }) do
-		local ray = Instance.new("Frame")
-		ray.AnchorPoint = Vector2.new(0.5, 0.5)
-		ray.Position = UDim2.fromScale(0.5, 0.5)
-		ray.Size = UDim2.fromScale(0.14, 0.98)
-		ray.Rotation = rot
-		ray.BackgroundColor3 = Color3.fromRGB(255, 214, 78)
-		ray.BorderSizePixel = 0
-		ray.ZIndex = 2
-		ray.Active = false
-		ray.Interactable = false
-		ray.Parent = sunHolder
-		local rc = Instance.new("UICorner")
-		rc.CornerRadius = UDim.new(1, 0)
-		rc.Parent = ray
-	end
+	local skyIconImg = Instance.new("ImageLabel")
+	skyIconImg.Name = "SkyModeIcon"
+	skyIconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+	skyIconImg.Position = UDim2.fromScale(0.5, 0.5)
+	skyIconImg.Size = UDim2.fromScale(0.84, 0.84)
+	skyIconImg.BackgroundTransparency = 1
+	skyIconImg.Image = SKY_MODE_ICONS.Sunset
+	skyIconImg.ScaleType = Enum.ScaleType.Fit
+	skyIconImg.ZIndex = 3
+	skyIconImg.Active = false
+	skyIconImg.Interactable = false
+	skyIconImg.Parent = dnBtn
 
-	local sunRingGap = Instance.new("Frame")
-	sunRingGap.AnchorPoint = Vector2.new(0.5, 0.5)
-	sunRingGap.Position = UDim2.fromScale(0.5, 0.5)
-	sunRingGap.Size = UDim2.fromScale(0.62, 0.62)
-	sunRingGap.BackgroundColor3 = UNIBAR_BG
-	sunRingGap.BorderSizePixel = 0
-	sunRingGap.ZIndex = 3
-	sunRingGap.Active = false
-	sunRingGap.Interactable = false
-	sunRingGap.Parent = sunHolder
-	makeCorner(sunRingGap, 999)
+	local skyIconScale = Instance.new("UIScale")
+	skyIconScale.Scale = 1
+	skyIconScale.Parent = skyIconImg
 
-	local sunCore = Instance.new("Frame")
-	sunCore.AnchorPoint = Vector2.new(0.5, 0.5)
-	sunCore.Position = UDim2.fromScale(0.5, 0.5)
-	sunCore.Size = UDim2.fromScale(0.48, 0.48)
-	sunCore.BackgroundColor3 = Color3.fromRGB(255, 224, 98)
-	sunCore.BorderSizePixel = 0
-	sunCore.ZIndex = 4
-	sunCore.Active = false
-	sunCore.Interactable = false
-	sunCore.Parent = sunHolder
-	makeCorner(sunCore, 999)
-
-	local sunsetHolder = Instance.new("Frame")
-	sunsetHolder.Name = "SunsetVectorIcon"
-	sunsetHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-	sunsetHolder.Position = UDim2.fromScale(0.5, 0.5)
-	sunsetHolder.Size = UDim2.fromScale(0.62, 0.62)
-	sunsetHolder.BackgroundTransparency = 1
-	sunsetHolder.Visible = false
-	sunsetHolder.Active = false
-	sunsetHolder.Interactable = false
-	sunsetHolder.Parent = dnBtn
-
-	local sunsetSun = Instance.new("Frame")
-	sunsetSun.AnchorPoint = Vector2.new(0.5, 0.5)
-	sunsetSun.Position = UDim2.fromScale(0.5, 0.42)
-	sunsetSun.Size = UDim2.fromScale(0.56, 0.56)
-	sunsetSun.BackgroundColor3 = Color3.fromRGB(255, 146, 56)
-	sunsetSun.BorderSizePixel = 0
-	sunsetSun.ZIndex = 2
-	sunsetSun.Active = false
-	sunsetSun.Interactable = false
-	sunsetSun.Parent = sunsetHolder
-	makeCorner(sunsetSun, 999)
-
-	local sunsetBar = Instance.new("Frame")
-	sunsetBar.AnchorPoint = Vector2.new(0.5, 0.5)
-	sunsetBar.Position = UDim2.fromScale(0.5, 0.72)
-	sunsetBar.Size = UDim2.fromScale(0.88, 0.16)
-	sunsetBar.BackgroundColor3 = Color3.fromRGB(255, 206, 98)
-	sunsetBar.BorderSizePixel = 0
-	sunsetBar.ZIndex = 3
-	sunsetBar.Active = false
-	sunsetBar.Interactable = false
-	sunsetBar.Parent = sunsetHolder
-	makeCorner(sunsetBar, 999)
-
-	local moonHolder = Instance.new("Frame")
-	moonHolder.Name = "MoonVectorIcon"
-	moonHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-	moonHolder.Position = UDim2.fromScale(0.5, 0.5)
-	moonHolder.Size = UDim2.fromScale(0.54, 0.54)
-	moonHolder.BackgroundTransparency = 1
-	moonHolder.Visible = false
-	moonHolder.Active = false
-	moonHolder.Interactable = false
-	moonHolder.Parent = dnBtn
-
-	local moonBody = Instance.new("Frame")
-	moonBody.AnchorPoint = Vector2.new(0.5, 0.5)
-	moonBody.Position = UDim2.fromScale(0.46, 0.52)
-	moonBody.Size = UDim2.fromScale(0.76, 0.76)
-	moonBody.BackgroundColor3 = Color3.fromRGB(168, 212, 255)
-	moonBody.BorderSizePixel = 0
-	moonBody.ZIndex = 2
-	moonBody.Active = false
-	moonBody.Interactable = false
-	moonBody.Parent = moonHolder
-	makeCorner(moonBody, 999)
-
-	local moonCutout = Instance.new("Frame")
-	moonCutout.AnchorPoint = Vector2.new(0.5, 0.5)
-	moonCutout.Position = UDim2.fromScale(0.64, 0.36)
-	moonCutout.Size = UDim2.fromScale(0.64, 0.64)
-	moonCutout.BackgroundColor3 = UNIBAR_BG
-	moonCutout.BorderSizePixel = 0
-	moonCutout.ZIndex = 3
-	moonCutout.Active = false
-	moonCutout.Interactable = false
-	moonCutout.Parent = moonHolder
-	makeCorner(moonCutout, 999)
-	moonCutoutRef = moonCutout
-
-	local starDot = Instance.new("Frame")
-	starDot.AnchorPoint = Vector2.new(0.5, 0.5)
-	starDot.Position = UDim2.fromScale(0.78, 0.24)
-	starDot.Size = UDim2.fromScale(0.20, 0.20)
-	starDot.Rotation = 45
-	starDot.BackgroundColor3 = Color3.fromRGB(232, 244, 255)
-	starDot.BorderSizePixel = 0
-	starDot.ZIndex = 4
-	starDot.Active = false
-	starDot.Interactable = false
-	starDot.Parent = moonHolder
-	makeCorner(starDot, 2)
-
+	local lastSkyBtnMode = ""
 	refreshDayNightTopBtn = function(mode: string)
-		sunHolder.Visible = (mode == "Day")
-		sunsetHolder.Visible = (mode == "Sunset")
-		moonHolder.Visible = (mode == "Night")
+		local cleanMode = if mode == "Day" or mode == "Sunset" or mode == "Night" then mode else "Sunset"
+		skyIconImg.Image = SKY_MODE_ICONS[cleanMode] or SKY_MODE_ICONS.Sunset
+		dnRimStroke.Color = SKY_MODE_RIM_COLORS[cleanMode] or SKY_MODE_RIM_COLORS.Sunset
+		if lastSkyBtnMode ~= "" and lastSkyBtnMode ~= cleanMode then
+			skyIconScale.Scale = 1.18
+			TweenService:Create(skyIconScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end
+		lastSkyBtnMode = cleanMode
 	end
 	do
 		local initSky = tostring(localPlayer:GetAttribute("Setting_skyMode") or "")
@@ -7648,6 +7549,12 @@ sbPad.Parent = settingsBody
 
 local isDraggingSettingsSlider = false
 local pendingSettingsRefreshAfterDrag = false
+local lastRenderedSettingsTab = ""
+
+local function setLocalSettingOverride(key: string, val: any)
+	localPlayer:SetAttribute("LocalOverride_" .. key, val)
+	localPlayer:SetAttribute("LocalOverrideAt_" .. key, os.clock())
+end
 
 local function renderSettingsModal()
 	if isDraggingSettingsSlider then
@@ -7666,10 +7573,15 @@ local function renderSettingsModal()
 		ref.stroke.Color = if isAct then Color3.new(1, 1, 1) else Color3.fromRGB(18, 20, 26)
 		ref.stroke.Thickness = if isAct then 2.2 else 1.6
 	end
-	settingsBody.CanvasPosition = Vector2.new(0, 0)
+	local prevCanvasPos = settingsBody.CanvasPosition
+	if lastRenderedSettingsTab ~= activeSettingsTab then
+		lastRenderedSettingsTab = activeSettingsTab
+		prevCanvasPos = Vector2.new(0, 0)
+	end
 	for _, ch in ipairs(settingsBody:GetChildren()) do
 		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then ch:Destroy() end
 	end
+	settingsBody.CanvasPosition = prevCanvasPos
 	if not profile then return end
 	local s = profile.settings
 
@@ -7883,9 +7795,7 @@ local function renderSettingsModal()
 		local cur = if defaultTrue then ((profile.settings :: any)[key] ~= false) else ((profile.settings :: any)[key] == true)
 		local nextVal = not cur
 		;(profile.settings :: any)[key] = nextVal
-		if key == "hideOwnAnimals" or key == "hideOtherAnimals" or key == "compactPetSize" or key == "disableVFX" or key == "disableShadows" or key == "showPetNames" then
-			localPlayer:SetAttribute("LocalOverride_" .. key, nextVal)
-		end
+		setLocalSettingOverride(key, nextVal)
 		Remotes.Get("UpdateSettings"):FireServer({ [key] = nextVal })
 		renderSettingsModal()
 	end
@@ -7922,16 +7832,14 @@ local function renderSettingsModal()
 		addSwitchRow("Show Pet Names", (s :: any).showPetNames ~= false, function()
 			flipSetting("showPetNames", true)
 		end)
-		addSwitchRow("View my Pets", not s.hideOwnAnimals, function()
+		addSwitchRow("View My Pets", (s :: any).hideOwnAnimals ~= true, function()
 			flipSetting("hideOwnAnimals")
 		end)
-		addSwitchRow("View others Pets", not s.hideOtherAnimals, function()
+		addSwitchRow("View Others' Pets", (s :: any).hideOtherAnimals ~= true, function()
 			flipSetting("hideOtherAnimals")
 		end)
-		addSwitchRow("View my Crates", viewCratesEnabled, function()
-			playClickSFX()
-			viewCratesEnabled = not viewCratesEnabled
-			renderSettingsModal()
+		addSwitchRow("View My Crates", (s :: any).hideOwnCrates ~= true, function()
+			flipSetting("hideOwnCrates")
 		end)
 		local skyRow = Instance.new("Frame")
 		skyRow.Name = "SkyModeRow"
@@ -7954,21 +7862,33 @@ local function renderSettingsModal()
 		local curSky = tostring((s :: any).skyMode or (if (s :: any).nightMode == true then "Night" else "Sunset"))
 		local skyBtn = Instance.new("TextButton")
 		skyBtn.Name = "SkyModeButton"
-		skyBtn.Size = UDim2.fromOffset(112, 28)
-		skyBtn.Position = UDim2.new(1, -122, 0.5, -14)
+		skyBtn.Size = UDim2.fromOffset(120, 30)
+		skyBtn.Position = UDim2.new(1, -130, 0.5, -15)
 		skyBtn.BackgroundColor3 = if curSky == "Day"
 			then Color3.fromRGB(64, 178, 244)
 			elseif curSky == "Sunset" then Color3.fromRGB(238, 142, 48)
 			else Color3.fromRGB(72, 86, 168)
-		skyBtn.Text = string.upper(curSky)
-		skyBtn.TextColor3 = Color3.new(1, 1, 1)
-		skyBtn.Font = Enum.Font.FredokaOne
-		skyBtn.TextScaled = false
-		skyBtn.TextSize = 15
+		skyBtn.Text = ""
 		skyBtn.Parent = skyRow
 		makeCorner(skyBtn, 6)
 		makeStroke(skyBtn, 1.8)
-		makeTextStroke(skyBtn, 1.6)
+
+		local skyBtnIcon = Instance.new("ImageLabel")
+		skyBtnIcon.Name = "SkyIcon"
+		skyBtnIcon.Size = UDim2.fromOffset(24, 24)
+		skyBtnIcon.Position = UDim2.new(0, 6, 0.5, -12)
+		skyBtnIcon.BackgroundTransparency = 1
+		skyBtnIcon.ScaleType = Enum.ScaleType.Fit
+		skyBtnIcon.Image = if curSky == "Day"
+			then "rbxassetid://92806773768098"
+			elseif curSky == "Sunset" then "rbxassetid://73868532246203"
+			else "rbxassetid://103490268975961"
+		skyBtnIcon.Parent = skyBtn
+
+		local skyBtnLbl = makeOutlinedLabel(skyBtn, string.upper(curSky), UDim2.new(1, -34, 1, 0), UDim2.fromOffset(32, 0), Color3.new(1, 1, 1), 1.6)
+		skyBtnLbl.TextScaled = false
+		skyBtnLbl.TextSize = 14
+		skyBtnLbl.TextXAlignment = Enum.TextXAlignment.Center
 		skyBtn.MouseButton1Click:Connect(function()
 			playClickSFX()
 			local ov = localPlayer:GetAttribute("LocalOverride_skyMode")
@@ -7981,7 +7901,7 @@ local function renderSettingsModal()
 				(profile.settings :: any).skyMode = nextM
 				;(profile.settings :: any).nightMode = (nextM == "Night")
 			end
-			localPlayer:SetAttribute("LocalOverride_skyMode", nextM)
+			setLocalSettingOverride("skyMode", nextM)
 			refreshDayNightTopBtn(nextM)
 			Remotes.Get("UpdateSettings"):FireServer({ skyMode = nextM, nightMode = (nextM == "Night") })
 			renderSettingsModal()
@@ -7989,14 +7909,7 @@ local function renderSettingsModal()
 
 		local cutsceneOn = ((s :: any).hatchCutsceneEnabled ~= false)
 		addSwitchRow("Hatch Cutscene (Mythic+)", cutsceneOn, function()
-			playClickSFX()
-			local nextVal = not (profile and type(profile.settings) == "table" and (profile.settings :: any).hatchCutsceneEnabled ~= false)
-			if profile and type(profile.settings) == "table" then
-				(profile.settings :: any).hatchCutsceneEnabled = nextVal
-			end
-			localPlayer:SetAttribute("LocalOverride_hatchCutsceneEnabled", nextVal)
-			Remotes.Get("UpdateSettings"):FireServer({ hatchCutsceneEnabled = nextVal })
-			renderSettingsModal()
+			flipSetting("hatchCutsceneEnabled", true)
 		end)
 	elseif activeSettingsTab == "Performance" then
 		-- Graphics Quality Cyclic Row (Low | Medium | High)
@@ -8040,7 +7953,7 @@ local function renderSettingsModal()
 			if profile and type(profile.settings) == "table" then
 				(profile.settings :: any).graphicsQuality = nextVal
 			end
-			localPlayer:SetAttribute("LocalOverride_graphicsQuality", nextVal)
+			setLocalSettingOverride("graphicsQuality", nextVal)
 			Remotes.Get("UpdateSettings"):FireServer({ graphicsQuality = nextVal })
 			renderSettingsModal()
 		end)
@@ -8048,8 +7961,8 @@ local function renderSettingsModal()
 		addSwitchRow("Normal Pet Size (No Giant)", (s :: any).compactPetSize == true, function()
 			flipSetting("compactPetSize")
 		end)
-		addSwitchRow("Disable Pet Names", (s :: any).showPetNames == false, function()
-			flipSetting("showPetNames", true)
+		addSwitchRow("Pet Cartoon Outline", (s :: any).petOutline ~= false, function()
+			flipSetting("petOutline", true)
 		end)
 		local vfxEnabled = ((s :: any).disableVFX ~= true)
 		addSwitchRow("VFX", vfxEnabled, function()
@@ -8058,7 +7971,8 @@ local function renderSettingsModal()
 			local nextDisable = ((profile.settings :: any).disableVFX ~= true)
 			;(profile.settings :: any).disableVFX = nextDisable
 			profile.settings.lowVFX = nextDisable
-			localPlayer:SetAttribute("LocalOverride_disableVFX", nextDisable)
+			setLocalSettingOverride("disableVFX", nextDisable)
+			setLocalSettingOverride("lowVFX", nextDisable)
 			Remotes.Get("UpdateSettings"):FireServer({ disableVFX = nextDisable, lowVFX = nextDisable })
 			renderSettingsModal()
 		end)
@@ -8067,14 +7981,7 @@ local function renderSettingsModal()
 		end)
 		local dofOn = ((s :: any).depthOfFieldEnabled ~= false)
 		addSwitchRow("Depth of Field", dofOn, function()
-			playClickSFX()
-			local nextVal = not (profile and type(profile.settings) == "table" and (profile.settings :: any).depthOfFieldEnabled ~= false)
-			if profile and type(profile.settings) == "table" then
-				(profile.settings :: any).depthOfFieldEnabled = nextVal
-			end
-			localPlayer:SetAttribute("LocalOverride_depthOfFieldEnabled", nextVal)
-			Remotes.Get("UpdateSettings"):FireServer({ depthOfFieldEnabled = nextVal })
-			renderSettingsModal()
+			flipSetting("depthOfFieldEnabled", true)
 		end)
 	else
 		local ownsAutoPass = localPlayer:GetAttribute("OwnsPass_AutoUnboxCollect") == true
@@ -8890,7 +8797,7 @@ dayNightTopBtn.MouseButton1Click:Connect(function()
 		(profile.settings :: any).skyMode = nextMode
 		;(profile.settings :: any).nightMode = (nextMode == "Night")
 	end
-	localPlayer:SetAttribute("LocalOverride_skyMode", nextMode)
+	setLocalSettingOverride("skyMode", nextMode)
 	refreshDayNightTopBtn(nextMode)
 	toastUI.show("Sky Mode: " .. nextMode, if nextMode == "Sunset" then Color3.fromRGB(255, 178, 86) elseif nextMode == "Night" then Color3.fromRGB(132, 186, 255) else Color3.fromRGB(118, 232, 255))
 	Remotes.Get("UpdateSettings"):FireServer({ skyMode = nextMode, nightMode = (nextMode == "Night") })
@@ -9224,11 +9131,19 @@ local function computeProfileUISignatures(p: Types.PlayerProfileSchema): (string
 		tostring(afkClaimedCount),
 		tostring(p.settings and (p.settings :: any).graphicsQuality),
 		tostring(p.settings and p.settings.lowVFX),
+		tostring(p.settings and p.settings.hideOwnAnimals),
+		tostring(p.settings and p.settings.hideOtherAnimals),
+		tostring(p.settings and (p.settings :: any).hideOwnCrates),
 		tostring(p.settings and (p.settings :: any).compactPetSize),
 		tostring(p.settings and (p.settings :: any).disableVFX),
 		tostring(p.settings and (p.settings :: any).disableShadows),
 		tostring(p.settings and (p.settings :: any).showPetNames),
+		tostring(p.settings and (p.settings :: any).petOutline),
 		tostring(p.settings and (p.settings :: any).depthOfFieldEnabled),
+		tostring(p.settings and (p.settings :: any).skyMode),
+		tostring(p.settings and (p.settings :: any).hatchCutsceneEnabled),
+		tostring(p.settings and (p.settings :: any).autoUnboxEnabled),
+		tostring(p.settings and (p.settings :: any).autoCollectEnabled),
 		tostring(missionSum),
 		tostring(missionClaimed),
 		tostring(codeCount),
@@ -9371,6 +9286,44 @@ do
 			lastStepGain = newProfile.speedStat - lastSpeedStat
 		end
 		lastSpeedStat = newProfile.speedStat
+		-- Reconcile recent local setting overrides (2.5s TTL) so in-flight ProfileSyncs never snap toggled switches back
+		if type(newProfile.settings) == "table" then
+			local nowClk = os.clock()
+			local stAny: any = newProfile.settings
+			for _, sk in ipairs({
+				"hideOwnAnimals",
+				"hideOtherAnimals",
+				"hideOwnCrates",
+				"compactPetSize",
+				"disableVFX",
+				"lowVFX",
+				"disableShadows",
+				"showPetNames",
+				"petOutline",
+				"hatchCutsceneEnabled",
+				"depthOfFieldEnabled",
+				"autoUnboxEnabled",
+				"autoCollectEnabled",
+				"skyMode",
+				"graphicsQuality",
+			}) do
+				local ov = localPlayer:GetAttribute("LocalOverride_" .. sk)
+				if ov ~= nil then
+					if stAny[sk] == ov then
+						localPlayer:SetAttribute("LocalOverride_" .. sk, nil)
+						localPlayer:SetAttribute("LocalOverrideAt_" .. sk, nil)
+					else
+						local ovAt = tonumber(localPlayer:GetAttribute("LocalOverrideAt_" .. sk)) or 0
+						if ovAt > 0 and (nowClk - ovAt) < 2.5 then
+							stAny[sk] = ov
+						else
+							localPlayer:SetAttribute("LocalOverride_" .. sk, nil)
+							localPlayer:SetAttribute("LocalOverrideAt_" .. sk, nil)
+						end
+					end
+				end
+			end
+		end
 		profile = newProfile
 		do
 			local ovSky = localPlayer:GetAttribute("LocalOverride_skyMode")

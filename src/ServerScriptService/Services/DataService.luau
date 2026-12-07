@@ -1151,6 +1151,7 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 		player:SetAttribute("Setting_disableVFX", st.disableVFX == true)
 		player:SetAttribute("Setting_disableShadows", st.disableShadows == true)
 		player:SetAttribute("Setting_showPetNames", st.showPetNames ~= false)
+		player:SetAttribute("Setting_petOutline", st.petOutline ~= false)
 		local resolvedSkyMode = (st :: any).skyMode
 		if resolvedSkyMode ~= "Day" and resolvedSkyMode ~= "Sunset" and resolvedSkyMode ~= "Night" then
 			resolvedSkyMode = if st.nightMode == true then "Night" else "Sunset"
@@ -1160,6 +1161,7 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 		player:SetAttribute("Setting_lowVFX", st.lowVFX == true)
 		player:SetAttribute("Setting_hideOwnAnimals", st.hideOwnAnimals == true)
 		player:SetAttribute("Setting_hideOtherAnimals", st.hideOtherAnimals == true)
+		player:SetAttribute("Setting_hideOwnCrates", st.hideOwnCrates == true)
 	end
 	player:SetAttribute(
 		"ActiveRideMode",
