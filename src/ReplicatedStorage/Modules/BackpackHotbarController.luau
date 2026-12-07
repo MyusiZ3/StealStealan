@@ -1053,22 +1053,52 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	-- =========================================================================
 	-- DRAG & DROP + HOVER / LONG-PRESS INPUT CONTROLLER (Desktop + Touch)
 	-- =========================================================================
+	local TOUCH_HOLD_DRAG_SECONDS = 0.18
+	local TOUCH_SCROLL_SLOP_PX = 10
+
 	type DragState = {
 		desc: ItemDescriptor,
 		fromSlot: number?,
 		startPos: Vector2,
 		lastPos: Vector2,
+		lastSampleTime: number,
+		scrollVelY: number,
 		isTouch: boolean,
 		touchInput: InputObject?,
+		holdArmed: boolean,
+		touchPanning: boolean,
 		dragging: boolean,
 		holdShown: boolean,
 		onTap: () -> (),
 		sourceBtn: TextButton,
+		origStrokeColor: Color3?,
+		origStrokeThickness: number?,
 	}
 	local activeDrag: DragState? = nil
+	local flingSeq = 0
 	local dragGhost: Frame? = nil
 	local renderInventoryFn: () -> ()
 	local renderHotbarFn: () -> ()
+
+	local function setHoldTileHighlight(state: DragState, active: boolean)
+		local st = state.sourceBtn:FindFirstChildOfClass("UIStroke")
+		if not st then
+			return
+		end
+		if active then
+			if state.origStrokeColor == nil then
+				state.origStrokeColor = st.Color
+				state.origStrokeThickness = st.Thickness
+			end
+			st.Color = Color3.fromRGB(96, 255, 168)
+			st.Thickness = 3.2
+		elseif state.origStrokeColor ~= nil then
+			st.Color = state.origStrokeColor
+			st.Thickness = state.origStrokeThickness or 1.8
+			state.origStrokeColor = nil
+			state.origStrokeThickness = nil
+		end
+	end
 
 	local function destroyDragGhost()
 		if dragGhost then
@@ -1091,6 +1121,9 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 	end
 
 	local function cancelActiveDrag()
+		if activeDrag then
+			setHoldTileHighlight(activeDrag, false)
+		end
 		activeDrag = nil
 		if invScroll then
 			invScroll.ScrollingEnabled = true
@@ -1183,19 +1216,41 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 				fromSlot = fromSlot,
 				startPos = loc,
 				lastPos = loc,
+				lastSampleTime = os.clock(),
+				scrollVelY = 0,
 				isTouch = isTouch,
 				touchInput = if isTouch then inp else nil,
+				holdArmed = (not isTouch) or (fromSlot ~= nil),
+				touchPanning = false,
 				dragging = false,
 				holdShown = false,
 				onTap = onTap,
 				sourceBtn = btn,
+				origStrokeColor = nil,
+				origStrokeThickness = nil,
 			}
 			activeDrag = state
-			if not fromSlot then
+			flingSeq += 1
+			-- Always lock native ScrollingFrame while tracking a tile gesture so Roblox never steals/cancels touch mid-drag.
+			-- Quick swipes manually pan CanvasPosition smoothly; steady holds arm drag-to-hotbar reliably!
+			if not fromSlot and invScroll then
 				invScroll.ScrollingEnabled = false
 			end
-			if isTouch then
-				task.delay(0.26, function()
+			if isTouch and not fromSlot then
+				task.delay(TOUCH_HOLD_DRAG_SECONDS, function()
+					if activeDrag ~= state or state.dragging or state.touchPanning then
+						return
+					end
+					if (state.lastPos - state.startPos).Magnitude >= TOUCH_SCROLL_SLOP_PX then
+						return
+					end
+					state.holdArmed = true
+					state.holdShown = true
+					setHoldTileHighlight(state, true)
+					showTooltipForTarget(btn, d.tooltip)
+				end)
+			elseif isTouch and fromSlot then
+				task.delay(0.24, function()
 					if activeDrag == state and not state.dragging then
 						state.holdShown = true
 						showTooltipForTarget(btn, d.tooltip)
@@ -1205,14 +1260,59 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		end)
 	end
 
+	local function getMaxInvCanvasY(): number
+		if not invScroll then
+			return 0
+		end
+		return math.max(0, invScroll.AbsoluteCanvasSize.Y - invScroll.AbsoluteWindowSize.Y)
+	end
+
+	local function startTouchScrollFling(initVelY: number)
+		if not invScroll or math.abs(initVelY) < 40 then
+			return
+		end
+		flingSeq += 1
+		local mySeq = flingSeq
+		local vel = math.clamp(initVelY, -2400, 2400)
+		task.spawn(function()
+			local lastT = os.clock()
+			while not destroyed and flingSeq == mySeq and not activeDrag and invWindow.Visible do
+				RunService.RenderStepped:Wait()
+				if destroyed or flingSeq ~= mySeq or activeDrag or not invWindow.Visible then
+					break
+				end
+				local now = os.clock()
+				local dt = math.clamp(now - lastT, 0.001, 0.05)
+				lastT = now
+				local maxY = getMaxInvCanvasY()
+				local nextY = math.clamp(invScroll.CanvasPosition.Y + vel * dt, 0, maxY)
+				invScroll.CanvasPosition = Vector2.new(invScroll.CanvasPosition.X, nextY)
+				vel *= math.exp(-7.5 * dt)
+				if math.abs(vel) < 25 or (nextY <= 0 and vel < 0) or (nextY >= maxY and vel > 0) then
+					break
+				end
+			end
+		end)
+	end
+
 	local function finishDragAt(state: DragState, loc: Vector2)
+		setHoldTileHighlight(state, false)
 		activeDrag = nil
-		invScroll.ScrollingEnabled = true
+		if invScroll then
+			invScroll.ScrollingEnabled = true
+		end
 		hideTooltip()
+
+		if state.touchPanning then
+			destroyDragGhost()
+			startTouchScrollFling(state.scrollVelY)
+			return
+		end
 
 		if not state.dragging then
 			destroyDragGhost()
-			if not state.holdShown then
+			local movedFarOnTouch = state.isTouch and ((loc - state.startPos).Magnitude >= TOUCH_SCROLL_SLOP_PX)
+			if not state.holdShown and not movedFarOnTouch then
 				deps.playClickSFX()
 				state.onTap()
 			end
@@ -1307,15 +1407,44 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 			end
 		end
 
+		local nowClk = os.clock()
 		local loc = if activeDrag.isTouch
 			then (Vector2.new(inp.Position.X, inp.Position.Y) + GuiService:GetGuiInset())
 			else UserInputService:GetMouseLocation()
+		local deltaY = loc.Y - activeDrag.lastPos.Y
+		local dt = math.max(0.004, nowClk - activeDrag.lastSampleTime)
 		activeDrag.lastPos = loc
+		activeDrag.lastSampleTime = nowClk
 
-		if not activeDrag.dragging and (loc - activeDrag.startPos).Magnitude >= 10 then
+		-- On Touch inside Inventory before hold arms: swipe enters smooth manual scroll panning!
+		if activeDrag.isTouch and (not activeDrag.fromSlot) and (not activeDrag.holdArmed) then
+			if not activeDrag.touchPanning then
+				if (loc - activeDrag.startPos).Magnitude >= TOUCH_SCROLL_SLOP_PX then
+					activeDrag.touchPanning = true
+					hideTooltip()
+					-- Apply initial displacement from startPos so scroll doesn't jump
+					if invScroll then
+						local initDeltaY = loc.Y - activeDrag.startPos.Y
+						local maxY = getMaxInvCanvasY()
+						invScroll.CanvasPosition = Vector2.new(invScroll.CanvasPosition.X, math.clamp(invScroll.CanvasPosition.Y - initDeltaY, 0, maxY))
+					end
+				end
+				return
+			end
+			if invScroll then
+				local maxY = getMaxInvCanvasY()
+				invScroll.CanvasPosition = Vector2.new(invScroll.CanvasPosition.X, math.clamp(invScroll.CanvasPosition.Y - deltaY, 0, maxY))
+				activeDrag.scrollVelY = activeDrag.scrollVelY * 0.45 + ((-deltaY / dt) * 0.55)
+			end
+			return
+		end
+
+		local dragThreshold = if activeDrag.isTouch and (not activeDrag.fromSlot) then 6 else 10
+		if not activeDrag.dragging and activeDrag.holdArmed and (loc - activeDrag.startPos).Magnitude >= dragThreshold then
 			if activeDrag.desc.kind ~= "Crate" and activeDrag.desc.kind ~= "Pet" then
 				return
 			end
+			setHoldTileHighlight(activeDrag, false)
 			destroyDragGhost()
 			activeDrag.dragging = true
 			hideTooltip()
