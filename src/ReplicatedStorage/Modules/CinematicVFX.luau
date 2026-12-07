@@ -715,7 +715,7 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 	statsLbl.Font = Enum.Font.GothamBold
 	statsLbl.TextSize = 15
 	statsLbl.TextColor3 = Color3.fromRGB(112, 255, 146)
-	statsLbl.Text = string.format("+$%s/s  •  %.2fx Size  •  %.1f KG", FormatUtil.Number(incPerSec), sRatio, weightKg)
+	statsLbl.Text = string.format("+$%s/s  •  %.2fx Size  •  %s KG", FormatUtil.Number(incPerSec), sRatio, FormatUtil.Weight(weightKg))
 	statsLbl.ZIndex = 10
 	statsLbl.Parent = card
 

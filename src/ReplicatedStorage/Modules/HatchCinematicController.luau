@@ -424,7 +424,11 @@ local function spawnLiveHeroPet(
 
 	local isVoxel = (clonedPet:GetAttribute("VoxelRig") == true)
 	local archetype = tostring(clonedPet:GetAttribute("Archetype") or "")
-	local animMode: string = if speciesId == "AncientCelestialGuardian"
+	local isBlenderSpecies = (clonedPet:GetAttribute("IsBlenderMesh") == true)
+		or speciesId == "AncientCelestialGuardian"
+		or speciesId == "AbyssalShark"
+		or speciesId == "CrystalWolf"
+	local animMode: string = if isBlenderSpecies
 		then "Spawn"
 		elseif (archetype == "WingedDrake" or archetype == "EasternSerpent" or archetype == "AquaticPlesiosaur") then "Fly"
 		else "Idle"
@@ -1497,7 +1501,8 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	tempVfx.Name = "TempRevealVFX"
 	tempVfx.Parent = stage
 
-	-- Hide normal game ScreenGuis safely (NEVER disable Roblox core TouchGui/BubbleChat/Freecam so mobile touch-pan never locks!)
+	-- Hide normal game ScreenGuis + mobile TouchGui thumbstick/JumpButton safely via ModalEnabled + TouchControlFrame.Visible
+	-- (keeps TouchGui ScreenGui enabled so Roblox mobile camera touch-pan never locks on restore!)
 	local hiddenGuis: { [ScreenGui]: boolean } = {}
 	for _, ch in ipairs(playerGui:GetChildren()) do
 		if
@@ -1511,6 +1516,17 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			hiddenGuis[ch] = true
 			ch.Enabled = false
 		end
+	end
+	local origModalEnabled = UserInputService.ModalEnabled
+	pcall(function()
+		UserInputService.ModalEnabled = true
+	end)
+	local touchGuiObj = playerGui:FindFirstChild("TouchGui")
+	local touchCtrlFrame = if touchGuiObj then touchGuiObj:FindFirstChild("TouchControlFrame") else nil
+	local origTouchCtrlVisible: boolean? = nil
+	if touchCtrlFrame and touchCtrlFrame:IsA("GuiObject") then
+		origTouchCtrlVisible = touchCtrlFrame.Visible
+		touchCtrlFrame.Visible = false
 	end
 
 	-- Snapshot Camera & Lighting Effects (never snapshot Scriptable/Fixed as restore target!)
@@ -1700,7 +1716,13 @@ local function runSingleCinematic(params: HatchRevealRequest)
 
 		restoreGameplayCamera()
 
-		-- Restore HUD
+		-- Restore HUD & mobile TouchGui controls
+		pcall(function()
+			UserInputService.ModalEnabled = origModalEnabled
+		end)
+		if touchCtrlFrame and touchCtrlFrame:IsA("GuiObject") and origTouchCtrlVisible ~= nil then
+			touchCtrlFrame.Visible = origTouchCtrlVisible
+		end
 		for sg, wasEnabled in pairs(hiddenGuis) do
 			if sg.Parent then
 				sg.Enabled = wasEnabled
@@ -2136,7 +2158,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			local pEl = os.clock() - petAnimT0
 			if petState.isVoxel then
 				local stepMode = petState.animMode
-				if params.speciesId == "AncientCelestialGuardian" and pEl >= 1.15 then
+				if (petState.model:GetAttribute("IsBlenderMesh") == true or params.speciesId == "AncientCelestialGuardian" or params.speciesId == "AbyssalShark" or params.speciesId == "CrystalWolf") and pEl >= 1.15 then
 					stepMode = "Mount"
 				end
 				VoxelPets.StepRig(petState.model, stepMode :: any, pEl, 0)
@@ -2266,7 +2288,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		ui.infoRarityLbl.Text = if mut ~= "None" then (tostring(mutDefFinal.label or mut) .. " " .. rarity) else rarity
 		ui.infoRarityLbl.TextColor3 = if mut ~= "None" then mutColFinal:Lerp(Color3.new(1, 1, 1), 0.25) else rarCol:Lerp(Color3.new(1, 1, 1), 0.25)
 		ui.infoIncomeLbl.Text = string.format("+$%s/s", FormatUtil.Number(inc))
-		ui.infoMetaLbl.Text = string.format("%.2fx Size • %.1f KG • 1 in %s", tonumber(params.sizeRatio) or 1, tonumber(params.weightKg) or 5, FormatUtil.Number(oddsDen))
+		ui.infoMetaLbl.Text = string.format("%.2fx Size • %s KG • 1 in %s", tonumber(params.sizeRatio) or 1, FormatUtil.Weight(tonumber(params.weightKg) or 5), FormatUtil.Number(oddsDen))
 
 		ui.resultHeader.Visible = true
 		ui.petInfoCard.Visible = true
