@@ -335,11 +335,11 @@ local function spawnCrateAt(
 		elseif forcedRarity then AnimalConfig.RollSpeciesForRarity(forcedRarity, biomeId)
 		elseif isOnboarding then (AnimalConfig.GetById("RustyFox") or AnimalConfig.ALL[1])
 		else AnimalConfig.RollSpeciesForBiome(biomeId, luckMult, AdminService.GetRarityWeightOverrides())
-	local rarity = forcedRarity or spec.rarity
-	local preSizeRatio = if type(forcedSizeRatio) == "number" and forcedSizeRatio > 0
-		then math.clamp(forcedSizeRatio, 0.4, 12.0)
+	local rarity = if customSpec then customSpec.rarity else spec.rarity
+	local preSizeRatio = if type(forcedSizeRatio) == "number" and forcedSizeRatio == forcedSizeRatio and forcedSizeRatio < math.huge and forcedSizeRatio > 0
+		then math.max(0.4, forcedSizeRatio)
 		elseif isOnboarding then 1.0
-		else AnimalConfig.RollSizeRatio(AdminService.GetGiantSizeMultiplier(), AdminService.GetSizeBracketOverrides())
+		else AnimalConfig.RollSizeRatio(AdminService.GetGiantSizeMultiplier(), AdminService.GetSizeBracketOverrides(), AdminService.GetMaxCrateSize())
 	-- Wild crate visual size & variant are randomized/rarity-only so ESP cannot peek hidden pet species or Giant/Colossal size before unboxing!
 	local sizeScale = GameConfig.ComputeCrateScale(rarity)
 	local mutLuck = PassManager.GetServerLuckMultiplier() * AdminService.GetMutationLuckMultiplier()
@@ -1670,7 +1670,7 @@ function LassoRescueSystem.Init()
 	Players.PlayerRemoving:Connect(function(player)
 		LassoRescueSystem.CancelPull(player)
 		local list = playerTowedCrates[player.UserId]
-		if list then
+		if list and ReplicatedStorage:GetAttribute("ServerShuttingDown") ~= true then
 			for _, rec in ipairs(list) do
 				spawnCrateAt(rec.biomeId, rec.originSpawnPos, rec.isOnboarding, nil, true)
 			end

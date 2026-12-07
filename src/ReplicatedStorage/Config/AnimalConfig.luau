@@ -136,13 +136,19 @@ local LIST: { Types.AnimalSpeciesDefinition } = {
 	makeSpec(67, "CelestiaStarCat", "Celestia Starlight Cat", "SavannaCamp", "Cosmic", 5200000000, 38.0, Color3.fromRGB(42, 178, 248), Color3.fromRGB(255, 156, 208), Color3.fromRGB(28, 168, 255), "Feline"),
 	makeSpec(68, "SylphPlumeDrake", "Sylph Plume Drake", "SavannaCamp", "Secret", 28000000000, 165.0, Color3.fromRGB(88, 44, 148), Color3.fromRGB(36, 196, 184), Color3.fromRGB(244, 168, 208), "Reptile"),
 
-	-- AlpinePeaks (+1 Mythic..Infinity +1 Primordial -> 21 total, Max: Primordial)
+	-- AlpinePeaks (+1 Mythic..Infinity, +3 Omega, +3 Singularity, +1 Primordial -> 27 total, Max: Primordial)
 	makeSpec(69, "BlizzardGriffin", "Glacier Crest Whale", "AlpinePeaks", "Mythic", 720000000000, 320.0, Color3.fromRGB(36, 138, 214), Color3.fromRGB(232, 224, 242), Color3.fromRGB(224, 48, 76), "Reptile"),
 	makeSpec(70, "AuroraPegasus", "Celestial Antler Stag", "AlpinePeaks", "Cosmic", 3600000000000, 280.0, Color3.fromRGB(248, 250, 255), Color3.fromRGB(132, 234, 248), Color3.fromRGB(238, 98, 48), "Hooved"),
 	makeSpec(71, "SubzeroKraken", "Runic Hydro Plesiosaur", "AlpinePeaks", "Secret", 18000000000000, 95.0, Color3.fromRGB(22, 74, 168), Color3.fromRGB(82, 168, 236), Color3.fromRGB(68, 240, 255), "Reptile"),
 	makeSpec(72, "ObsidianNightmare", "Obsidian Moonhorn Steed", "AlpinePeaks", "Eternal", 135000000000000, 295.0, Color3.fromRGB(26, 24, 38), Color3.fromRGB(168, 192, 255), Color3.fromRGB(255, 118, 36), "Hooved"),
 	makeSpec(73, "JadeKirinSteed", "Jade Kirin Steed", "AlpinePeaks", "Divine", 680000000000000, 320.0, Color3.fromRGB(34, 178, 112), Color3.fromRGB(226, 236, 248), Color3.fromRGB(255, 214, 62), "Hooved"),
 	makeSpec(74, "ZephyrSpiritDragon", "Zephyr River Dragon", "AlpinePeaks", "Infinity", 5400000000000000, 210.0, Color3.fromRGB(248, 250, 252), Color3.fromRGB(46, 178, 112), Color3.fromRGB(224, 182, 162), "Reptile"),
+	makeSpec(89, "PermafrostTortoise", "Permafrost Frost-Shell", "AlpinePeaks", "Omega", 85000000000000000, 920.0, Color3.fromRGB(54, 67, 92), Color3.fromRGB(122, 196, 242), Color3.fromRGB(56, 244, 255), "Reptile"),
+	makeSpec(90, "BorealStormGriffin", "Boreal Storm Griffin", "AlpinePeaks", "Omega", 120000000000000000, 340.0, Color3.fromRGB(237, 246, 255), Color3.fromRGB(106, 166, 224), Color3.fromRGB(66, 245, 255), "Bird"),
+	makeSpec(91, "CryoTitanYeti", "Absolute Zero Yeti", "AlpinePeaks", "Omega", 165000000000000000, 780.0, Color3.fromRGB(238, 246, 255), Color3.fromRGB(108, 210, 255), Color3.fromRGB(56, 244, 255), "Bear"),
+	makeSpec(92, "CryoVoidLeviathan", "Cryo Void Leviathan", "AlpinePeaks", "Singularity", 380000000000000000, 840.0, Color3.fromRGB(30, 58, 110), Color3.fromRGB(176, 222, 242), Color3.fromRGB(54, 244, 255), "Reptile"),
+	makeSpec(93, "SingularityMammoth", "Glacial Void Mammoth", "AlpinePeaks", "Singularity", 510000000000000000, 1450.0, Color3.fromRGB(39, 48, 77), Color3.fromRGB(180, 220, 250), Color3.fromRGB(54, 244, 255), "Hooved"),
+	makeSpec(94, "CelestialFrostFenrir", "Celestial Frost Fenrir", "AlpinePeaks", "Singularity", 680000000000000000, 560.0, Color3.fromRGB(54, 70, 130), Color3.fromRGB(230, 244, 255), Color3.fromRGB(60, 245, 255), "Canine"),
 	makeSpec(85, "AncientFrostDragon", "Ancient Frost Dragon", "AlpinePeaks", "Primordial", 1200000000000000000, 420.0, Color3.fromRGB(36, 110, 232), Color3.fromRGB(238, 248, 255), Color3.fromRGB(124, 244, 255), "Reptile"),
 
 	-- VolcanicJungle (+10 Cosmic..Primordial -> 25 total, Max: Primordial)
@@ -154,6 +160,8 @@ local LIST: { Types.AnimalSpeciesDefinition } = {
 	makeSpec(80, "AstralStarDragon", "Azure Flame Mecha", "VolcanicJungle", "Astral", 92000000000000000000, 215.0, Color3.fromRGB(238, 244, 254), Color3.fromRGB(174, 192, 224), Color3.fromRGB(28, 162, 255), "Reptile"),
 	makeSpec(81, "OmegaObsidianColossus", "Xuanwu Black Tortoise", "VolcanicJungle", "Omega", 540000000000000000000, 950.0, Color3.fromRGB(20, 24, 34), Color3.fromRGB(204, 232, 255), Color3.fromRGB(68, 158, 255), "Reptile"),
 	makeSpec(82, "AstralNebulaLynx", "Astral Nebula Lynx", "VolcanicJungle", "Singularity", 4500000000000000000000, 46.0, Color3.fromRGB(28, 34, 78), Color3.fromRGB(48, 214, 255), Color3.fromRGB(248, 148, 232), "Feline"),
+	makeSpec(87, "AbyssalShark", "Abyssal Shark", "VolcanicJungle", "Singularity", 8500000000000000000000, 680.0, Color3.fromRGB(28, 49, 88), Color3.fromRGB(52, 203, 232), Color3.fromRGB(46, 242, 255), "Reptile"),
+	makeSpec(88, "CrystalWolf", "Astral Crystal Wolf", "VolcanicJungle", "Singularity", 12000000000000000000000, 480.0, Color3.fromRGB(58, 43, 94), Color3.fromRGB(146, 102, 246), Color3.fromRGB(56, 238, 255), "Canine"),
 	makeSpec(83, "FaeLaceDragon", "Fae Lacewing Dragon", "VolcanicJungle", "Primordial", 28000000000000000000000, 240.0, Color3.fromRGB(232, 52, 162), Color3.fromRGB(52, 92, 232), Color3.fromRGB(245, 192, 68), "Reptile"),
 	makeSpec(84, "VharazhulCataclysm", "VHARAZHUL, God of the First Cataclysm", "VolcanicJungle", "Primordial", 95000000000000000000000, 1850.0, Color3.fromRGB(188, 24, 34), Color3.fromRGB(238, 192, 68), Color3.fromRGB(92, 255, 72), "Reptile"),
 	makeSpec(86, "AncientCelestialGuardian", "Ancient Celestial Guardian", "VolcanicJungle", "Primordial", 55000000000000000000000, 520.0, Color3.fromRGB(244, 242, 252), Color3.fromRGB(224, 72, 255), Color3.fromRGB(255, 204, 72), "Reptile"),
@@ -218,6 +226,41 @@ function AnimalConfig.RollSpeciesForRarity(rarity: Types.AnimalRarity, preferred
 	end
 	if #biomeMatches > 0 then
 		return pickFromPoolAntiRepeat(biomeMatches, tostring(rarity) .. ":" .. tostring(preferredBiomeId))
+	end
+	-- Strict biome isolation: if preferredBiomeId is a known biome, NEVER cross-mix species from another biome!
+	if preferredBiomeId and BIOME_BY_ID[preferredBiomeId] then
+		local biomePool = AnimalConfig.GetByBiome(preferredBiomeId)
+		if #biomePool > 0 then
+			local reqTier = GameConfig.GetRarityTier(rarity)
+			local bestCappedTier = -1
+			for _, spec in ipairs(biomePool) do
+				local t = GameConfig.GetRarityTier(spec.rarity)
+				if t <= reqTier and t > bestCappedTier then
+					bestCappedTier = t
+				end
+			end
+			local targetTier = bestCappedTier
+			if targetTier < 0 then
+				local bestDiff = math.huge
+				for _, spec in ipairs(biomePool) do
+					local t = GameConfig.GetRarityTier(spec.rarity)
+					local diff = math.abs(t - reqTier)
+					if diff < bestDiff then
+						bestDiff = diff
+						targetTier = t
+					end
+				end
+			end
+			local clampedPool: { Types.AnimalSpeciesDefinition } = {}
+			for _, spec in ipairs(biomePool) do
+				if GameConfig.GetRarityTier(spec.rarity) == targetTier then
+					table.insert(clampedPool, spec)
+				end
+			end
+			if #clampedPool > 0 then
+				return pickFromPoolAntiRepeat(clampedPool, tostring(rarity) .. ":CLAMP:" .. preferredBiomeId)
+			end
+		end
 	end
 	if #allMatches > 0 then
 		return pickFromPoolAntiRepeat(allMatches, tostring(rarity) .. ":ALL")
@@ -309,7 +352,7 @@ function AnimalConfig.RollSpeciesForBiome(
 	return pickFromPoolAntiRepeat(matching, tostring(chosenRarity) .. ":" .. tostring(biomeId))
 end
 
-function AnimalConfig.RollSizeRatio(giantBonusMult: number?, sizeBracketOverrides: { [string]: number }?): number
+function AnimalConfig.RollSizeRatio(giantBonusMult: number?, sizeBracketOverrides: { [string]: number }?, maxCrateSizeOverride: number?): number
 	local bonus = giantBonusMult or 1.0
 	local total = 0
 	local brackets = {}
@@ -339,8 +382,15 @@ function AnimalConfig.RollSizeRatio(giantBonusMult: number?, sizeBracketOverride
 			break
 		end
 	end
-	local ratio = chosen.minRatio + math.random() * (chosen.maxRatio - chosen.minRatio)
-	return math.floor(ratio * 100 + 0.5) / 100
+	local maxCap = math.clamp(tonumber(maxCrateSizeOverride) or 4.80, 0.85, 50.0)
+	local hi = chosen.maxRatio
+	if chosen.name == "Colossal" and maxCap > hi then
+		hi = maxCap
+	end
+	local lo = math.min(chosen.minRatio, maxCap)
+	hi = math.min(hi, maxCap)
+	local ratio = if hi > lo then (lo + math.random() * (hi - lo)) else maxCap
+	return math.floor(math.min(ratio, maxCap) * 100 + 0.5) / 100
 end
 
 function AnimalConfig.RollMutation(

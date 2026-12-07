@@ -80,6 +80,7 @@ RewardConfig.ICONS = {
 	Pets = "rbxassetid://105637248758271",
 	Quests = "rbxassetid://127923399803599",
 	Codes = "rbxassetid://93445977737395",
+	Base = "rbxassetid://105641625558759",
 }
 
 RewardConfig.DAILY = {
@@ -295,7 +296,7 @@ RewardConfig.AFK_GIFTS = {
 } :: { AfkGiftDef }
 
 function RewardConfig.ComputeScaledBundle(entry: any, ctx: RewardScaleContext): (number, number, boolean)
-	local rebirthMult = 1 + (ctx.rebirths or 0) * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
+	local rebirthMult = GameConfig.ComputeRebirthCashMultiplier(ctx.rebirths)
 	local incomePerSec = math.max(0, tonumber(ctx.incomePerSec) or 0)
 	local speedStat = math.max(0, tonumber(ctx.speedStat) or 0)
 	local stepGain = math.max(1, tonumber(ctx.stepGainPerPulse) or 2)

@@ -11,6 +11,7 @@ local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 local DataService = require(script.Parent.Parent.Services.DataService)
 local PlotService = require(script.Parent.Parent.Services.PlotService)
 local MissionService = require(script.Parent.Parent.Services.MissionService)
+local AdminService = require(script.Parent.Parent.Services.AdminService)
 
 local FuseMergeSystem = {}
 
@@ -124,7 +125,7 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 		end
 	end
 
-	local boostedSize, crateScale, chances, fMeta = GameConfig.ComputeMergeForecast(forecastInputs, chosenSpec.baseWeightKg, chosenSpec.rarity)
+	local boostedSize, crateScale, chances, fMeta = GameConfig.ComputeMergeForecast(forecastInputs, chosenSpec.baseWeightKg, chosenSpec.rarity, AdminService.GetMaxFuseSize())
 	local rolledMut = rollForecastMutation(chances)
 
 	-- Consume all input pets, dismount if ridden, record tombstones, & mint merged crate atomically under lock!

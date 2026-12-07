@@ -4,6 +4,7 @@
 -- Pen Capacity Upgrades (8->20), Crate Delivery/Unboxing, and Animal Index Registration.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Types = require(game.ReplicatedStorage.Shared.Types)
@@ -40,6 +41,7 @@ local liveGetters = {
 	getMutationWeightOverrides = function(): { [string]: number }? return nil end,
 	getForcedWildMutation = function(): string? return nil end,
 	getSizeBracketOverrides = function(): { [string]: number }? return nil end,
+	getMaxCrateSize = function(): number return 4.80 end,
 }
 
 local penDropHandler: ((Player) -> ())? = nil
@@ -47,6 +49,7 @@ local lastCashClaimTick: { [number]: number } = {}
 local lastPlotRemoteAt: { [number]: number } = {}
 local lastAllPlotsBroadcastAt = 0
 local allPlotsBroadcastScheduled = false
+local allPlotsBroadcastSeq = 0
 local ALL_PLOTS_BROADCAST_INTERVAL = 0.12
 local HARD_MAX_CRATE_INVENTORY = 450
 
@@ -149,6 +152,58 @@ function PlotService.GetMaxPenCapacity(player: Player, profile: Types.PlayerProf
 	return maxCap
 end
 
+function PlotService.EnforcePenCapacityLimit(_player: Player, profile: Types.PlayerProfileSchema): number
+	local allowedCap = math.max(1, math.floor(tonumber(profile.penCapacity) or GameConfig.PEN.STARTING_CAPACITY))
+	local validList: { { uid: string, income: number, origIdx: number } } = {}
+	local seen: { [string]: boolean } = {}
+	for idx, uid in ipairs(profile.roamingAnimalUids) do
+		local animal = profile.inventoryAnimals[uid]
+		if animal and not seen[uid] then
+			seen[uid] = true
+			table.insert(validList, {
+				uid = uid,
+				income = AnimalConfig.ComputeIncomePerSec(animal),
+				origIdx = idx,
+			})
+		end
+	end
+
+	if #validList <= allowedCap then
+		if #validList ~= #profile.roamingAnimalUids then
+			local cleaned: { string } = {}
+			for _, item in ipairs(validList) do
+				table.insert(cleaned, item.uid)
+			end
+			profile.roamingAnimalUids = cleaned
+		end
+		return 0
+	end
+
+	-- Keep the top `allowedCap` highest cash/s pets; excess lowest-cash pets return to backpack cleanly
+	table.sort(validList, function(a, b)
+		if math.abs(a.income - b.income) > 0.0001 then
+			return a.income > b.income
+		end
+		return a.origIdx < b.origIdx
+	end)
+
+	local keepSet: { [string]: boolean } = {}
+	for i = 1, allowedCap do
+		keepSet[validList[i].uid] = true
+	end
+
+	local nextRoaming: { string } = {}
+	for _, uid in ipairs(profile.roamingAnimalUids) do
+		if keepSet[uid] then
+			table.insert(nextRoaming, uid)
+			keepSet[uid] = nil
+		end
+	end
+
+	profile.roamingAnimalUids = nextRoaming
+	return #validList - allowedCap
+end
+
 function PlotService.GetMaxInventoryCapacity(player: Player): number
 	local maxInv = GameConfig.PEN.MAX_INVENTORY_FREE
 	if PassManager.OwnsPass(player, "ExtraZooCapacity") then
@@ -204,7 +259,7 @@ end
 
 function PlotService.ComputePlayerCashMultiplier(player: Player, profile: Types.PlayerProfileSchema): number
 	local penMult = 1 + (profile.penUpgradeLevel - 1) * GameConfig.PEN.INCOME_BONUS_PER_LEVEL
-	local rebirthMult = 1 + profile.rebirths * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
+	local rebirthMult = GameConfig.ComputeRebirthCashMultiplier(profile.rebirths)
 	local vipMult = if PassManager.OwnsPass(player, "VIP") then 1.5 else 1.0
 	local doubleCashMult = if PassManager.OwnsPass(player, "DoubleCash") then 2.0 else 1.0
 	local potionCashMult = PassManager.GetPersonalCashMultiplier(player)
@@ -327,7 +382,7 @@ function PlotService.RefreshPlotBoardVisuals(player: Player)
 		PlotVisualBuilder.UpdateUpgradeBoardGui(
 			upgradeBoard,
 			"Upgrade Cage",
-			string.format("Lv. %d (MAX %d/%d)", profile.penUpgradeLevel, profile.penCapacity, maxCap),
+			string.format("Lv. %d MAX (%d Slots)", profile.penUpgradeLevel, profile.penCapacity),
 			"MAX",
 			true
 		)
@@ -336,7 +391,7 @@ function PlotService.RefreshPlotBoardVisuals(player: Player)
 		PlotVisualBuilder.UpdateUpgradeBoardGui(
 			upgradeBoard,
 			"Upgrade Cage",
-			string.format("Lv. %d > Lv. %d (%d > %d)", profile.penUpgradeLevel, profile.penUpgradeLevel + 1, profile.penCapacity, profile.penCapacity + 1),
+			string.format("Lv. %d → %d (%d Slots)", profile.penUpgradeLevel, profile.penUpgradeLevel + 1, profile.penCapacity + 1),
 			"$" .. FormatUtil.Number(cost),
 			false
 		)
@@ -354,12 +409,11 @@ function PlotService.RefreshPlotBoardVisuals(player: Player)
 		)
 	else
 		local nextCost = GameConfig.GetTreadmillUpgradeCost(treadLv) or 400
-		local curStep = GameConfig.GetTreadmillBaseStep(treadLv)
 		local nextStep = GameConfig.GetTreadmillBaseStep(treadLv + 1)
 		PlotVisualBuilder.UpdateUpgradeBoardGui(
 			treadBoard,
 			"Upgrade Treadmill",
-			string.format("Lv. %d > Lv. %d (+%s > +%s)", treadLv, treadLv + 1, FormatUtil.Number(curStep), FormatUtil.Number(nextStep)),
+			string.format("Lv. %d → %d (+%s/Step)", treadLv, treadLv + 1, FormatUtil.Number(nextStep)),
 			"$" .. FormatUtil.Number(nextCost),
 			false
 		)
@@ -380,8 +434,9 @@ local function buildAllPlotsPayload()
 		local owner = plotOwners[i]
 		local list: { any } = {}
 		local crates: { any } = {}
-		if owner then
-			local prof = DataService.GetProfile(owner)
+		local activeOwner = if owner and owner.Parent then owner else nil
+		if activeOwner then
+			local prof = DataService.GetProfile(activeOwner)
 			if prof then
 				for _, uid in ipairs(prof.roamingAnimalUids) do
 					local a = prof.inventoryAnimals[uid]
@@ -422,9 +477,9 @@ local function buildAllPlotsPayload()
 		end
 		payload[tostring(i)] = {
 			plotIndex = i,
-			ownerUserId = if owner then owner.UserId else 0,
-			ownerName = if owner then owner.DisplayName else "Vacant",
-			ownerUsername = if owner then owner.Name else "",
+			ownerUserId = if activeOwner then activeOwner.UserId else 0,
+			ownerName = if activeOwner then activeOwner.DisplayName else "Vacant",
+			ownerUsername = if activeOwner then activeOwner.Name else "",
 			roamingAnimals = list,
 			pendingCrates = crates,
 		}
@@ -439,10 +494,11 @@ function PlotService.SendAllPlotsToPlayer(player: Player)
 	Remotes.Get("AllPlotsSync"):FireClient(player, buildAllPlotsPayload())
 end
 
-function PlotService.BroadcastAllPlotsSync()
+function PlotService.BroadcastAllPlotsSync(immediate: boolean?)
 	local now = os.clock()
 	local elapsed = now - lastAllPlotsBroadcastAt
-	if elapsed >= ALL_PLOTS_BROADCAST_INTERVAL then
+	if immediate or elapsed >= ALL_PLOTS_BROADCAST_INTERVAL then
+		allPlotsBroadcastSeq += 1
 		lastAllPlotsBroadcastAt = now
 		allPlotsBroadcastScheduled = false
 		Remotes.Get("AllPlotsSync"):FireAllClients(buildAllPlotsPayload())
@@ -452,7 +508,11 @@ function PlotService.BroadcastAllPlotsSync()
 		return
 	end
 	allPlotsBroadcastScheduled = true
+	local mySeq = allPlotsBroadcastSeq
 	task.delay(ALL_PLOTS_BROADCAST_INTERVAL - elapsed, function()
+		if allPlotsBroadcastSeq ~= mySeq then
+			return
+		end
 		allPlotsBroadcastScheduled = false
 		lastAllPlotsBroadcastAt = os.clock()
 		Remotes.Get("AllPlotsSync"):FireAllClients(buildAllPlotsPayload())
@@ -495,7 +555,8 @@ function PlotService.GrantAnimalToPlayer(
 	local mutOverrides = if liveGetters.getMutationWeightOverrides then liveGetters.getMutationWeightOverrides() else nil
 	local forcedWild = if liveGetters.getForcedWildMutation then liveGetters.getForcedWildMutation() else nil
 	local sizeOverrides = if liveGetters.getSizeBracketOverrides then liveGetters.getSizeBracketOverrides() else nil
-	local sizeRatio = forcedSizeRatio or AnimalConfig.RollSizeRatio(liveGetters.getGiantSizeMultiplier(), sizeOverrides)
+	local maxCrateSz = if liveGetters.getMaxCrateSize then liveGetters.getMaxCrateSize() else 4.80
+	local sizeRatio = forcedSizeRatio or AnimalConfig.RollSizeRatio(liveGetters.getGiantSizeMultiplier(), sizeOverrides, maxCrateSz)
 	local mutation = forcedMutation or AnimalConfig.RollMutation(luckMult, mutOverrides, forcedWild)
 	local weightKg = math.floor(spec.baseWeightKg * math.pow(sizeRatio, 2.2) * 10 + 0.5) / 10
 
@@ -875,7 +936,8 @@ function PlotService.OpenCrate(player: Player, crateUid: string, bypassCap: bool
 
 		local targetSpeciesId = tostring(crate.speciesId or "")
 		local existingSpec = AnimalConfig.GetById(targetSpeciesId)
-		if not existingSpec or existingSpec.rarity ~= crate.rarity then
+		local validBiomeMatch = existingSpec ~= nil and ((crate.originSource == "Admin") or (crate.biomeId == "" or existingSpec.biomeId == crate.biomeId))
+		if not existingSpec or existingSpec.rarity ~= crate.rarity or not validBiomeMatch then
 			targetSpeciesId = AnimalConfig.RollSpeciesForRarity(crate.rarity, crate.biomeId).id
 		end
 
@@ -971,7 +1033,7 @@ function PlotService.OpenCrate(player: Player, crateUid: string, bypassCap: bool
 		else
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
-				string.format("Hatched %s%s (%.2fx Size | %.1fkg)!", mutText, specName, animal.sizeRatio, animal.weightKg),
+				string.format("Hatched %s%s (%.2fx Size | %s kg)!", mutText, specName, animal.sizeRatio, FormatUtil.Weight(animal.weightKg)),
 				GameConfig.RARITY_COLORS[crate.rarity] or Color3.fromRGB(84, 245, 148)
 			)
 		end
@@ -985,8 +1047,15 @@ function PlotService.OpenCrate(player: Player, crateUid: string, bypassCap: bool
 end
 
 function PlotService.AssignPlot(player: Player)
+	if playerPlots[player.UserId] then
+		return
+	end
 	for i = 1, GameConfig.PLOT_COUNT do
-		if plotOwners[i] == nil then
+		local curOwner = plotOwners[i]
+		if curOwner == nil or not curOwner.Parent then
+			if curOwner then
+				playerPlots[curOwner.UserId] = nil
+			end
 			plotOwners[i] = player
 			playerPlots[player.UserId] = i
 			local model = PlotService.GetPlotModel(i)
@@ -995,32 +1064,57 @@ function PlotService.AssignPlot(player: Player)
 				model:SetAttribute("OwnerUserId", player.UserId)
 			end
 			PlotService.RefreshPlotBoardVisuals(player)
-			PlotService.BroadcastAllPlotsSync()
+			PlotService.BroadcastAllPlotsSync(true)
 			PlotService.TeleportPlayerToPlot(player)
 			return
 		end
 	end
 end
 
+local function resetPlotModelToVacant(idx: number)
+	local model = PlotService.GetPlotModel(idx)
+	if model then
+		model:SetAttribute("OwnerUsername", "")
+		model:SetAttribute("OwnerUserId", 0)
+		PlotVisualBuilder.ApplyPlotEvolution(model, 1, 1)
+		updateSignGui(model:FindFirstChild("OwnerSignBoard"), "ZOO SANCTUARY #" .. idx, "Vacant Plot")
+		updateSignGui(model:FindFirstChild("CashCollectorPad"), "COLLECT: $0", "$0/s Pen Income")
+		PlotVisualBuilder.UpdateCashPileVisual(model, 0, 0)
+		PlotVisualBuilder.UpdateUpgradeBoardGui(model:FindFirstChild("PenUpgradeBoard"), "Upgrade Cage", "Lv. 1 → 2 (9 Slots)", "$600", false)
+		PlotVisualBuilder.UpdateUpgradeBoardGui(model:FindFirstChild("TreadmillUpgradeBoard"), "Upgrade Treadmill", "Lv. 1 → 2 (+6/Step)", "$400", false)
+	end
+end
+
 function PlotService.ReleasePlot(player: Player)
 	lastCashClaimTick[player.UserId] = nil
 	lastPlotRemoteAt[player.UserId] = nil
+	local releasedIndices: { number } = {}
 	local idx = playerPlots[player.UserId]
 	if idx then
 		plotOwners[idx] = nil
 		playerPlots[player.UserId] = nil
-		local model = PlotService.GetPlotModel(idx)
-		if model then
-			model:SetAttribute("OwnerUsername", "")
-			model:SetAttribute("OwnerUserId", 0)
-			PlotVisualBuilder.ApplyPlotEvolution(model, 1, 1)
-			updateSignGui(model:FindFirstChild("OwnerSignBoard"), "ZOO SANCTUARY #" .. idx, "Vacant Plot")
-			updateSignGui(model:FindFirstChild("CashCollectorPad"), "COLLECT: $0", "$0/s Pen Income")
-			PlotVisualBuilder.UpdateCashPileVisual(model, 0, 0)
-			PlotVisualBuilder.UpdateUpgradeBoardGui(model:FindFirstChild("PenUpgradeBoard"), "Upgrade Cage", "Lv. 1 > Lv. 2 (8 > 9)", "$600", false)
-			PlotVisualBuilder.UpdateUpgradeBoardGui(model:FindFirstChild("TreadmillUpgradeBoard"), "Upgrade Treadmill", "Lv. 1 > Lv. 2 (+2 > +6)", "$400", false)
+		table.insert(releasedIndices, idx)
+	end
+	for i = 1, GameConfig.PLOT_COUNT do
+		local cur = plotOwners[i]
+		if cur == player or (cur and not cur.Parent) then
+			if cur then
+				playerPlots[cur.UserId] = nil
+			end
+			plotOwners[i] = nil
+			if i ~= idx then
+				table.insert(releasedIndices, i)
+			end
 		end
-		PlotService.BroadcastAllPlotsSync()
+	end
+	if #releasedIndices > 0 then
+		if ReplicatedStorage:GetAttribute("ServerShuttingDown") == true or #Players:GetPlayers() == 0 then
+			return
+		end
+		for _, rIdx in ipairs(releasedIndices) do
+			resetPlotModelToVacant(rIdx)
+		end
+		PlotService.BroadcastAllPlotsSync(true)
 	end
 end
 
@@ -1189,11 +1283,18 @@ function PlotService.Init()
 			local plotModel = PlotService.GetPlotModel(i)
 			if plotModel then
 				PlotVisualBuilder.ApplyPlotEvolution(plotModel, 1, 1)
-				PlotVisualBuilder.UpdateUpgradeBoardGui(plotModel:FindFirstChild("TreadmillUpgradeBoard"), "Upgrade Treadmill", "Lv. 1 > Lv. 2 (+2 > +6)", "$400", false)
+				PlotVisualBuilder.UpdateUpgradeBoardGui(plotModel:FindFirstChild("TreadmillUpgradeBoard"), "Upgrade Treadmill", "Lv. 1 → 2 (+6/Step)", "$400", false)
 			end
 		end
 	end
 	bindPlotPrompts()
+
+	-- Failsafe: release plot cleanly on PlayerRemoving even if another handler yields or disconnects late
+	Players.PlayerRemoving:Connect(function(player)
+		if playerPlots[player.UserId] ~= nil then
+			PlotService.ReleasePlot(player)
+		end
+	end)
 
 	Remotes.Get("ClaimPenCoins").OnServerEvent:Connect(function(player)
 		if not checkPlotRateLimit(player, 0.25) then return end
@@ -1215,6 +1316,14 @@ function PlotService.Init()
 			PlotService.PlaceCrateInPen(player, crateUid, localX, localZ)
 		end
 	end)
+	local function sendPenFullNotice(player: Player, profile: Types.PlayerProfileSchema)
+		local maxCap = PlotService.GetMaxPenCapacity(player, profile)
+		local msg = if profile.penCapacity >= maxCap
+			then "Pen full (MAX)! Unequip a pet in My Pets to swap."
+			else "Pen full! Upgrade Pen or unequip a pet to swap."
+		Remotes.Get("NotifyClient"):FireClient(player, msg, Color3.fromRGB(255, 196, 62))
+	end
+
 	Remotes.Get("PlacePetInPen").OnServerEvent:Connect(function(player, animalUid, _localX, _localZ)
 		if not checkPlotRateLimit(player, 0.18) then return end
 		if typeof(animalUid) ~= "string" then return end
@@ -1227,7 +1336,7 @@ function PlotService.Init()
 			end
 		end
 		if #profile.roamingAnimalUids >= profile.penCapacity then
-			Remotes.Get("NotifyClient"):FireClient(player, "Pen full! Upgrade capacity or swap an animal.", Color3.fromRGB(255, 196, 62))
+			sendPenFullNotice(player, profile)
 			return
 		end
 		table.insert(profile.roamingAnimalUids, animalUid)
@@ -1246,7 +1355,7 @@ function PlotService.Init()
 			if uid == animalUid then return end
 		end
 		if #profile.roamingAnimalUids >= profile.penCapacity then
-			Remotes.Get("NotifyClient"):FireClient(player, "Pen full! Upgrade capacity or swap an animal.", Color3.fromRGB(255, 196, 62))
+			sendPenFullNotice(player, profile)
 			return
 		end
 		table.insert(profile.roamingAnimalUids, animalUid)
@@ -1357,8 +1466,18 @@ function PlotService.Init()
 		then
 			return
 		end
-		-- Dismount vehicle if active
+		-- Dismount vehicle if active, and clear any Pet currently held overhead
 		player:SetAttribute("IsRidingVehicle", false)
+		if player:GetAttribute("HeldItemType") == "Pet" then
+			player:SetAttribute("HeldItemType", "")
+			player:SetAttribute("HeldItemId", "")
+			player:SetAttribute("HeldItemSpecies", "")
+			player:SetAttribute("HeldItemMutation", "")
+			player:SetAttribute("HeldItemBiome", "")
+			player:SetAttribute("HeldItemRarity", "")
+			player:SetAttribute("HeldItemScale", 1)
+			player:SetAttribute("HeldItemMerged", false)
+		end
 		local mountMult, speedBonus = AnimalConfig.ComputeMountSpeedStats(spec.id, animal.sizeRatio, animal.mutation)
 		player:SetAttribute("MountedAnimalUid", animalUid)
 		player:SetAttribute("MountedAnimalId", spec.id)

@@ -94,6 +94,11 @@ local memoryBans: { [number]: { expiresAt: number, reason: string, byAdmin: stri
 local memoryAdminRoles: { [number]: AdminRoleGrant } = {}
 local savingPlayers: { [number]: boolean } = {}
 local releasedForTeleport: { [number]: boolean } = {}
+local isShuttingDown = false
+
+function DataService.BeginShutdown()
+	isShuttingDown = true
+end
 
 -- ============================================================================
 -- ANTI-DUPE ENGINE: Global UID Registry, Consumed Tombstones & Transaction Mutex
@@ -444,6 +449,11 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 		if gq ~= "Low" and gq ~= "Medium" and gq ~= "High" then
 			raw.settings.graphicsQuality = "Medium"
 		end
+		local sm = (raw.settings :: any).skyMode
+		if sm ~= "Day" and sm ~= "Sunset" and sm ~= "Night" then
+			(raw.settings :: any).skyMode = if raw.settings.nightMode == true then "Night" else "Sunset"
+		end
+		raw.settings.nightMode = ((raw.settings :: any).skyMode == "Night")
 	end
 	raw.penCapacity = math.max(GameConfig.PEN.STARTING_CAPACITY, raw.penCapacity or GameConfig.PEN.STARTING_CAPACITY)
 	raw.penUpgradeLevel = math.max(1, raw.penUpgradeLevel or 1)
@@ -887,8 +897,11 @@ function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): 
 		return true
 	end
 	if savingPlayers[uid] then
+		if isShuttingDown and IS_STUDIO then
+			return true
+		end
 		local waited = 0
-		while savingPlayers[uid] and waited < 2.5 do
+		while savingPlayers[uid] and waited < (if IS_STUDIO then 1.0 else 2.5) do
 			task.wait(0.1)
 			waited += 0.1
 		end
@@ -906,7 +919,8 @@ function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): 
 	end
 	savingPlayers[uid] = true
 	local key = "player_" .. tostring(uid)
-	for attempt = 1, 3 do
+	local maxAttempts = if (isShuttingDown and IS_STUDIO) then 1 else 3
+	for attempt = 1, maxAttempts do
 		local rejectedByVersion = false
 		local ok, err = pcall(function()
 			(playerStore :: DataStore):UpdateAsync(key, function(oldData: any)
@@ -948,7 +962,9 @@ function DataService.SaveProfile(player: Player, releaseSessionLock: boolean?): 
 			savingPlayers[uid] = nil
 			return true
 		end
-		task.wait(0.4 * attempt)
+		if attempt < maxAttempts then
+			task.wait(0.4 * attempt)
+		end
 	end
 	savingPlayers[uid] = nil
 	return false
@@ -1135,7 +1151,12 @@ function DataService.SyncProfile(player: Player, skipSanitize: boolean?)
 		player:SetAttribute("Setting_disableVFX", st.disableVFX == true)
 		player:SetAttribute("Setting_disableShadows", st.disableShadows == true)
 		player:SetAttribute("Setting_showPetNames", st.showPetNames ~= false)
-		player:SetAttribute("Setting_nightMode", st.nightMode == true)
+		local resolvedSkyMode = (st :: any).skyMode
+		if resolvedSkyMode ~= "Day" and resolvedSkyMode ~= "Sunset" and resolvedSkyMode ~= "Night" then
+			resolvedSkyMode = if st.nightMode == true then "Night" else "Sunset"
+		end
+		player:SetAttribute("Setting_nightMode", resolvedSkyMode == "Night")
+		player:SetAttribute("Setting_skyMode", resolvedSkyMode)
 		player:SetAttribute("Setting_lowVFX", st.lowVFX == true)
 		player:SetAttribute("Setting_hideOwnAnimals", st.hideOwnAnimals == true)
 		player:SetAttribute("Setting_hideOtherAnimals", st.hideOtherAnimals == true)

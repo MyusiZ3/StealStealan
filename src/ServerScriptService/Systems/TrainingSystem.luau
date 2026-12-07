@@ -4,6 +4,7 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
@@ -33,6 +34,10 @@ type BubbleOffer = {
 local treadmillCooldownUntil: { [number]: number } = {}
 local treadmillEnteredAt: { [number]: number } = {}
 local treadmillSnapCF: { [number]: CFrame } = {}
+local lastStreamAheadPos: { [number]: Vector3 } = {}
+local lastStreamAheadAt: { [number]: number } = {}
+local streamAheadInFlight: { [number]: boolean } = {}
+local maxStreamWorldZ = (if BiomeConfig[#BiomeConfig] then BiomeConfig[#BiomeConfig].zEnd else 2200)
 local lastTreadmillFullSync: { [number]: number } = {}
 local treadmillSyncDirty: { [number]: boolean } = {}
 local bubbleBoostUntil: { [number]: number } = {}
@@ -518,14 +523,21 @@ function TrainingSystem.Init()
 		end
 	end)
 
-	-- Periodic check if player enters/stands on their Plot's TreadmillPad + update WalkSpeed
+	-- Periodic check if player enters/stands on their Plot's TreadmillPad + update WalkSpeed (15 Hz throttled)
 	local accum = 0
+	local pollAccum = 0
 	RunService.Heartbeat:Connect(function(dt: number)
 		accum += dt
+		pollAccum += dt
 		local doTrainingTick = accum >= 0.50
 		if doTrainingTick then
 			accum = 0
 		end
+		if not doTrainingTick and pollAccum < (1 / 15) then
+			return
+		end
+		local stepDt = pollAccum
+		pollAccum = 0
 
 		local now = os.clock()
 		for _, player in ipairs(Players:GetPlayers()) do
@@ -536,9 +548,40 @@ function TrainingSystem.Init()
 				local targetWs = TrainingSystem.ComputeEffectiveWalkSpeed(player, root.Position.Z)
 				local curWs = hum.WalkSpeed
 				if math.abs(targetWs - curWs) > 0.25 then
-					hum.WalkSpeed = curWs + (targetWs - curWs) * math.min(1, dt * 8)
+					hum.WalkSpeed = curWs + (targetWs - curWs) * math.min(1, stepDt * 8)
 				else
 					hum.WalkSpeed = targetWs
+				end
+
+				-- Predictive server stream-ahead for fast runners (>45 studs/s) so biomes/hub chunks replicate ~2.4s BEFORE arrival
+				if Workspace.StreamingEnabled and ReplicatedStorage:GetAttribute("ServerShuttingDown") ~= true then
+					local uid = player.UserId
+					if not streamAheadInFlight[uid] and (now - (lastStreamAheadAt[uid] or 0)) >= 0.45 then
+						local vel = root.AssemblyLinearVelocity
+						local flatVel = Vector3.new(vel.X, 0, vel.Z)
+						local horizSpeed = flatVel.Magnitude
+						if horizSpeed >= 45 then
+							local lookAhead = math.clamp(horizSpeed * 2.4, 180, 520)
+							local rawPred = root.Position + (flatVel / horizSpeed) * lookAhead
+							local predPos = Vector3.new(
+								math.clamp(rawPred.X, -90, 90),
+								math.clamp(root.Position.Y, 4, 80),
+								math.clamp(rawPred.Z, -120, maxStreamWorldZ)
+							)
+							local prevPos = lastStreamAheadPos[uid]
+							if not prevPos or (predPos - prevPos).Magnitude >= 96 then
+								lastStreamAheadPos[uid] = predPos
+								lastStreamAheadAt[uid] = now
+								streamAheadInFlight[uid] = true
+								task.spawn(function()
+									pcall(function()
+										player:RequestStreamAroundAsync(predPos, 1.5)
+									end)
+									streamAheadInFlight[uid] = nil
+								end)
+							end
+						end
+					end
 				end
 
 				local plotIdx = PlotService.GetPlayerPlotIndex(player)
@@ -656,7 +699,11 @@ function TrainingSystem.Init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		local uid = player.UserId
+		treadmillSnapCF[uid] = nil
 		treadmillCooldownUntil[uid] = nil
+		lastStreamAheadPos[uid] = nil
+		lastStreamAheadAt[uid] = nil
+		streamAheadInFlight[uid] = nil
 		treadmillEnteredAt[uid] = nil
 		lastTreadmillFullSync[uid] = nil
 		treadmillSyncDirty[uid] = nil

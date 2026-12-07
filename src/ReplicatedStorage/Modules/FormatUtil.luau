@@ -1,10 +1,10 @@
 --!strict
 -- FormatUtil.luau
--- Compact number formatting (K, M, B, T, Qa, Qi, Sx, Sp, Oc, No, Dc) and parser for Admin inputs
+-- Compact number formatting (K .. Dc .. Vg) and parser for Admin inputs
 
 local FormatUtil = {}
 
-local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }
+local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td", "Qad", "Qid", "Sxd", "Spd", "Ocd", "Nod", "Vg" }
 
 local SUFFIX_MAP: { [string]: number } = {}
 for i, suf in ipairs(SUFFIXES) do
@@ -78,6 +78,20 @@ function FormatUtil.WithThousandDots(raw: string | number): string
 	local grouped = string.gsub(rev, "(%d%d%d)", "%1.")
 	grouped = string.gsub(grouped, "%.$", "")
 	return string.reverse(grouped)
+end
+
+function FormatUtil.Weight(kg: number): string
+	if type(kg) ~= "number" or kg ~= kg then
+		return "0.0"
+	end
+	if kg == math.huge then
+		return "INF"
+	end
+	local absKg = math.max(0, kg)
+	if absKg >= 1000 then
+		return FormatUtil.WithThousandDots(math.floor(absKg + 0.5))
+	end
+	return string.format("%.1f", absKg)
 end
 
 function FormatUtil.ParsePureInteger(raw: string): number?

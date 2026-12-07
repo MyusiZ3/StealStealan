@@ -451,7 +451,7 @@ function EconomyService.Init()
 		task.spawn(LeaderboardService.RefreshGlobalLeaderboards)
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
-			string.format("REBIRTH %d COMPLETE! Coins & Treadmill reset — Permanent +%d%% Cash Bonus!", profile.rebirths, profile.rebirths * 75),
+			string.format("REBIRTH %d COMPLETE! Coins & Treadmill reset — Permanent +%d%% Cash Bonus!", profile.rebirths, GameConfig.ComputeRebirthCashBonusPct(profile.rebirths)),
 			Color3.fromRGB(255, 86, 178)
 		)
 	end)

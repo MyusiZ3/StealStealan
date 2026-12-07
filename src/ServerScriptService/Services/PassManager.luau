@@ -711,7 +711,7 @@ local function grantProductByKey(player: Player, profile: Types.PlayerProfileSch
 		end
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
-			string.format("SKIPPED REBIRTH #%d! Coins & Treadmill reset — Permanent +%d%% Cash Bonus!", profile.rebirths, profile.rebirths * 75),
+			string.format("SKIPPED REBIRTH #%d! Coins & Treadmill reset — Permanent +%d%% Cash Bonus!", profile.rebirths, GameConfig.ComputeRebirthCashBonusPct(profile.rebirths)),
 			Color3.fromRGB(255, 118, 224)
 		)
 		return true
@@ -1170,7 +1170,8 @@ function PassManager.Init()
 		if not profile then
 			return
 		end
-		local cost = MonetizationConfig.ComputeCashPotionCost(def.cashCostBase, profile.rebirths)
+		local incomePerSec = tonumber(player:GetAttribute("IncomePerSec")) or 0
+		local cost = MonetizationConfig.ComputeCashPotionCost(def.cashCostBase, profile.rebirths, incomePerSec)
 		local curCoins = tonumber(profile.coins) or 0
 		if curCoins ~= curCoins or curCoins < cost then
 			Remotes.Get("NotifyClient"):FireClient(

@@ -1,4 +1,6 @@
 # Roblox Studio files
+*.rbxl
+*.rbxlx
 *.rbxl.lock
 *.rbxlx.lock
 
@@ -14,11 +16,13 @@ sourcemap.json
 Thumbs.db
 .vscode/
 
-# Agent skills (local tooling)
+# Agent skills & local tooling
 .agents/skills/
+.claude/
 
 # External asset packs & raw 3D / binary assets
 treadmill skill + asset pack/
+LihFolk-Stud-Voxel-Pack-Full/
 assets/
 *.glb
 *.gltf
@@ -27,9 +31,14 @@ assets/
 *.mtl
 *.blend
 *.blend1
+*.zip
 
 # Temp / logs / caches
 *.log
+*.tmp
 .tmp_*
+tmp_*
+_Tmp*
+*.pyc
 __pycache__/
 node_modules/

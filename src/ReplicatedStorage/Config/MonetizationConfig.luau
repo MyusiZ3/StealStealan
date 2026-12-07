@@ -553,7 +553,7 @@ function MonetizationConfig.ResolveProductId(prodKey: string): number
 end
 
 function MonetizationConfig.ComputeCashPackAmount(baseCoins: number, rebirths: number?, penUpgradeLevel: number?): number
-	local rebMult = 1 + math.max(0, tonumber(rebirths) or 0) * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
+	local rebMult = GameConfig.ComputeRebirthCashMultiplier(rebirths)
 	local penMult = 1 + math.max(0, (tonumber(penUpgradeLevel) or 1) - 1) * GameConfig.PEN.INCOME_BONUS_PER_LEVEL
 	return math.floor(baseCoins * rebMult * penMult)
 end
@@ -584,9 +584,12 @@ function MonetizationConfig.ComputePctSpeedGain(
 	return math.max(pctGain, floorGain)
 end
 
-function MonetizationConfig.ComputeCashPotionCost(baseCost: number, rebirths: number?): number
-	local reb = math.max(0, tonumber(rebirths) or 0)
-	local mult = 1 + reb * GameConfig.ECONOMY.REBIRTH_INCOME_BONUS
+function MonetizationConfig.ComputeCashPotionCost(baseCost: number, rebirths: number?, incomePerSec: number?): number
+	local inc = math.max(0, tonumber(incomePerSec) or 0)
+	if inc > 0 then
+		return math.max(1000, math.floor(inc * 7200))
+	end
+	local mult = GameConfig.ComputeRebirthCashMultiplier(rebirths)
 	return math.floor(baseCost * mult)
 end
 

@@ -20,11 +20,11 @@ local GameConfig = {
 			160_000, -- Capacity 13
 			1_500_000, -- Capacity 14
 			30_000_000, -- Capacity 15
-			1_500_000_000, -- Capacity 16
-			7_500_000_000_000, -- Capacity 17
-			12_000_000_000_000_000, -- Capacity 18
-			150_000_000_000_000_000_000, -- Capacity 19
-			100_000_000_000_000_000_000_000_000, -- Capacity 20
+			5e9, -- Capacity 16 ($5B)
+			2.5e14, -- Capacity 17 ($250T)
+			2e22, -- Capacity 18 ($20Sx)
+			1.5e28, -- Capacity 19 ($15Oc)
+			1e36, -- Capacity 20 ($1Ud / 1,000Dc)
 		},
 		INCOME_BONUS_PER_LEVEL = 0.10, -- +10% pen income per upgrade level
 		MAX_INVENTORY_FREE = 80,
@@ -59,12 +59,12 @@ local GameConfig = {
 			18_000, -- Level 4
 			140_000, -- Level 5
 			2_500_000, -- Level 6
-			100_000_000, -- Level 7
-			25_000_000_000, -- Level 8
-			12_000_000_000_000, -- Level 9
-			30_000_000_000_000_000, -- Level 10
-			900_000_000_000_000_000_000, -- Level 11
-			50_000_000_000_000_000_000_000_000, -- Level 12
+			2.5e8, -- Level 7 ($250M)
+			5e11, -- Level 8 ($500B)
+			2.5e16, -- Level 9 ($25Qa)
+			5e22, -- Level 10 ($50Sx)
+			3.5e28, -- Level 11 ($35Oc)
+			7.5e35, -- Level 12 ($750Dc)
 		},
 	},
 
@@ -107,7 +107,9 @@ local GameConfig = {
 		REBIRTH_BASE_SPEED = 350,
 		REBIRTH_BASE_COINS = 25000,
 		REBIRTH_GROWTH = 5.0,
-		REBIRTH_INCOME_BONUS = 0.75, -- +75% per rebirth
+		REBIRTH_INCOME_BONUS = 0.50, -- Base tier (Rebirth 1-15): +50% per rebirth
+		REBIRTH_INCOME_BONUS_TIER2 = 0.30, -- Rebirth 16-30: +30% per rebirth
+		REBIRTH_INCOME_BONUS_TIER3 = 0.15, -- Rebirth 31+: +15% per rebirth
 		FRIEND_BOOST_PER_FRIEND = 0.10,
 		MAX_FRIEND_BOOST = 0.50,
 	},
@@ -119,10 +121,10 @@ local GameConfig = {
 		PEN_COST_MULT = 1.0,
 	},
 
-	-- Random Animal Size Ratios (Dramatic Micro 0.45x -> Colossal 4.80x KG/Size Variety)
+	-- Random Animal Size Ratios (Micro 0.65x -> Colossal 4.80x KG/Size Variety; Normal keeps pets readable)
 	SIZE_BRACKETS = {
-		{ name = "Micro", minRatio = 0.45, maxRatio = 0.78, weight = 22.0 },
-		{ name = "Normal", minRatio = 0.85, maxRatio = 1.25, weight = 48.0 },
+		{ name = "Micro", minRatio = 0.65, maxRatio = 0.85, weight = 18.0 },
+		{ name = "Normal", minRatio = 0.95, maxRatio = 1.25, weight = 52.0 },
 		{ name = "Big", minRatio = 1.30, maxRatio = 1.95, weight = 19.0 },
 		{ name = "Giant", minRatio = 2.00, maxRatio = 3.10, weight = 8.5 },
 		{ name = "Colossal", minRatio = 3.15, maxRatio = 4.80, weight = 2.5 },
@@ -344,6 +346,7 @@ local GameConfig = {
 		disableShadows = false,
 		showPetNames = true,
 		nightMode = false,
+		skyMode = "Sunset",
 		graphicsQuality = "Medium",
 		hatchCutsceneEnabled = true,
 		depthOfFieldEnabled = true,
@@ -369,7 +372,8 @@ function GameConfig.GetTreadmillUpgradeCost(currentLevel: number): number?
 	local mult = if GameConfig.ECONOMY_TUNING and type(GameConfig.ECONOMY_TUNING.TREADMILL_COST_MULT) == "number"
 		then GameConfig.ECONOMY_TUNING.TREADMILL_COST_MULT
 		else 1.0
-	return math.max(1, math.round(baseCost * mult))
+	local scaled = baseCost * mult
+	return if scaled >= 4503599627370496 then scaled else math.max(1, math.round(scaled))
 end
 
 function GameConfig.GetPenUpgradeCost(penUpgradeLevel: number): number
@@ -379,7 +383,8 @@ function GameConfig.GetPenUpgradeCost(penUpgradeLevel: number): number
 	local mult = if GameConfig.ECONOMY_TUNING and type(GameConfig.ECONOMY_TUNING.PEN_COST_MULT) == "number"
 		then GameConfig.ECONOMY_TUNING.PEN_COST_MULT
 		else 1.0
-	return math.max(1, math.round(baseCost * mult))
+	local scaled = baseCost * mult
+	return if scaled >= 4503599627370496 then scaled else math.max(1, math.round(scaled))
 end
 
 function GameConfig.GetRarityTier(rarity: string): number
@@ -430,7 +435,8 @@ end
 function GameConfig.ComputeMergeForecast(
 	inputs: { { sizeRatio: number, mutation: string, weightKg: number? } },
 	baseWeightKg: number?,
-	rarity: string?
+	rarity: string?,
+	maxFuseSizeOverride: number?
 ): (number, number, { { mutation: string, chance: number } }, { sizeGainPct: number, maxInputSize: number, inputTotalKg: number, expectedKg: number })
 	if #inputs == 0 then
 		return 1.0, 0.9, { { mutation = "None", chance = 100 } }, { sizeGainPct = 0, maxInputSize = 1.0, inputTotalKg = 0, expectedKg = baseWeightKg or 10 }
@@ -448,9 +454,10 @@ function GameConfig.ComputeMergeForecast(
 		end
 	end
 	local avgSize = sumSize / #inputs
-	-- Compounds pet size upward reliably on every merge based on max & average input KG/size
+	-- Compounds pet size upward reliably on every merge based on max & average input KG/size, capped by server-side Max Fuse Size (default 6.0x)
 	local gainBonus = if #inputs >= 3 then 0.22 else 0.10
-	local boostedSize = math.floor(math.clamp(maxSize * 1.18 + avgSize * gainBonus, 0.72, 6.0) * 100 + 0.5) / 100
+	local maxFuseCap = math.clamp(tonumber(maxFuseSizeOverride) or tonumber(workspace:GetAttribute("ServerMaxFuseSize")) or 6.0, 1.0, 50.0)
+	local boostedSize = math.floor(math.clamp(maxSize * 1.18 + avgSize * gainBonus, 0.72, maxFuseCap) * 100 + 0.5) / 100
 	local crateScale = GameConfig.ComputeCrateScale(rarity or "Rare", boostedSize)
 	local sizeGainPct = math.max(0, math.round(((boostedSize - maxSize) / math.max(0.1, maxSize)) * 100))
 	local refKg = baseWeightKg or 10
@@ -588,6 +595,28 @@ function GameConfig.ComputeCrateTowWeightPenalty(sizeScale: number, petWeightKg:
 	local kgTerm = math.clamp(math.log10(1 + kg) * 0.032, 0.01, 0.13)
 	local rarityBonus = if rarity then (RARITY_TOW_WEIGHT_BONUS[rarity] or 0) else 0
 	return math.clamp(sizeTerm + kgTerm + rarityBonus, 0.04, 0.58)
+end
+
+-- Tiered Rebirth Cash Multiplier:
+-- Rebirth 1-15:  +0.50x (+50%) per rebirth
+-- Rebirth 16-30: +0.30x (+30%) per rebirth
+-- Rebirth 31+:   +0.15x (+15%) per rebirth
+-- Scales proportionally if REBIRTH_INCOME_BONUS is live-tuned in OwnerBalanceService.
+function GameConfig.ComputeRebirthCashMultiplier(rebirths: number?): number
+	local r = math.max(0, math.floor(tonumber(rebirths) or 0))
+	if r <= 0 then
+		return 1.0
+	end
+	local baseT1 = tonumber(GameConfig.ECONOMY.REBIRTH_INCOME_BONUS) or 0.50
+	local scale = baseT1 / 0.50
+	local t1 = math.min(r, 15) * 0.50
+	local t2 = math.clamp(r - 15, 0, 15) * (GameConfig.ECONOMY.REBIRTH_INCOME_BONUS_TIER2 or 0.30)
+	local t3 = math.max(0, r - 30) * (GameConfig.ECONOMY.REBIRTH_INCOME_BONUS_TIER3 or 0.15)
+	return 1.0 + (t1 + t2 + t3) * scale
+end
+
+function GameConfig.ComputeRebirthCashBonusPct(rebirths: number?): number
+	return math.round((GameConfig.ComputeRebirthCashMultiplier(rebirths) - 1.0) * 100)
 end
 
 -- Canonical WalkSpeed curve shared by TrainingSystem (Player) & PoacherAISystem (Biome Guards/Bosses)

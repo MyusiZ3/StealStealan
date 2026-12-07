@@ -34,7 +34,7 @@ export type AnimalMutation =
 	| "Monstrous"
 	| "Rainbow"
 	| "Celestial"
-export type GraphicsQuality = "Low" | "Medium" | "High"
+export type SkyMode = "Day" | "Sunset" | "Night"
 
 export type ItemOriginSource = "Wild" | "Hatch" | "Merge" | "Admin"
 
@@ -109,6 +109,7 @@ export type PlayerSettings = {
 	disableShadows: boolean?,
 	showPetNames: boolean?,
 	nightMode: boolean?,
+	skyMode: SkyMode?,
 	graphicsQuality: GraphicsQuality,
 	hatchCutsceneEnabled: boolean?,
 	depthOfFieldEnabled: boolean?,
