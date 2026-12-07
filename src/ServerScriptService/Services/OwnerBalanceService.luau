@@ -54,6 +54,7 @@ export type OwnerBalanceSnapshot = {
 	rebirthGrowth: number,
 	rebirthBaseSpeed: number,
 	rebirthIncomeBonus: number,
+	rebirthCurveVersion: number?,
 	biomes: { [string]: BiomeBalanceEntry },
 	hatchSeconds: { [string]: number },
 	updatedAt: number,
@@ -78,6 +79,7 @@ local DEFAULT_CONFIG: OwnerBalanceSnapshot = {
 	rebirthGrowth = GameConfig.ECONOMY.REBIRTH_GROWTH,
 	rebirthBaseSpeed = GameConfig.ECONOMY.REBIRTH_BASE_SPEED,
 	rebirthIncomeBonus = GameConfig.ECONOMY.REBIRTH_INCOME_BONUS,
+	rebirthCurveVersion = 2,
 	biomes = {},
 	updatedAt = 0,
 	hatchSeconds = table.clone(GameConfig.UNBOX_SECONDS :: { [string]: number }),
@@ -111,6 +113,7 @@ local currentSnapshot: OwnerBalanceSnapshot = {
 	rebirthGrowth = DEFAULT_CONFIG.rebirthGrowth,
 	rebirthBaseSpeed = DEFAULT_CONFIG.rebirthBaseSpeed,
 	rebirthIncomeBonus = DEFAULT_CONFIG.rebirthIncomeBonus,
+	rebirthCurveVersion = DEFAULT_CONFIG.rebirthCurveVersion,
 	biomes = {},
 	updatedAt = 0,
 	hatchSeconds = table.clone(DEFAULT_CONFIG.hatchSeconds),
@@ -160,6 +163,7 @@ local function sanitizeSnapshot(raw: any, actorName: string): OwnerBalanceSnapsh
 		rebirthGrowth = math.floor(clampFinite(src.rebirthGrowth, 1.2, 100, currentSnapshot.rebirthGrowth) * 100 + 0.5) / 100,
 		rebirthBaseSpeed = math.floor(clampFinite(src.rebirthBaseSpeed, 50, 1e12, currentSnapshot.rebirthBaseSpeed) + 0.5),
 		rebirthIncomeBonus = math.floor(clampFinite(src.rebirthIncomeBonus, 0.05, 20, currentSnapshot.rebirthIncomeBonus) * 100 + 0.5) / 100,
+		rebirthCurveVersion = 2,
 		biomes = {},
 		hatchSeconds = {},
 		updatedAt = os.time(),
@@ -387,6 +391,10 @@ function OwnerBalanceService.Init()
 				return (balanceStore :: DataStore):GetAsync(STORE_KEY)
 			end)
 			if ok and type(saved) == "table" then
+				if (tonumber(saved.rebirthCurveVersion) or 0) < 2 and math.abs((tonumber(saved.rebirthIncomeBonus) or 0.75) - 0.75) < 0.001 then
+					saved.rebirthIncomeBonus = DEFAULT_CONFIG.rebirthIncomeBonus
+					saved.rebirthCurveVersion = 2
+				end
 				local clean = sanitizeSnapshot(saved, tostring(saved.updatedBy or "Saved"))
 				applySnapshotToRuntime(clean)
 			end

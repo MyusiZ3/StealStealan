@@ -10,6 +10,7 @@
 --   6. Self Tools (God/Pull/Unbox/Speed/Invis + Live Multipliers)
 -- Global Header Scope Switch: [📍 This Server] vs [🌐 All Servers] (MessagingService cross-server relay)
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -36,10 +37,15 @@ local adminState: any = {
 	activeEvents = {},
 	eventsCatalog = {},
 	liveTuners = {},
+	poachersDisabled = false,
 	rarityWeightOverrides = {},
 	mutationWeightOverrides = {},
 	sizeBracketOverrides = {},
 	semiRngPity = { luckyEvery = 10, ultraEvery = 25 },
+	maxCrateSize = 4.80,
+	maxFuseSize = 6.00,
+	defaultMaxCrateSize = 4.80,
+	defaultMaxFuseSize = 6.00,
 	forcedWildMutation = "Random",
 	selfTools = {},
 	players = {},
@@ -81,6 +87,10 @@ local uiState = {
 	ecoCashText = "100.000.000",
 	ecoSpeedText = "10.000",
 	ecoLevelText = "12",
+	ecoCageLevelText = "1",
+	editPetWeightText = "3.0",
+	editPetMut = "Rainbow",
+	boostMinsText = "30",
 	ecoRebirthText = "1",
 	-- Admin Feature #2: Megaphone Broadcast
 	megaphoneText = "",
@@ -99,6 +109,7 @@ local uiState = {
 	giveawayAmountText = "1",
 	giveawayNote = "",
 	weatherDuration = 180,
+	selectedWeatherConfigId = "BloodMoon",
 	offlineUserIdText = "",
 	wipeConfirmUntil = 0,
 	wipeBanConfirmUntil = 0,
@@ -114,6 +125,7 @@ local uiState = {
 	cosPrimaryHex = "#FFD54F",
 	cosSecondaryHex = "#FF6B35",
 	cosHexSyncedUid = 0,
+	cosActiveChannel = "cosPrimaryHex",
 }
 
 local inspectSnapshot: any = nil
@@ -1056,14 +1068,23 @@ local function buildSpawnerTab()
 		return tb
 	end
 
+	local function parseAdminRatio(rawText: string, minFloor: number, fallback: number): number
+		local trimmed = string.gsub(tostring(rawText or ""), "%s+", "")
+		local n = FormatUtil.ParseCompactNumber(trimmed) or tonumber(trimmed)
+		if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
+			return fallback
+		end
+		return math.max(minFloor, n)
+	end
+
 	local mutPctBox = addLabeledInput("Mutation % (0-100)", tostring(uiState.spawnerMutationPct), function(t)
 		uiState.spawnerMutationPct = math.clamp(tonumber(t) or 0, 0, 100)
 	end)
 	local minRatioBox = addLabeledInput("Min Weight Ratio (x)", tostring(uiState.spawnerMinRatio), function(t)
-		uiState.spawnerMinRatio = math.clamp(tonumber(t) or 0.85, 0.4, 10.0)
+		uiState.spawnerMinRatio = parseAdminRatio(t, 0.4, uiState.spawnerMinRatio)
 	end)
 	local maxRatioBox = addLabeledInput("Max Weight Ratio (x)", tostring(uiState.spawnerMaxRatio), function(t)
-		uiState.spawnerMaxRatio = math.clamp(tonumber(t) or 2.20, 0.4, 12.0)
+		uiState.spawnerMaxRatio = math.max(uiState.spawnerMinRatio, parseAdminRatio(t, 0.4, uiState.spawnerMaxRatio))
 	end)
 	local qtyBox = addLabeledInput("Quantity (1-50)", tostring(uiState.spawnerQty), function(t)
 		uiState.spawnerQty = math.clamp(math.floor(tonumber(t) or 5), 1, 50)
@@ -1095,7 +1116,15 @@ local function buildSpawnerTab()
 		uiState.spawnerUseSpecies = not uiState.spawnerUseSpecies
 		renderAdminPanel(true)
 	end)
+	local function syncSpawnerInputs()
+		uiState.spawnerMutationPct = math.clamp(tonumber(mutPctBox.Text) or uiState.spawnerMutationPct, 0, 100)
+		uiState.spawnerMinRatio = parseAdminRatio(minRatioBox.Text, 0.4, uiState.spawnerMinRatio)
+		uiState.spawnerMaxRatio = math.max(uiState.spawnerMinRatio, parseAdminRatio(maxRatioBox.Text, 0.4, uiState.spawnerMaxRatio))
+		uiState.spawnerQty = math.clamp(math.floor(tonumber(qtyBox.Text) or uiState.spawnerQty), 1, 50)
+	end
+
 	mkBtn(spawnerToggleRow, "🐉 Spawn Ancient Celestial Guardian (Near)", Color3.fromRGB(168, 52, 245), UDim2.fromScale(1, 1), function()
+		syncSpawnerInputs()
 		fireAdmin("BatchSpawnWorldCrates", {
 			rarities = { { rarity = "Primordial", pct = 100 } },
 			mutation = uiState.spawnerMutation,
@@ -1111,10 +1140,7 @@ local function buildSpawnerTab()
 
 	local scopeStr = if uiState.scope == "AllServers" then "🌐 ALL SERVERS" else "📍 THIS SERVER"
 	mkBtn(optCard, "🚀 SPAWN WORLD CRATES [" .. scopeStr .. "]", C.AccentGreen, UDim2.new(1, 0, 0, 34), function()
-		uiState.spawnerMutationPct = math.clamp(tonumber(mutPctBox.Text) or uiState.spawnerMutationPct, 0, 100)
-		uiState.spawnerMinRatio = math.clamp(tonumber(minRatioBox.Text) or uiState.spawnerMinRatio, 0.4, 10.0)
-		uiState.spawnerMaxRatio = math.clamp(tonumber(maxRatioBox.Text) or uiState.spawnerMaxRatio, uiState.spawnerMinRatio, 12.0)
-		uiState.spawnerQty = math.clamp(math.floor(tonumber(qtyBox.Text) or uiState.spawnerQty), 1, 50)
+		syncSpawnerInputs()
 
 		local packRarities = {}
 		for r, w in pairs(uiState.spawnerRarities) do
@@ -1264,23 +1290,40 @@ local function buildGiveTab()
 	local maxBox = addGiveBox("Max Weight (x)", tostring(uiState.giveMaxRatio))
 	local qBox = addGiveBox("Quantity (1-25)", tostring(uiState.giveQty))
 
-	local estKg = math.floor(selectedSpec.baseWeightKg * math.pow(uiState.giveMaxRatio, 2.2) * 10 + 0.5) / 10
+	local function parseGiveRatio(rawText: string, minFloor: number, fallback: number): number
+		local trimmed = string.gsub(tostring(rawText or ""), "%s+", "")
+		local n = FormatUtil.ParseCompactNumber(trimmed) or tonumber(trimmed)
+		if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
+			return fallback
+		end
+		return math.max(minFloor, n)
+	end
+
 	local previewCol = Instance.new("Frame")
 	previewCol.BackgroundTransparency = 1
 	previewCol.Parent = bottomRow
 	local prevLbl = Instance.new("TextLabel")
 	prevLbl.Size = UDim2.fromScale(1, 1)
 	prevLbl.BackgroundTransparency = 1
-	prevLbl.Text = string.format("Max ≈ %.1f KG\n(%s)", estKg, selectedSpec.name)
 	prevLbl.TextColor3 = Color3.fromRGB(118, 245, 162)
 	prevLbl.Font = Enum.Font.GothamBold
 	prevLbl.TextSize = 11
 	prevLbl.TextWrapped = true
 	prevLbl.Parent = previewCol
 
+	local function updateGivePreview()
+		local rMin = parseGiveRatio(minBox.Text, 0.45, uiState.giveMinRatio)
+		local rMax = math.max(rMin, parseGiveRatio(maxBox.Text, 0.45, uiState.giveMaxRatio))
+		local estKg = math.floor(selectedSpec.baseWeightKg * math.pow(rMax, 2.2) * 10 + 0.5) / 10
+		prevLbl.Text = string.format("Max ≈ %s KG\n(%s)", FormatUtil.Weight(estKg), selectedSpec.name)
+	end
+	updateGivePreview()
+	minBox:GetPropertyChangedSignal("Text"):Connect(updateGivePreview)
+	maxBox:GetPropertyChangedSignal("Text"):Connect(updateGivePreview)
+
 	mkBtn(card, "🎁 GIVE TO TARGET PLAYER", C.AccentPink, UDim2.new(1, 0, 0, 32), function()
-		uiState.giveMinRatio = math.clamp(tonumber(minBox.Text) or uiState.giveMinRatio, 0.45, 10.0)
-		uiState.giveMaxRatio = math.clamp(tonumber(maxBox.Text) or uiState.giveMaxRatio, uiState.giveMinRatio, 12.0)
+		uiState.giveMinRatio = parseGiveRatio(minBox.Text, 0.45, uiState.giveMinRatio)
+		uiState.giveMaxRatio = math.max(uiState.giveMinRatio, parseGiveRatio(maxBox.Text, 0.45, uiState.giveMaxRatio))
 		uiState.giveQty = math.clamp(math.floor(tonumber(qBox.Text) or uiState.giveQty), 1, 25)
 		fireAdmin("GivePlayerItems", {
 			targetUserId = uiState.selectedTargetUserId,
@@ -1552,6 +1595,54 @@ local function buildRatesTab()
 			ultraEvery = tonumber(uBox.Text) or 25,
 		})
 	end).Position = UDim2.fromScale(0.58, 0)
+
+	-- Server-Side Max Pet Size Caps (Crate Hatch + Fuse/Merge) with 1-Click Reset to Default
+	local curMaxCrate = tonumber(adminState.maxCrateSize) or 4.80
+	local curMaxFuse = tonumber(adminState.maxFuseSize) or 6.00
+	local defMaxCrate = tonumber(adminState.defaultMaxCrateSize) or 4.80
+	local defMaxFuse = tonumber(adminState.defaultMaxFuseSize) or 6.00
+	local capScopeTag = if uiState.scope == "AllServers" then "ALL SERVERS" else "THIS SERVER"
+	mkSection("📏 Max Pet Size Caps — Server-Side (" .. capScopeTag .. ")", content)
+	local capCard = mkCard(nil, content)
+	local capv = Instance.new("UIListLayout")
+	capv.Padding = UDim.new(0, 6)
+	capv.Parent = capCard
+
+	local capStat = Instance.new("TextLabel")
+	capStat.Size = UDim2.new(1, 0, 0, 18)
+	capStat.BackgroundTransparency = 1
+	capStat.TextXAlignment = Enum.TextXAlignment.Left
+	capStat.Font = Enum.Font.GothamBold
+	capStat.TextSize = 11
+	capStat.TextColor3 = Color3.fromRGB(168, 224, 255)
+	capStat.Text = string.format(
+		"Active: Crate Max %.2fx • Fuse Max %.2fx   (Default: Crate %.2fx • Fuse %.2fx)",
+		curMaxCrate, curMaxFuse, defMaxCrate, defMaxFuse
+	)
+	capStat.Parent = capCard
+
+	local capRow = Instance.new("Frame")
+	capRow.Size = UDim2.new(1, 0, 0, 28)
+	capRow.BackgroundTransparency = 1
+	capRow.Parent = capCard
+
+	local crateCapIn = mkInput(capRow, string.format("%.2f", curMaxCrate), "Max Crate (x)", UDim2.new(0.24, -4, 1, 0))
+	local fuseCapIn = mkInput(capRow, string.format("%.2f", curMaxFuse), "Max Fuse (x)", UDim2.new(0.24, -4, 1, 0))
+	fuseCapIn.Position = UDim2.fromScale(0.25, 0)
+
+	local applyCapBtn = mkBtn(capRow, "Apply Caps", C.AccentGreen, UDim2.new(0.24, -4, 1, 0), function()
+		fireAdmin("SetMaxPetSizes", {
+			maxCrateSize = tonumber(crateCapIn.Text) or curMaxCrate,
+			maxFuseSize = tonumber(fuseCapIn.Text) or curMaxFuse,
+		})
+	end)
+	applyCapBtn.Position = UDim2.fromScale(0.50, 0)
+
+	local resetCapBtn = mkBtn(capRow, string.format("🔄 Reset (%.1f/%.1f)", defMaxCrate, defMaxFuse), C.AccentAmber, UDim2.new(0.25, 0, 1, 0), function()
+		fireAdmin("ResetMaxPetSizes")
+	end)
+	resetCapBtn.Position = UDim2.fromScale(0.75, 0)
+	resetCapBtn.TextSize = 10
 end
 
 -- ============================================================================
@@ -1769,6 +1860,37 @@ local function buildEventsTab()
 	-- 2. Live Weather / Sky Atmosphere Event (Owner Rank 3)
 	local curWeather = tostring(adminState.activeWeather or "Clear")
 	local curWeatherRem = tonumber(adminState.activeWeatherRemaining) or 0
+	local serverWeatherCfg = if type(adminState.weatherConfig) == "table" then adminState.weatherConfig else {}
+	local defaultWeatherCfg = if type(adminState.defaultWeatherConfig) == "table"
+		then adminState.defaultWeatherConfig
+		else {
+			BloodMoon = { cashMult = 2.0, speedMult = 1.0, rarityLuckMult = 1.0, mutationLuckMult = 3.0, sizeMult = 1.0 },
+			Aurora = { cashMult = 1.0, speedMult = 1.5, rarityLuckMult = 1.0, mutationLuckMult = 1.0, sizeMult = 1.5 },
+			VoidStorm = { cashMult = 1.0, speedMult = 1.0, rarityLuckMult = 2.0, mutationLuckMult = 1.5, sizeMult = 1.0 },
+		}
+
+	local function getWeatherCfg(wId: string): { [string]: number }
+		local row = serverWeatherCfg[wId]
+		if type(row) == "table" then
+			return row
+		end
+		return defaultWeatherCfg[wId] or { cashMult = 1, speedMult = 1, rarityLuckMult = 1, mutationLuckMult = 1, sizeMult = 1 }
+	end
+
+	local function formatWeatherShortTag(wId: string): string
+		local cfg = getWeatherCfg(wId)
+		local tags: { string } = {}
+		if (tonumber(cfg.cashMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gx$", cfg.cashMult)) end
+		if (tonumber(cfg.speedMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gxSpd", cfg.speedMult)) end
+		if (tonumber(cfg.rarityLuckMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gxLuck", cfg.rarityLuckMult)) end
+		if (tonumber(cfg.mutationLuckMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gxMut", cfg.mutationLuckMult)) end
+		if (tonumber(cfg.sizeMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gxSize", cfg.sizeMult)) end
+		if #tags == 0 then
+			return "Visual"
+		end
+		return table.concat(tags, "+")
+	end
+
 	mkSection(string.format("🌤️ Live Weather & Sky Event (%s) — Active: %s%s", uiState.scope, curWeather, if curWeatherRem > 0 then (" (" .. tostring(curWeatherRem) .. "s)") else ""), content)
 	local wCard = mkCard(nil, content)
 	local wv = Instance.new("UIListLayout")
@@ -1801,9 +1923,9 @@ local function buildEventsTab()
 	wgl.Parent = wGrid
 	for _, wDef in ipairs({
 		{ id = "Clear", label = "☀️ Clear", col = C.TabIdle },
-		{ id = "BloodMoon", label = "🩸 BloodMoon (3xMut)", col = Color3.fromRGB(185, 34, 48) },
-		{ id = "Aurora", label = "🌌 Aurora (1.5xSize)", col = Color3.fromRGB(28, 156, 146) },
-		{ id = "VoidStorm", label = "⚡ VoidStorm (2xLuck)", col = Color3.fromRGB(118, 52, 212) },
+		{ id = "BloodMoon", label = "🩸 BloodMoon (" .. formatWeatherShortTag("BloodMoon") .. ")", col = Color3.fromRGB(185, 34, 48) },
+		{ id = "Aurora", label = "🌌 Aurora (" .. formatWeatherShortTag("Aurora") .. ")", col = Color3.fromRGB(28, 156, 146) },
+		{ id = "VoidStorm", label = "⛈️ VoidStorm (" .. formatWeatherShortTag("VoidStorm") .. ")", col = Color3.fromRGB(118, 52, 212) },
 	}) do
 		local isAct = (curWeather == wDef.id)
 		local wb = mkBtn(wGrid, (if isAct then "★ " else "") .. wDef.label, wDef.col, UDim2.fromOffset(0, 0), function()
@@ -1811,6 +1933,145 @@ local function buildEventsTab()
 		end)
 		wb.TextSize = 10
 	end
+
+	-- Per-Weather Active Buff Settings (select BloodMoon / Aurora / VoidStorm -> toggle & tune active buffs)
+	local cfgHeader = Instance.new("TextLabel")
+	cfgHeader.Size = UDim2.new(1, 0, 0, 16)
+	cfgHeader.BackgroundTransparency = 1
+	cfgHeader.Text = "⚙️ WEATHER EVENT BUFF SETTINGS — Pilih event & atur buff aktif:"
+	cfgHeader.TextColor3 = C.TextMuted
+	cfgHeader.Font = Enum.Font.GothamBold
+	cfgHeader.TextSize = 10
+	cfgHeader.TextXAlignment = Enum.TextXAlignment.Left
+	cfgHeader.Parent = wCard
+
+	local selCfgW = tostring(uiState.selectedWeatherConfigId or "BloodMoon")
+	if selCfgW ~= "BloodMoon" and selCfgW ~= "Aurora" and selCfgW ~= "VoidStorm" then
+		selCfgW = "BloodMoon"
+	end
+
+	local wSelRow = Instance.new("Frame")
+	wSelRow.Size = UDim2.new(1, 0, 0, 26)
+	wSelRow.BackgroundTransparency = 1
+	wSelRow.Parent = wCard
+	local wsl = Instance.new("UIGridLayout")
+	wsl.CellSize = UDim2.new(0.325, 0, 0, 24)
+	wsl.CellPadding = UDim2.new(0.012, 0, 0, 4)
+	wsl.Parent = wSelRow
+	local WEATHER_META = {
+		BloodMoon = { label = "🩸 BloodMoon", skyNote = "Sky: Sunset Dusk (Crimson) • Fog & Moon", col = Color3.fromRGB(185, 34, 48) },
+		Aurora = { label = "🌌 Aurora", skyNote = "Sky: Night Nebula • Borealis Shimmer", col = Color3.fromRGB(28, 156, 146) },
+		VoidStorm = { label = "⛈️ VoidStorm", skyNote = "Sky: Stormy Day • Hujan & Petir (Lightning)", col = Color3.fromRGB(118, 52, 212) },
+	}
+	for _, wId in ipairs({ "BloodMoon", "Aurora", "VoidStorm" }) do
+		local meta = WEATHER_META[wId]
+		local isSel = (selCfgW == wId)
+		local sb = mkBtn(wSelRow, (if isSel then "▸ " else "") .. meta.label, if isSel then meta.col else C.TabIdle, UDim2.fromOffset(0, 0), function()
+			uiState.selectedWeatherConfigId = wId
+			renderAdminPanel(true)
+		end)
+		sb.TextSize = 11
+	end
+
+	local skyHint = Instance.new("TextLabel")
+	skyHint.Size = UDim2.new(1, 0, 0, 15)
+	skyHint.BackgroundTransparency = 1
+	skyHint.Text = string.format("%s  |  Aktif: %s", WEATHER_META[selCfgW].skyNote, formatWeatherShortTag(selCfgW))
+	skyHint.TextColor3 = Color3.fromRGB(186, 224, 255)
+	skyHint.Font = Enum.Font.Gotham
+	skyHint.TextSize = 10
+	skyHint.TextXAlignment = Enum.TextXAlignment.Left
+	skyHint.Parent = wCard
+
+	local curCfg = getWeatherCfg(selCfgW)
+	local defCfg = defaultWeatherCfg[selCfgW] or { cashMult = 2, speedMult = 1.5, rarityLuckMult = 2, mutationLuckMult = 3, sizeMult = 1.5 }
+	local WEATHER_BUFF_FIELDS = {
+		{ key = "cashMult", label = "💵 Cash Income", fallbackOn = 2.0 },
+		{ key = "speedMult", label = "⚡ Training Speed", fallbackOn = 1.5 },
+		{ key = "rarityLuckMult", label = "🍀 Crate Luck", fallbackOn = 2.0 },
+		{ key = "mutationLuckMult", label = "🌈 Mutation Luck", fallbackOn = 3.0 },
+		{ key = "sizeMult", label = "🦕 Giant Pet Size", fallbackOn = 1.5 },
+	}
+
+	local cfgBoxes: { [string]: TextBox } = {}
+	local function buildWeatherConfigPayload(): { [string]: number }
+		local out: { [string]: number } = {}
+		for _, bf in ipairs(WEATHER_BUFF_FIELDS) do
+			local tb = cfgBoxes[bf.key]
+			local parsed = if tb then tonumber(tb.Text) else nil
+			local v = parsed or tonumber(curCfg[bf.key]) or 1.0
+			if v < 1.0 then
+				v = 1.0
+			elseif v > 100.0 then
+				v = 100.0
+			end
+			out[bf.key] = math.round(v * 100) / 100
+		end
+		return out
+	end
+
+	for _, bf in ipairs(WEATHER_BUFF_FIELDS) do
+		local val = tonumber(curCfg[bf.key]) or 1.0
+		local isOn = val > 1.001
+
+		local bRow = Instance.new("Frame")
+		bRow.Size = UDim2.new(1, 0, 0, 24)
+		bRow.BackgroundTransparency = 1
+		bRow.Parent = wCard
+
+		local toggleBtn = mkBtn(bRow, if isOn then "ON" else "OFF", if isOn then C.AccentGreen else C.TabIdle, UDim2.fromOffset(48, 22), function()
+			local nextCfg = buildWeatherConfigPayload()
+			if isOn then
+				nextCfg[bf.key] = 1.0
+			else
+				local defVal = tonumber(defCfg[bf.key]) or bf.fallbackOn
+				nextCfg[bf.key] = if defVal > 1.001 then defVal else bf.fallbackOn
+			end
+			fireAdmin("SetWeatherConfig", { weatherId = selCfgW, config = nextCfg, applyNow = true })
+		end)
+		toggleBtn.TextSize = 10
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -138, 1, 0)
+		lbl.Position = UDim2.fromOffset(54, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = bf.label
+		lbl.TextColor3 = if isOn then C.TextMain else C.TextMuted
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 11
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Parent = bRow
+
+		local box = mkInput(bRow, string.format("%.2g", val), "1.0", UDim2.fromOffset(64, 22))
+		box.Position = UDim2.new(1, -80, 0, 1)
+		box.TextSize = 11
+		cfgBoxes[bf.key] = box
+
+		local xLbl = Instance.new("TextLabel")
+		xLbl.Size = UDim2.fromOffset(14, 22)
+		xLbl.Position = UDim2.new(1, -14, 0, 1)
+		xLbl.BackgroundTransparency = 1
+		xLbl.Text = "x"
+		xLbl.TextColor3 = C.TextMuted
+		xLbl.Font = Enum.Font.GothamBold
+		xLbl.TextSize = 11
+		xLbl.Parent = bRow
+	end
+
+	local cfgActRow = Instance.new("Frame")
+	cfgActRow.Size = UDim2.new(1, 0, 0, 26)
+	cfgActRow.BackgroundTransparency = 1
+	cfgActRow.Parent = wCard
+	local cal = Instance.new("UIGridLayout")
+	cal.CellSize = UDim2.new(0.49, 0, 0, 24)
+	cal.CellPadding = UDim2.new(0.02, 0, 0, 4)
+	cal.Parent = cfgActRow
+	mkBtn(cfgActRow, "💾 Apply Multipliers", C.AccentCyan, UDim2.fromOffset(0, 0), function()
+		fireAdmin("SetWeatherConfig", { weatherId = selCfgW, config = buildWeatherConfigPayload(), applyNow = true })
+	end).TextSize = 11
+	mkBtn(cfgActRow, "↺ Reset " .. selCfgW, C.AccentGold, UDim2.fromOffset(0, 0), function()
+		fireAdmin("SetWeatherConfig", { weatherId = selCfgW, reset = true, applyNow = true })
+	end).TextSize = 11
 
 	-- Global Giveaway Drop to ALL Online Players (This Server / All Servers)
 	mkSection("🎁 Global Giveaway Drop — Gift EVERYONE (" .. uiState.scope .. ")", content)
@@ -1934,11 +2195,36 @@ local function buildModTab()
 
 	-- Economy & Treadmill/Pen Level Inputs (Owner / Superadmin Rank 3 Only)
 	if isOwner then
-		mkSection("Economy, Rebirth, Treadmill Lv (1-12) & Pen Capacity (8-25)", content)
+		mkSection("Economy, Rebirth, Treadmill Lv (1-12) & Cage Level (1-18)", content)
 		local ecoCard = mkCard(nil, content)
 		local ev = Instance.new("UIListLayout")
 		ev.Padding = UDim.new(0, 6)
 		ev.Parent = ecoCard
+
+		local targetEntry: any = nil
+		for _, p in ipairs(adminState.players or {}) do
+			if p.userId == uiState.selectedTargetUserId then
+				targetEntry = p
+				break
+			end
+		end
+		local curCageLv = if targetEntry then (tonumber(targetEntry.penUpgradeLevel) or 1) else 1
+		local curCageCap = if targetEntry then (tonumber(targetEntry.penCapacity) or 8) else 8
+		local curRoaming = if targetEntry then (tonumber(targetEntry.roamingCount) or 0) else 0
+		local curTread = if targetEntry then (tonumber(targetEntry.treadmillLevel) or 1) else 1
+		local ecoStatHdr = Instance.new("TextLabel")
+		ecoStatHdr.Size = UDim2.new(1, 0, 0, 16)
+		ecoStatHdr.BackgroundTransparency = 1
+		ecoStatHdr.Text = string.format(
+			"Target: %s  |  Cage: Lv.%d (%d/%d Pets)  •  Treadmill: Lv.%d",
+			if targetEntry then tostring(targetEntry.name) else tostring(uiState.selectedTargetUserId),
+			curCageLv, curRoaming, curCageCap, curTread
+		)
+		ecoStatHdr.TextColor3 = Color3.fromRGB(168, 224, 255)
+		ecoStatHdr.Font = Enum.Font.GothamBold
+		ecoStatHdr.TextSize = 11
+		ecoStatHdr.TextXAlignment = Enum.TextXAlignment.Left
+		ecoStatHdr.Parent = ecoCard
 
 		local function addPairRow(
 			stateKey: string,
@@ -1987,12 +2273,50 @@ local function buildModTab()
 			fireAdmin("SetSpeed", { targetUserId = uiState.selectedTargetUserId, amount = v })
 		end)
 		addPairRow("ecoLevelText", "Angka (1-25)", "Set Treadmill Lv (1-12)", C.AccentPurple, function(v)
-			local n = FormatUtil.ParsePureInteger(v) or 12
+			local n = FormatUtil.ParsePureInteger(v) or 1
 			fireAdmin("SetTreadmillLevel", { targetUserId = uiState.selectedTargetUserId, level = n })
 		end, "Set Pen Cap (8-25)", C.AccentPink, function(v)
 			local n = FormatUtil.ParsePureInteger(v) or 20
 			fireAdmin("SetPenCapacity", { targetUserId = uiState.selectedTargetUserId, capacity = n })
 		end)
+		local treadQuickRow = Instance.new("Frame")
+		treadQuickRow.Size = UDim2.new(1, 0, 0, 26)
+		treadQuickRow.BackgroundTransparency = 1
+		treadQuickRow.Parent = ecoCard
+		mkBtn(treadQuickRow, "🔄 Reset Treadmill Lv (→ Lv.1)", C.AccentAmber, UDim2.new(0.49, -3, 1, 0), function()
+			fireAdmin("SetTreadmillLevel", { targetUserId = uiState.selectedTargetUserId, level = 1 })
+		end)
+		mkBtn(treadQuickRow, "🔄 Reset Treadmill Full (Lv.1 + 1x)", C.AccentRed, UDim2.new(0.51, 0, 1, 0), function()
+			fireAdmin("ResetTreadmill", { targetUserId = uiState.selectedTargetUserId })
+		end).Position = UDim2.fromScale(0.49, 0)
+		addPairRow("ecoCageLevelText", "Level (1-18)", "Set Cage Lv (1-18)", Color3.fromRGB(58, 198, 138), function(v)
+			local n = FormatUtil.ParsePureInteger(v) or 1
+			fireAdmin("SetCageLevel", { targetUserId = uiState.selectedTargetUserId, level = n })
+		end, "Reset Cage (Lv.1)", C.AccentAmber, function()
+			fireAdmin("SetCageLevel", { targetUserId = uiState.selectedTargetUserId, level = 1 })
+		end)
+		local cagePresetRow = Instance.new("Frame")
+		cagePresetRow.Size = UDim2.new(1, 0, 0, 24)
+		cagePresetRow.BackgroundTransparency = 1
+		cagePresetRow.Parent = ecoCard
+		local cpl = Instance.new("UIGridLayout")
+		cpl.CellSize = UDim2.new(0.158, 0, 1, 0)
+		cpl.CellPadding = UDim2.new(0.01, 0, 0, 0)
+		cpl.Parent = cagePresetRow
+		for _, cp in ipairs({
+			{ lv = 1, label = "Lv.1 (8)" },
+			{ lv = 4, label = "Lv.4 (11)" },
+			{ lv = 7, label = "Lv.7 (14)" },
+			{ lv = 10, label = "Lv.10 (17)" },
+			{ lv = 13, label = "Lv.13 (20)" },
+			{ lv = 18, label = "Lv.18 (25)" },
+		}) do
+			local isCur = (curCageLv == cp.lv)
+			local pb = mkBtn(cagePresetRow, cp.label, if isCur then C.AccentCyan else C.TabIdle, UDim2.fromOffset(0, 0), function()
+				fireAdmin("SetCageLevel", { targetUserId = uiState.selectedTargetUserId, level = cp.lv })
+			end)
+			pb.TextSize = 10
+		end
 		addPairRow("ecoRebirthText", "Contoh: 10", "+ Give Rebirth", C.AccentPink, function(v)
 			local n = FormatUtil.ParsePureInteger(v) or 1
 			fireAdmin("GiveRebirth", { targetUserId = uiState.selectedTargetUserId, amount = n })
@@ -2051,6 +2375,153 @@ local function buildModTab()
 		mkBtn(oRow, "⚠️ Wipe Data", C.AccentRed, UDim2.fromOffset(0, 0), function()
 			fireAdmin("ResetPlayerData", { targetUserId = uiState.selectedTargetUserId })
 		end)
+
+		-- Backup Snapshot, Restore & Force Unequip All Pets
+		local snapTarget: any = nil
+		for _, p in ipairs(adminState.players or {}) do
+			if p.userId == uiState.selectedTargetUserId then
+				snapTarget = p
+				break
+			end
+		end
+		local hasSnap = (snapTarget ~= nil and snapTarget.hasSnapshot == true)
+		local snapRow = Instance.new("Frame")
+		snapRow.Size = UDim2.new(1, 0, 0, 28)
+		snapRow.BackgroundTransparency = 1
+		snapRow.Parent = modCard
+		local sg = Instance.new("UIGridLayout")
+		sg.CellSize = UDim2.new(0.326, 0, 1, 0)
+		sg.CellPadding = UDim2.new(0.01, 0, 0, 0)
+		sg.Parent = snapRow
+		mkBtn(snapRow, "💾 Save Snapshot", C.AccentCyan, UDim2.fromOffset(0, 0), function()
+			fireAdmin("SaveProfileSnapshot", { targetUserId = uiState.selectedTargetUserId })
+		end)
+		mkBtn(snapRow, if hasSnap then "♻️ Restore Snapshot" else "♻️ Restore (None)", if hasSnap then C.AccentGreen else C.TabIdle, UDim2.fromOffset(0, 0), function()
+			fireAdmin("RestoreProfileSnapshot", { targetUserId = uiState.selectedTargetUserId })
+		end)
+		mkBtn(snapRow, "📤 Unequip All Pets", C.AccentAmber, UDim2.fromOffset(0, 0), function()
+			fireAdmin("ForceUnequipAllPets", { targetUserId = uiState.selectedTargetUserId })
+		end)
+
+		-- Targeted Personal Potions & Lucky Cage Pity Booster
+		mkSection("🧪 Give Personal Boost & Lucky Pity (Selected Player)", content)
+		local boostCard = mkCard(nil, content)
+		local bv = Instance.new("UIListLayout")
+		bv.Padding = UDim.new(0, 6)
+		bv.Parent = boostCard
+
+		local bRow1 = Instance.new("Frame")
+		bRow1.Size = UDim2.new(1, 0, 0, 28)
+		bRow1.BackgroundTransparency = 1
+		bRow1.Parent = boostCard
+		local minsIn = mkInput(bRow1, uiState.boostMinsText, "Minutes (e.g. 30)", UDim2.new(0.22, -4, 1, 0))
+		minsIn:GetPropertyChangedSignal("Text"):Connect(function()
+			uiState.boostMinsText = minsIn.Text
+		end)
+		local bBtns = Instance.new("Frame")
+		bBtns.Position = UDim2.fromScale(0.23, 0)
+		bBtns.Size = UDim2.new(0.77, 0, 1, 0)
+		bBtns.BackgroundTransparency = 1
+		bBtns.Parent = bRow1
+		local bg = Instance.new("UIGridLayout")
+		bg.CellSize = UDim2.new(0.326, 0, 1, 0)
+		bg.CellPadding = UDim2.new(0.01, 0, 0, 0)
+		bg.Parent = bBtns
+		for _, bd in ipairs({
+			{ key = "Cash2x", label = "💵 +2x Cash", col = C.AccentGreen },
+			{ key = "Speed2x", label = "⚡ +2x Speed", col = C.AccentCyan },
+			{ key = "RainbowMut", label = "🌈 +Rainbow", col = C.AccentPink },
+		}) do
+			mkBtn(bBtns, bd.label, bd.col, UDim2.fromOffset(0, 0), function()
+				local mins = math.clamp(math.floor(tonumber(uiState.boostMinsText) or 30), 1, 480)
+				fireAdmin("GivePlayerBoost", {
+					targetUserId = uiState.selectedTargetUserId,
+					boostKey = bd.key,
+					durationMinutes = mins,
+				})
+			end)
+		end
+
+		local bRow2 = Instance.new("Frame")
+		bRow2.Size = UDim2.new(1, 0, 0, 26)
+		bRow2.BackgroundTransparency = 1
+		bRow2.Parent = boostCard
+		local pg = Instance.new("UIGridLayout")
+		pg.CellSize = UDim2.new(0.242, 0, 1, 0)
+		pg.CellPadding = UDim2.new(0.01, 0, 0, 0)
+		pg.Parent = bRow2
+		for _, pd in ipairs({
+			{ mode = "Lucky", label = "🍀 Fill Lucky Bar", col = C.AccentTeal },
+			{ mode = "Ultra", label = "🌟 Fill Ultra Bar", col = Color3.fromRGB(139, 92, 246) },
+			{ mode = "GrantLuckyCrate", label = "🎁 +Lucky Crate", col = C.AccentGreen },
+			{ mode = "GrantUltraCrate", label = "👑 +Ultra Crate", col = C.AccentAmber },
+		}) do
+			local pb = mkBtn(bRow2, pd.label, pd.col, UDim2.fromOffset(0, 0), function()
+				fireAdmin("SetPlayerPity", {
+					targetUserId = uiState.selectedTargetUserId,
+					mode = pd.mode,
+				})
+			end)
+			pb.TextSize = 10
+		end
+
+		-- Live Server Economy & Anomaly Monitor
+		mkSection("📊 Live Economy & Anomaly Monitor (Online Players)", content)
+		local monCard = mkCard(nil, content)
+		local monv = Instance.new("UIListLayout")
+		monv.Padding = UDim.new(0, 4)
+		monv.Parent = monCard
+		local sortedPlayers = table.clone(adminState.players or {})
+		table.sort(sortedPlayers, function(a, b)
+			return (tonumber(a.incomePerSec) or 0) > (tonumber(b.incomePerSec) or 0)
+		end)
+		for _, p in ipairs(sortedPlayers) do
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, 0, 0, 26)
+			row.BackgroundColor3 = C.InputBg
+			row.Parent = monCard
+			Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+			addPad(row, 8, 0)
+			local inc = tonumber(p.incomePerSec) or 0
+			local cns = tonumber(p.coins) or 0
+			local spd = tonumber(p.speedStat) or 0
+			local maxSz = tonumber(p.maxPetSize) or 0
+			local flagTag = if maxSz >= 10 or spd >= 1e9 then " ⚠️" else ""
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.new(1, -124, 1, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 10
+			lbl.TextColor3 = if flagTag ~= "" then C.AccentAmber else C.TextMain
+			lbl.TextTruncate = Enum.TextTruncate.AtEnd
+			lbl.Text = string.format(
+				"%s%s  |  $%s/s  •  $%s  •  Spd %s  •  Max %.1fx",
+				tostring(p.name),
+				flagTag,
+				FormatUtil.Number(inc),
+				FormatUtil.Number(cns),
+				FormatUtil.Number(spd),
+				maxSz
+			)
+			lbl.Parent = row
+			local specBtn = mkBtn(row, "👁️", Color3.fromRGB(118, 72, 232), UDim2.fromOffset(30, 20), function()
+				if spectatingUserId == p.userId then
+					stopSpectate()
+				else
+					startSpectate(p.userId)
+				end
+				renderAdminPanel(true)
+			end)
+			specBtn.Position = UDim2.new(1, -116, 0.5, -10)
+			local selBtn = mkBtn(row, "🔍 Inspect", C.AccentCyan, UDim2.fromOffset(80, 20), function()
+				uiState.selectedTargetUserId = p.userId
+				fireAdmin("InspectInventory", { targetUserId = p.userId })
+				renderAdminPanel(true)
+			end)
+			selBtn.Position = UDim2.new(1, -82, 0.5, -10)
+			selBtn.TextSize = 10
+		end
 	end
 
 	-- Admin Feature #4: Player Inventory Inspector (View & Delete Specific Pet / Crate by UID)
@@ -2097,6 +2568,59 @@ local function buildModTab()
 		sumLbl.Parent = inspCard
 
 		local items = if uiState.inspectMode == "Pets" then (inspectSnapshot.pets or {}) else (inspectSnapshot.crates or {})
+		if uiState.inspectMode == "Pets" and isOwner then
+			local editBar = Instance.new("Frame")
+			editBar.Size = UDim2.new(1, 0, 0, 28)
+			editBar.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
+			editBar.Parent = inspCard
+			Instance.new("UICorner", editBar).CornerRadius = UDim.new(0, 6)
+			addPad(editBar, 6, 3)
+			local ebl = Instance.new("UIListLayout")
+			ebl.FillDirection = Enum.FillDirection.Horizontal
+			ebl.VerticalAlignment = Enum.VerticalAlignment.Center
+			ebl.Padding = UDim.new(0, 6)
+			ebl.Parent = editBar
+
+			local tagLbl = Instance.new("TextLabel")
+			tagLbl.Size = UDim2.fromOffset(82, 20)
+			tagLbl.BackgroundTransparency = 1
+			tagLbl.Text = "✏️ Edit Preset:"
+			tagLbl.TextColor3 = C.AccentCyan
+			tagLbl.Font = Enum.Font.GothamBold
+			tagLbl.TextSize = 10
+			tagLbl.TextXAlignment = Enum.TextXAlignment.Left
+			tagLbl.Parent = editBar
+
+			local wBox = mkInput(editBar, uiState.editPetWeightText, "Size (x)", UDim2.fromOffset(66, 22))
+			wBox:GetPropertyChangedSignal("Text"):Connect(function()
+				uiState.editPetWeightText = wBox.Text
+			end)
+
+			local mutCycle = GameConfig.MUTATION_ORDER
+			local mutBtn = mkBtn(editBar, "Mut: " .. tostring(uiState.editPetMut), Color3.fromRGB(139, 92, 246), UDim2.fromOffset(118, 22), function()
+				local idx = 1
+				for i, mName in ipairs(mutCycle) do
+					if mName == uiState.editPetMut then
+						idx = (i % #mutCycle) + 1
+						break
+					end
+				end
+				uiState.editPetMut = mutCycle[idx]
+				renderAdminPanel(true)
+			end)
+			mutBtn.TextSize = 10
+
+			local tipLbl = Instance.new("TextLabel")
+			tipLbl.Size = UDim2.new(1, -284, 1, 0)
+			tipLbl.BackgroundTransparency = 1
+			tipLbl.Text = "Click ✏️ on any pet row to apply Size + Mutation"
+			tipLbl.TextColor3 = C.TextMuted
+			tipLbl.Font = Enum.Font.Gotham
+			tipLbl.TextSize = 10
+			tipLbl.TextXAlignment = Enum.TextXAlignment.Left
+			tipLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			tipLbl.Parent = editBar
+		end
 		if #items == 0 then
 			local emptyLbl = Instance.new("TextLabel")
 			emptyLbl.Size = UDim2.new(1, 0, 0, 22)
@@ -2123,8 +2647,9 @@ local function buildModTab()
 					addPad(row, 8, 0)
 
 					local rCol: Color3 = (GameConfig.RARITY_COLORS :: any)[it.rarity] or C.TextMain
+					local showPetTools = (uiState.inspectMode == "Pets" and isOwner)
 					local infoLbl = Instance.new("TextLabel")
-					infoLbl.Size = UDim2.new(1, -86, 1, 0)
+					infoLbl.Size = UDim2.new(1, if showPetTools then -218 else -86, 1, 0)
 					infoLbl.BackgroundTransparency = 1
 					infoLbl.TextXAlignment = Enum.TextXAlignment.Left
 					infoLbl.Font = Enum.Font.GothamBold
@@ -2155,6 +2680,38 @@ local function buildModTab()
 						)
 					end
 					infoLbl.Parent = row
+
+					if showPetTools then
+						local editBtn = mkBtn(row, "✏️", C.AccentCyan, UDim2.fromOffset(32, 22), function()
+							fireAdmin("EditPlayerPet", {
+								targetUserId = inspectSnapshot.targetUserId,
+								uid = it.uid,
+								sizeRatio = tonumber(uiState.editPetWeightText),
+								mutation = uiState.editPetMut,
+							})
+						end)
+						editBtn.Position = UDim2.new(1, -210, 0.5, -11)
+						editBtn.TextSize = 11
+
+						local eqBtn = mkBtn(row, if it.isRoaming then "BAG" else "PEN", if it.isRoaming then C.AccentAmber else C.AccentGreen, UDim2.fromOffset(44, 22), function()
+							fireAdmin("EditPlayerPet", {
+								targetUserId = inspectSnapshot.targetUserId,
+								uid = it.uid,
+								toggleEquip = true,
+							})
+						end)
+						eqBtn.Position = UDim2.new(1, -174, 0.5, -11)
+						eqBtn.TextSize = 10
+
+						local dupBtn = mkBtn(row, "📋", Color3.fromRGB(139, 92, 246), UDim2.fromOffset(32, 22), function()
+							fireAdmin("DuplicatePlayerPet", {
+								targetUserId = inspectSnapshot.targetUserId,
+								uid = it.uid,
+							})
+						end)
+						dupBtn.Position = UDim2.new(1, -126, 0.5, -11)
+						dupBtn.TextSize = 11
+					end
 
 					local delKind = if uiState.inspectMode == "Pets" then "Pet" else "Crate"
 					local delBtn = mkBtn(row, "🗑️ Delete", C.AccentRed, UDim2.fromOffset(74, 22), function()
@@ -2325,6 +2882,17 @@ local function buildToolsTab()
 			fireAdmin("SetLiveMultiplier", { key = mDef.key, value = tonumber(inBox.Text) or 1 })
 		end).Position = UDim2.fromScale(0.75, 0)
 	end
+
+	local poachersOff = (adminState.poachersDisabled == true)
+	mkBtn(
+		mCard,
+		if poachersOff then "❄️ Poachers DISABLED / FROZEN — Click to Re-Enable" else "🚨 Freeze / Disable All Poachers (Safe Mode)",
+		if poachersOff then C.AccentCyan else C.AccentRed,
+		UDim2.new(1, 0, 0, 28),
+		function()
+			fireAdmin("SetPoachersDisabled", { disabled = not poachersOff })
+		end
+	)
 
 	mkBtn(mCard, "Reset Multipliers to 1.0x", C.AccentAmber, UDim2.new(1, 0, 0, 28), function()
 		fireAdmin("ResetMultipliers")
@@ -2833,10 +3401,15 @@ local function buildGamePassTab()
 		end
 	end
 
-	-- Admin Feature #3A: Treadmill Speed Multiplier Ladder (1x -> 32x)
+	-- Admin Feature #3A: Treadmill Level & Speed Multiplier Ladder (Lv.1-12 + 1x -> 32x)
 	local curLadderTier = if targetRec then (tonumber(targetRec.speedLadderTier) or 0) else 0
-	mkSection(string.format("3. Treadmill Speed Ladder (Current: Tier %d • %dx)", curLadderTier, MonetizationConfig.GetSpeedLadderMultiplier(curLadderTier)), content)
+	local curTreadLv = if targetRec then (tonumber(targetRec.treadmillLevel) or 1) else 1
+	mkSection(string.format("3. Treadmill Reset & Speed Ladder (Lv.%d/12 • Tier %d • %dx)", curTreadLv, curLadderTier, MonetizationConfig.GetSpeedLadderMultiplier(curLadderTier)), content)
 	local ladCard = mkCard(nil, content)
+	local ladV = Instance.new("UIListLayout")
+	ladV.Padding = UDim.new(0, 6)
+	ladV.Parent = ladCard
+
 	local ladRow = Instance.new("Frame")
 	ladRow.Size = UDim2.new(1, 0, 0, 30)
 	ladRow.BackgroundTransparency = 1
@@ -2861,6 +3434,17 @@ local function buildGamePassTab()
 			fireAdmin("SetSpeedLadderTier", { targetUserId = uiState.selectedTargetUserId, tier = opt.tier })
 		end)
 	end
+
+	local treadResetRow = Instance.new("Frame")
+	treadResetRow.Size = UDim2.new(1, 0, 0, 28)
+	treadResetRow.BackgroundTransparency = 1
+	treadResetRow.Parent = ladCard
+	mkBtn(treadResetRow, string.format("🔄 Reset Treadmill Level (Lv.%d → Lv.1)", curTreadLv), if curTreadLv > 1 then C.AccentAmber else C.TabIdle, UDim2.new(0.49, -3, 1, 0), function()
+		fireAdmin("SetTreadmillLevel", { targetUserId = uiState.selectedTargetUserId, level = 1 })
+	end)
+	mkBtn(treadResetRow, "🔄 Reset Treadmill Full (Lv.1 + 1x)", C.AccentRed, UDim2.new(0.51, 0, 1, 0), function()
+		fireAdmin("ResetTreadmill", { targetUserId = uiState.selectedTargetUserId })
+	end).Position = UDim2.fromScale(0.49, 0)
 
 	-- Admin Feature #3B: Per-Item Gear Manager (Lassos / Trails / Vehicles)
 	mkSection("4. Per-Item Gear Manager (Gift / Remove Specific Gear)", content)
@@ -2959,20 +3543,35 @@ end
 local function rgbToHex(r: number, g: number, b: number): string
 	return string.format(
 		"#%02X%02X%02X",
-		math.clamp(math.floor(r), 0, 255),
-		math.clamp(math.floor(g), 0, 255),
-		math.clamp(math.floor(b), 0, 255)
+		math.clamp(math.round(r), 0, 255),
+		math.clamp(math.round(g), 0, 255),
+		math.clamp(math.round(b), 0, 255)
 	)
 end
 
 local function buildCosmeticsTab()
 	local isOwner = ((adminState.rank or 0) >= 3) or (adminState.title == "Owner")
+	local isAdminRank = (adminState.rank or 0) >= 2
 	if not isOwner then
+		if isAdminRank then
+			mkSection("🕵️ Admin Undercover Mode (Hide Overhead Title)", content)
+			local ucCard = mkCard(nil, content)
+			local isHiddenSelf = (localPlayer:GetAttribute("HideOverheadTitle") == true)
+			mkBtn(
+				ucCard,
+				if isHiddenSelf then "👁️ Show My Admin Title Again" else "🕵️ Hide My Admin Title (Nyamar)",
+				if isHiddenSelf then C.AccentGreen else C.AccentCyan,
+				UDim2.new(1, 0, 0, 32),
+				function()
+					fireAdmin("ToggleHideTitle", { targetUserId = localPlayer.UserId, hide = not isHiddenSelf })
+				end
+			)
+		end
 		local warnCard = mkCard(nil, content)
 		local lockLbl = Instance.new("TextLabel")
 		lockLbl.Size = UDim2.new(1, 0, 0, 32)
 		lockLbl.BackgroundTransparency = 1
-		lockLbl.Text = "🔒 Owner (Superadmin) access required to customize Character VFX & Auras."
+		lockLbl.Text = "🔒 Owner (Superadmin) access required to assign Titles, Character VFX & Auras."
 		lockLbl.TextColor3 = C.AccentRed
 		lockLbl.Font = Enum.Font.GothamBold
 		lockLbl.TextSize = 12
@@ -3057,6 +3656,91 @@ local function buildCosmeticsTab()
 	mkBtn(hRow, "🚫 Disable All VFX", C.AccentRed, UDim2.fromOffset(152, 26), function()
 		sendCosmetics({ disableAll = true })
 	end).Position = UDim2.new(1, -152, 0.5, -13)
+
+	-- Section 0: Animated Overhead Titles & Undercover Mode (Owner Variants, Admin, Alpha Tester, Streamer, Content Creator)
+	local curTitleId = if targetRec and type(targetRec.customTitle) == "string" and targetRec.customTitle ~= "" then tostring(targetRec.customTitle) else "Default"
+	local curTitleHidden = (targetRec ~= nil and targetRec.hideTitle == true)
+	mkSection("👑 Overhead Titles & Undercover (Nyamar — Saved Automatically)", content)
+	local titleCard = mkCard(nil, content)
+	local tv = Instance.new("UIListLayout")
+	tv.Padding = UDim.new(0, 6)
+	tv.Parent = titleCard
+
+	local tStatLbl = Instance.new("TextLabel")
+	tStatLbl.Size = UDim2.new(1, 0, 0, 18)
+	tStatLbl.BackgroundTransparency = 1
+	tStatLbl.TextXAlignment = Enum.TextXAlignment.Left
+	tStatLbl.Text = string.format(
+		"Target: %s  |  Title: %s  •  Visibility: %s",
+		if targetRec then tostring(targetRec.name) else tostring(uiState.selectedTargetUserId),
+		curTitleId,
+		if curTitleHidden then "🕵️ HIDDEN (Undercover)" else "👁️ VISIBLE"
+	)
+	tStatLbl.TextColor3 = if curTitleHidden then C.AccentCyan else Color3.fromRGB(255, 224, 92)
+	tStatLbl.Font = Enum.Font.GothamBold
+	tStatLbl.TextSize = 11
+	tStatLbl.Parent = titleCard
+
+	-- Undercover Hide / Remove Row
+	local tCtrlRow = Instance.new("Frame")
+	tCtrlRow.Size = UDim2.new(1, 0, 0, 28)
+	tCtrlRow.BackgroundTransparency = 1
+	tCtrlRow.Parent = titleCard
+	local tcg = Instance.new("UIGridLayout")
+	tcg.CellSize = UDim2.new(0.494, 0, 1, 0)
+	tcg.CellPadding = UDim2.new(0.012, 0, 0, 0)
+	tcg.Parent = tCtrlRow
+	mkBtn(
+		tCtrlRow,
+		if curTitleHidden then "👁️ Show Title (Exit Undercover)" else "🕵️ Hide Title (Mode Nyamar)",
+		if curTitleHidden then C.AccentGreen else C.AccentCyan,
+		UDim2.fromOffset(0, 0),
+		function()
+			fireAdmin("ToggleHideTitle", { targetUserId = uiState.selectedTargetUserId, hide = not curTitleHidden })
+		end
+	)
+	mkBtn(tCtrlRow, "🗑️ Remove / Revoke Custom Title", C.AccentRed, UDim2.fromOffset(0, 0), function()
+		fireAdmin("RemoveCustomTitle", { targetUserId = uiState.selectedTargetUserId })
+	end)
+
+	local displayTitles = cat.displayTitles or {
+		{ id = "Owner", name = "Owner (Imperial Gold)", category = "Owner", displayText = "★ OWNER ★" },
+		{ id = "Owner_Cosmic", name = "Owner (Cosmic Nebula)", category = "Owner", displayText = "✦ OWNER ✦" },
+		{ id = "Owner_Blood", name = "Owner (Crimson Eclipse)", category = "Owner", displayText = "❖ OWNER ❖" },
+		{ id = "Owner_Divine", name = "Owner (Rainbow Prism)", category = "Owner", displayText = "👑 OWNER 👑" },
+		{ id = "Admin", name = "Admin", category = "Staff", displayText = "🛡️ ADMIN 🛡️" },
+		{ id = "AlphaTester", name = "Alpha Tester", category = "Special", displayText = "⚡ ALPHA TESTER ⚡" },
+		{ id = "Streamer", name = "Streamer", category = "Creator", displayText = "🔴 STREAMER" },
+		{ id = "ContentCreator", name = "Content Creator", category = "Creator", displayText = "🎬 CONTENT CREATOR" },
+	}
+	local titleGridWrap = Instance.new("Frame")
+	titleGridWrap.Size = UDim2.new(1, 0, 0, 0)
+	titleGridWrap.AutomaticSize = Enum.AutomaticSize.Y
+	titleGridWrap.BackgroundTransparency = 1
+	titleGridWrap.Parent = titleCard
+	local tg = Instance.new("UIGridLayout")
+	tg.CellSize = UDim2.new(0.242, 0, 0, 38)
+	tg.CellPadding = UDim2.new(0.01, 0, 0, 6)
+	tg.Parent = titleGridWrap
+
+	for _, tDef in ipairs(displayTitles) do
+		local isAct = (curTitleId == tDef.id) and not curTitleHidden
+		local btnCol = if isAct
+			then C.AccentGreen
+			elseif tDef.category == "Owner" then Color3.fromRGB(168, 108, 28)
+			elseif tDef.id == "AlphaTester" then Color3.fromRGB(24, 138, 92)
+			elseif tDef.id == "Streamer" then Color3.fromRGB(122, 48, 204)
+			elseif tDef.id == "ContentCreator" then Color3.fromRGB(186, 44, 58)
+			else Color3.fromRGB(172, 54, 118)
+		local tb = mkBtn(titleGridWrap, tDef.name, btnCol, UDim2.fromOffset(0, 0), function()
+			fireAdmin("SetCustomTitle", {
+				targetUserId = uiState.selectedTargetUserId,
+				titleId = tDef.id,
+			})
+		end)
+		tb.TextSize = 10
+		tb.TextWrapped = true
+	end
 
 	-- Section 1: Character Aura VFX
 	mkSection("✨ Character Aura VFX (PetLab VFX1 — Saved Automatically)", content)
@@ -3213,6 +3897,284 @@ local function buildCosmeticsTab()
 		end)
 	end
 
+	-- Visual HSV Color Picker (2D Saturation/Value Square + Rainbow Hue Slider + Gradient Preview)
+	local rowUpdaters: { [string]: (Color3) -> () } = {}
+	local activeKey = if uiState.cosActiveChannel == "cosSecondaryHex" then "cosSecondaryHex" else "cosPrimaryHex"
+
+	local initialColor = parseHexToColor3(tostring((uiState :: any)[activeKey] or "#FFD54F"), C.AccentAmber)
+	local pickH, pickS, pickV = initialColor:ToHSV()
+
+	local chBar = Instance.new("Frame")
+	chBar.Size = UDim2.new(1, 0, 0, 26)
+	chBar.BackgroundTransparency = 1
+	chBar.Parent = colCard
+
+	local priSelBtn = Instance.new("TextButton")
+	priSelBtn.Size = UDim2.fromOffset(118, 26)
+	priSelBtn.Position = UDim2.fromOffset(0, 0)
+	priSelBtn.Text = "🎨 Primary"
+	priSelBtn.TextColor3 = C.TextMain
+	priSelBtn.Font = Enum.Font.GothamBold
+	priSelBtn.TextSize = 11
+	priSelBtn.Parent = chBar
+	Instance.new("UICorner", priSelBtn).CornerRadius = UDim.new(0, 6)
+	local priSelStroke = addStroke(priSelBtn, 1.3, C.CardStroke)
+
+	local secSelBtn = Instance.new("TextButton")
+	secSelBtn.Size = UDim2.fromOffset(124, 26)
+	secSelBtn.Position = UDim2.fromOffset(124, 0)
+	secSelBtn.Text = "✨ Secondary"
+	secSelBtn.TextColor3 = C.TextMain
+	secSelBtn.Font = Enum.Font.GothamBold
+	secSelBtn.TextSize = 11
+	secSelBtn.Parent = chBar
+	Instance.new("UICorner", secSelBtn).CornerRadius = UDim.new(0, 6)
+	local secSelStroke = addStroke(secSelBtn, 1.3, C.CardStroke)
+
+	local gradPreview = Instance.new("Frame")
+	gradPreview.Size = UDim2.new(1, -256, 0, 26)
+	gradPreview.Position = UDim2.fromOffset(254, 0)
+	gradPreview.BackgroundColor3 = Color3.new(1, 1, 1)
+	gradPreview.Parent = chBar
+	Instance.new("UICorner", gradPreview).CornerRadius = UDim.new(0, 6)
+	addStroke(gradPreview, 1.2, C.CardStroke)
+
+	local gradFill = Instance.new("UIGradient")
+	gradFill.Parent = gradPreview
+
+	local gradLbl = Instance.new("TextLabel")
+	gradLbl.Size = UDim2.fromScale(1, 1)
+	gradLbl.BackgroundTransparency = 1
+	gradLbl.Text = "Gradient Preview"
+	gradLbl.TextColor3 = Color3.new(1, 1, 1)
+	gradLbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+	gradLbl.TextStrokeTransparency = 0.25
+	gradLbl.Font = Enum.Font.GothamBold
+	gradLbl.TextSize = 10
+	gradLbl.Parent = gradPreview
+
+	local pickerWrap = Instance.new("Frame")
+	pickerWrap.Size = UDim2.new(1, 0, 0, 122)
+	pickerWrap.BackgroundColor3 = C.InputBg
+	pickerWrap.Parent = colCard
+	Instance.new("UICorner", pickerWrap).CornerRadius = UDim.new(0, 8)
+	addStroke(pickerWrap, 1.1, C.CardStroke)
+	addPad(pickerWrap, 8, 8)
+
+	-- 2D Saturation / Value Square
+	local svPad = Instance.new("TextButton")
+	svPad.Size = UDim2.new(1, -34, 1, 0)
+	svPad.Position = UDim2.fromOffset(0, 0)
+	svPad.AutoButtonColor = false
+	svPad.Text = ""
+	svPad.BorderSizePixel = 0
+	svPad.BackgroundColor3 = Color3.fromHSV(pickH, 1, 1)
+	svPad.ClipsDescendants = true
+	svPad.Parent = pickerWrap
+	Instance.new("UICorner", svPad).CornerRadius = UDim.new(0, 6)
+
+	local satOverlay = Instance.new("Frame")
+	satOverlay.Size = UDim2.fromScale(1, 1)
+	satOverlay.BackgroundColor3 = Color3.new(1, 1, 1)
+	satOverlay.BorderSizePixel = 0
+	satOverlay.Parent = svPad
+	Instance.new("UICorner", satOverlay).CornerRadius = UDim.new(0, 6)
+	local satGrad = Instance.new("UIGradient")
+	satGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	satGrad.Rotation = 0
+	satGrad.Parent = satOverlay
+
+	local valOverlay = Instance.new("Frame")
+	valOverlay.Size = UDim2.fromScale(1, 1)
+	valOverlay.BackgroundColor3 = Color3.new(0, 0, 0)
+	valOverlay.BorderSizePixel = 0
+	valOverlay.ZIndex = 2
+	valOverlay.Parent = svPad
+	Instance.new("UICorner", valOverlay).CornerRadius = UDim.new(0, 6)
+	local valGrad = Instance.new("UIGradient")
+	valGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	valGrad.Rotation = 90
+	valGrad.Parent = valOverlay
+
+	local svKnob = Instance.new("Frame")
+	svKnob.Size = UDim2.fromOffset(14, 14)
+	svKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+	svKnob.Position = UDim2.fromScale(pickS, 1 - pickV)
+	svKnob.BackgroundColor3 = initialColor
+	svKnob.ZIndex = 4
+	svKnob.Parent = svPad
+	Instance.new("UICorner", svKnob).CornerRadius = UDim.new(1, 0)
+	addStroke(svKnob, 2, Color3.new(1, 1, 1))
+
+	-- Vertical Rainbow Hue Bar
+	local hueBar = Instance.new("TextButton")
+	hueBar.Size = UDim2.new(0, 26, 1, 0)
+	hueBar.Position = UDim2.new(1, -26, 0, 0)
+	hueBar.AutoButtonColor = false
+	hueBar.Text = ""
+	hueBar.BorderSizePixel = 0
+	hueBar.BackgroundColor3 = Color3.new(1, 1, 1)
+	hueBar.Parent = pickerWrap
+	Instance.new("UICorner", hueBar).CornerRadius = UDim.new(0, 6)
+	addStroke(hueBar, 1, C.CardStroke)
+
+	local hueGrad = Instance.new("UIGradient")
+	hueGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0 / 6, Color3.fromHSV(0 / 6, 1, 1)),
+		ColorSequenceKeypoint.new(1 / 6, Color3.fromHSV(1 / 6, 1, 1)),
+		ColorSequenceKeypoint.new(2 / 6, Color3.fromHSV(2 / 6, 1, 1)),
+		ColorSequenceKeypoint.new(3 / 6, Color3.fromHSV(3 / 6, 1, 1)),
+		ColorSequenceKeypoint.new(4 / 6, Color3.fromHSV(4 / 6, 1, 1)),
+		ColorSequenceKeypoint.new(5 / 6, Color3.fromHSV(5 / 6, 1, 1)),
+		ColorSequenceKeypoint.new(6 / 6, Color3.fromHSV(1, 1, 1)),
+	})
+	hueGrad.Rotation = 90
+	hueGrad.Parent = hueBar
+
+	local hueKnob = Instance.new("Frame")
+	hueKnob.Size = UDim2.new(1, 6, 0, 8)
+	hueKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+	hueKnob.Position = UDim2.fromScale(0.5, pickH)
+	hueKnob.BackgroundColor3 = Color3.new(1, 1, 1)
+	hueKnob.ZIndex = 4
+	hueKnob.Parent = hueBar
+	Instance.new("UICorner", hueKnob).CornerRadius = UDim.new(0, 4)
+	addStroke(hueKnob, 1.4, Color3.new(0, 0, 0))
+
+	local function refreshPickerVisuals()
+		local cPri = parseHexToColor3(tostring(uiState.cosPrimaryHex or "#FFD54F"), C.AccentAmber)
+		local cSec = parseHexToColor3(tostring(uiState.cosSecondaryHex or "#FF6B35"), C.AccentAmber)
+		gradFill.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, cPri),
+			ColorSequenceKeypoint.new(1, cSec),
+		})
+
+		local isPri = (activeKey == "cosPrimaryHex")
+		priSelBtn.BackgroundColor3 = if isPri then C.AccentBlue else C.TabIdle
+		priSelStroke.Color = if isPri then Color3.new(1, 1, 1) else C.CardStroke
+		secSelBtn.BackgroundColor3 = if not isPri then C.AccentBlue else C.TabIdle
+		secSelStroke.Color = if not isPri then Color3.new(1, 1, 1) else C.CardStroke
+
+		svPad.BackgroundColor3 = Color3.fromHSV(pickH, 1, 1)
+		svKnob.Position = UDim2.fromScale(pickS, 1 - pickV)
+		svKnob.BackgroundColor3 = Color3.fromHSV(pickH, pickS, pickV)
+		hueKnob.Position = UDim2.fromScale(0.5, pickH)
+	end
+
+	local function selectPickerChannel(key: string)
+		activeKey = key
+		uiState.cosActiveChannel = key
+		local c = parseHexToColor3(tostring((uiState :: any)[key] or "#FFD54F"), C.AccentAmber)
+		local h, s, v = c:ToHSV()
+		if s > 0.001 and v > 0.001 then
+			pickH = h
+		end
+		pickS = s
+		pickV = v
+		refreshPickerVisuals()
+	end
+
+	local function commitPickerColor()
+		local picked = Color3.fromHSV(pickH, pickS, pickV)
+		local hex = rgbToHex(picked.R * 255, picked.G * 255, picked.B * 255)
+		;(uiState :: any)[activeKey] = hex
+		local updater = rowUpdaters[activeKey]
+		if updater then
+			updater(picked)
+		end
+		refreshPickerVisuals()
+	end
+
+	priSelBtn.MouseButton1Click:Connect(function()
+		selectPickerChannel("cosPrimaryHex")
+	end)
+	secSelBtn.MouseButton1Click:Connect(function()
+		selectPickerChannel("cosSecondaryHex")
+	end)
+
+	local function getScreenPointerPos(input: InputObject): Vector2
+		if input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.MouseButton1
+		then
+			return UserInputService:GetMouseLocation()
+		end
+		local topLeftInset = if gui.IgnoreGuiInset then GuiService:GetGuiInset() else Vector2.zero
+		return Vector2.new(input.Position.X, input.Position.Y) + topLeftInset
+	end
+
+	local pickerConns: { RBXScriptConnection } = {}
+	local function bindSliderSurface(surface: GuiObject, onPoint: (rx: number, ry: number) -> ())
+		local dragging = false
+		local dragInput: InputObject? = nil
+
+		local function applyPointer(input: InputObject)
+			local absPos = surface.AbsolutePosition
+			local absSize = surface.AbsoluteSize
+			if absSize.X <= 1 or absSize.Y <= 1 then return end
+			local ptr = getScreenPointerPos(input)
+			local rx = math.clamp((ptr.X - absPos.X) / absSize.X, 0, 1)
+			local ry = math.clamp((ptr.Y - absPos.Y) / absSize.Y, 0, 1)
+			onPoint(rx, ry)
+		end
+
+		local function endDrag()
+			if not dragging then return end
+			dragging = false
+			dragInput = nil
+			content.ScrollingEnabled = true
+		end
+
+		table.insert(pickerConns, surface.InputBegan:Connect(function(input)
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+				return
+			end
+			dragging = true
+			dragInput = input
+			content.ScrollingEnabled = false
+			applyPointer(input)
+		end))
+
+		table.insert(pickerConns, UserInputService.InputChanged:Connect(function(input)
+			if not dragging then return end
+			if input.UserInputType ~= Enum.UserInputType.MouseMovement and input ~= dragInput then
+				return
+			end
+			applyPointer(input)
+		end))
+
+		table.insert(pickerConns, UserInputService.InputEnded:Connect(function(input)
+			if not dragging then return end
+			if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				endDrag()
+			end
+		end))
+	end
+
+	bindSliderSurface(svPad, function(rx, ry)
+		pickS = rx
+		pickV = 1 - ry
+		commitPickerColor()
+	end)
+
+	bindSliderSurface(hueBar, function(_rx, ry)
+		pickH = math.clamp(ry, 0, 0.9999)
+		commitPickerColor()
+	end)
+
+	colCard.Destroying:Connect(function()
+		content.ScrollingEnabled = true
+		for _, conn in ipairs(pickerConns) do
+			conn:Disconnect()
+		end
+		table.clear(pickerConns)
+	end)
+
 	-- Custom Hex + RGB Dual-Color Inputs (Primary -> Secondary Gradient)
 	local function addCustomColorRow(labelText: string, stateKey: string)
 		local row = Instance.new("Frame")
@@ -3223,13 +4185,18 @@ local function buildCosmeticsTab()
 		local curHex = tostring((uiState :: any)[stateKey] or "#FFD54F")
 		local curC = parseHexToColor3(curHex, C.AccentAmber)
 
-		local swatch = Instance.new("Frame")
+		local swatch = Instance.new("TextButton")
 		swatch.Size = UDim2.fromOffset(22, 22)
 		swatch.Position = UDim2.fromOffset(0, 3)
 		swatch.BackgroundColor3 = curC
+		swatch.Text = ""
+		swatch.AutoButtonColor = false
 		swatch.Parent = row
 		Instance.new("UICorner", swatch).CornerRadius = UDim.new(0, 5)
 		addStroke(swatch, 1.3, Color3.new(1, 1, 1))
+		swatch.MouseButton1Click:Connect(function()
+			selectPickerChannel(stateKey)
+		end)
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.fromOffset(82, 28)
@@ -3253,6 +4220,20 @@ local function buildCosmeticsTab()
 		bBox.Position = UDim2.fromOffset(314, 1)
 
 		local syncing = false
+		local function setRowFromColor(col: Color3)
+			if syncing then return end
+			syncing = true
+			local norm = rgbToHex(col.R * 255, col.G * 255, col.B * 255)
+			;(uiState :: any)[stateKey] = norm
+			hexBox.Text = norm
+			rBox.Text = tostring(math.round(col.R * 255))
+			gBox.Text = tostring(math.round(col.G * 255))
+			bBox.Text = tostring(math.round(col.B * 255))
+			swatch.BackgroundColor3 = col
+			syncing = false
+		end
+		rowUpdaters[stateKey] = setRowFromColor
+
 		local function syncFromRgb()
 			if syncing then return end
 			syncing = true
@@ -3260,10 +4241,12 @@ local function buildCosmeticsTab()
 			local gv = tonumber(gBox.Text) or 0
 			local bv = tonumber(bBox.Text) or 0
 			local h = rgbToHex(rv, gv, bv)
+			local col = parseHexToColor3(h, C.AccentAmber)
 			;(uiState :: any)[stateKey] = h
 			hexBox.Text = h
-			swatch.BackgroundColor3 = parseHexToColor3(h, C.AccentAmber)
+			swatch.BackgroundColor3 = col
 			syncing = false
+			selectPickerChannel(stateKey)
 		end
 		rBox.FocusLost:Connect(syncFromRgb)
 		gBox.FocusLost:Connect(syncFromRgb)
@@ -3281,6 +4264,7 @@ local function buildCosmeticsTab()
 			bBox.Text = tostring(math.round(parsed.B * 255))
 			swatch.BackgroundColor3 = parsed
 			syncing = false
+			selectPickerChannel(stateKey)
 		end)
 
 		mkBtn(row, "Apply", C.AccentGreen, UDim2.new(1, -370, 0, 26), function()
@@ -3294,6 +4278,7 @@ local function buildCosmeticsTab()
 
 	addCustomColorRow("Primary:", "cosPrimaryHex")
 	addCustomColorRow("Secondary:", "cosSecondaryHex")
+	refreshPickerVisuals()
 
 	-- Intensity Selector
 	local intRow = Instance.new("Frame")

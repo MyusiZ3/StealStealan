@@ -53,6 +53,38 @@ local liveTuners = {
 	rarityLuckMult = 1.0,
 	mutationLuckMult = 1.0,
 }
+local poachersDisabled: boolean = false
+
+type ProfileSnapshotRecord = {
+	savedAt: number,
+	savedBy: string,
+	data: { [string]: any },
+}
+local profileSnapshots: { [number]: ProfileSnapshotRecord } = {}
+
+local function deepCopyValue(v: any): any
+	if type(v) ~= "table" then
+		return v
+	end
+	local out = {}
+	for k, val in pairs(v) do
+		out[deepCopyValue(k)] = deepCopyValue(val)
+	end
+	return out
+end
+
+local function saveProfileSnapshotInternal(target: Player, savedBy: string): boolean
+	local prof = DataService.GetProfile(target)
+	if not prof then
+		return false
+	end
+	profileSnapshots[target.UserId] = {
+		savedAt = os.time(),
+		savedBy = savedBy,
+		data = deepCopyValue(prof),
+	}
+	return true
+end
 
 local GLOBAL_ADMIN_TOPIC = "StealStealan_GlobalAdmin_v1"
 
@@ -63,6 +95,10 @@ local semiRngPity = {
 	luckyEvery = 10,
 	ultraEvery = 25,
 }
+local DEFAULT_MAX_CRATE_SIZE = 4.80
+local DEFAULT_MAX_FUSE_SIZE = 6.00
+local maxCrateSize: number = DEFAULT_MAX_CRATE_SIZE
+local maxFuseSize: number = DEFAULT_MAX_FUSE_SIZE
 local forcedWildMutation: string = "Random"
 
 export type AuditLogEntry = {
@@ -79,33 +115,118 @@ local serverLockReason = "Server is locked by Owner for maintenance/recording."
 local softShutdownRunning = false
 local activeWeather: "Clear" | "BloodMoon" | "Aurora" | "VoidStorm" = "Clear"
 local activeWeatherEndsAt = 0
+local activeWeatherDuration = 0
 
-local WEATHER_DEFS: { [string]: { title: string, desc: string, color: Color3, hex: string } } = {
+type WeatherBuffConfig = {
+	cashMult: number,
+	speedMult: number,
+	rarityLuckMult: number,
+	mutationLuckMult: number,
+	sizeMult: number,
+}
+
+local DEFAULT_WEATHER_CONFIG: { [string]: WeatherBuffConfig } = {
+	BloodMoon = {
+		cashMult = 2.0,
+		speedMult = 1.0,
+		rarityLuckMult = 1.0,
+		mutationLuckMult = 3.0,
+		sizeMult = 1.0,
+	},
+	Aurora = {
+		cashMult = 1.0,
+		speedMult = 1.5,
+		rarityLuckMult = 1.0,
+		mutationLuckMult = 1.0,
+		sizeMult = 1.5,
+	},
+	VoidStorm = {
+		cashMult = 1.0,
+		speedMult = 1.0,
+		rarityLuckMult = 2.0,
+		mutationLuckMult = 1.5,
+		sizeMult = 1.0,
+	},
+}
+
+local function cloneWeatherBuffConfig(src: WeatherBuffConfig): WeatherBuffConfig
+	return {
+		cashMult = src.cashMult,
+		speedMult = src.speedMult,
+		rarityLuckMult = src.rarityLuckMult,
+		mutationLuckMult = src.mutationLuckMult,
+		sizeMult = src.sizeMult,
+	}
+end
+
+local weatherConfig: { [string]: WeatherBuffConfig } = {
+	BloodMoon = cloneWeatherBuffConfig(DEFAULT_WEATHER_CONFIG.BloodMoon),
+	Aurora = cloneWeatherBuffConfig(DEFAULT_WEATHER_CONFIG.Aurora),
+	VoidStorm = cloneWeatherBuffConfig(DEFAULT_WEATHER_CONFIG.VoidStorm),
+}
+
+local WEATHER_DEFS: { [string]: { title: string, shortLabel: string, icon: string, desc: string, color: Color3, hex: string } } = {
 	Clear = {
 		title = "CLEAR SKIES",
+		shortLabel = "Clear",
+		icon = "☀️",
 		desc = "Normal sanctuary skies restored.",
 		color = Color3.fromRGB(148, 210, 255),
 		hex = "#94D2FF",
 	},
 	BloodMoon = {
 		title = "🩸 BLOOD MOON RISING!",
-		desc = "3x Mutation Luck across all Biomes!",
+		shortLabel = "BloodMoon",
+		icon = "🩸",
+		desc = "Crimson twilight over all Biomes!",
 		color = Color3.fromRGB(255, 62, 76),
 		hex = "#FF3E4C",
 	},
 	Aurora = {
 		title = "🌌 AURORA BOREALIS!",
-		desc = "1.5x Giant Pet Size across all Biomes!",
+		shortLabel = "Aurora",
+		icon = "🌌",
+		desc = "Northern lights shimmer across the sky!",
 		color = Color3.fromRGB(64, 245, 210),
 		hex = "#40F5D2",
 	},
 	VoidStorm = {
-		title = "⚡ VOID STORM!",
-		desc = "2x Rare Crate Luck across all Biomes!",
+		title = "⛈️⚡ VOID STORM!",
+		shortLabel = "VoidStorm",
+		icon = "⛈️",
+		desc = "Heavy rain & lightning strikes across all Biomes!",
 		color = Color3.fromRGB(168, 92, 255),
 		hex = "#A85CFF",
 	},
 }
+
+local function isWeatherActiveNow(): boolean
+	return activeWeather ~= "Clear" and (activeWeatherEndsAt == 0 or os.time() < activeWeatherEndsAt)
+end
+
+local function getActiveWeatherBuffConfig(): WeatherBuffConfig?
+	if not isWeatherActiveNow() then
+		return nil
+	end
+	return weatherConfig[activeWeather]
+end
+
+local function formatWeatherBuffSummary(wId: string): string
+	local cfg = weatherConfig[wId]
+	if not cfg then
+		return "Normal sanctuary skies restored."
+	end
+	local parts: { string } = {}
+	if cfg.cashMult > 1.001 then table.insert(parts, string.format("%.2gx Cash", cfg.cashMult)) end
+	if cfg.speedMult > 1.001 then table.insert(parts, string.format("%.2gx Speed", cfg.speedMult)) end
+	if cfg.rarityLuckMult > 1.001 then table.insert(parts, string.format("%.2gx Luck", cfg.rarityLuckMult)) end
+	if cfg.mutationLuckMult > 1.001 then table.insert(parts, string.format("%.2gx Mut", cfg.mutationLuckMult)) end
+	if cfg.sizeMult > 1.001 then table.insert(parts, string.format("%.2gx Size", cfg.sizeMult)) end
+	if #parts == 0 then
+		return "Visual Atmosphere Only"
+	end
+	return table.concat(parts, " • ")
+end
 
 function AdminService.LogSecurityEvent(kind: "Security" | "Admin", actorName: string, detail: string)
 	local entry: AuditLogEntry = {
@@ -366,6 +487,38 @@ local function createOwnerImperialGradient(parent: GuiObject): UIGradient
 	return grad
 end
 
+local function findDisplayTitleDef(titleId: string?): any?
+	if type(titleId) ~= "string" or titleId == "" then
+		return nil
+	end
+	for _, def in ipairs(AdminConfig.DISPLAY_TITLES) do
+		if def.id == titleId then
+			return def
+		end
+	end
+	return nil
+end
+
+local function createAnimatedTitleGradient(parent: GuiObject, colors: { Color3 }, isRainbow: boolean?): UIGradient
+	local grad = Instance.new("UIGradient")
+	grad.Name = if isRainbow then "TitleRainbowGrad" else "OwnerImperialShimmer"
+	grad.Rotation = 16
+	if #colors >= 5 then
+		grad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.00, colors[1]),
+			ColorSequenceKeypoint.new(0.24, colors[2]),
+			ColorSequenceKeypoint.new(0.50, colors[3]),
+			ColorSequenceKeypoint.new(0.76, colors[4]),
+			ColorSequenceKeypoint.new(1.00, colors[5]),
+		})
+	elseif #colors >= 2 then
+		grad.Color = ColorSequence.new(colors[1], colors[#colors])
+	end
+	grad.Parent = parent
+	CollectionService:AddTag(grad, if isRainbow then "TitleRainbowGrad" else "OwnerImperialShimmer")
+	return grad
+end
+
 function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	local char = character or player.Character
 	if not char or not char.Parent then return end
@@ -375,11 +528,28 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 	local oldParticles = char:FindFirstChild("OwnerTitleParticles", true)
 	if oldParticles then oldParticles:Destroy() end
 
+	local prof = DataService.GetProfile(player)
+	local isHidden = (prof ~= nil and (prof :: any).hideTitle == true) or (player:GetAttribute("HideOverheadTitle") == true)
+	if isHidden then
+		return
+	end
+
 	local rec = verifiedRoles[player.UserId] or refreshRoleCacheForPlayer(player)
 	local isAdmin = rec.rank >= 2 and rec.title ~= ""
 	local isOwner = rec.rank >= 3 or rec.title == "Owner"
 	local ownsVip = PassManager.OwnsPass(player, "VIP")
-	if not isAdmin and not ownsVip then
+
+	local customTitleId = if prof and type((prof :: any).customTitle) == "string" then (prof :: any).customTitle else nil
+	local activeDef = findDisplayTitleDef(customTitleId)
+	if not activeDef then
+		if isOwner then
+			activeDef = findDisplayTitleDef("Owner")
+		elseif isAdmin then
+			activeDef = findDisplayTitleDef("Admin")
+		end
+	end
+
+	if not activeDef and not ownsVip then
 		return
 	end
 
@@ -388,21 +558,19 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "AdminRoleTag"
-	bb.MaxDistance = if isOwner then 125 else 95
+	bb.MaxDistance = if activeDef and activeDef.useFlipbook then 125 else 95
 	bb.AlwaysOnTop = false
 	bb.LightInfluence = 0
 	bb.Adornee = head
 	bb.Parent = head
 
-	if isOwner then
-		-- Exclusive Imperial Owner Showcase: World-Stud Scaled (shrinks naturally on zoom-out!)
-		-- 16-Frame Animated Sliced-Image Aura + Floating Crown + Shimmer Text + Subtle 3D Sparks
+	if activeDef and activeDef.useFlipbook then
+		-- Exclusive Imperial Owner Variations: 16-Frame Animated Flipbook Aura + Floating Crown + Animated Shimmer/Rainbow + 3D Sparks
 		local ownerMeta = AdminConfig.TITLES.Owner
 		bb.Size = UDim2.fromScale(7.4, 3.45)
 		bb.StudsOffset = Vector3.new(0, 3.25, 0)
 		bb.ClipsDescendants = false
 
-		-- Layer 1: 4x4 Sliced-Image Animated Royal Flame & Starlight Aura ("GIF" Flipbook)
 		local auraImg = Instance.new("ImageLabel")
 		auraImg.Name = "OwnerAuraFlipbook"
 		auraImg.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -410,6 +578,7 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		auraImg.Position = UDim2.fromScale(0.5, 0.60)
 		auraImg.BackgroundTransparency = 1
 		auraImg.Image = ownerMeta.auraSpritesheet
+		auraImg.ImageColor3 = activeDef.auraTint or Color3.new(1, 1, 1)
 		auraImg.ImageRectSize = Vector2.new(256, 256)
 		auraImg.ImageRectOffset = Vector2.new(0, 0)
 		auraImg.ScaleType = Enum.ScaleType.Stretch
@@ -422,7 +591,6 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		auraImg:SetAttribute("FlipFPS", 16)
 		CollectionService:AddTag(auraImg, "OwnerFlipbook")
 
-		-- Layer 2: 4x4 Sliced-Image Animated Floating Imperial Crown Crest ("GIF" Flipbook)
 		local crownImg = Instance.new("ImageLabel")
 		crownImg.Name = "OwnerCrownFlipbook"
 		crownImg.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -430,6 +598,7 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		crownImg.Position = UDim2.fromScale(0.5, 0.22)
 		crownImg.BackgroundTransparency = 1
 		crownImg.Image = ownerMeta.crownSpritesheet
+		crownImg.ImageColor3 = activeDef.crownTint or Color3.new(1, 1, 1)
 		crownImg.ImageRectSize = Vector2.new(256, 256)
 		crownImg.ImageRectOffset = Vector2.new(0, 0)
 		crownImg.ScaleType = Enum.ScaleType.Fit
@@ -445,15 +614,14 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		crownImg:SetAttribute("FlipFPS", 16)
 		CollectionService:AddTag(crownImg, "OwnerFlipbook")
 
-		-- Layer 3: Breathing Molten Back-Glow Shadow Text
 		local glowLbl = Instance.new("TextLabel")
 		glowLbl.Name = "OwnerTitleGlow"
 		glowLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		glowLbl.Size = UDim2.fromScale(0.82, 0.30)
 		glowLbl.Position = UDim2.fromScale(0.5, 0.55)
 		glowLbl.BackgroundTransparency = 1
-		glowLbl.Text = "★ OWNER ★"
-		glowLbl.TextColor3 = Color3.fromRGB(255, 168, 36)
+		glowLbl.Text = activeDef.displayText
+		glowLbl.TextColor3 = activeDef.glowColor
 		glowLbl.TextTransparency = 0.45
 		glowLbl.Font = Enum.Font.FredokaOne
 		glowLbl.TextScaled = true
@@ -461,19 +629,18 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		glowLbl.Parent = bb
 		local glowSt = Instance.new("UIStroke")
 		glowSt.Thickness = 3.2
-		glowSt.Color = Color3.fromRGB(255, 118, 28)
+		glowSt.Color = activeDef.glowColor
 		glowSt.Transparency = 0.48
 		glowSt.Parent = glowLbl
 		CollectionService:AddTag(glowLbl, "OwnerTitlePulse")
 
-		-- Layer 4: Crisp Foreground Imperial Shimmering Text
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = "RoleTitleLabel"
 		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		lbl.Size = UDim2.fromScale(0.78, 0.28)
 		lbl.Position = UDim2.fromScale(0.5, 0.55)
 		lbl.BackgroundTransparency = 1
-		lbl.Text = "★ OWNER ★"
+		lbl.Text = activeDef.displayText
 		lbl.TextColor3 = Color3.new(1, 1, 1)
 		lbl.Font = Enum.Font.FredokaOne
 		lbl.TextScaled = true
@@ -481,11 +648,10 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		lbl.Parent = bb
 		local st = Instance.new("UIStroke")
 		st.Thickness = 2.4
-		st.Color = ownerMeta.strokeColor
+		st.Color = activeDef.strokeColor
 		st.Parent = lbl
-		createOwnerImperialGradient(lbl)
+		createAnimatedTitleGradient(lbl, activeDef.gradColors, activeDef.isRainbow == true)
 
-		-- Layer 5: Tapered Glowing Gold-Crimson Accent Bar + Prestige Subtitle
 		local bar = Instance.new("Frame")
 		bar.Name = "OwnerAccentBar"
 		bar.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -496,7 +662,7 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		bar.ZIndex = 5
 		bar.Parent = bb
 		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-		local barGrad = createOwnerImperialGradient(bar)
+		local barGrad = createAnimatedTitleGradient(bar, activeDef.gradColors, activeDef.isRainbow == true)
 		barGrad.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0.0, 1.0),
 			NumberSequenceKeypoint.new(0.18, 0.0),
@@ -511,26 +677,26 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		sub.Size = UDim2.fromScale(0.82, 0.14)
 		sub.Position = UDim2.fromScale(0.5, 0.84)
 		sub.BackgroundTransparency = 1
-		sub.Text = if ownsVip then "CREATOR • VIP RANGER" else "CREATOR & SUPERADMIN"
-		sub.TextColor3 = Color3.fromRGB(255, 248, 210)
+		sub.Text = if ownsVip and activeDef.id == "Owner" then "CREATOR • VIP RANGER" else activeDef.subtitle
+		sub.TextColor3 = Color3.fromRGB(255, 248, 228)
 		sub.Font = Enum.Font.FredokaOne
 		sub.TextScaled = true
 		sub.ZIndex = 5
 		sub.Parent = bb
 		local subSt = Instance.new("UIStroke")
 		subSt.Thickness = 1.6
-		subSt.Color = Color3.fromRGB(64, 12, 20)
+		subSt.Color = activeDef.strokeColor
 		subSt.Parent = sub
 		createVipShimmerGradient(sub)
 
-		-- Layer 6: Lightweight 3D Golden Starlight Halo Sparkles above Head (zero FPS impact)
+		local pCols = activeDef.particleColors
 		local pEmit = Instance.new("ParticleEmitter")
 		pEmit.Name = "OwnerTitleParticles"
 		pEmit.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		pEmit.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 248, 196)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 196, 48)),
-			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 78, 56)),
+			ColorSequenceKeypoint.new(0.0, pCols[1]),
+			ColorSequenceKeypoint.new(0.5, pCols[2]),
+			ColorSequenceKeypoint.new(1.0, pCols[3]),
 		})
 		pEmit.Size = NumberSequence.new({
 			NumberSequenceKeypoint.new(0.0, 0.05),
@@ -551,46 +717,138 @@ function AdminService.ApplyCharacterTag(player: Player, character: Model?)
 		pEmit.EmissionDirection = Enum.NormalId.Top
 		pEmit.RotSpeed = NumberRange.new(-90, 90)
 		pEmit.Parent = head
-	elseif isAdmin then
-		local titleMeta = (AdminConfig.TITLES :: any)[rec.title] or AdminConfig.TITLES.Admin
-		bb.Size = if ownsVip then UDim2.fromScale(5.6, 1.6) else UDim2.fromScale(4.8, 1.1)
-		bb.StudsOffset = if ownsVip then Vector3.new(0, 2.75, 0) else Vector3.new(0, 2.55, 0)
+	elseif activeDef then
+		-- Prestige Animated Community/Staff Titles: Admin, Alpha Tester, Streamer (with pulsing LIVE dot), Content Creator
+		bb.Size = UDim2.fromScale(6.4, 2.15)
+		bb.StudsOffset = Vector3.new(0, 2.85, 0)
 		bb.ClipsDescendants = false
+
+		local glowLbl = Instance.new("TextLabel")
+		glowLbl.Name = "OwnerTitleGlow"
+		glowLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		glowLbl.Size = UDim2.fromScale(0.92, 0.46)
+		glowLbl.Position = UDim2.fromScale(0.5, 0.36)
+		glowLbl.BackgroundTransparency = 1
+		glowLbl.Text = activeDef.displayText
+		glowLbl.TextColor3 = activeDef.glowColor
+		glowLbl.TextTransparency = 0.46
+		glowLbl.Font = Enum.Font.FredokaOne
+		glowLbl.TextScaled = true
+		glowLbl.ZIndex = 2
+		glowLbl.Parent = bb
+		local glowSt = Instance.new("UIStroke")
+		glowSt.Thickness = 2.8
+		glowSt.Color = activeDef.glowColor
+		glowSt.Transparency = 0.48
+		glowSt.Parent = glowLbl
+		CollectionService:AddTag(glowLbl, "OwnerTitlePulse")
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = "RoleTitleLabel"
-		lbl.Size = if ownsVip then UDim2.new(1, 0, 0.64, 0) else UDim2.fromScale(1, 1)
+		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		lbl.Size = UDim2.fromScale(0.88, 0.44)
+		lbl.Position = UDim2.fromScale(0.5, 0.36)
 		lbl.BackgroundTransparency = 1
-		lbl.Text = titleMeta.badgeText
-		lbl.TextColor3 = titleMeta.color
+		lbl.Text = activeDef.displayText
+		lbl.TextColor3 = Color3.new(1, 1, 1)
 		lbl.Font = Enum.Font.FredokaOne
 		lbl.TextScaled = true
+		lbl.ZIndex = 5
 		lbl.Parent = bb
-
 		local st = Instance.new("UIStroke")
-		st.Thickness = 2.6
-		st.Color = titleMeta.strokeColor
+		st.Thickness = 2.4
+		st.Color = activeDef.strokeColor
 		st.Parent = lbl
+		createAnimatedTitleGradient(lbl, activeDef.gradColors, activeDef.isRainbow == true)
 
-		if ownsVip then
-			local sub = Instance.new("TextLabel")
-			sub.Name = "VipSubTitleLabel"
-			sub.Size = UDim2.new(1, 0, 0.34, 0)
-			sub.Position = UDim2.new(0, 0, 0.66, 0)
-			sub.BackgroundTransparency = 1
-			sub.Text = "★ VIP RANGER ★"
-			sub.TextColor3 = Color3.fromRGB(255, 255, 255)
-			sub.Font = Enum.Font.FredokaOne
-			sub.TextScaled = true
-			sub.Parent = bb
-
-			local subSt = Instance.new("UIStroke")
-			subSt.Thickness = 2.0
-			subSt.Color = Color3.fromRGB(66, 26, 4)
-			subSt.Parent = sub
-
-			createVipShimmerGradient(sub)
+		if activeDef.isLive == true then
+			local livePill = Instance.new("Frame")
+			livePill.Name = "LiveBadge"
+			livePill.AnchorPoint = Vector2.new(0.5, 0.5)
+			livePill.Position = UDim2.fromScale(0.5, 0.08)
+			livePill.Size = UDim2.fromScale(0.28, 0.19)
+			livePill.BackgroundColor3 = Color3.fromRGB(235, 32, 48)
+			livePill.BorderSizePixel = 0
+			livePill.ZIndex = 6
+			livePill.Parent = bb
+			Instance.new("UICorner", livePill).CornerRadius = UDim.new(1, 0)
+			CollectionService:AddTag(livePill, "TitleLiveBlink")
+			local liveTxt = Instance.new("TextLabel")
+			liveTxt.Size = UDim2.fromScale(1, 1)
+			liveTxt.BackgroundTransparency = 1
+			liveTxt.Text = "● LIVE"
+			liveTxt.TextColor3 = Color3.new(1, 1, 1)
+			liveTxt.Font = Enum.Font.GothamBlack
+			liveTxt.TextScaled = true
+			liveTxt.ZIndex = 7
+			liveTxt.Parent = livePill
 		end
+
+		local bar = Instance.new("Frame")
+		bar.Name = "TitleAccentBar"
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Size = UDim2.fromScale(0.64, 0.048)
+		bar.Position = UDim2.fromScale(0.5, 0.64)
+		bar.BackgroundColor3 = Color3.new(1, 1, 1)
+		bar.BorderSizePixel = 0
+		bar.ZIndex = 5
+		bar.Parent = bb
+		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+		local barGrad = createAnimatedTitleGradient(bar, activeDef.gradColors, activeDef.isRainbow == true)
+		barGrad.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 1.0),
+			NumberSequenceKeypoint.new(0.18, 0.0),
+			NumberSequenceKeypoint.new(0.5, 0.0),
+			NumberSequenceKeypoint.new(0.82, 0.0),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+
+		local sub = Instance.new("TextLabel")
+		sub.Name = "TitleSubLabel"
+		sub.AnchorPoint = Vector2.new(0.5, 0.5)
+		sub.Size = UDim2.fromScale(0.84, 0.22)
+		sub.Position = UDim2.fromScale(0.5, 0.83)
+		sub.BackgroundTransparency = 1
+		sub.Text = if ownsVip then (activeDef.subtitle .. " • VIP") else activeDef.subtitle
+		sub.TextColor3 = Color3.fromRGB(245, 248, 255)
+		sub.Font = Enum.Font.FredokaOne
+		sub.TextScaled = true
+		sub.ZIndex = 5
+		sub.Parent = bb
+		local subSt = Instance.new("UIStroke")
+		subSt.Thickness = 1.6
+		subSt.Color = activeDef.strokeColor
+		subSt.Parent = sub
+		createVipShimmerGradient(sub)
+
+		local pCols = activeDef.particleColors
+		local pEmit = Instance.new("ParticleEmitter")
+		pEmit.Name = "OwnerTitleParticles"
+		pEmit.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pEmit.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, pCols[1]),
+			ColorSequenceKeypoint.new(0.5, pCols[2]),
+			ColorSequenceKeypoint.new(1.0, pCols[3]),
+		})
+		pEmit.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.04),
+			NumberSequenceKeypoint.new(0.3, 0.18),
+			NumberSequenceKeypoint.new(1.0, 0.0),
+		})
+		pEmit.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.15),
+			NumberSequenceKeypoint.new(0.75, 0.3),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		pEmit.LightEmission = 1
+		pEmit.LightInfluence = 0
+		pEmit.Rate = 5
+		pEmit.Lifetime = NumberRange.new(0.8, 1.3)
+		pEmit.Speed = NumberRange.new(1.0, 2.0)
+		pEmit.SpreadAngle = Vector2.new(45, 45)
+		pEmit.EmissionDirection = Enum.NormalId.Top
+		pEmit.RotSpeed = NumberRange.new(-80, 80)
+		pEmit.Parent = head
 	else
 		-- Dedicated Prestige Golden Shimmer Title for VIP Members (world-stud scaled)
 		bb.Size = UDim2.fromScale(5.8, 1.45)
@@ -671,6 +929,7 @@ local function syncEventWorldAttributes()
 	Workspace:SetAttribute("TitanicZooActive", AdminService.IsEventActive("TitanicZoo"))
 	Workspace:SetAttribute("WorldWeather", activeWeather)
 	Workspace:SetAttribute("WorldWeatherEndsAt", activeWeatherEndsAt)
+	Workspace:SetAttribute("WorldWeatherBuffSummary", if activeWeather ~= "Clear" then formatWeatherBuffSummary(activeWeather) else "")
 end
 
 local function refreshAllPlayersEconomy()
@@ -685,6 +944,8 @@ function AdminService.GetCashMultiplier(): number
 	if AdminService.IsEventActive("DoubleCash") then mult *= 2.0 end
 	if AdminService.IsEventActive("GoldenFever") then mult *= 25.0 end
 	if AdminService.IsEventActive("PoacherStampede") then mult *= 5.0 end
+	local wCfg = getActiveWeatherBuffConfig()
+	if wCfg and wCfg.cashMult > 1.001 then mult *= wCfg.cashMult end
 	return mult
 end
 
@@ -692,6 +953,8 @@ function AdminService.GetSpeedMultiplier(): number
 	local mult = liveTuners.speedMult
 	if AdminService.IsEventActive("DoubleSpeed") then mult *= 2.0 end
 	if AdminService.IsEventActive("GoldenFever") then mult *= 25.0 end
+	local wCfg = getActiveWeatherBuffConfig()
+	if wCfg and wCfg.speedMult > 1.001 then mult *= wCfg.speedMult end
 	return mult
 end
 
@@ -699,15 +962,15 @@ function AdminService.GetRarityLuckMultiplier(): number
 	local mult = liveTuners.rarityLuckMult
 	if AdminService.IsEventActive("SuperLuck5x") then mult *= 5.0 end
 	if AdminService.IsEventActive("CrateRain") then mult *= 2.0 end
-	if activeWeather == "VoidStorm" and (activeWeatherEndsAt == 0 or os.time() < activeWeatherEndsAt) then
-		mult *= 2.0
-	end
+	local wCfg = getActiveWeatherBuffConfig()
+	if wCfg and wCfg.rarityLuckMult > 1.001 then mult *= wCfg.rarityLuckMult end
 	return mult
 end
 
 function AdminService.GetMutationLuckMultiplier(): number
 	local eventMult = if AdminService.IsEventActive("MutationParty100x") then 100.0 else 1.0
-	local weatherMult = if activeWeather == "BloodMoon" and (activeWeatherEndsAt == 0 or os.time() < activeWeatherEndsAt) then 3.0 else 1.0
+	local wCfg = getActiveWeatherBuffConfig()
+	local weatherMult = if wCfg and wCfg.mutationLuckMult > 1.001 then wCfg.mutationLuckMult else 1.0
 	return liveTuners.mutationLuckMult * eventMult * weatherMult
 end
 
@@ -734,8 +997,9 @@ function AdminService.GetGiantSizeMultiplier(): number
 	elseif AdminService.IsEventActive("TitanicZoo") then
 		base = 2.5
 	end
-	if activeWeather == "Aurora" and (activeWeatherEndsAt == 0 or os.time() < activeWeatherEndsAt) then
-		base *= 1.5
+	local wCfg = getActiveWeatherBuffConfig()
+	if wCfg and wCfg.sizeMult > 1.001 then
+		base *= wCfg.sizeMult
 	end
 	return base
 end
@@ -751,6 +1015,18 @@ function AdminService.GetPoacherSpeedMultiplier(): number
 	local mult = liveTuners.poacherSpeedMult
 	if AdminService.IsEventActive("PoacherStampede") then mult *= 2.5 end
 	return mult
+end
+
+function AdminService.ArePoachersDisabled(): boolean
+	return poachersDisabled
+end
+
+function AdminService.GetMaxCrateSize(): number
+	return maxCrateSize
+end
+
+function AdminService.GetMaxFuseSize(): number
+	return maxFuseSize
 end
 
 function AdminService.HasGodMode(player: Player): boolean
@@ -816,6 +1092,25 @@ function AdminService.BroadcastActiveBuffs(targetPlayer: Player?)
 		else
 			activeEvents[eventId] = nil
 			activeEventDurations[eventId] = nil
+		end
+	end
+
+	if isWeatherActiveNow() then
+		local wDef = WEATHER_DEFS[activeWeather]
+		if wDef then
+			local rem = if activeWeatherEndsAt > 0 then math.max(1, activeWeatherEndsAt - unixNow) else 0
+			local c = wDef.color
+			local summary = formatWeatherBuffSummary(activeWeather)
+			table.insert(buffs, {
+				id = "Weather_" .. activeWeather,
+				icon = wDef.icon,
+				shortLabel = wDef.shortLabel,
+				detail = string.format("%s — %s", wDef.title, summary),
+				color = { math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255) },
+				endsAt = if rem > 0 then (serverNow + rem) else nil,
+				duration = if rem > 0 then math.max(activeWeatherDuration, rem) else 0,
+				order = 15,
+			})
 		end
 	end
 
@@ -886,6 +1181,28 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 	for _, p in ipairs(Players:GetPlayers()) do
 		local rec = verifiedRoles[p.UserId] or refreshRoleCacheForPlayer(p)
 		local prof = DataService.GetProfile(p)
+		local liveIncome = 0
+		local maxPetSz = 0
+		local petCount = 0
+		if prof and type(prof.inventoryAnimals) == "table" then
+			local roamingSet: { [string]: boolean } = {}
+			if type(prof.roamingAnimalUids) == "table" then
+				for _, rUid in ipairs(prof.roamingAnimalUids) do
+					roamingSet[rUid] = true
+				end
+			end
+			for uid, a in pairs(prof.inventoryAnimals) do
+				petCount += 1
+				local sz = tonumber(a.sizeRatio) or 1
+				if sz > maxPetSz then
+					maxPetSz = sz
+				end
+				if roamingSet[uid] then
+					liveIncome += AnimalConfig.ComputeIncomePerSec(a)
+				end
+			end
+		end
+		local snapRec = profileSnapshots[p.UserId]
 		table.insert(playerList, {
 			userId = p.UserId,
 			name = p.Name,
@@ -893,6 +1210,18 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			rank = rec.rank,
 			title = rec.title,
 			isRoot = rec.isRoot,
+			treadmillLevel = if prof then math.clamp(math.floor(tonumber(prof.treadmillLevel) or 1), 1, GameConfig.TREADMILL.MAX_LEVEL) else 1,
+			penUpgradeLevel = if prof then math.max(1, math.floor(tonumber(prof.penUpgradeLevel) or 1)) else 1,
+			penCapacity = if prof then math.max(GameConfig.PEN.STARTING_CAPACITY, math.floor(tonumber(prof.penCapacity) or GameConfig.PEN.STARTING_CAPACITY)) else GameConfig.PEN.STARTING_CAPACITY,
+			roamingCount = if prof and type(prof.roamingAnimalUids) == "table" then #prof.roamingAnimalUids else 0,
+			coins = if prof then (tonumber(prof.coins) or 0) else 0,
+			speedStat = if prof then (tonumber(prof.speedStat) or 0) else 0,
+			incomePerSec = liveIncome,
+			maxPetSize = maxPetSz,
+			petCount = petCount,
+			cratesOpened = tonumber(p:GetAttribute("CratesOpened")) or 0,
+			hasSnapshot = snapRec ~= nil,
+			snapshotSavedAt = if snapRec then snapRec.savedAt else 0,
 		})
 		table.insert(playerListOwner, {
 			userId = p.UserId,
@@ -902,6 +1231,20 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			title = rec.title,
 			isRoot = rec.isRoot,
 			passes = PassManager.GetPlayerPassStates(p),
+			treadmillLevel = if prof then math.clamp(math.floor(tonumber(prof.treadmillLevel) or 1), 1, GameConfig.TREADMILL.MAX_LEVEL) else 1,
+			penUpgradeLevel = if prof then math.max(1, math.floor(tonumber(prof.penUpgradeLevel) or 1)) else 1,
+			penCapacity = if prof then math.max(GameConfig.PEN.STARTING_CAPACITY, math.floor(tonumber(prof.penCapacity) or GameConfig.PEN.STARTING_CAPACITY)) else GameConfig.PEN.STARTING_CAPACITY,
+			roamingCount = if prof and type(prof.roamingAnimalUids) == "table" then #prof.roamingAnimalUids else 0,
+			coins = if prof then (tonumber(prof.coins) or 0) else 0,
+			speedStat = if prof then (tonumber(prof.speedStat) or 0) else 0,
+			incomePerSec = liveIncome,
+			maxPetSize = maxPetSz,
+			petCount = petCount,
+			cratesOpened = tonumber(p:GetAttribute("CratesOpened")) or 0,
+			hasSnapshot = snapRec ~= nil,
+			snapshotSavedAt = if snapRec then snapRec.savedAt else 0,
+			customTitle = if prof and type((prof :: any).customTitle) == "string" then (prof :: any).customTitle else "",
+			hideTitle = if prof then ((prof :: any).hideTitle == true) else false,
 			speedLadderTier = if prof then math.clamp(math.floor(tonumber(prof.speedLadderTier) or 0), 0, #MonetizationConfig.SPEED_LADDER) else 0,
 			ownedLassos = if prof and type(prof.ownedLassos) == "table" then prof.ownedLassos else {},
 			ownedTrails = if prof and type(prof.ownedTrails) == "table" then prof.ownedTrails else {},
@@ -918,10 +1261,21 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 	end
 	local eventsCatalog = buildEventsCatalog()
 	local ownerPromoCodes = PromoCodeService.GetAllCodesForOwner()
+	local titleCatalogList = {}
+	for _, tDef in ipairs(AdminConfig.DISPLAY_TITLES) do
+		table.insert(titleCatalogList, {
+			id = tDef.id,
+			name = tDef.name,
+			category = tDef.category,
+			displayText = tDef.displayText,
+			glowColor = tDef.glowColor,
+		})
+	end
 	local ownerCosmeticsCatalog = {
 		auras = OwnerVfxCatalog.AURA_PRESETS,
 		eyes = OwnerVfxCatalog.EYE_PRESETS,
 		colorPresets = OwnerVfxCatalog.COLOR_PRESETS,
+		displayTitles = titleCatalogList,
 	}
 
 	local function sendTo(p: Player)
@@ -941,10 +1295,15 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			activeEvents = eventsSnapshot,
 			eventsCatalog = eventsCatalog,
 			liveTuners = liveTuners,
+			poachersDisabled = poachersDisabled,
 			rarityWeightOverrides = rarityWeightOverrides,
 			mutationWeightOverrides = mutationWeightOverrides,
 			sizeBracketOverrides = sizeBracketOverrides,
 			semiRngPity = semiRngPity,
+			maxCrateSize = maxCrateSize,
+			maxFuseSize = maxFuseSize,
+			defaultMaxCrateSize = DEFAULT_MAX_CRATE_SIZE,
+			defaultMaxFuseSize = DEFAULT_MAX_FUSE_SIZE,
 			forcedWildMutation = forcedWildMutation,
 			selfTools = selfTools[p.UserId] or { godMode = false, instantPull = false, instantUnbox = false, superSpeed = false, invisible = false },
 			players = if rec.rank >= 3 then playerListOwner else playerList,
@@ -954,6 +1313,8 @@ function AdminService.SyncAdminState(targetPlayer: Player?)
 			serverLockReason = if rec.rank >= 3 then serverLockReason else nil,
 			activeWeather = activeWeather,
 			activeWeatherRemaining = if activeWeather ~= "Clear" and activeWeatherEndsAt > now then (activeWeatherEndsAt - now) else 0,
+			weatherConfig = if rec.rank >= 3 then weatherConfig else nil,
+			defaultWeatherConfig = if rec.rank >= 3 then DEFAULT_WEATHER_CONFIG else nil,
 			auditLogs = if rec.rank >= 3 then auditLogs else nil,
 		})
 	end
@@ -1119,8 +1480,10 @@ local function executeBatchWorldSpawn(payload: any, originAdmin: Player?): numbe
 
 	local mutName = tostring(payload.mutation or "None")
 	local mutChance = math.clamp(tonumber(payload.mutationChancePct) or 0, 0, 100)
-	local minR = math.clamp(tonumber(payload.minWeightRatio) or 0.85, 0.40, 10.0)
-	local maxR = math.clamp(tonumber(payload.maxWeightRatio) or 1.35, minR, 12.0)
+	local rawMinR = tonumber(payload.minWeightRatio) or 0.85
+	local rawMaxR = tonumber(payload.maxWeightRatio) or 1.35
+	local minR = if rawMinR == rawMinR and rawMinR < math.huge then math.max(0.40, rawMinR) else 0.85
+	local maxR = if rawMaxR == rawMaxR and rawMaxR < math.huge then math.max(minR, rawMaxR) else minR
 	local area = tostring(payload.area or "Default")
 	local forcedSpeciesArg: string? = nil
 	if payload.useSelectedSpecies == true and type(payload.speciesId) == "string" and payload.speciesId ~= "" then
@@ -1285,7 +1648,7 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			Remotes.Get("NotifyClient"):FireClient(adminPlayer, "All live multipliers reset to 1.0x!", Color3.fromRGB(84, 245, 148))
 		end
 		return true, true
-	elseif action == "SetRarityLuck" or action == "SetMutationLuck" or action == "SetRarityWeight" or action == "SetMutationWeight" or action == "SetSizeBracketWeight" or action == "SetPityThresholds" or action == "SetForcedMutation" or action == "ResetSpawnRates" or action == "TriggerWaveReset" then
+	elseif action == "SetRarityLuck" or action == "SetMutationLuck" or action == "SetRarityWeight" or action == "SetMutationWeight" or action == "SetSizeBracketWeight" or action == "SetPityThresholds" or action == "SetMaxPetSizes" or action == "ResetMaxPetSizes" or action == "SetForcedMutation" or action == "ResetSpawnRates" or action == "TriggerWaveReset" then
 		if not isRemoteRelay and rank < 3 then
 			if adminPlayer then
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) rank required to modify spawn rates!", Color3.fromRGB(255, 96, 96))
@@ -1372,6 +1735,30 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			if adminPlayer then
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("[Owner] Pity updated: Lucky=%d, Ultra=%d", semiRngPity.luckyEvery, semiRngPity.ultraEvery), Color3.fromRGB(255, 214, 72))
 			end
+		elseif action == "SetMaxPetSizes" then
+			local rawCrate = tonumber(payload.maxCrateSize)
+			local rawFuse = tonumber(payload.maxFuseSize)
+			if rawCrate and rawCrate == rawCrate and rawCrate < math.huge then
+				maxCrateSize = math.floor(math.clamp(rawCrate, 0.85, 50.0) * 100 + 0.5) / 100
+			end
+			if rawFuse and rawFuse == rawFuse and rawFuse < math.huge then
+				maxFuseSize = math.floor(math.clamp(rawFuse, 1.0, 50.0) * 100 + 0.5) / 100
+			end
+			Workspace:SetAttribute("ServerMaxCrateSize", maxCrateSize)
+			Workspace:SetAttribute("ServerMaxFuseSize", maxFuseSize)
+			AdminService.LogSecurityEvent("Admin", if adminPlayer then adminPlayer.Name else tostring(payload.adminName or "Owner"), string.format("SetMaxPetSizes: Crate=%.2fx, Fuse=%.2fx", maxCrateSize, maxFuseSize))
+			if adminPlayer then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("📏 Max Pet Sizes updated: Crate=%.2fx • Fuse=%.2fx", maxCrateSize, maxFuseSize), Color3.fromRGB(84, 245, 148))
+			end
+		elseif action == "ResetMaxPetSizes" then
+			maxCrateSize = DEFAULT_MAX_CRATE_SIZE
+			maxFuseSize = DEFAULT_MAX_FUSE_SIZE
+			Workspace:SetAttribute("ServerMaxCrateSize", maxCrateSize)
+			Workspace:SetAttribute("ServerMaxFuseSize", maxFuseSize)
+			AdminService.LogSecurityEvent("Admin", if adminPlayer then adminPlayer.Name else tostring(payload.adminName or "Owner"), string.format("ResetMaxPetSizes -> Default (Crate=%.2fx, Fuse=%.2fx)", maxCrateSize, maxFuseSize))
+			if adminPlayer then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🔄 Reset Max Pet Sizes to Default (Crate=%.2fx • Fuse=%.2fx)!", maxCrateSize, maxFuseSize), Color3.fromRGB(168, 224, 255))
+			end
 		elseif action == "SetForcedMutation" then
 			local mut = tostring(payload.mutation or "Random")
 			if mut == "Random" or (GameConfig.MUTATIONS :: any)[mut] then
@@ -1386,6 +1773,10 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			table.clear(rarityWeightOverrides)
 			table.clear(mutationWeightOverrides)
 			table.clear(sizeBracketOverrides)
+			maxCrateSize = DEFAULT_MAX_CRATE_SIZE
+			maxFuseSize = DEFAULT_MAX_FUSE_SIZE
+			Workspace:SetAttribute("ServerMaxCrateSize", maxCrateSize)
+			Workspace:SetAttribute("ServerMaxFuseSize", maxFuseSize)
 			semiRngPity.luckyEvery = 10
 			semiRngPity.ultraEvery = 25
 			Workspace:SetAttribute("LuckyCageEvery", 10)
@@ -1544,19 +1935,77 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 		end
 		local dur = math.floor(isFiniteNonNeg(tonumber(payload.durationSeconds) or 180, 3600) or 180)
 		activeWeather = wId :: any
+		activeWeatherDuration = if wId == "Clear" or dur <= 0 then 0 else dur
 		activeWeatherEndsAt = if wId == "Clear" or dur <= 0 then 0 else (os.time() + dur)
 		syncEventWorldAttributes()
+		refreshAllPlayersEconomy()
+		AdminService.BroadcastActiveBuffs(nil)
 		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
-		AdminService.LogSecurityEvent("Admin", actor, string.format("Weather -> %s (%ds)", wId, dur))
+		local summary = formatWeatherBuffSummary(wId)
+		AdminService.LogSecurityEvent("Admin", actor, string.format("Weather -> %s (%ds) [%s]", wId, dur, summary))
 		if wId ~= "Clear" then
-			Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("%s: %s (%ds)", def.title, def.desc, dur), def.color, 8)
+			Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("%s: %s (%ds)", def.title, summary, dur), def.color, 8)
 			Remotes.Get("ServerChatAnnounce"):FireAllClients({
-				text = string.format("[WEATHER] %s started %s: %s", actor, def.title, def.desc),
+				text = string.format("[WEATHER] %s started %s: %s", actor, def.title, summary),
 				colorHex = def.hex,
 				kind = "Weather",
 			})
 		else
 			Remotes.Get("GlobalEventBanner"):FireAllClients("Clear skies restored by Owner", def.color, 4)
+		end
+		return true, true
+	elseif action == "SetWeatherConfig" then
+		if rank < 3 then
+			return false, false
+		end
+		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
+		if payload.resetAll == true then
+			for k, defCfg in pairs(DEFAULT_WEATHER_CONFIG) do
+				weatherConfig[k] = cloneWeatherBuffConfig(defCfg)
+			end
+			syncEventWorldAttributes()
+			refreshAllPlayersEconomy()
+			AdminService.BroadcastActiveBuffs(nil)
+			AdminService.LogSecurityEvent("Admin", actor, "Reset all Weather configs to defaults")
+			if originAdmin then
+				Remotes.Get("NotifyClient"):FireClient(originAdmin, "All Weather Buffs reset to defaults.", Color3.fromRGB(84, 245, 148))
+			end
+			return true, true
+		end
+		local wId = tostring(payload.weatherId or "")
+		local targetCfg = weatherConfig[wId]
+		local defaultCfg = DEFAULT_WEATHER_CONFIG[wId]
+		if not targetCfg or not defaultCfg then
+			return false, false
+		end
+		if payload.reset == true then
+			weatherConfig[wId] = cloneWeatherBuffConfig(defaultCfg)
+		elseif type(payload.config) == "table" then
+			local inCfg = payload.config :: { [string]: any }
+			local function sanitizeMult(raw: any, fallback: number): number
+				local n = isFiniteNonNeg(tonumber(raw) or fallback, 100)
+				if not n or n < 1.0 then
+					return 1.0
+				end
+				return math.round(n * 100) / 100
+			end
+			targetCfg.cashMult = sanitizeMult(inCfg.cashMult, targetCfg.cashMult)
+			targetCfg.speedMult = sanitizeMult(inCfg.speedMult, targetCfg.speedMult)
+			targetCfg.rarityLuckMult = sanitizeMult(inCfg.rarityLuckMult, targetCfg.rarityLuckMult)
+			targetCfg.mutationLuckMult = sanitizeMult(inCfg.mutationLuckMult, targetCfg.mutationLuckMult)
+			targetCfg.sizeMult = sanitizeMult(inCfg.sizeMult, targetCfg.sizeMult)
+		else
+			return false, false
+		end
+		local summary = formatWeatherBuffSummary(wId)
+		syncEventWorldAttributes()
+		if activeWeather == wId or payload.applyNow == true then
+			refreshAllPlayersEconomy()
+			AdminService.BroadcastActiveBuffs(nil)
+		end
+		AdminService.LogSecurityEvent("Admin", actor, string.format("WeatherConfig %s -> %s", wId, summary))
+		if originAdmin then
+			Remotes.Get("NotifyClient"):FireClient(originAdmin, string.format("%s active buffs: %s", wId, summary), WEATHER_DEFS[wId].color)
 		end
 		return true, true
 	elseif action == "GlobalGiveaway" then
@@ -1597,14 +2046,9 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 					prof.speedStat += amt
 					rewardLabel = "+" .. FormatUtil.Number(amt) .. " Speed"
 				elseif rType == "CashPotion15m" or rType == "SpeedPotion15m" or rType == "RainbowPotion15m" then
-					local bKey = if rType == "CashPotion15m" then "Cash2x" elseif rType == "SpeedPotion15m" then "Speed2x" else "Rainbow2x"
+					local bKey = if rType == "CashPotion15m" then "Cash2x" elseif rType == "SpeedPotion15m" then "Speed2x" else "RainbowMut"
 					local dur = 900 * math.clamp(math.floor(rawAmt), 1, 8)
-					if type(prof.activeBoosts) ~= "table" then
-						prof.activeBoosts = {}
-					end
-					local nextExp = math.max(nowUnix, tonumber((prof.activeBoosts :: any)[bKey]) or 0) + dur
-					;(prof.activeBoosts :: any)[bKey] = nextExp
-					p:SetAttribute("PersonalBoost_" .. bKey, nextExp)
+					PassManager.GrantPersonalBoost(p, bKey, dur)
 					rewardLabel = string.format("%s (%dm)", rType, math.floor(dur / 60))
 				else
 					local cnt = math.clamp(math.floor(rawAmt), 1, 5)
@@ -1635,6 +2079,23 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			colorHex = "#FFD648",
 			kind = "Giveaway",
 		})
+		return true, true
+	elseif action == "SetPoachersDisabled" then
+		if rank < 3 then
+			return false, false
+		end
+		local nextState = if payload.disabled ~= nil then (payload.disabled == true) else (not poachersDisabled)
+		poachersDisabled = nextState
+		Workspace:SetAttribute("PoachersDisabled", poachersDisabled)
+		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
+		AdminService.LogSecurityEvent("Admin", actor, if poachersDisabled then "Froze / Disabled all Poachers" else "Re-enabled all Poachers")
+		if originAdmin then
+			Remotes.Get("NotifyClient"):FireClient(
+				originAdmin,
+				if poachersDisabled then "❄️ All Poachers FROZEN / DISABLED!" else "🚨 All Poachers RE-ENABLED!",
+				if poachersDisabled then Color3.fromRGB(56, 189, 248) else Color3.fromRGB(248, 113, 113)
+			)
+		end
 		return true, true
 	elseif action == "TriggerSoftShutdown" then
 		if rank < 3 or softShutdownRunning then
@@ -1731,10 +2192,13 @@ function AdminService.Init()
 		getMutationWeightOverrides = AdminService.GetMutationWeightOverrides,
 		getForcedWildMutation = AdminService.GetForcedWildMutation,
 		getSizeBracketOverrides = AdminService.GetSizeBracketOverrides,
+		getMaxCrateSize = AdminService.GetMaxCrateSize,
 	})
 	syncEventWorldAttributes()
 	Workspace:SetAttribute("LuckyCageEvery", semiRngPity.luckyEvery)
 	Workspace:SetAttribute("UltraCageEvery", semiRngPity.ultraEvery)
+	Workspace:SetAttribute("ServerMaxCrateSize", maxCrateSize)
+	Workspace:SetAttribute("ServerMaxFuseSize", maxFuseSize)
 
 	task.spawn(function()
 		pcall(function()
@@ -1768,6 +2232,7 @@ function AdminService.Init()
 		InspectInventory = true,
 		DeletePlayerItem = true,
 		ToggleSelfTool = true,
+		ToggleHideTitle = true,
 	}
 	local ADMIN_RANK2_ALLOWED_SELF_TOOLS: { [string]: boolean } = {
 		godMode = true,
@@ -2087,8 +2552,8 @@ function AdminService.Init()
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, msg, if ok then Color3.fromRGB(255, 168, 82) else Color3.fromRGB(255, 96, 96))
 			end
 
-		-- SUPERADMIN ONLY: SPEED LADDER (2x-32x) & PER-GEAR MANAGER (Admin Feature #3 — Rank 3 Exclusively)
-		elseif action == "SetSpeedLadderTier" or action == "SetPlayerGear" then
+		-- SUPERADMIN ONLY: SPEED LADDER (2x-32x), RESET TREADMILL & PER-GEAR MANAGER (Admin Feature #3 — Rank 3 Exclusively)
+		elseif action == "SetSpeedLadderTier" or action == "ResetTreadmill" or action == "SetPlayerGear" then
 			if rank < 3 then
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Owner (Superadmin) access required!", Color3.fromRGB(255, 96, 96))
 				return
@@ -2107,17 +2572,52 @@ function AdminService.Init()
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target profile not loaded yet!", Color3.fromRGB(255, 96, 96))
 				return
 			end
+			local function clearLegacySpeedPasses(p: Player, profileObj: any)
+				for _, legacyKey in ipairs({ "DoubleSpeed", "QuadSpeed", "HyperSpeed" }) do
+					if type(profileObj.giftedPasses) == "table" then
+						profileObj.giftedPasses[legacyKey] = nil
+					end
+					if PassManager.OwnsPass(p, legacyKey) then
+						if type(profileObj.revokedPasses) ~= "table" then
+							profileObj.revokedPasses = {}
+						end
+						profileObj.revokedPasses[legacyKey] = true
+						p:SetAttribute("OwnsPass_" .. legacyKey, false)
+					end
+				end
+			end
+
 			if action == "SetSpeedLadderTier" then
 				local tier = math.clamp(math.floor(tonumber(payload.tier) or 0), 0, #MonetizationConfig.SPEED_LADDER)
 				prof.speedLadderTier = tier
+				if tier == 0 then
+					clearLegacySpeedPasses(target, prof)
+				end
 				target:SetAttribute("SpeedLadderTier", tier)
-				PlotService.RefreshPlotBoardVisuals(target)
 				DataService.SyncProfile(target, true)
+				PlotService.RefreshPlotBoardVisuals(target)
 				task.spawn(DataService.SaveProfile, target, false)
 				local mult = MonetizationConfig.GetSpeedLadderMultiplier(tier)
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Set %s Speed Ladder to Tier %d (%dx)", target.Name, tier, mult), Color3.fromRGB(84, 245, 255))
 				if target ~= adminPlayer then
 					Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner set your Treadmill Speed Multiplier to %dx!", mult), Color3.fromRGB(84, 245, 255))
+				end
+			elseif action == "ResetTreadmill" then
+				if target:GetAttribute("OnTreadmill") == true then
+					target:SetAttribute("OnTreadmill", false)
+					Remotes.Get("TreadmillState"):FireClient(target, false, nil)
+				end
+				prof.treadmillLevel = 1
+				prof.speedLadderTier = 0
+				clearLegacySpeedPasses(target, prof)
+				target:SetAttribute("TreadmillLevel", 1)
+				target:SetAttribute("SpeedLadderTier", 0)
+				DataService.SyncProfile(target, true)
+				PlotService.RefreshPlotBoardVisuals(target)
+				task.spawn(DataService.SaveProfile, target, false)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Reset %s Treadmill -> Lv.1 & 1x Multiplier!", target.Name), Color3.fromRGB(84, 245, 148))
+				if target ~= adminPlayer then
+					Remotes.Get("NotifyClient"):FireClient(target, "Owner reset your Treadmill to Lv.1 (1x)!", Color3.fromRGB(255, 196, 62))
 				end
 			else
 				local gearType = tostring(payload.gearType or "")
@@ -2175,8 +2675,8 @@ function AdminService.Init()
 				)
 			end
 
-		-- ADMIN / OWNER: PLAYER INVENTORY INSPECTOR & SURGICAL ITEM DELETE (Admin Feature #4 — Rank 2+)
-		elseif action == "InspectInventory" or action == "DeletePlayerItem" then
+		-- ADMIN / OWNER: PLAYER INVENTORY INSPECTOR, SURGICAL EDIT/DUPLICATE & DELETE (Admin Feature #4)
+		elseif action == "InspectInventory" or action == "DeletePlayerItem" or action == "EditPlayerPet" or action == "DuplicatePlayerPet" then
 			local requestedUid = tonumber(payload.targetUserId)
 			local target = findTargetPlayer(payload)
 			if not target then
@@ -2242,6 +2742,77 @@ function AdminService.Init()
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🗑️ Deleted %s (%s) from %s!", removedLabel, string.sub(itemUid, 1, 8), target.Name), Color3.fromRGB(255, 142, 92))
 				else
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Item UID no longer exists on target!", Color3.fromRGB(255, 196, 62))
+				end
+			elseif action == "EditPlayerPet" then
+				local itemUid = tostring(payload.uid or "")
+				local pet = if itemUid ~= "" then prof.inventoryAnimals[itemUid] else nil
+				if not pet then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Pet UID no longer exists on target!", Color3.fromRGB(255, 196, 62))
+				else
+					local sp = AnimalConfig.GetById(pet.speciesId)
+					local changedParts = {}
+					if payload.sizeRatio ~= nil then
+						local rawSz = tonumber(payload.sizeRatio)
+						if rawSz and rawSz == rawSz and rawSz < math.huge then
+							local clampedSz = math.clamp(rawSz, 0.4, 50.0)
+							pet.sizeRatio = math.floor(clampedSz * 100 + 0.5) / 100
+							local baseW = if sp then sp.baseWeightKg else 10
+							pet.weightKg = math.floor(baseW * math.pow(pet.sizeRatio, 2.2) * 10 + 0.5) / 10
+							table.insert(changedParts, string.format("Size=%.2fx", pet.sizeRatio))
+						end
+					end
+					if type(payload.mutation) == "string" and payload.mutation ~= "" then
+						local reqMut = payload.mutation
+						if (GameConfig.MUTATIONS :: any)[reqMut] ~= nil then
+							pet.mutation = reqMut :: Types.AnimalMutation
+							table.insert(changedParts, "Mut=" .. reqMut)
+						end
+					end
+					if payload.toggleEquip == true then
+						local foundIdx: number? = nil
+						for idx, rUid in ipairs(prof.roamingAnimalUids) do
+							if rUid == itemUid then
+								foundIdx = idx
+								break
+							end
+						end
+						if foundIdx then
+							table.remove(prof.roamingAnimalUids, foundIdx)
+							table.insert(changedParts, "Unequipped")
+						else
+							local cap = math.max(GameConfig.PEN.STARTING_CAPACITY, math.floor(tonumber(prof.penCapacity) or GameConfig.PEN.STARTING_CAPACITY))
+							if #prof.roamingAnimalUids >= cap then
+								Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Target pen is full (%d/%d)! Unequip another pet first.", #prof.roamingAnimalUids, cap), Color3.fromRGB(255, 196, 62))
+							else
+								table.insert(prof.roamingAnimalUids, itemUid)
+								table.insert(changedParts, "Equipped")
+							end
+						end
+					end
+					if #changedParts > 0 then
+						PlotService.RefreshPlotBoardVisuals(target)
+						PlotService.BroadcastAllPlotsSync()
+						DataService.SyncProfile(target, true)
+						task.spawn(DataService.SaveProfile, target, false)
+						local summary = table.concat(changedParts, ", ")
+						AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("EditPlayerPet %s (%s) on %s: %s", if sp then sp.name else pet.speciesId, string.sub(itemUid, 1, 6), target.Name, summary))
+						Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("✏️ Updated %s on %s (%s)!", if sp then sp.name else pet.speciesId, target.Name, summary), Color3.fromRGB(84, 245, 148))
+					end
+				end
+			elseif action == "DuplicatePlayerPet" then
+				local itemUid = tostring(payload.uid or "")
+				local pet = if itemUid ~= "" then prof.inventoryAnimals[itemUid] else nil
+				if not pet then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Pet UID no longer exists on target!", Color3.fromRGB(255, 196, 62))
+				else
+					local sp = AnimalConfig.GetById(pet.speciesId)
+					local cloned = PlotService.GrantAnimalToPlayer(target, pet.speciesId, pet.sizeRatio, pet.mutation, {
+						originSource = "Admin",
+					})
+					if cloned then
+						AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("Duplicated [%s] %s (%.2fx) on %s", pet.mutation, if sp then sp.name else pet.speciesId, pet.sizeRatio, target.Name))
+						Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("📋 Duplicated [%s] %s (%.2fx) on %s!", pet.mutation, if sp then sp.name else pet.speciesId, pet.sizeRatio, target.Name), Color3.fromRGB(168, 85, 247))
+					end
 				end
 			end
 
@@ -2537,6 +3108,59 @@ function AdminService.Init()
 				end
 			end
 
+		-- OWNER / ADMIN: COSMETIC OVERHEAD TITLES (Owner Variants, Admin, Alpha Tester, Streamer, Content Creator) & UNDERCOVER HIDE
+		elseif action == "SetCustomTitle" or action == "RemoveCustomTitle" or action == "ToggleHideTitle" then
+			local target = if rank >= 3 then (findTargetPlayer(payload) or adminPlayer) else adminPlayer
+			local prof = DataService.GetProfile(target)
+			if not prof then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target profile not loaded!", Color3.fromRGB(255, 96, 96))
+				return
+			end
+			if action == "SetCustomTitle" then
+				if rank < 3 then return end
+				local titleId = tostring(payload.titleId or "")
+				local def = findDisplayTitleDef(titleId)
+				if not def then
+					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Invalid title ID: " .. titleId, Color3.fromRGB(255, 96, 96))
+					return
+				end
+				;(prof :: any).customTitle = def.id
+				;(prof :: any).hideTitle = false
+				target:SetAttribute("HideOverheadTitle", false)
+				AdminService.ApplyCharacterTag(target, nil)
+				DataService.SyncProfile(target, true)
+				task.spawn(DataService.SaveProfile, target, false)
+				AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("SetCustomTitle '%s' -> %s", def.name, target.Name))
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("👑 Equipped title [%s] on %s!", def.name, target.Name), Color3.fromRGB(84, 245, 148))
+				if target ~= adminPlayer then
+					Remotes.Get("NotifyClient"):FireClient(target, string.format("👑 Owner granted you the [%s] overhead title!", def.name), Color3.fromRGB(255, 214, 72))
+				end
+			elseif action == "RemoveCustomTitle" then
+				if rank < 3 then return end
+				;(prof :: any).customTitle = nil
+				AdminService.ApplyCharacterTag(target, nil)
+				DataService.SyncProfile(target, true)
+				task.spawn(DataService.SaveProfile, target, false)
+				AdminService.LogSecurityEvent("Admin", adminPlayer.Name, "Removed custom title from " .. target.Name)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "🗑️ Removed custom title from " .. target.Name .. "!", Color3.fromRGB(255, 196, 62))
+				if target ~= adminPlayer then
+					Remotes.Get("NotifyClient"):FireClient(target, "Your custom overhead title was removed by Owner.", Color3.fromRGB(255, 142, 92))
+				end
+			elseif action == "ToggleHideTitle" then
+				local nextHide = if payload.hide ~= nil then (payload.hide == true) else not ((prof :: any).hideTitle == true)
+				;(prof :: any).hideTitle = nextHide
+				target:SetAttribute("HideOverheadTitle", nextHide)
+				AdminService.ApplyCharacterTag(target, nil)
+				DataService.SyncProfile(target, true)
+				task.spawn(DataService.SaveProfile, target, false)
+				AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("Title visibility on %s: %s", target.Name, if nextHide then "HIDDEN (Undercover)" else "VISIBLE"))
+				Remotes.Get("NotifyClient"):FireClient(
+					adminPlayer,
+					if nextHide then ("🕵️ Title HIDDEN (Undercover mode ON) for " .. target.Name) else ("👁️ Title VISIBLE again for " .. target.Name),
+					if nextHide then Color3.fromRGB(56, 189, 248) else Color3.fromRGB(84, 245, 148)
+				)
+			end
+
 		-- SUPERADMIN ONLY: TITLE ASSIGNMENT & DATA WIPE (Rank 3)
 		elseif action == "GrantTitle" or action == "RevokeTitle" or action == "ResetPlayerData" then
 			if rank < 3 then
@@ -2601,11 +3225,103 @@ function AdminService.Init()
 					Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Cannot reset Root Owner data.", Color3.fromRGB(255, 96, 96))
 					return
 				end
+				-- Auto-save a recovery snapshot right before wiping so accidental resets can be undone!
+				saveProfileSnapshotInternal(target, adminPlayer.Name .. " (Auto before Reset)")
+				if target:GetAttribute("OnTreadmill") == true then
+					target:SetAttribute("OnTreadmill", false)
+					Remotes.Get("TreadmillState"):FireClient(target, false, nil)
+				end
+				target:SetAttribute("IsRidingVehicle", false)
 				DataService.ResetProfileData(target)
 				PlotService.RefreshPlotBoardVisuals(target)
 				PlotService.BroadcastAllPlotsSync()
-				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Reset profile data for " .. target.Name, Color3.fromRGB(255, 196, 62))
+				AdminService.LogSecurityEvent("Admin", adminPlayer.Name, "ResetPlayerData for " .. target.Name .. " (auto-snapshot saved)")
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Reset profile data for " .. target.Name .. " (auto-snapshot saved for Restore)", Color3.fromRGB(255, 196, 62))
 			end
+
+		-- OWNER: PROFILE SNAPSHOT BACKUP / RESTORE, TARGETED BOOSTS, PITY FILL & FORCE UNEQUIP (Rank 3)
+		elseif action == "SaveProfileSnapshot" then
+			local target = findTargetPlayer(payload) or adminPlayer
+			if saveProfileSnapshotInternal(target, adminPlayer.Name) then
+				AdminService.LogSecurityEvent("Admin", adminPlayer.Name, "Saved profile snapshot for " .. target.Name)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "💾 Saved backup snapshot for " .. target.Name .. "!", Color3.fromRGB(56, 189, 248))
+			else
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Target profile not loaded!", Color3.fromRGB(255, 96, 96))
+			end
+		elseif action == "RestoreProfileSnapshot" then
+			local target = findTargetPlayer(payload) or adminPlayer
+			local snap = profileSnapshots[target.UserId]
+			local prof = DataService.GetProfile(target)
+			if not snap or not prof then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "No saved snapshot found for " .. target.Name .. "!", Color3.fromRGB(255, 196, 62))
+				return
+			end
+			local restored = deepCopyValue(snap.data)
+			for k in pairs(prof :: any) do
+				(prof :: any)[k] = nil
+			end
+			for k, v in pairs(restored) do
+				(prof :: any)[k] = v
+			end
+			PlotService.RefreshPlotBoardVisuals(target)
+			PlotService.BroadcastAllPlotsSync()
+			DataService.SyncProfile(target, true)
+			task.spawn(DataService.SaveProfile, target, false)
+			AdminService.LogSecurityEvent("Admin", adminPlayer.Name, "Restored profile snapshot for " .. target.Name)
+			Remotes.Get("NotifyClient"):FireClient(adminPlayer, "♻️ Restored backup snapshot for " .. target.Name .. "!", Color3.fromRGB(84, 245, 148))
+			if target ~= adminPlayer then
+				Remotes.Get("NotifyClient"):FireClient(target, "An Owner restored your profile from a backup snapshot.", Color3.fromRGB(56, 189, 248))
+			end
+		elseif action == "ForceUnequipAllPets" then
+			local target = findTargetPlayer(payload) or adminPlayer
+			local prof = DataService.GetProfile(target)
+			if not prof then return end
+			local cleared = #prof.roamingAnimalUids
+			table.clear(prof.roamingAnimalUids)
+			PlotService.RefreshPlotBoardVisuals(target)
+			PlotService.BroadcastAllPlotsSync()
+			DataService.SyncProfile(target, true)
+			task.spawn(DataService.SaveProfile, target, false)
+			AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("ForceUnequipAllPets (%d) on %s", cleared, target.Name))
+			Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("📤 Unequipped all %d pen pets on %s!", cleared, target.Name), Color3.fromRGB(255, 196, 62))
+		elseif action == "GivePlayerBoost" then
+			local target = findTargetPlayer(payload) or adminPlayer
+			local bKey = tostring(payload.boostKey or "Cash2x")
+			if bKey ~= "Cash2x" and bKey ~= "Speed2x" and bKey ~= "RainbowMut" then
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Invalid boost key: " .. bKey, Color3.fromRGB(255, 96, 96))
+				return
+			end
+			local mins = math.clamp(math.floor(tonumber(payload.durationMinutes) or 30), 1, 480)
+			PassManager.GrantPersonalBoost(target, bKey, mins * 60)
+			DataService.SyncProfile(target, true)
+			AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("GivePlayerBoost %s (%dm) -> %s", bKey, mins, target.Name))
+			Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🧪 Granted %s (+%dm) to %s!", bKey, mins, target.Name), Color3.fromRGB(84, 245, 148))
+			if target ~= adminPlayer then
+				Remotes.Get("NotifyClient"):FireClient(target, string.format("Owner granted you %s Potion for %d min!", bKey, mins), Color3.fromRGB(84, 245, 148))
+			end
+		elseif action == "SetPlayerPity" then
+			local target = findTargetPlayer(payload) or adminPlayer
+			local mode = tostring(payload.mode or "Lucky")
+			local luckyEvery = math.max(2, tonumber(semiRngPity.luckyEvery) or 10)
+			local ultraEvery = math.max(5, tonumber(semiRngPity.ultraEvery) or 25)
+			if mode == "Ultra" then
+				target:SetAttribute("CratesOpened", ultraEvery - 1)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🌟 Filled Ultra Lucky Pity (%d/%d) for %s!", ultraEvery - 1, ultraEvery, target.Name), Color3.fromRGB(168, 85, 247))
+			elseif mode == "GrantLuckyCrate" then
+				local sp = AnimalConfig.RollSpeciesForRarity("Legendary", nil)
+				PlotService.AddCrateToInventory(target, sp.biomeId, sp.rarity, sp.id, GameConfig.ComputeCrateScale(sp.rarity), { originSource = "Admin", bypassCap = true })
+				DataService.SyncProfile(target, true)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "🍀 Granted 1x Lucky Crate to " .. target.Name .. "!", Color3.fromRGB(84, 245, 148))
+			elseif mode == "GrantUltraCrate" then
+				local sp = AnimalConfig.RollSpeciesForRarity("Cosmic", nil)
+				PlotService.AddCrateToInventory(target, sp.biomeId, sp.rarity, sp.id, GameConfig.ComputeCrateScale(sp.rarity), { originSource = "Admin", bypassCap = true })
+				DataService.SyncProfile(target, true)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "🌟 Granted 1x Ultra Lucky Crate to " .. target.Name .. "!", Color3.fromRGB(168, 85, 247))
+			else
+				target:SetAttribute("CratesOpened", luckyEvery - 1)
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("🍀 Filled Lucky Pity (%d/%d) for %s!", luckyEvery - 1, luckyEvery, target.Name), Color3.fromRGB(84, 245, 148))
+			end
+			AdminService.LogSecurityEvent("Admin", adminPlayer.Name, string.format("SetPlayerPity (%s) -> %s", mode, target.Name))
 
 		-- ECONOMY, SPEED & VALUES (Rank 2+)
 		elseif action == "GiveCoins" or action == "SetCoins" then
@@ -2665,12 +3381,50 @@ function AdminService.Init()
 		elseif action == "SetTreadmillLevel" then
 			local target = findTargetPlayer(payload) or adminPlayer
 			local prof = DataService.GetProfile(target)
-			local lvl = math.clamp(math.floor(tonumber(payload.level) or 12), 1, GameConfig.TREADMILL.MAX_LEVEL)
+			local lvl = math.clamp(math.floor(tonumber(payload.level) or 1), 1, GameConfig.TREADMILL.MAX_LEVEL)
 			if prof then
+				if target:GetAttribute("OnTreadmill") == true then
+					target:SetAttribute("OnTreadmill", false)
+					Remotes.Get("TreadmillState"):FireClient(target, false, nil)
+				end
 				prof.treadmillLevel = lvl
-				PlotService.RefreshPlotBoardVisuals(target)
+				target:SetAttribute("TreadmillLevel", lvl)
 				DataService.SyncProfile(target)
+				PlotService.RefreshPlotBoardVisuals(target)
+				task.spawn(DataService.SaveProfile, target, false)
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("%s Treadmill -> Lv.%d!", target.Name, lvl), Color3.fromRGB(58, 188, 255))
+			end
+
+		elseif action == "SetCageLevel" then
+			local target = findTargetPlayer(payload) or adminPlayer
+			local prof = DataService.GetProfile(target)
+			if prof then
+				local maxAllowedCap = math.max(25, PlotService.GetMaxPenCapacity(target, prof))
+				local maxAllowedLv = math.max(13, maxAllowedCap - GameConfig.PEN.STARTING_CAPACITY + 1)
+				local lvl = math.clamp(math.floor(tonumber(payload.level) or 1), 1, maxAllowedLv)
+				local cap = GameConfig.PEN.STARTING_CAPACITY + lvl - 1
+				prof.penUpgradeLevel = lvl
+				prof.penCapacity = cap
+				local unequipped = PlotService.EnforcePenCapacityLimit(target, prof)
+				PlotService.RefreshPlotBoardVisuals(target)
+				PlotService.BroadcastAllPlotsSync()
+				DataService.SyncProfile(target, true)
+				task.spawn(DataService.SaveProfile, target, false)
+				local trimMsg = if unequipped > 0
+					then string.format(" (Auto-unequipped %d lowest-cash pet%s!)", unequipped, if unequipped > 1 then "s" else "")
+					else ""
+				Remotes.Get("NotifyClient"):FireClient(
+					adminPlayer,
+					string.format("%s Cage -> Lv.%d (%d Slots)%s", target.Name, lvl, cap, trimMsg),
+					Color3.fromRGB(192, 132, 252)
+				)
+				if target ~= adminPlayer and unequipped > 0 then
+					Remotes.Get("NotifyClient"):FireClient(
+						target,
+						string.format("Cage resized to Lv.%d (%d Slots) — %d lowest-cash pets returned to Backpack.", lvl, cap, unequipped),
+						Color3.fromRGB(255, 198, 72)
+					)
+				end
 			end
 
 		elseif action == "SetPenCapacity" then
@@ -2680,9 +3434,26 @@ function AdminService.Init()
 			if prof then
 				prof.penCapacity = cap
 				prof.penUpgradeLevel = math.max(1, cap - GameConfig.PEN.STARTING_CAPACITY + 1)
-				DataService.SyncProfile(target)
+				local unequipped = PlotService.EnforcePenCapacityLimit(target, prof)
 				PlotService.RefreshPlotBoardVisuals(target)
-				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("%s Pen Capacity -> %d!", target.Name, cap), Color3.fromRGB(192, 132, 252))
+				PlotService.BroadcastAllPlotsSync()
+				DataService.SyncProfile(target, true)
+				task.spawn(DataService.SaveProfile, target, false)
+				local trimMsg = if unequipped > 0
+					then string.format(" (Auto-unequipped %d lowest-cash pet%s!)", unequipped, if unequipped > 1 then "s" else "")
+					else ""
+				Remotes.Get("NotifyClient"):FireClient(
+					adminPlayer,
+					string.format("%s Pen Capacity -> %d (Lv.%d)%s", target.Name, cap, prof.penUpgradeLevel, trimMsg),
+					Color3.fromRGB(192, 132, 252)
+				)
+				if target ~= adminPlayer and unequipped > 0 then
+					Remotes.Get("NotifyClient"):FireClient(
+						target,
+						string.format("Cage capacity set to %d Slots — %d lowest-cash pets returned to Backpack.", cap, unequipped),
+						Color3.fromRGB(255, 198, 72)
+					)
+				end
 			end
 
 		elseif action == "UnlockAll" then
@@ -2707,7 +3478,8 @@ function AdminService.Init()
 			local target = findTargetPlayer(payload) or adminPlayer
 			local spec = AnimalConfig.GetById(tostring(payload.speciesId or "MythicWhiteTiger")) or AnimalConfig.ALL[1]
 			local validMut = sanitizeMutation(payload.mutation or "Rainbow")
-			local sizeRatio = math.clamp(tonumber(payload.sizeRatio) or 2.5, 0.5, 10.0)
+			local rawSz = tonumber(payload.sizeRatio) or 2.5
+			local sizeRatio = if rawSz == rawSz and rawSz < math.huge then math.max(0.4, rawSz) else 2.5
 			local animal = PlotService.GrantAnimalToPlayer(target, spec.id, sizeRatio, validMut, {
 				originSource = "Admin",
 			})
@@ -2725,11 +3497,12 @@ function AdminService.Init()
 			local useSpec = payload.useSelectedSpecies == true
 			local spec = resolveCrateSpecies(biomeId, rarity, tostring(payload.speciesId or ""), useSpec)
 			local customMut = sanitizeMutation(payload.mutation)
-			local sizeRatio = tonumber(payload.sizeRatio)
-			local crateUid = PlotService.AddCrateToInventory(target, biomeId, rarity, spec.id, nil, {
+			local rawSz = tonumber(payload.sizeRatio)
+			local sizeRatio = if type(rawSz) == "number" and rawSz == rawSz and rawSz < math.huge and rawSz > 0 then math.max(0.4, rawSz) else nil
+			local crateUid = PlotService.AddCrateToInventory(target, spec.biomeId, spec.rarity, spec.id, nil, {
 				customMutation = if customMut ~= "None" then customMut else nil,
-				customSizeRatio = if sizeRatio and sizeRatio > 0 then math.clamp(sizeRatio, 0.5, 10.0) else nil,
-				originSource = "Wild",
+				customSizeRatio = sizeRatio,
+				originSource = "Admin",
 			})
 			if crateUid then
 				Remotes.Get("NotifyClient"):FireClient(adminPlayer, string.format("Gave [%s] %s Crate (%s) to %s's Inventory!", rarity, biomeId, spec.name, target.Name), Color3.fromRGB(84, 245, 148))
@@ -2788,8 +3561,10 @@ function AdminService.Init()
 			local biomeId = tostring(payload.biomeId or "PineWoods")
 			local useSpec = payload.useSelectedSpecies == true
 			local customMut = sanitizeMutation(payload.mutation)
-			local minR = math.clamp(tonumber(payload.minWeightRatio) or tonumber(payload.sizeRatio) or 1.0, 0.45, 10.0)
-			local maxR = math.clamp(tonumber(payload.maxWeightRatio) or minR, minR, 12.0)
+			local rawMinR = tonumber(payload.minWeightRatio) or tonumber(payload.sizeRatio) or 1.0
+			local rawMaxR = tonumber(payload.maxWeightRatio) or rawMinR
+			local minR = if rawMinR == rawMinR and rawMinR < math.huge then math.max(0.45, rawMinR) else 1.0
+			local maxR = if rawMaxR == rawMaxR and rawMaxR < math.huge then math.max(minR, rawMaxR) else minR
 
 			local granted = 0
 			for _ = 1, qty do
@@ -3012,6 +3787,7 @@ function AdminService.Init()
 			if (st :: any)[key] ~= nil then
 				local newState = not ((st :: any)[key] == true)
 				;(st :: any)[key] = newState
+				adminPlayer:SetAttribute("AdminGodMode", st.godMode)
 				adminPlayer:SetAttribute("AdminSuperSpeed", st.superSpeed)
 				adminPlayer:SetAttribute("AdminInstantUnbox", st.instantUnbox)
 				adminPlayer:SetAttribute("AdminInvisible", st.invisible)
@@ -3019,6 +3795,9 @@ function AdminService.Init()
 					local hum = adminPlayer.Character:FindFirstChildOfClass("Humanoid")
 					if hum then
 						hum.WalkSpeed = if newState then 140 else GameConfig.SPEED.BASE_WALK_SPEED
+					end
+					if not newState then
+						DataService.SyncProfile(adminPlayer, true)
 					end
 				elseif key == "invisible" then
 					applyInvisibilityToCharacter(adminPlayer, newState)
@@ -3048,7 +3827,16 @@ function AdminService.Init()
 		AdminService.SyncAdminState(nil)
 	end)
 
+	local lastTagStateByUid: { [number]: string } = {}
 	DataService.RegisterProfileSyncHook(function(player: Player, prof: Types.PlayerProfileSchema)
+		local tagKey = tostring((prof :: any).customTitle or "") .. "|" .. tostring((prof :: any).hideTitle == true)
+		if lastTagStateByUid[player.UserId] ~= tagKey then
+			lastTagStateByUid[player.UserId] = tagKey
+			player:SetAttribute("HideOverheadTitle", (prof :: any).hideTitle == true)
+			if player.Character and player.Character.Parent then
+				AdminService.ApplyCharacterTag(player, player.Character)
+			end
+		end
 		if type(prof.ownerCosmetics) == "table" then
 			local clean = OwnerVfxCatalog.SanitizeConfig(prof.ownerCosmetics)
 			local prev = activePlayerCosmetics[player.UserId]
@@ -3072,6 +3860,7 @@ function AdminService.Init()
 		selfTools[player.UserId] = nil
 		verifiedRoles[player.UserId] = nil
 		activePlayerCosmetics[player.UserId] = nil
+		lastTagStateByUid[player.UserId] = nil
 		local prefix = tostring(player.UserId) .. ":"
 		for k in pairs(commandCooldowns) do
 			if string.sub(k, 1, #prefix) == prefix then
@@ -3105,6 +3894,7 @@ function AdminService.Init()
 			if activeWeather ~= "Clear" and activeWeatherEndsAt > 0 and unixNow >= activeWeatherEndsAt then
 				activeWeather = "Clear"
 				activeWeatherEndsAt = 0
+				activeWeatherDuration = 0
 				anyExpired = true
 			elseif activeWeather ~= "Clear" and activeWeatherEndsAt > unixNow then
 				hasActiveTimed = true

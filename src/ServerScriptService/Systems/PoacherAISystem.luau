@@ -313,6 +313,7 @@ function PoacherAISystem.Init()
 
 	local function bindHitboxTouch(ag: PoacherAgent)
 		local function onTouch(hit: BasePart)
+			if AdminService.ArePoachersDisabled() then return end
 			local char = hit and hit.Parent
 			if not char or not char:IsA("Model") then return end
 			local p = Players:GetPlayerFromCharacter(char)
@@ -331,7 +332,7 @@ function PoacherAISystem.Init()
 	end
 
 	Remotes.Get("PlayerTouchedPoacher").OnServerEvent:Connect(function(player, poacherName)
-		if typeof(poacherName) ~= "string" or AdminService.HasGodMode(player) then
+		if typeof(poacherName) ~= "string" or AdminService.HasGodMode(player) or AdminService.ArePoachersDisabled() then
 			return
 		end
 		local towedCount = tonumber(player:GetAttribute("TowedCrateCount")) or 0
@@ -441,8 +442,17 @@ function PoacherAISystem.Init()
 
 	RunService.Heartbeat:Connect(function(dt: number)
 		local now = os.clock()
-		local speedMult = AdminService.GetPoacherSpeedMultiplier()
 		local allPlayers = Players:GetPlayers()
+		if AdminService.ArePoachersDisabled() then
+			for _, p in ipairs(allPlayers) do
+				local map = playerBiomeAggro[p.UserId]
+				if map and next(map) ~= nil then
+					PoacherAISystem.ClearBiomeAggro(p, nil)
+				end
+			end
+			return
+		end
+		local speedMult = AdminService.GetPoacherSpeedMultiplier()
 		local anyActiveAggro = false
 
 		-- Clear aggro immediately once a fleeing player makes it back inside the Safe Zone OR is no longer carrying crates
