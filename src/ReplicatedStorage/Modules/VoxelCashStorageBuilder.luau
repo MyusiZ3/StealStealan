@@ -6,6 +6,8 @@
 -- and wooden signboard post with hanging lantern, golden paw crest, and live dark display.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local CashStationMesh = require(script.Parent.CashStationMesh)
 
 local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 
@@ -216,7 +218,7 @@ local function attachHeaderGui(headerBoard: Part)
 	botStroke.Parent = botLbl
 end
 
-local function attachDisplayGui(displayScreen: Part)
+local function attachDisplayGui(displayScreen: Part, transparentPanel: boolean?)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "SignGui"
 	gui.Face = Enum.NormalId.Front
@@ -230,6 +232,7 @@ local function attachDisplayGui(displayScreen: Part)
 	frame.Name = "PanelFrame"
 	frame.Size = UDim2.fromScale(1, 1)
 	frame.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+	frame.BackgroundTransparency = if transparentPanel then 1 else 0
 	frame.BorderSizePixel = 0
 	frame.Parent = gui
 
@@ -237,6 +240,7 @@ local function attachDisplayGui(displayScreen: Part)
 	panelStroke.Thickness = 4
 	panelStroke.Color = Color3.fromRGB(16, 18, 24)
 	panelStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	panelStroke.Enabled = not transparentPanel
 	panelStroke.Parent = frame
 
 	local amountLbl = Instance.new("TextLabel")
@@ -310,6 +314,105 @@ local function attachDisplayGui(displayScreen: Part)
 	collectStroke.Parent = collectLbl
 end
 
+local function buildChestAnchor(visual: Model, gCF: CFrame, chestX: number, chestZ: number, y: number): Part
+	local sparkleAnchor = makeVisPart({
+		name = "ChestSparkleAnchor",
+		size = Vector3.new(1.4, 0.4, 1.0),
+		cframe = viewerCF(gCF, chestX, y, chestZ),
+		color = GOLD_BRIGHT,
+		transparency = 1,
+		castShadow = false,
+		parent = visual,
+	})
+
+	local glowLight = Instance.new("PointLight")
+	glowLight.Name = "ChestGlowLight"
+	glowLight.Color = Color3.fromRGB(255, 212, 72)
+	glowLight.Range = 10
+	glowLight.Brightness = 0
+	glowLight.Enabled = false
+	glowLight:SetAttribute("_ActiveEnabled", false)
+	glowLight:SetAttribute("_BaseBrightness", 0)
+	glowLight.Parent = sparkleAnchor
+
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Name = "CoinSparkles"
+	sparkles.Color = ColorSequence.new(Color3.fromRGB(255, 246, 160), Color3.fromRGB(255, 198, 42))
+	sparkles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.14),
+		NumberSequenceKeypoint.new(0.5, 0.22),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkles.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.75, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sparkles.Lifetime = NumberRange.new(0.65, 1.15)
+	sparkles.Speed = NumberRange.new(0.9, 1.8)
+	sparkles.SpreadAngle = Vector2.new(38, 38)
+	sparkles.Acceleration = Vector3.new(0, 1.2, 0)
+	sparkles.LightEmission = 0.9
+	sparkles.Rate = 0
+	sparkles.Enabled = false
+	sparkles:SetAttribute("_ActiveEnabled", false)
+	sparkles.Parent = sparkleAnchor
+
+	return sparkleAnchor
+end
+
+local function mountBlenderStation(template: Model, visual: Model, cashPad: Part, gCF: CFrame)
+	local anchor = buildChestAnchor(visual, gCF, -1.41, 0.38, 1.55)
+	local coins = Instance.new("Model")
+	coins.Name = "CoinsGroup"
+	coins.Parent = visual
+	for _, source in ipairs(template:GetChildren()) do
+		if not source:IsA("BasePart") then continue end
+		local part = source:Clone()
+		part.CFrame = gCF * source.CFrame
+		if part.Name == "Coins" then
+			local fullOffset = anchor.CFrame:ToObjectSpace(part.CFrame)
+			part:SetAttribute("CashCoinFullOffset", fullOffset)
+			part.CFrame -= anchor.CFrame.UpVector * 0.75
+			part.CastShadow = false
+			part.Parent = coins
+		else
+			part.Parent = visual
+		end
+	end
+
+	-- Screen text is live and the button has its own 3D click target.
+	local display = makeVisPart({
+		name = "DisplayScreen",
+		size = Vector3.new(2.13, 1.64, 0.012),
+		cframe = viewerCF(gCF, 1.28, 1.65, -0.360),
+		color = DISPLAY_SLATE,
+		transparency = 1,
+		castShadow = false,
+		parent = visual,
+	})
+	attachDisplayGui(display, true)
+	local button = makeVisPart({
+		name = "CashCollectButtonHitbox",
+		size = Vector3.new(1.79, 0.525, 0.014),
+		cframe = viewerCF(gCF, 1.28, 1.207, -0.344),
+		color = GOLD_BRIGHT,
+		transparency = 1,
+		castShadow = false,
+		parent = visual,
+	})
+	button.CanQuery = true
+	local click = Instance.new("ClickDetector")
+	click.Name = "CollectCashPrompt_Click"
+	click.MaxActivationDistance = 24
+	click.Parent = button
+	-- Keep the step-on volume and keyboard prompt while allowing rays to reach the button.
+	cashPad.CanQuery = false
+	local broadClick = cashPad:FindFirstChildOfClass("ClickDetector")
+	if broadClick then broadClick:Destroy() end
+	visual:SetAttribute("BlenderCashStation", true)
+end
+
 export type BuildOptions = {
 	groundedCF: CFrame,
 	plotIndex: number,
@@ -317,6 +420,7 @@ export type BuildOptions = {
 }
 
 function VoxelCashStorageBuilder.Build(opts: BuildOptions): Part
+	local mesh = CashStationMesh.GetTemplate()
 	for _, oldName in ipairs(LEGACY_CASH_NAMES) do
 		local existing = opts.parent:FindFirstChild(oldName)
 		if existing then
@@ -361,6 +465,11 @@ function VoxelCashStorageBuilder.Build(opts: BuildOptions): Part
 	visual:SetAttribute("FillRatio", 0)
 	visual:SetAttribute("PlotIndex", opts.plotIndex)
 	visual.Parent = opts.parent
+
+	if mesh then
+		mountBlenderStation(mesh, visual, cashPad, gCF)
+		return cashPad
+	end
 
 	-- =========================================================================
 	-- A. Stone-Brick Perimeter Foundation & Wood Plank Floor (6.0 x 4.8 studs)
@@ -574,48 +683,7 @@ function VoxelCashStorageBuilder.Build(opts: BuildOptions): Part
 		parent = visual,
 	})
 
-	local sparkleAnchor = makeVisPart({
-		name = "ChestSparkleAnchor",
-		size = Vector3.new(1.4, 0.4, 1.0),
-		cframe = viewerCF(gCF, chestX, 1.88, chestZ),
-		color = GOLD_BRIGHT,
-		transparency = 1,
-		castShadow = false,
-		parent = visual,
-	})
-
-	local glowLight = Instance.new("PointLight")
-	glowLight.Name = "ChestGlowLight"
-	glowLight.Color = Color3.fromRGB(255, 212, 72)
-	glowLight.Range = 10
-	glowLight.Brightness = 0
-	glowLight.Enabled = false
-	glowLight:SetAttribute("_ActiveEnabled", false)
-	glowLight:SetAttribute("_BaseBrightness", 0)
-	glowLight.Parent = sparkleAnchor
-
-	local sparkles = Instance.new("ParticleEmitter")
-	sparkles.Name = "CoinSparkles"
-	sparkles.Color = ColorSequence.new(Color3.fromRGB(255, 246, 160), Color3.fromRGB(255, 198, 42))
-	sparkles.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.14),
-		NumberSequenceKeypoint.new(0.5, 0.22),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	sparkles.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.15),
-		NumberSequenceKeypoint.new(0.75, 0.25),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	sparkles.Lifetime = NumberRange.new(0.65, 1.15)
-	sparkles.Speed = NumberRange.new(0.9, 1.8)
-	sparkles.SpreadAngle = Vector2.new(38, 38)
-	sparkles.Acceleration = Vector3.new(0, 1.2, 0)
-	sparkles.LightEmission = 0.9
-	sparkles.Rate = 0
-	sparkles.Enabled = false
-	sparkles:SetAttribute("_ActiveEnabled", false)
-	sparkles.Parent = sparkleAnchor
+	local sparkleAnchor = buildChestAnchor(visual, gCF, chestX, chestZ, 1.88)
 
 	-- Dynamic coins group (moves smoothly via Y offsets relative to ChestSparkleAnchor; Transparency stays 0 for PlotPrivacy!)
 	local coinsGroup = Instance.new("Model")
@@ -828,6 +896,20 @@ function VoxelCashStorageBuilder.Build(opts: BuildOptions): Part
 	return cashPad
 end
 
+function VoxelCashStorageBuilder.UpgradeExisting(plot: Model)
+	local currentVisual = plot:FindFirstChild("CashCollectorPad_Visual")
+	if currentVisual and currentVisual:GetAttribute("BlenderCashStation") == true then return end
+	local pad = plot:FindFirstChild("CashCollectorPad")
+	if not pad or not pad:IsA("BasePart") or not CashStationMesh.GetTemplate() then return end
+	VoxelCashStorageBuilder.Build({
+		groundedCF = pad.CFrame * CFrame.new(0, -pad.Size.Y / 2, 0),
+		plotIndex = tonumber(plot:GetAttribute("PlotIndex")) or 0,
+		parent = plot,
+	})
+end
+
+local coinTweens: { [BasePart]: Tween } = setmetatable({}, { __mode = "k" })
+
 function VoxelCashStorageBuilder.UpdateState(plotModel: Model, unclaimedCoins: number, incomePerSec: number): number
 	local visual = plotModel:FindFirstChild("CashCollectorPad_Visual")
 	if not visual or not visual:IsA("Model") then
@@ -878,6 +960,26 @@ function VoxelCashStorageBuilder.UpdateState(plotModel: Model, unclaimedCoins: n
 		if coinsGroup and coinsGroup:IsA("Model") then
 			for _, child in ipairs(coinsGroup:GetChildren()) do
 				if child:IsA("BasePart") then
+					local fullOffset = child:GetAttribute("CashCoinFullOffset")
+					if typeof(fullOffset) == "CFrame" then
+						local depth = -0.75 * (1 - fillRatio)
+						local lastDepth = child:GetAttribute("CashCoinDepth")
+						if type(lastDepth) ~= "number" or math.abs(depth - lastDepth) >= 0.025 or (not hasCash and lastDepth ~= depth) then
+							local previous = coinTweens[child]
+							if previous then previous:Cancel() end
+							child:SetAttribute("CashCoinDepth", depth)
+							local tween = TweenService:Create(child, TweenInfo.new(if hasCash then 0.24 else 0.19, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+								CFrame = anchor.CFrame * CFrame.new(0, depth, 0) * fullOffset,
+							})
+							coinTweens[child] = tween
+							tween.Completed:Once(function()
+								if coinTweens[child] == tween then coinTweens[child] = nil end
+								tween:Destroy()
+							end)
+							tween:Play()
+						end
+						continue
+					end
 					local emptyY = tonumber(child:GetAttribute("EmptyY"))
 					local fullY = tonumber(child:GetAttribute("FullY"))
 					if emptyY ~= nil and fullY ~= nil then

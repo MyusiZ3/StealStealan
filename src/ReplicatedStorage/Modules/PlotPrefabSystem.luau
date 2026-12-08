@@ -304,6 +304,7 @@ function PlotPrefabSystem.SyncAllPlotsFromPrefab(worldFolder: Instance?, createI
 	if not prefab then
 		return 0
 	end
+	VoxelCashStorageBuilder.UpgradeExisting(prefab)
 
 	local existingSlots: { [number]: CFrame } = {}
 	if not useDefaultSlots then

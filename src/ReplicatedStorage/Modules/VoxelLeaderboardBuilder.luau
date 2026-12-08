@@ -550,6 +550,9 @@ end
 
 function VoxelLeaderboardBuilder.BuildWall(hub: Instance): Model
 	local existing = hub:FindFirstChild("LeaderboardWall")
+	if existing and existing:IsA("Model") and existing:GetAttribute("LeaderboardDisplayAssetId") then
+		return existing
+	end
 	if existing then
 		existing:Destroy()
 	end

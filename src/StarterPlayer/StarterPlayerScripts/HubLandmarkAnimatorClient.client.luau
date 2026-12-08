@@ -55,6 +55,7 @@ type LightEntry = {
 local cachedHub: Instance? = nil
 local pawCrystalGroup: RigidGroupEntry? = nil
 local goldenRingGroup: RigidGroupEntry? = nil
+local shardGroups: { [number]: RigidGroupEntry } = {}
 local crystalEmitters: { ParticleEmitter } = {}
 local shards: { ShardEntry } = {}
 local lights: { LightEntry } = {}
@@ -99,6 +100,7 @@ local function clearCache()
 	table.clear(hubConns)
 	table.clear(crystalEmitters)
 	table.clear(shards)
+	table.clear(shardGroups)
 	table.clear(lights)
 	table.clear(banners)
 	pawCrystalGroup = nil
@@ -158,6 +160,7 @@ local function scanTarget(hub: Instance)
 	goldenRingGroup = nil
 	table.clear(crystalEmitters)
 	table.clear(shards)
+	table.clear(shardGroups)
 	table.clear(lights)
 	table.clear(banners)
 
@@ -174,7 +177,10 @@ local function scanTarget(hub: Instance)
 		end
 
 		for _, ch in ipairs(landmark:GetDescendants()) do
-			if ch:IsA("ParticleEmitter") then
+			local shardIndex = ch:GetAttribute("LandmarkShard")
+			if ch:IsA("Model") and type(shardIndex) == "number" then
+				shardGroups[shardIndex] = buildRigidGroup(ch)
+			elseif ch:IsA("ParticleEmitter") then
 				table.insert(crystalEmitters, ch)
 			elseif ch:IsA("BasePart") and (string.sub(ch.Name, 1, 14) == "FloatingShard_" or string.sub(ch.Name, 1, 16) == "LandmarkRuneOrb_") then
 				local ang = tonumber(ch:GetAttribute("OrbitAngle")) or 0
@@ -341,6 +347,19 @@ RunService.Heartbeat:Connect(function(dt: number)
 			bulkCount += 1
 			bulkParts[bulkCount] = sh.part
 			bulkCFs[bulkCount] = CFrame.lookAt(pos, Vector3.new(sh.centerPos.X, pos.Y, sh.centerPos.Z)) * CFrame.Angles(sh.tiltRad, now * 0.65 + sh.angle, 0)
+		end
+	end
+
+	for index, group in pairs(shardGroups) do
+		local phase = now * 1.85 + index * 0.8
+		local motion = group.pivotCF * CFrame.new(0, math.sin(phase) * 0.34, 0)
+			* CFrame.Angles(math.sin(phase) * 0.14, 0, math.cos(phase) * 0.17)
+		for _, entry in ipairs(group.parts) do
+			if entry.part.Parent then
+				bulkCount += 1
+				bulkParts[bulkCount] = entry.part
+				bulkCFs[bulkCount] = motion * entry.relCF
+			end
 		end
 	end
 

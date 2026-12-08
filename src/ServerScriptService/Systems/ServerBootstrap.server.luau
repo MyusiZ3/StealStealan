@@ -274,6 +274,7 @@ Remotes.Get("RequestInitialSync").OnServerEvent:Connect(function(player)
 		PlotService.SendAllPlotsToPlayer(player)
 		PassManager.SendOfflineCashOffer(player)
 		OwnerBalanceService.SendSyncToPlayer(player)
+		AdminService.SyncWorldEventToClient(player, true)
 	else
 		pendingInitialSync[player.UserId] = true
 	end
@@ -318,11 +319,18 @@ task.spawn(function()
 			end,
 		},
 		{ name = "DivineSeraphBuilder", run = function() require(ReplicatedStorage.Modules.DivineSeraphBuilder).PrebuildServerTemplate() end },
+		{ name = "PrimordialDragonCrawlerBuilder", run = function() require(ReplicatedStorage.Modules.PrimordialDragonCrawlerBuilder).PrebuildServerTemplate() end },
 		{ name = "CosmicNebulaBuilder", run = function() require(ReplicatedStorage.Modules.CosmicNebulaBuilder).PrebuildServerTemplate() end },
 		{ name = "InfernoBeastBuilder", run = function() require(ReplicatedStorage.Modules.InfernoBeastBuilder).PrebuildServerTemplate() end },
 		{ name = "ThunderRacerBuilder", run = function() require(ReplicatedStorage.Modules.ThunderRacerBuilder).PrebuildServerTemplate() end },
 		{ name = "CyberSpeedsterBuilder", run = function() require(ReplicatedStorage.Modules.CyberSpeedsterBuilder).PrebuildServerTemplate() end },
 		{ name = "RallySportBuilder", run = function() require(ReplicatedStorage.Modules.RallySportBuilder).PrebuildServerTemplate() end },
+		{ name = "CyberHovertruckBuilder", run = function() require(ReplicatedStorage.Modules.CyberHovertruckBuilder).PrebuildServerTemplate() end },
+		{ name = "ArcticSnowcatBuilder", run = function() require(ReplicatedStorage.Modules.ArcticSnowcatBuilder).PrebuildServerTemplate() end },
+		{ name = "ArmoredRescue4x4Builder", run = function() require(ReplicatedStorage.Modules.ArmoredRescue4x4Builder).PrebuildServerTemplate() end },
+		{ name = "MudBuggyBuilder", run = function() require(ReplicatedStorage.Modules.MudBuggyBuilder).PrebuildServerTemplate() end },
+		{ name = "RangerDirtBikeBuilder", run = function() require(ReplicatedStorage.Modules.RangerDirtBikeBuilder).PrebuildServerTemplate() end },
+		{ name = "SafariATVBuilder", run = function() require(ReplicatedStorage.Modules.SafariATVBuilder).PrebuildServerTemplate() end },
 		{ name = "WildTreadmillVisuals", run = function() require(ReplicatedStorage.Modules.WildTreadmillVisuals).PrewarmAll() end },
 		{
 			name = "AlpinePeaksStudVoxelPrebuilds",
@@ -402,6 +410,7 @@ Remotes.Get("UpdateSettings").OnServerEvent:Connect(function(player, newSettings
 	end
 	if type(newSettings.hatchCutsceneEnabled) == "boolean" then profile.settings.hatchCutsceneEnabled = newSettings.hatchCutsceneEnabled end
 	if type(newSettings.depthOfFieldEnabled) == "boolean" then profile.settings.depthOfFieldEnabled = newSettings.depthOfFieldEnabled end
+	if type(newSettings.reducedMotion) == "boolean" then (profile.settings :: any).reducedMotion = newSettings.reducedMotion end
 	if type(newSettings.autoUnboxEnabled) == "boolean" then profile.settings.autoUnboxEnabled = newSettings.autoUnboxEnabled end
 	if type(newSettings.autoCollectEnabled) == "boolean" then profile.settings.autoCollectEnabled = newSettings.autoCollectEnabled end
 	if newSettings.graphicsQuality == "Low" or newSettings.graphicsQuality == "Medium" or newSettings.graphicsQuality == "High" then

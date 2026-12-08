@@ -16,6 +16,7 @@ local VehicleConfig = require(game.ReplicatedStorage.Config.VehicleConfig)
 local FormatUtil = require(game.ReplicatedStorage.Modules.FormatUtil)
 local PlotVisualBuilder = require(game.ReplicatedStorage.Modules.PlotVisualBuilder)
 local PlotPrefabSystem = require(game.ReplicatedStorage.Modules.PlotPrefabSystem)
+local VoxelCashStorageBuilder = require(game.ReplicatedStorage.Modules.VoxelCashStorageBuilder)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
@@ -614,6 +615,7 @@ function PlotService.AddCrateToInventory(
 		parentUids: { string }?,
 		bypassCap: boolean?,
 		suppressFullNotify: boolean?,
+		deferSync: boolean?,
 	}?
 ): string?
 	local profile = DataService.GetProfile(player)
@@ -665,7 +667,9 @@ function PlotService.AddCrateToInventory(
 		parentUids = if customStats then customStats.parentUids else nil,
 	}
 	profile.crateInventory[crateUid] = rec
-	DataService.SyncProfile(player)
+	if not (customStats and customStats.deferSync) then
+		DataService.SyncProfile(player)
+	end
 	return crateUid
 end
 
@@ -1141,6 +1145,22 @@ function PlotService.UpgradeTreadmill(player: Player)
 	prof.treadmillLevel = curLv + 1
 	PlotService.RefreshPlotBoardVisuals(player)
 	DataService.SyncProfile(player, true)
+
+	local plotIdx = playerPlots[player.UserId]
+	local plotModel = if plotIdx then PlotService.GetPlotModel(plotIdx) else nil
+	local pad = if plotModel then plotModel:FindFirstChild("TreadmillPad") else nil
+	local hrp = if player.Character then player.Character:FindFirstChild("HumanoidRootPart") else nil
+	local treadPos = if pad and pad:IsA("BasePart")
+		then pad.Position
+		elseif hrp and hrp:IsA("BasePart") then hrp.Position
+		else nil
+	Remotes.Get("PlayWorldVFX"):FireAllClients({
+		kind = "TreadmillUpgrade",
+		userId = player.UserId,
+		level = prof.treadmillLevel,
+		pos = treadPos,
+	})
+
 	local newStep = GameConfig.GetTreadmillBaseStep(prof.treadmillLevel)
 	Remotes.Get("NotifyClient"):FireClient(player, string.format("Treadmill upgraded to Lv.%d (+%s/Step)!", prof.treadmillLevel, FormatUtil.Number(newStep)), Color3.fromRGB(58, 188, 255))
 end
@@ -1178,6 +1198,10 @@ local function bindPlotPrompts()
 		local pIdx = plotModel:GetAttribute("PlotIndex")
 		if type(pIdx) == "number" then
 			bindBoardTrigger(plotModel:FindFirstChild("CashCollectorPad"), "CollectCashPrompt", pIdx, PlotService.ClaimPenCoins)
+			local cashVisual = plotModel:FindFirstChild("CashCollectorPad_Visual")
+			if cashVisual then
+				bindBoardTrigger(cashVisual:FindFirstChild("CashCollectButtonHitbox"), "CollectCashPrompt", pIdx, PlotService.ClaimPenCoins)
+			end
 
 			local paddock = plotModel:FindFirstChild("OpenPaddockFloor")
 			local dropPrompt = if paddock then paddock:FindFirstChild("PenDropPrompt") else nil
@@ -1282,6 +1306,7 @@ function PlotService.Init()
 		if plotOwners[i] == nil then
 			local plotModel = PlotService.GetPlotModel(i)
 			if plotModel then
+				VoxelCashStorageBuilder.UpgradeExisting(plotModel)
 				PlotVisualBuilder.ApplyPlotEvolution(plotModel, 1, 1)
 				PlotVisualBuilder.UpdateUpgradeBoardGui(plotModel:FindFirstChild("TreadmillUpgradeBoard"), "Upgrade Treadmill", "Lv. 1 → 2 (+6/Step)", "$400", false)
 			end

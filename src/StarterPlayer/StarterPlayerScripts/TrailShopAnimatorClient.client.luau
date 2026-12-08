@@ -201,7 +201,7 @@ local bulkParts: { BasePart } = {}
 local bulkCFs: { CFrame } = {}
 
 RunService.Heartbeat:Connect(function(dt: number)
-	if not cachedShop or not cachedShop.Parent then
+	if not cachedShop or not cachedShop.Parent or cachedShop:GetAttribute("UsesBlenderShop") == true then
 		return
 	end
 	if currentQuality == "Low" or lowVFXEnabled then

@@ -541,6 +541,10 @@ end
 -- 2. CENTRAL LANDMARK: COMPACT VOXEL SANCTUARY PAW CRYSTAL MONUMENT
 -- ============================================================================
 local function buildCentralLandmark(hub: Instance)
+	local imported = hub:FindFirstChild("CentralLandmark")
+	if imported and imported:GetAttribute("LandmarkAssetId") then
+		return
+	end
 	for _, oldName in ipairs({ "CentralPlazaLandmark", "CentralLandmark" }) do
 		local existing = hub:FindFirstChild(oldName)
 		if existing then
@@ -1703,9 +1707,13 @@ end
 -- 6. GRAND BIOME TRANSITION GATE (Z = 143.8, clearing Shops & BiomeResetBarrier!)
 -- ============================================================================
 local function buildGrandTransitionGate(hub: Instance)
+	local existing = hub:FindFirstChild("SanctuaryGrandGate")
+	if existing and existing:GetAttribute("ExpeditionGateAssetId") then
+		return
+	end
+
 	local m = Instance.new("Model")
 	m.Name = "SanctuaryGrandGate"
-	local existing = hub:FindFirstChild(m.Name)
 	if existing then
 		existing:Destroy()
 	end
@@ -2428,7 +2436,11 @@ end
 function SanctuaryHubLandscapeBuilder.ClearManaged(hub: Instance)
 	for _, name in ipairs(MANAGED_CONTAINERS) do
 		local ex = hub:FindFirstChild(name)
-		if ex then
+		local hasImportedVisual = ex and (
+			(name == "CentralLandmark" and ex:GetAttribute("LandmarkAssetId"))
+			or (name == "SanctuaryGrandGate" and ex:GetAttribute("ExpeditionGateAssetId"))
+		)
+		if ex and not hasImportedVisual then
 			ex:Destroy()
 		end
 	end
