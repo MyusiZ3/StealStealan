@@ -102,21 +102,21 @@ end
 local function applyCrateStatusLabel(statLbl: TextLabel, isOwn: boolean, rem: number, instantNow: boolean, prompt: ProximityPrompt?)
 	if rem > 0 and instantNow then
 		statLbl.Visible = isOwn
-		statLbl.Text = if isOwn then "⚡ INSTANT UNBOX! [E]" else ""
+		statLbl.Text = if isOwn then "INSTANT UNBOX! [E]" else ""
 		statLbl.TextColor3 = Color3.fromRGB(56, 224, 255)
 		if prompt then
 			prompt.ActionText = "Open Crate"
 		end
 	elseif rem > 0 then
 		statLbl.Visible = true
-		statLbl.Text = "⏳ Hatch: " .. FormatUtil.Time(rem)
+		statLbl.Text = "Hatch: " .. FormatUtil.Time(rem)
 		statLbl.TextColor3 = Color3.fromRGB(255, 224, 96)
 		if prompt then
 			prompt.ActionText = FormatUtil.Time(rem)
 		end
 	else
 		statLbl.Visible = isOwn
-		statLbl.Text = if isOwn then "✨ READY! Click / [E]" else ""
+		statLbl.Text = if isOwn then "READY! Click / [E]" else ""
 		statLbl.TextColor3 = Color3.fromRGB(108, 255, 132)
 		if prompt then
 			prompt.ActionText = "Open Crate"
@@ -793,7 +793,7 @@ local function rebuildEntities(forceReset: boolean?)
 							topLbl.Size = UDim2.new(1, -4, 0.48, 0)
 							topLbl.Position = UDim2.fromOffset(2, 2)
 							topLbl.BackgroundTransparency = 1
-							local mergePrefix = if crate.originSource == "Merge" then "⚡ MERGED " else ""
+							local mergePrefix = if crate.originSource == "Merge" then "MERGED " else ""
 							topLbl.Text = mergePrefix .. tostring(crate.rarity)
 							topLbl.TextColor3 = if crate.originSource == "Merge" then Color3.fromRGB(118, 240, 255) else rarityCol
 							topLbl.Font = Enum.Font.FredokaOne

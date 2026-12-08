@@ -14,28 +14,28 @@ local GameConfig = {
 		MAX_PLACED_CRATES = 30,
 		CAPACITY_COSTS = {
 			600, -- Capacity 9
-			1_920, -- Capacity 10
-			6_144, -- Capacity 11
-			25_000, -- Capacity 12
-			160_000, -- Capacity 13
-			1_500_000, -- Capacity 14
-			30_000_000, -- Capacity 15
-			5e9, -- Capacity 16 ($5B)
+			3_000, -- Capacity 10
+			18_000, -- Capacity 11
+			140_000, -- Capacity 12
+			1_500_000, -- Capacity 13
+			35_000_000, -- Capacity 14
+			1.5e9, -- Capacity 15 ($1.5B)
+			1.2e11, -- Capacity 16 ($120B)
 			2.5e14, -- Capacity 17 ($250T)
-			2e22, -- Capacity 18 ($20Sx)
-			1.5e28, -- Capacity 19 ($15Oc)
-			1e36, -- Capacity 20 ($1Ud / 1,000Dc)
+			8.5e17, -- Capacity 18 ($850Qa)
+			4.5e22, -- Capacity 19 ($45Sx)
+			3.5e27, -- Capacity 20 ($3.5Oc)
 		},
 		INCOME_BONUS_PER_LEVEL = 0.10, -- +10% pen income per upgrade level
 		MAX_INVENTORY_FREE = 80,
 		MAX_INVENTORY_PASS_BONUS = 50,
 	},
 
-	-- Treadmill Upgrades (12 Levels: Lv.1 +2/Step -> Lv.12 +125K/Step)
+	-- Treadmill Upgrades (12 Levels: Lv.1 +2/Step -> Lv.12 +320K/Step)
 	TREADMILL = {
 		MAX_LEVEL = 12,
 		BASE_SPEED_PER_PULSE = 2,
-		GROWTH_PER_LEVEL = 2.72,
+		GROWTH_PER_LEVEL = 2.95,
 		UPGRADE_BASE_COST = 400,
 		UPGRADE_GROWTH = 6.2,
 		LEVEL_SPEED_PER_STEP = {
@@ -44,27 +44,27 @@ local GameConfig = {
 			16,      -- Lv. 3 (Uncommon)
 			45,      -- Lv. 4 (Rare)
 			125,     -- Lv. 5 (Epic)
-			350,     -- Lv. 6 (Legendary)
-			950,     -- Lv. 7 (Mythic)
-			2600,    -- Lv. 8 (Cosmic)
-			7200,    -- Lv. 9 (Divine)
-			20000,   -- Lv. 10 (Infinity)
-			52000,   -- Lv. 11 (Singularity)
-			125000,  -- Lv. 12 (Primordial MAX)
+			360,     -- Lv. 6 (Legendary)
+			1050,    -- Lv. 7 (Mythic)
+			3200,    -- Lv. 8 (Cosmic)
+			10000,   -- Lv. 9 (Divine)
+			32000,   -- Lv. 10 (Infinity)
+			100000,  -- Lv. 11 (Singularity)
+			320000,  -- Lv. 12 (Primordial MAX)
 		},
 		LEVEL_COSTS = {
 			0, -- Level 1
 			400, -- Level 2
-			2_500, -- Level 3
-			18_000, -- Level 4
-			140_000, -- Level 5
-			2_500_000, -- Level 6
-			2.5e8, -- Level 7 ($250M)
-			5e11, -- Level 8 ($500B)
-			2.5e16, -- Level 9 ($25Qa)
-			5e22, -- Level 10 ($50Sx)
-			3.5e28, -- Level 11 ($35Oc)
-			7.5e35, -- Level 12 ($750Dc)
+			3_000, -- Level 3
+			25_000, -- Level 4
+			280_000, -- Level 5
+			5_500_000, -- Level 6 ($5.5M)
+			250_000_000, -- Level 7 ($250M)
+			1.8e10, -- Level 8 ($18B)
+			2.5e13, -- Level 9 ($25T)
+			6.5e16, -- Level 10 ($65Qa)
+			3.5e21, -- Level 11 ($3.5Sx)
+			8.5e26, -- Level 12 ($850Sp)
 		},
 	},
 
@@ -84,7 +84,7 @@ local GameConfig = {
 		FOOT_CAP_RATIO = 0.52, -- On-foot ceiling (~112 WS, prevents wall-clipping & keeps Vehicles/Mounts meaningful)
 		PET_CAP_MIN_RATIO = 0.56, -- Common Pet ceiling (~120 WS)
 		PET_CAP_MAX_RATIO = 0.80, -- Primordial Pet ceiling (~172 WS)
-		VEHICLE_TIER_CAP_RATIOS = { 0.54, 0.58, 0.62, 0.66, 0.70, 0.74, 0.78, 0.82, 0.86, 0.90, 0.94, 0.97, 1.00 }, -- Tier 1..13 (116..215 WS)
+		VEHICLE_TIER_CAP_RATIOS = { 0.54, 0.58, 0.62, 0.66, 0.70, 0.73, 0.77, 0.80, 0.84, 0.88, 0.91, 0.94, 0.97, 1.00 }, -- Tier 1..14 (116..215 WS)
 		BIOME_DRAG_STRENGTH = 0.58, -- Stronger zone drag per log10 decade below biome recommendedSpeed
 		BIOME_DRAG_MIN_MULT = 0.24, -- Minimum drag floor when far below recommendedSpeed
 		BIOME_OVERDRIVE_PER_DECADE = 0.04, -- Smooth speed bonus per decade above recommendedSpeed
@@ -106,7 +106,7 @@ local GameConfig = {
 		INCOME_TICK_SECONDS = 2,
 		REBIRTH_BASE_SPEED = 350,
 		REBIRTH_BASE_COINS = 25000,
-		REBIRTH_GROWTH = 5.0,
+		REBIRTH_GROWTH = 5.8,
 		REBIRTH_INCOME_BONUS = 0.50, -- Base tier (Rebirth 1-15): +50% per rebirth
 		REBIRTH_INCOME_BONUS_TIER2 = 0.30, -- Rebirth 16-30: +30% per rebirth
 		REBIRTH_INCOME_BONUS_TIER3 = 0.15, -- Rebirth 31+: +15% per rebirth
@@ -352,6 +352,7 @@ local GameConfig = {
 		graphicsQuality = "Medium",
 		hatchCutsceneEnabled = true,
 		depthOfFieldEnabled = true,
+		reducedMotion = false,
 		autoUnboxEnabled = true,
 		autoCollectEnabled = true,
 	},

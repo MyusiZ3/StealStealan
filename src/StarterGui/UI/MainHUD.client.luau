@@ -36,6 +36,7 @@ local FormatUtil = require(ReplicatedStorage.Modules.FormatUtil)
 local AnimalVisualBuilder = require(ReplicatedStorage.Modules.AnimalVisualBuilder)
 local RarityEffects = require(ReplicatedStorage.Modules.RarityEffects)
 local AvatarCatalogModal = require(ReplicatedStorage.Modules.AvatarCatalogModal)
+local GameplaySFX = require(ReplicatedStorage.Modules.GameplaySFX)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 RarityEffects.BindWorldCrateEffects()
@@ -837,7 +838,7 @@ inviteFriendsBtn.Name = "InviteFriendsButton"
 inviteFriendsBtn.Size = UDim2.fromOffset(112, 28)
 inviteFriendsBtn.Position = UDim2.fromOffset(0, 1)
 inviteFriendsBtn.BackgroundColor3 = Color3.fromRGB(72, 152, 248)
-inviteFriendsBtn.Text = "👥 +10% Boost"
+inviteFriendsBtn.Text = "+10% Boost"
 inviteFriendsBtn.TextColor3 = Color3.new(1, 1, 1)
 inviteFriendsBtn.Font = Enum.Font.FredokaOne
 inviteFriendsBtn.TextScaled = false
@@ -1732,11 +1733,8 @@ do
 	makeGradient(treadShopBtn, Color3.fromRGB(255, 96, 96), Color3.fromRGB(204, 34, 44))
 	applyStudOverlay(treadShopBtn, 10, 0.22)
 	do
-		local icon = makeOutlinedLabel(treadShopBtn, "🛒", UDim2.fromOffset(32, 32), UDim2.fromOffset(16, 8), Color3.new(1, 1, 1), 1.6)
-		icon.ZIndex = 2
-		icon.Interactable = false
-		local txt = makeOutlinedLabel(treadShopBtn, "Shop", UDim2.new(1, -56, 0, 30), UDim2.fromOffset(52, 9), Color3.new(1, 1, 1), 2.4)
-		txt.TextXAlignment = Enum.TextXAlignment.Left
+		local txt = makeOutlinedLabel(treadShopBtn, "Shop", UDim2.new(1, -16, 0, 30), UDim2.fromOffset(8, 9), Color3.new(1, 1, 1), 2.4)
+		txt.TextXAlignment = Enum.TextXAlignment.Center
 		txt.TextScaled = false
 		txt.TextSize = 22
 		txt.ZIndex = 2
@@ -1757,9 +1755,6 @@ do
 	local speedPassGrad = makeGradient(speedPassCard, Color3.fromRGB(78, 244, 255), Color3.fromRGB(14, 162, 232))
 	applyStudOverlay(speedPassCard, 11, 0.24)
 
-	local spBolt = makeOutlinedLabel(speedPassCard, "⚡", UDim2.fromOffset(48, 48), UDim2.fromOffset(62, 4), Color3.fromRGB(255, 214, 56), 2.0)
-	spBolt.ZIndex = 2
-	spBolt.Interactable = false
 	local spTitle = makeOutlinedLabel(speedPassCard, "16x Speed", UDim2.new(1, -12, 0, 28), UDim2.fromOffset(6, 6), Color3.new(1, 1, 1), 2.6)
 	spTitle.TextScaled = false
 	spTitle.TextSize = 23
@@ -2265,7 +2260,7 @@ do
 	autoUnboxDrawerBtn.Size = UDim2.new(0.5, -3, 1, 0)
 	autoUnboxDrawerBtn.Position = UDim2.fromOffset(0, 0)
 	autoUnboxDrawerBtn.BackgroundColor3 = Color3.fromRGB(34, 178, 86)
-	autoUnboxDrawerBtn.Text = "⚡ Auto-Unbox: ON"
+	autoUnboxDrawerBtn.Text = "Auto-Unbox: ON"
 	autoUnboxDrawerBtn.TextColor3 = Color3.new(1, 1, 1)
 	autoUnboxDrawerBtn.Font = Enum.Font.FredokaOne
 	autoUnboxDrawerBtn.TextScaled = true
@@ -2285,7 +2280,7 @@ do
 	autoCollectDrawerBtn.Size = UDim2.new(0.5, -3, 1, 0)
 	autoCollectDrawerBtn.Position = UDim2.new(0.5, 3, 0, 0)
 	autoCollectDrawerBtn.BackgroundColor3 = Color3.fromRGB(34, 178, 86)
-	autoCollectDrawerBtn.Text = "💰 Auto-Collect: ON"
+	autoCollectDrawerBtn.Text = "Auto-Collect: ON"
 	autoCollectDrawerBtn.TextColor3 = Color3.new(1, 1, 1)
 	autoCollectDrawerBtn.Font = Enum.Font.FredokaOne
 	autoCollectDrawerBtn.TextScaled = true
@@ -2307,14 +2302,14 @@ do
 		local collectOn = not s or s.autoCollectEnabled ~= false
 
 		if ownsAuto then
-			autoUnboxDrawerBtn.Text = if unboxOn then "⚡ Auto-Unbox: ON" else "⚡ Auto-Unbox: OFF"
+			autoUnboxDrawerBtn.Text = if unboxOn then "Auto-Unbox: ON" else "Auto-Unbox: OFF"
 			autoUnboxDrawerBtn.BackgroundColor3 = if unboxOn then Color3.fromRGB(34, 178, 86) else Color3.fromRGB(168, 52, 58)
-			autoCollectDrawerBtn.Text = if collectOn then "💰 Auto-Collect: ON" else "💰 Auto-Collect: OFF"
+			autoCollectDrawerBtn.Text = if collectOn then "Auto-Collect: ON" else "Auto-Collect: OFF"
 			autoCollectDrawerBtn.BackgroundColor3 = if collectOn then Color3.fromRGB(34, 178, 86) else Color3.fromRGB(168, 52, 58)
 		else
-			autoUnboxDrawerBtn.Text = "🔒 Auto-Unbox"
+			autoUnboxDrawerBtn.Text = "Auto-Unbox (Locked)"
 			autoUnboxDrawerBtn.BackgroundColor3 = Color3.fromRGB(178, 122, 24)
-			autoCollectDrawerBtn.Text = "🔒 Auto-Collect"
+			autoCollectDrawerBtn.Text = "Auto-Collect (Locked)"
 			autoCollectDrawerBtn.BackgroundColor3 = Color3.fromRGB(178, 122, 24)
 		end
 	end
@@ -2784,7 +2779,7 @@ do
 					end
 
 					local speedTxt = addStatBadge(1, Color3.fromRGB(28, 128, 236), FormatUtil.Multiplier(mountMult) .. "x Speed", RewardConfig.ICONS.Speed)
-					local traitText = if animal.mutation ~= "None" then ("✨ " .. animal.mutation) else ("⭐ " .. (if spec then spec.rarity else "Common"))
+					local traitText = if animal.mutation ~= "None" then animal.mutation else (if spec then spec.rarity else "Common")
 					addStatBadge(2, Color3.fromRGB(142, 62, 224), traitText)
 
 					local entry: ActivePetCardEntry = {
@@ -2877,7 +2872,7 @@ do
 
 			local statusTxt = if rem <= 0
 				then "READY TO OPEN!"
-				elseif instantNow then "⚡ INSTANT HATCH READY!"
+				elseif instantNow then "INSTANT HATCH READY!"
 				else ("Ready in " .. FormatUtil.Time(rem))
 			local statusCol = if rem <= 0
 				then Color3.fromRGB(116, 255, 148)
@@ -2926,7 +2921,7 @@ local function refreshCageDrawerCooldowns()
 					sLbl.Text = "READY TO OPEN!"
 					sLbl.TextColor3 = Color3.fromRGB(116, 255, 148)
 				elseif instantNow then
-					sLbl.Text = "⚡ INSTANT HATCH READY!"
+					sLbl.Text = "INSTANT HATCH READY!"
 					sLbl.TextColor3 = Color3.fromRGB(56, 224, 255)
 				else
 					sLbl.Text = "Ready in " .. FormatUtil.Time(rem)
@@ -3119,10 +3114,7 @@ do
 	makeCorner(luckyFill, 7)
 	makeGradient(luckyFill, Color3.fromRGB(112, 255, 96), Color3.fromRGB(36, 192, 48), 0)
 
-	local luckyClover = makeOutlinedLabel(luckyTrack, "🍀", UDim2.fromOffset(16, 16), UDim2.new(0, 5, 0.5, -8), Color3.new(1, 1, 1), 1.2)
-	luckyClover.BackgroundTransparency = 1
-
-	local luckyText = makeOutlinedLabel(luckyTrack, "LUCKY CAGE 8/10", UDim2.new(1, -30, 0, 13), UDim2.new(0, 22, 0.5, -6), Color3.new(1, 1, 1), 1.6)
+	local luckyText = makeOutlinedLabel(luckyTrack, "LUCKY CAGE 8/10", UDim2.new(1, -12, 0, 13), UDim2.new(0, 6, 0.5, -6), Color3.new(1, 1, 1), 1.6)
 	luckyText.Name = "Label"
 	local luckyCap = Instance.new("UITextSizeConstraint")
 	luckyCap.MinTextSize = 9
@@ -3167,10 +3159,7 @@ do
 	makeCorner(ultraFill, 7)
 	makeGradient(ultraFill, Color3.fromRGB(216, 112, 255), Color3.fromRGB(138, 28, 224), 0)
 
-	local ultraClover = makeOutlinedLabel(ultraTrack, "🍀", UDim2.fromOffset(16, 16), UDim2.new(0, 5, 0.5, -8), Color3.new(1, 1, 1), 1.2)
-	ultraClover.BackgroundTransparency = 1
-
-	local ultraText = makeOutlinedLabel(ultraTrack, "ULTRA LUCKY CAGE 8/25", UDim2.new(1, -30, 0, 13), UDim2.new(0, 22, 0.5, -6), Color3.new(1, 1, 1), 1.6)
+	local ultraText = makeOutlinedLabel(ultraTrack, "ULTRA LUCKY CAGE 8/25", UDim2.new(1, -12, 0, 13), UDim2.new(0, 6, 0.5, -6), Color3.new(1, 1, 1), 1.6)
 	ultraText.Name = "Label"
 	local ultraCap = Instance.new("UITextSizeConstraint")
 	ultraCap.MinTextSize = 9
@@ -3414,7 +3403,8 @@ eventTimerBox.Size = UDim2.fromOffset(164, 40)
 eventTimerBox.Position = UDim2.new(1, -12, 1, -10)
 eventTimerBox.BackgroundTransparency = 1
 eventTimerBox.Parent = gui
-local eventTimerIcon = makeOutlinedLabel(eventTimerBox, "❄️", UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 2), Color3.fromRGB(142, 234, 255), 2)
+local eventTimerIcon = makeOutlinedLabel(eventTimerBox, "", UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 2), Color3.fromRGB(142, 234, 255), 2)
+eventTimerIcon.Visible = false
 local timerLbl = makeOutlinedLabel(eventTimerBox, "In: 10:00", UDim2.fromOffset(122, 34), UDim2.fromOffset(40, 3), Color3.new(1, 1, 1), 2.5)
 timerLbl.TextXAlignment = Enum.TextXAlignment.Left
 
@@ -4757,7 +4747,7 @@ do
 	trailCashPill.Parent = trailStatusBar
 	makeCorner(trailCashPill, 7)
 	makeStroke(trailCashPill, 1.4, Color3.fromRGB(68, 212, 118))
-	local trailCashLbl = makeOutlinedLabel(trailCashPill, "💵 $0", UDim2.new(1, -10, 1, -4), UDim2.fromOffset(5, 2), Color3.fromRGB(132, 255, 148), 1.6)
+	local trailCashLbl = makeOutlinedLabel(trailCashPill, "$0", UDim2.new(1, -10, 1, -4), UDim2.fromOffset(5, 2), Color3.fromRGB(132, 255, 148), 1.6)
 	trailCashLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	local cashCap = Instance.new("UITextSizeConstraint")
 	cashCap.MinTextSize = 10
@@ -4842,7 +4832,7 @@ do
 
 	local previewInfoLbl = makeOutlinedLabel(
 		trailPreviewBar,
-		"👁 Previewing Trail • Run!",
+		"Previewing Trail • Run!",
 		UDim2.new(1, -252, 1, -8),
 		UDim2.fromOffset(12, 4),
 		Color3.new(1, 1, 1),
@@ -4934,7 +4924,7 @@ do
 			return
 		end
 		local rem = math.max(0, math.ceil(previewEndsAt - os.clock()))
-		previewInfoLbl.Text = string.format("👁 PREVIEW: %s (%s) • %ds", def.name, def.rarity or "Common", rem)
+		previewInfoLbl.Text = string.format("PREVIEW: %s (%s) • %ds", def.name, def.rarity or "Common", rem)
 
 		local owned = profile ~= nil and profile.ownedTrails[def.id] == true
 		local isEq = profile ~= nil and profile.equippedTrail == def.id
@@ -4975,7 +4965,7 @@ do
 		refs.cardStroke.Thickness = if eq or isPreviewing then 2.4 else 1.6
 
 		refs.prevBtn.BackgroundColor3 = if isPreviewing then Color3.fromRGB(238, 168, 38) else Color3.fromRGB(36, 126, 224)
-		refs.prevBtn.Text = if isPreviewing then "👁 Previewing" else "👁 Live Preview"
+		refs.prevBtn.Text = if isPreviewing then "Previewing" else "Live Preview"
 
 		refs.eqBtn.Visible = owned
 		refs.eqBtn.BackgroundColor3 = if eq then Color3.fromRGB(214, 66, 74) else Color3.fromRGB(64, 206, 98)
@@ -4993,7 +4983,7 @@ do
 
 	local function refreshTrailStatusAndTabs()
 		if not profile then return end
-		trailCashLbl.Text = "💵 $" .. FormatUtil.Number(profile.coins or 0)
+		trailCashLbl.Text = "$" .. FormatUtil.Number(profile.coins or 0)
 
 		local eqDef = if profile.equippedTrail ~= "" then findTrailConfigById(profile.equippedTrail) else nil
 		if eqDef then
@@ -5277,7 +5267,7 @@ do
 					else ""
 				local speedLbl = makeOutlinedLabel(
 					pill,
-					string.format("<font color=\"#78FF4A\">⚡ x%s Spd</font>%s", FormatUtil.Multiplier(t.speedMultiplier), cashText),
+					string.format("<font color=\"#78FF4A\">x%s Spd</font>%s", FormatUtil.Multiplier(t.speedMultiplier), cashText),
 					UDim2.new(1, -10, 1, -4),
 					UDim2.fromOffset(5, 2),
 					Color3.new(1, 1, 1),
@@ -5297,7 +5287,7 @@ do
 			prevBtn.Size = UDim2.new(1, -18, 0, 30)
 			prevBtn.Position = UDim2.fromOffset(9, 199)
 			prevBtn.BackgroundColor3 = Color3.fromRGB(36, 126, 224)
-			prevBtn.Text = "👁 Live Preview"
+			prevBtn.Text = "Live Preview"
 			prevBtn.TextColor3 = Color3.new(1, 1, 1)
 			prevBtn.Font = Enum.Font.FredokaOne
 			prevBtn.TextScaled = true
@@ -5526,21 +5516,25 @@ local function renderVehiclesModal()
 		local isRal = (v.modelStyle == "RallySport")
 		local isSpecial = isPrim or isDiv or isCos or isInf or isThu or isCyb or isRal
 		local accentCol = if isPrim then Color3.fromRGB(198, 86, 255) elseif isDiv then Color3.fromRGB(255, 206, 86) elseif isCos then Color3.fromRGB(56, 224, 255) elseif isInf then Color3.fromRGB(255, 118, 24) elseif isThu then Color3.fromRGB(255, 212, 28) elseif isCyb then Color3.fromRGB(178, 56, 255) elseif isRal then Color3.fromRGB(48, 148, 255) else v.primaryColor
-		local subLine = if isPrim
-			then "✨ Halo • Wings • Void Boost • 3 Shields"
-			elseif isDiv then "✨ Twin Halos • Wings • Divine Boost • 2 Shields"
-			elseif isCos then "✨ Nebula Reactor • Fins • Warp Boost • 2 Shields"
-			elseif isInf then "🔥 Twin Engines • Shocks • Overdrive • 2 Shields"
-			elseif isThu then "⚡ Hood Coils • Active Spoiler • Thunder Boost"
-			elseif isCyb then "🏍️ Cyber Lean • Hex Reactor • Cyber Boost"
-			elseif isRal then "🏁 Off-Road Shocks • Rally Lights • Rally Boost"
-			elseif v.shieldHits > 0 then (tostring(v.shieldHits) .. " Tackle Shield(s)")
-			elseif v.ignoresTerrainPenalty then "Ignores Mud/Ice"
-			else "Starter Quadbike"
+		local subLine = if v.id == "PrimordialDragonCrawler"
+			then "Dragon Prow • Geared Treads • Astral Crystal • 3 Shields"
+			elseif isPrim then "Halo • Wings • Void Boost • 3 Shields"
+			elseif isDiv then "Twin Halos • Wings • Divine Boost • 2 Shields"
+			elseif isCos then "Nebula Reactor • Fins • Warp Boost • 2 Shields"
+			elseif isInf then "Twin Engines • Shocks • Overdrive • 2 Shields"
+			elseif isThu then "Hood Coils • Active Spoiler • Thunder Boost"
+			elseif isCyb then "Cyber Lean • Hex Reactor • Cyber Boost"
+			elseif isRal then "Off-Road Shocks • Rally Lights • Rally Boost"
+			elseif v.id == "CyberHovertruck" then "Plasma Cores • Aero Spoiler • 2 Shields"
+			elseif v.id == "SnowcatHalftrack" then "Alpine V-Plow • Cryo Turbines • 1 Shield"
+			elseif v.id == "ArmoredJeep" then "Ram Bullbar • Rescue Beacons • 1 Shield"
+			elseif v.id == "MudBuggy" then "Baja Roll Cage • Cooling Rotor • No Mud Slow"
+			elseif v.id == "TrailScooter" then "Inverted Forks • Motocross Dirt Bike"
+			else "Starter Safari Quadbike"
 		local btn = addShopGridCard(
 			vehiclesScroll,
 			v.name,
-			string.format("%s x%s Speed | %d Tow", if isPrim then "🐉" elseif isDiv then "🪽" elseif isCos then "🌌" elseif isInf then "🔥" elseif isThu then "⚡" elseif isCyb then "🏍️" elseif isRal then "🏁" else "🚙", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
+			string.format("x%s Speed | %d Tow", FormatUtil.Number(v.speedMultiplier), v.towCapacity),
 			subLine,
 			accentCol,
 			if eq then "EQUIPPED" elseif owned then "EQUIP" elseif v.cost == 0 then "FREE" else "$" .. FormatUtil.Number(v.cost),
@@ -5570,8 +5564,8 @@ local function renderVehiclesModal()
 
 					local badge = makeOutlinedLabel(
 						previewFrame,
-						if isPrim then "★ PRIMORDIAL" elseif isDiv then "✦ DIVINE" elseif isCos then "✦ COSMIC" elseif isInf then "🔥 MYTHIC" elseif isThu then "⚡ LEGENDARY" elseif isCyb then "🏍️ EPIC" else "🏁 RARE",
-						UDim2.fromOffset(if isPrim or isThu then 92 elseif isCyb or isRal then 68 else 74, 17),
+						if isPrim then "PRIMORDIAL" elseif isDiv then "DIVINE" elseif isCos then "COSMIC" elseif isInf then "MYTHIC" elseif isThu then "LEGENDARY" elseif isCyb then "EPIC" else "RARE",
+						UDim2.fromOffset(if isPrim or isThu then 80 elseif isCyb or isRal then 52 else 62, 17),
 						UDim2.fromOffset(4, 4),
 						if isPrim then Color3.fromRGB(255, 224, 96) elseif isDiv then Color3.fromRGB(255, 248, 212) elseif isCos then Color3.fromRGB(168, 248, 255) elseif isInf then Color3.fromRGB(255, 226, 128) else Color3.fromRGB(228, 248, 255),
 						1.4
@@ -5648,6 +5642,7 @@ local function renderFuseModal()
 			usedElsewhere[u] = true
 		end
 	end
+	require(ReplicatedStorage.Modules.FusionNexusClient).SetSelection(profile.inventoryAnimals, fuseSlotUids)
 
 	-- Determine locked speciesId from any currently filled slot (excluding the slot currently being picked if replacing)
 	local targetSpeciesId: string? = nil
@@ -6039,10 +6034,9 @@ local function renderFuseModal()
 			toastUI.show(string.format("Need %d more identical Backpack pet%s to Merge!", remaining, if remaining == 1 then "" else "s"), Color3.fromRGB(255, 112, 92))
 			return
 		end
-		Remotes.Get("RequestMergeAnimals"):FireServer(orderedUids)
-		table.clear(fuseSlotUids)
-		fusePickerSlot = nil
-		renderFuseModal()
+		if require(ReplicatedStorage.Modules.FusionNexusClient).Submit(orderedUids, profile and profile.settings) then
+			fusePickerSlot = nil
+		end
 	end)
 end
 
@@ -6333,7 +6327,7 @@ do
 
 		local reqDetail = makeOutlinedLabel(
 			reqBox,
-			string.format("👟 Speed: %s / %s   •   💵 Cash: $%s / $%s", FormatUtil.Number(profile.speedStat), FormatUtil.Number(reqSpd), FormatUtil.Number(profile.coins), FormatUtil.Number(reqCoins)),
+			string.format("Speed: %s / %s   •   Cash: $%s / $%s", FormatUtil.Number(profile.speedStat), FormatUtil.Number(reqSpd), FormatUtil.Number(profile.coins), FormatUtil.Number(reqCoins)),
 			UDim2.new(1, -16, 0, 18),
 			UDim2.fromOffset(8, 24),
 			if ready then Color3.fromRGB(128, 255, 148) else Color3.fromRGB(235, 240, 248),
@@ -6368,7 +6362,7 @@ do
 		local curTreadLv = math.clamp(math.floor(tonumber(profile.treadmillLevel) or 1), 1, GameConfig.TREADMILL.MAX_LEVEL)
 		local resetNote = makeOutlinedLabel(
 			rebirthBody,
-			string.format("⚠ Resets: Cash & Treadmill (Lv.%d -> Lv.1)  •  Keeps: Speed, Pets & Gear", curTreadLv),
+			string.format("Resets: Cash & Treadmill (Lv.%d -> Lv.1)  •  Keeps: Speed, Pets & Gear", curTreadLv),
 			UDim2.new(1, 0, 0, 18),
 			UDim2.fromOffset(0, 163),
 			Color3.fromRGB(255, 206, 118),
@@ -6406,6 +6400,11 @@ do
 			end
 			lastRebirthClickAt = nowClk
 			playClickSFX()
+			if ready then
+				SoundService:SetAttribute("LastRebirthSFXAt", nowClk)
+				GameplaySFX.Play(SoundConfig.SFX.RebirthAscend, 0.85, 1.04, nil, "RebirthAscendSFX")
+				GameplaySFX.Play(SoundConfig.SFX.RebirthShimmer, 0.72, 1.05, nil, "RebirthShimmerSFX")
+			end
 			Remotes.Get("RequestRebirth"):FireServer()
 		end)
 
@@ -6906,11 +6905,11 @@ do
 	}
 
 	local ZONE_REWARD_TAGS: { [string]: string } = {
-		PineWoods = "👟+15%",
-		MangroveSwamp = "💵+25%",
+		PineWoods = "Speed +15%",
+		MangroveSwamp = "Cash +25%",
 		SavannaCamp = "+1 Cap",
-		AlpinePeaks = "👟+50%",
-		VolcanicJungle = "👟+100%",
+		AlpinePeaks = "Speed +50%",
+		VolcanicJungle = "Speed +100%",
 	}
 
 	local function buildInspectRewardTile(parent: Instance, pos: UDim2, iconAsset: string, valText: string, valColor: Color3)
@@ -7983,6 +7982,10 @@ local function renderSettingsModal()
 		addSwitchRow("Depth of Field", dofOn, function()
 			flipSetting("depthOfFieldEnabled", true)
 		end)
+		local redMotionOn = ((s :: any).reducedMotion == true)
+		addSwitchRow("Reduce Event Camera Motion", redMotionOn, function()
+			flipSetting("reducedMotion")
+		end)
 	else
 		local ownsAutoPass = localPlayer:GetAttribute("OwnsPass_AutoUnboxCollect") == true
 		local autoUnboxOn = ownsAutoPass and ((s :: any).autoUnboxEnabled ~= false)
@@ -8513,11 +8516,11 @@ local function renderQuestsModal()
 		end
 	end
 
-	addSectionHeader("☀️ DAILY MISSIONS (Resets Every 24h)", Color3.fromRGB(118, 224, 255))
+	addSectionHeader("DAILY MISSIONS (Resets Every 24h)", Color3.fromRGB(118, 224, 255))
 	for _, def in ipairs(MissionConfig.ALL) do
 		if def.kind == "Daily" then addMissionCard(def) end
 	end
-	addSectionHeader("🏆 MILESTONE MISSIONS (Permanent Rewards)", Color3.fromRGB(255, 214, 72))
+	addSectionHeader("MILESTONE MISSIONS (Permanent Rewards)", Color3.fromRGB(255, 214, 72))
 	for _, def in ipairs(MissionConfig.ALL) do
 		if def.kind == "Milestone" then addMissionCard(def) end
 	end
@@ -8678,6 +8681,7 @@ renderActiveModal = function()
 	lassosWindow.Visible = (currentModal == "Lassos")
 	vehiclesWindow.Visible = (currentModal == "Vehicles")
 	fuseWindow.Visible = (currentModal == "Fuse")
+	require(ReplicatedStorage.Modules.FusionNexusClient).SetMenuVisible(fuseWindow.Visible)
 	rewardsUI.rebirthWindow.Visible = (currentModal == "Rebirth")
 	rewardsUI.dailyWindow.Visible = (currentModal == "Daily")
 	rewardsUI.afkWindow.Visible = (currentModal == "Afk")
@@ -9442,7 +9446,7 @@ end)
 Remotes.Get("CrateDelivered").OnClientEvent:Connect(function(deliveredCount, firstCrateUid, isMergeCrate)
 	local cnt = tonumber(deliveredCount) or 1
 	local msg = if isMergeCrate == true
-		then "⚡ MERGED CRATE IN HAND! Click Pen to place!"
+		then "MERGED CRATE IN HAND! Click Pen to place!"
 		elseif cnt > 1 then string.format("You saved %d Animals!", cnt)
 		else "You saved the Animal!"
 	rescueSuccessLbl.Text = msg

@@ -183,7 +183,7 @@ local function populateBoard(boardName: string, entries: { any }, iconStr: strin
 			rankLbl.Size = UDim2.fromScale(0.92, 0.88)
 			rankLbl.Position = UDim2.fromScale(0.04, 0.06)
 			rankLbl.BackgroundTransparency = 1
-			rankLbl.Text = "👑" .. tostring(i)
+			rankLbl.Text = "#" .. tostring(i)
 			rankLbl.TextColor3 = Color3.new(1, 1, 1)
 			rankLbl.Font = Enum.Font.FredokaOne
 			rankLbl.TextScaled = true
@@ -265,13 +265,13 @@ local function renderAllBoards()
 		return
 	end
 	renderedPayloadSeq = payloadSeq
-	populateBoard("TopMoneyBoard", currentPayload.moneyPerSec or {}, "💵", Color3.fromRGB(28, 162, 62), function(v)
+	populateBoard("TopMoneyBoard", currentPayload.moneyPerSec or {}, "", Color3.fromRGB(28, 162, 62), function(v)
 		return "$" .. FormatUtil.Number(v) .. "/s"
 	end)
-	populateBoard("TopSpeedBoard", currentPayload.speed or {}, "👟", Color3.fromRGB(24, 118, 228), function(v)
+	populateBoard("TopSpeedBoard", currentPayload.speed or {}, "", Color3.fromRGB(24, 118, 228), function(v)
 		return FormatUtil.Number(v)
 	end)
-	populateBoard("TopPlaytimeBoard", currentPayload.playtime or {}, "🕒", Color3.fromRGB(154, 42, 192), function(v)
+	populateBoard("TopPlaytimeBoard", currentPayload.playtime or {}, "", Color3.fromRGB(154, 42, 192), function(v)
 		return formatPlaytime(v)
 	end)
 end
@@ -305,7 +305,12 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local txt = string.format("Top 100 • Updates in %d:%02d", math.floor(rem / 60), rem % 60)
 	for _, bName in ipairs({ "TopMoneyBoard", "TopSpeedBoard", "TopPlaytimeBoard" }) do
 		local bg, scroll = resolveBoardGui(wall, bName)
-		local foot = if bg then bg:FindFirstChild("FooterLabel", true) else nil
+		local board = wall:FindFirstChild(bName)
+		local footerSurface = if board then board:FindFirstChild("FooterSurface") else nil
+		local foot = if footerSurface then footerSurface:FindFirstChild("FooterLabel", true) else nil
+		if not foot and bg then
+			foot = bg:FindFirstChild("FooterLabel", true)
+		end
 		if foot and foot:IsA("TextLabel") then
 			foot.Text = txt
 		end
