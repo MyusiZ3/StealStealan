@@ -1,6 +1,6 @@
 --!strict
 -- VehicleConfig.luau
--- 13 Tiers of Expedition Land Vehicles aligned to the K-Sp economy (Common -> Primordial)
+-- 14 Tiers of Expedition Land Vehicles aligned to the smooth K-Sx economy (Common -> Primordial)
 
 local Types = require(script.Parent.Parent.Shared.Types)
 
@@ -9,7 +9,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		id = "StarterATV",
 		tier = 1,
 		rarity = "Common",
-		name = "Safari ATV Quadbike",
+		name = "Safari ATV",
 		cost = 0,
 		baseSpeedBonus = 16,
 		speedMultiplier = 2,
@@ -18,14 +18,15 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		shieldHits = 0,
 		primaryColor = Color3.fromRGB(76, 176, 80),
 		accentColor = Color3.fromRGB(250, 204, 52),
-		description = "Nimble starter quadbike parked outside your Sanctuary.",
+		modelStyle = "SafariATV",
+		description = "Nimble starter voxel quadbike with knobby off-road tires and cargo rack.",
 	},
 	{
 		id = "TrailScooter",
 		tier = 2,
 		rarity = "Uncommon",
 		name = "Ranger Dirt Bike",
-		cost = 6000,
+		cost = 5000,
 		baseSpeedBonus = 28,
 		speedMultiplier = 5,
 		towCapacity = 1,
@@ -33,14 +34,15 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		shieldHits = 0,
 		primaryColor = Color3.fromRGB(235, 118, 44),
 		accentColor = Color3.fromRGB(48, 52, 60),
-		description = "Snappy off-road bike for fast Pine & Swamp runs.",
+		modelStyle = "RangerDirtBike",
+		description = "Snappy two-wheel motocross dirt bike with inverted shocks for fast runs.",
 	},
 	{
 		id = "MudBuggy",
 		tier = 3,
 		rarity = "Rare",
 		name = "Mud-Crawler Buggy",
-		cost = 450000,
+		cost = 120000,
 		baseSpeedBonus = 40,
 		speedMultiplier = 12,
 		towCapacity = 1,
@@ -48,7 +50,8 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		shieldHits = 0,
 		primaryColor = Color3.fromRGB(64, 158, 224),
 		accentColor = Color3.fromRGB(235, 235, 240),
-		description = "Studded tires ignore Mangrove mud & Alpine ice slowdowns!",
+		modelStyle = "MudBuggy",
+		description = "Open-cage Baja buggy with cooling rotor & studded tires that ignore mud and ice!",
 	},
 	{
 		id = "RallySport",
@@ -73,8 +76,8 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		id = "ArmoredJeep",
 		tier = 5,
 		rarity = "Epic",
-		name = "Armored Rescue Jeep 4x4",
-		cost = 95000000,
+		name = "Armored Rescue 4x4",
+		cost = 450000000,
 		baseSpeedBonus = 56,
 		speedMultiplier = 25,
 		towCapacity = 1,
@@ -82,14 +85,15 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		shieldHits = 1,
 		primaryColor = Color3.fromRGB(218, 168, 56),
 		accentColor = Color3.fromRGB(42, 46, 52),
-		description = "Reinforced rollbar absorbs 1 Poacher tackle without dropping crates.",
+		modelStyle = "ArmoredRescue4x4",
+		description = "Armored expedition 4x4 with bullbar, rescue beacons & 1 Tackle Shield.",
 	},
 	{
 		id = "CyberSpeedster",
 		tier = 6,
 		rarity = "Epic",
 		name = "Cyber Speedster",
-		cost = 3.5e9, -- $3.5B
+		cost = 4.5e10, -- $45B
 		baseSpeedBonus = 65,
 		speedMultiplier = 42,
 		towCapacity = 1,
@@ -107,8 +111,8 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		id = "SnowcatHalftrack",
 		tier = 7,
 		rarity = "Legendary",
-		name = "Arctic Snowcat Halftrack",
-		cost = 7.5e11, -- $750B
+		name = "Arctic Snowcat",
+		cost = 5.5e12, -- $5.5T
 		baseSpeedBonus = 74,
 		speedMultiplier = 60,
 		towCapacity = 1,
@@ -116,14 +120,15 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		shieldHits = 1,
 		primaryColor = Color3.fromRGB(210, 232, 248),
 		accentColor = Color3.fromRGB(48, 128, 232),
-		description = "Heavy-duty tracked cruiser built for Alpine & Volcanic chases.",
+		modelStyle = "ArcticSnowcat",
+		description = "Heavy-duty alpine cruiser with V-plow, cryo turbines & 1 Tackle Shield.",
 	},
 	{
 		id = "ThunderRacer",
 		tier = 8,
 		rarity = "Legendary",
 		name = "Thunder Racer",
-		cost = 6e14, -- $600T
+		cost = 9.0e14, -- $900T
 		baseSpeedBonus = 88,
 		speedMultiplier = 95,
 		towCapacity = 1,
@@ -141,8 +146,8 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		id = "CyberHovertruck",
 		tier = 9,
 		rarity = "Mythic",
-		name = "Cyber-Ranger Hovertruck",
-		cost = 1.5e18, -- $1.5Qi
+		name = "Cyber Hovertruck",
+		cost = 2.0e17, -- $200Qa
 		baseSpeedBonus = 104,
 		speedMultiplier = 150,
 		towCapacity = 2,
@@ -150,14 +155,15 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		shieldHits = 2,
 		primaryColor = Color3.fromRGB(36, 40, 58),
 		accentColor = Color3.fromRGB(0, 242, 212),
-		description = "Futuristic hover rig! Tows 2 crates by default and absorbs 2 hits.",
+		modelStyle = "CyberHovertruck",
+		description = "Futuristic hover hauler! Tows 2 crates, spins twin plasma cores & absorbs 2 hits.",
 	},
 	{
 		id = "InfernoBeast",
 		tier = 10,
 		rarity = "Mythic",
 		name = "Inferno Beast",
-		cost = 8e22, -- $80Sx
+		cost = 8.5e19, -- $85Qi
 		baseSpeedBonus = 109,
 		speedMultiplier = 175,
 		towCapacity = 2,
@@ -176,7 +182,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		tier = 11,
 		rarity = "Cosmic",
 		name = "Cosmic Nebula",
-		cost = 7.5e28, -- $75Oc
+		cost = 6.5e22, -- $65Sx
 		baseSpeedBonus = 114,
 		speedMultiplier = 200,
 		towCapacity = 2,
@@ -195,7 +201,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		tier = 12,
 		rarity = "Divine",
 		name = "Divine Seraph",
-		cost = 2.5e34, -- $25Dc
+		cost = 2.5e26, -- $250Sp
 		baseSpeedBonus = 124,
 		speedMultiplier = 260,
 		towCapacity = 2,
@@ -214,7 +220,7 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		tier = 13,
 		rarity = "Primordial",
 		name = "Primordial Void Dragon",
-		cost = 2.5e37, -- $25Ud (25,000Dc)
+		cost = 6.0e29, -- $600Oc
 		baseSpeedBonus = 145,
 		speedMultiplier = 400,
 		towCapacity = 3,
@@ -227,6 +233,25 @@ local VehicleConfig: { Types.VehicleDefinition } = {
 		boostDuration = 1.6,
 		boostSpeedBonus = 38,
 		description = "Ancient cosmic dragon hypercar! Rotating galaxy halo, dynamic wings, Void Boost [Shift], 3-Crate Tow & 3 Shields.",
+	},
+	{
+		id = "PrimordialDragonCrawler",
+		tier = 14,
+		rarity = "Primordial",
+		name = "Primordial Dragon Crawler",
+		cost = 1.2e31, -- $12No
+		baseSpeedBonus = 165,
+		speedMultiplier = 520,
+		towCapacity = 4,
+		ignoresTerrainPenalty = true,
+		shieldHits = 3,
+		primaryColor = Color3.fromRGB(228, 36, 48),
+		accentColor = Color3.fromRGB(176, 72, 255),
+		modelStyle = "PrimordialDragonCrawler",
+		boostCooldown = 7.0,
+		boostDuration = 1.8,
+		boostSpeedBonus = 44,
+		description = "Crimson dragon siege crawler! 10 geared track wheels, levitating astral crystal, Overdrive [Shift], 4-Crate Tow & 3 Shields.",
 	},
 }
 

@@ -393,6 +393,30 @@ local function buildRawTemplate(source: ModuleScript?): Model
 			if bottomY < exactMinWheelY then
 				exactMinWheelY = bottomY
 			end
+		elseif string.find(groupName, "BogieWheel", 1, true) then
+			local bName = string.gsub(groupName, "%s+", "")
+			local isLeft = piv.X < 0
+			local bMod = Instance.new("Model")
+			bMod.Name = bName
+			bMod:SetAttribute("IsFrontWheel", false)
+			bMod:SetAttribute("IsBogieWheel", true)
+			bMod:SetAttribute("WheelSpinMult", 1.65)
+			bMod:SetAttribute("WheelSide", if isLeft then -1 else 1)
+			bMod.Parent = mWheels
+
+			local bPivot = makePivotPart(bMod, "WheelHub", piv, Vector3.new(0.4, 0.4, 0.4))
+			bMod.PrimaryPart = bPivot
+
+			for bucketKey, _ in pairs(group.b) do
+				local part = takePrebuiltMesh(groupName, bucketKey)
+				if part then
+					part.Name = bName .. "_" .. bucketKey
+					if string.sub(bucketKey, 1, 4) == "Neon" then
+						part:SetAttribute("MeshWheelCore", true)
+					end
+					part.Parent = bMod
+				end
+			end
 		elseif string.find(groupName, "WheelCore", 1, true) then
 			local isFront = piv.Z < 0
 			local isLeft = piv.X < 0
@@ -1465,5 +1489,6 @@ end
 
 BlenderDragonBuilder.BuildSeraphTemplate = buildRawTemplate
 BlenderDragonBuilder.BuildFromGeometry = buildRawTemplate
+BlenderDragonBuilder.BuildMeshPart = buildMeshPart
 
 return BlenderDragonBuilder

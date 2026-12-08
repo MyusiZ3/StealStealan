@@ -43,6 +43,7 @@ type AssemblyGroup = {
 	entries: { PartOffsetEntry },
 	wheelSide: number?,
 	isFront: boolean?,
+	spinMult: number?,
 	floatIndex: number?,
 	ribbonIndex: number?,
 }
@@ -57,6 +58,7 @@ export type VehicleHandle = {
 	isThunder: boolean,
 	isCyber: boolean,
 	isRally: boolean,
+	isCrawler: boolean,
 	isMotorcycle: boolean,
 	isBlenderMesh: boolean,
 	wingHingeBlenderZ: boolean,
@@ -327,7 +329,7 @@ local function spawnGroundMagicBurst(worldPos: Vector3, scale: number, isDespawn
 	local startDia = (if isDespawn then 11.5 else 2.2) * scale * ringScale
 	local endDia = (if isDespawn then 1.4 else 12.6) * scale * ringScale
 	ring.Size = Vector3.new(0.14 * scale, startDia, startDia)
-	ring.CFrame = CFrame.new(worldPos + Vector3.new(0, 0.14 * scale, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.CFrame = CFrame.new(worldPos + Vector3.new(0, 0.26 * scale, 0)) * CFrame.Angles(0, 0, math.rad(90))
 	ring.Parent = Workspace
 
 	-- Cyber Speedster compact holographic digital outline cylinder on Summon!
@@ -737,15 +739,17 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		end
 	end
 
-	-- 1. Four Wheels (or Two Motorcycle Wheels: FrontWheel / RearWheel)
+	-- 1. Four Wheels, Motorcycle Wheels, or Tracked Crawler Bogie Wheels
 	local mWheels = model:FindFirstChild("Wheels")
 	if mWheels then
-		for _, wName in ipairs({ "FrontLeft", "FrontRight", "RearLeft", "RearRight", "FrontWheel", "RearWheel" }) do
-			local wMod = mWheels:FindFirstChild(wName)
-			if wMod and wMod:IsA("Model") and wMod.PrimaryPart then
+		for _, wMod in ipairs(mWheels:GetChildren()) do
+			local wName = wMod.Name
+			local isStandard = (wName == "FrontLeft" or wName == "FrontRight" or wName == "RearLeft" or wName == "RearRight" or wName == "FrontWheel" or wName == "RearWheel" or string.sub(wName, 1, 5) == "Bogie")
+			if isStandard and wMod:IsA("Model") and wMod.PrimaryPart then
 				local g = collectAssemblyGroup(wMod, wMod.PrimaryPart.CFrame, modelPivot, allParts)
 				g.wheelSide = tonumber(wMod:GetAttribute("WheelSide")) or 0
 				g.isFront = (wMod:GetAttribute("IsFrontWheel") == true)
+				g.spinMult = tonumber(wMod:GetAttribute("WheelSpinMult")) or 1
 				registerOwned(g)
 				table.insert(wheelGroups, g)
 			end
@@ -1044,6 +1048,7 @@ function PrimordialVehicleController.Register(subject: Instance, model: Model, i
 		isThunder = model:GetAttribute("VehicleStyle") == "ThunderRacer",
 		isCyber = model:GetAttribute("VehicleStyle") == "CyberSpeedster",
 		isRally = model:GetAttribute("VehicleStyle") == "RallySport",
+		isCrawler = model:GetAttribute("IsTrackedCrawler") == true,
 		isMotorcycle = model:GetAttribute("IsMotorcycle") == true,
 		isBlenderMesh = isBlenderMesh,
 		wingHingeBlenderZ = wingHingeBlenderZ,
@@ -1548,12 +1553,13 @@ function PrimordialVehicleController.StepHandle(
 		local wSusp = if h.smoothSpeed > 2.5
 			then (0.5 + 0.5 * math.sin(now * 14 + wIdx * 1.9)) * (0.045 * h.scale * math.min(1, speedNorm))
 			else 0
-		local wSteer = if wg.isFront then h.steerAngle else 0
+		local wSteer = if wg.isFront and not h.isCrawler then h.steerAngle else 0
+		local spinRot = h.wheelSpin * (wg.spinMult or 1)
 		local wheelCF = leanBaseCF
 			* CFrame.new(0, spawnLift + wSusp, 0)
 			* wg.restCF
 			* CFrame.Angles(0, wSteer, 0)
-			* CFrame.Angles(h.wheelSpin, 0, 0)
+			* CFrame.Angles(spinRot, 0, 0)
 		writeGroup(wg, wheelCF)
 	end
 
@@ -1635,6 +1641,11 @@ function PrimordialVehicleController.StepHandle(
 	for _, fg in ipairs(h.floatGroups) do
 		if h.isCosmic or h.isInferno then
 			writeGroup(fg, chassisBodyCF * fg.restCF)
+		elseif h.isCrawler then
+			local bobY = math.sin(now * 2.8) * (0.14 * h.scale)
+			local spinY = (now * (1.45 + speedNorm * 2.8 + (if isBoosting then 3.8 else 0))) % (math.pi * 2)
+			local tiltZ = math.sin(now * 1.9) * 0.08
+			writeGroup(fg, chassisBodyCF * fg.restCF * CFrame.new(0, bobY, 0) * CFrame.Angles(0, spinY, tiltZ))
 		else
 			local phase = (fg.floatIndex or 1) * 1.65
 			local bobY = math.sin(now * 2.7 + phase) * (0.16 * h.scale)
