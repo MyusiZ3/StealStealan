@@ -680,6 +680,16 @@ local viewportCameraOrder: { string } = {}
 local MAX_VIEWPORT_CAMERA_CACHE = 800
 
 local BLENDER_VEHICLE_PREFAB_BY_KEY: { [string]: string } = {
+	StarterATV = "SafariATVTemplate",
+	SafariATV = "SafariATVTemplate",
+	TrailScooter = "RangerDirtBikeTemplate",
+	RangerDirtBike = "RangerDirtBikeTemplate",
+	MudBuggy = "MudBuggyTemplate",
+	ArmoredJeep = "ArmoredRescue4x4Template",
+	ArmoredRescue4x4 = "ArmoredRescue4x4Template",
+	SnowcatHalftrack = "ArcticSnowcatTemplate",
+	ArcticSnowcat = "ArcticSnowcatTemplate",
+	CyberHovertruck = "CyberHovertruckTemplate",
 	RallySport = "RallySportTemplate",
 	CyberSpeedster = "CyberSpeedsterTemplate",
 	ThunderRacer = "ThunderRacerTemplate",
@@ -687,6 +697,7 @@ local BLENDER_VEHICLE_PREFAB_BY_KEY: { [string]: string } = {
 	CosmicNebula = "CosmicNebulaTemplate",
 	DivineSeraph = "DivineSeraphTemplate",
 	PrimordialVoidDragon = "PrimordialBlenderTemplate",
+	PrimordialDragonCrawler = "PrimordialDragonCrawlerTemplate",
 }
 
 local worldCrateTemplates: { [string]: Model } = {}
@@ -1180,61 +1191,42 @@ function AnimalVisualBuilder.BuildVehicleModel(
 	opts: { forViewport: boolean?, lowVFX: boolean? }?
 ): Model
 	local sc = scaleFactor or 1.0
-	if def.id == "RallySport" or def.modelStyle == "RallySport" then
-		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
-		local lowVfx = if opts and opts.lowVFX == true then true else false
-		return require(script.Parent.RallySportBuilder).Build(def, sc, {
-			forViewport = forVp,
-			lowVFX = lowVfx,
-		})
-	end
-	if def.id == "CyberSpeedster" or def.modelStyle == "CyberSpeedster" then
-		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
-		local lowVfx = if opts and opts.lowVFX == true then true else false
-		return require(script.Parent.CyberSpeedsterBuilder).Build(def, sc, {
-			forViewport = forVp,
-			lowVFX = lowVfx,
-		})
-	end
-	if def.id == "ThunderRacer" or def.modelStyle == "ThunderRacer" then
-		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
-		local lowVfx = if opts and opts.lowVFX == true then true else false
-		return require(script.Parent.ThunderRacerBuilder).Build(def, sc, {
-			forViewport = forVp,
-			lowVFX = lowVfx,
-		})
-	end
-	if def.id == "InfernoBeast" or def.modelStyle == "InfernoBeast" then
-		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
-		local lowVfx = if opts and opts.lowVFX == true then true else false
-		return require(script.Parent.InfernoBeastBuilder).Build(def, sc, {
-			forViewport = forVp,
-			lowVFX = lowVfx,
-		})
-	end
-	if def.id == "CosmicNebula" or def.modelStyle == "CosmicNebula" then
-		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
-		local lowVfx = if opts and opts.lowVFX == true then true else false
-		return require(script.Parent.CosmicNebulaBuilder).Build(def, sc, {
-			forViewport = forVp,
-			lowVFX = lowVfx,
-		})
-	end
-	if def.id == "DivineSeraph" or def.modelStyle == "DivineSeraph" then
-		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
-		local lowVfx = if opts and opts.lowVFX == true then true else false
-		return require(script.Parent.DivineSeraphBuilder).Build(def, sc, {
-			forViewport = forVp,
-			lowVFX = lowVfx,
-		})
-	end
+	local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
+	local lowVfx = if opts and opts.lowVFX == true then true else false
+	local buildOpts = {
+		forViewport = forVp,
+		lowVFX = lowVfx,
+	}
+
 	if def.id == "PrimordialVoidDragon" or def.modelStyle == "PrimordialVoidDragon" then
-		local forVp = if opts and opts.forViewport ~= nil then opts.forViewport else true
-		local lowVfx = if opts and opts.lowVFX == true then true else false
-		return PrimordialVehicleBuilder.Build(sc, {
-			forViewport = forVp,
-			lowVFX = lowVfx,
-		})
+		return PrimordialVehicleBuilder.Build(sc, buildOpts)
+	end
+
+	local builderModuleMap: { [string]: string } = {
+		StarterATV = "SafariATVBuilder",
+		SafariATV = "SafariATVBuilder",
+		TrailScooter = "RangerDirtBikeBuilder",
+		RangerDirtBike = "RangerDirtBikeBuilder",
+		MudBuggy = "MudBuggyBuilder",
+		ArmoredJeep = "ArmoredRescue4x4Builder",
+		ArmoredRescue4x4 = "ArmoredRescue4x4Builder",
+		SnowcatHalftrack = "ArcticSnowcatBuilder",
+		ArcticSnowcat = "ArcticSnowcatBuilder",
+		CyberHovertruck = "CyberHovertruckBuilder",
+		RallySport = "RallySportBuilder",
+		CyberSpeedster = "CyberSpeedsterBuilder",
+		ThunderRacer = "ThunderRacerBuilder",
+		InfernoBeast = "InfernoBeastBuilder",
+		CosmicNebula = "CosmicNebulaBuilder",
+		DivineSeraph = "DivineSeraphBuilder",
+		PrimordialDragonCrawler = "PrimordialDragonCrawlerBuilder",
+	}
+	local modName = builderModuleMap[def.id] or (if def.modelStyle then builderModuleMap[def.modelStyle] else nil)
+	if modName then
+		local builderMod = script.Parent:FindFirstChild(modName)
+		if builderMod and builderMod:IsA("ModuleScript") then
+			return (require(builderMod) :: any).Build(def, sc, buildOpts)
+		end
 	end
 	local ca = ReplicatedStorage:FindFirstChild("CuratedAssets")
 	local tpl = if ca then ca:FindFirstChild("Hero_SafariATV") else nil

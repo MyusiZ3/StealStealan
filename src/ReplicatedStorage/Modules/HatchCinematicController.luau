@@ -5,12 +5,12 @@
 -- pet occlusion, with rarity roulette, tier-based reveal VFX, smooth RenderStepped camera,
 -- animated letterbox bars, Skip / Continue controls, respawn safety, and zero duplicate ownership.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -494,9 +494,12 @@ local function makeStagePart(
 	return p
 end
 
-function HatchCinematicController.EnsureStage(): Model
+function HatchCinematicController.EnsureStage(useImported: boolean?): Model
+	local wantsImported = useImported ~= false and PetRevealArenaBuilder.FindImportedStage() ~= nil
 	local existing = Workspace:FindFirstChild(STAGE_MODEL_NAME)
-	if existing and existing:IsA("Model") and existing:GetAttribute("ArenaVersion") == PetRevealArenaBuilder.ARENA_VERSION then
+	if existing and existing:IsA("Model")
+		and existing:GetAttribute("ArenaVersion") == PetRevealArenaBuilder.ARENA_VERSION
+		and (existing:FindFirstChild("BlenderHatchStage") ~= nil) == wantsImported then
 		return existing
 	end
 	if existing then
@@ -513,10 +516,77 @@ function HatchCinematicController.EnsureStage(): Model
 	end
 	stage.Name = STAGE_MODEL_NAME
 	stage:SetAttribute("ArenaVersion", PetRevealArenaBuilder.ARENA_VERSION)
+	if wantsImported then
+		PetRevealArenaBuilder.AttachImportedStage(stage)
+	end
 	stage:PivotTo(CFrame.new(STAGE_ORIGIN))
 	PetRevealArenaBuilder.ApplyAtmosphere(stage, "Mythic", false, false)
 	stage.Parent = Workspace
 	return stage
+end
+
+local preloadTemplate: Model? = nil
+local preloadState = "Idle"
+local preloadEndedAt = 0
+
+local function startStagePreload(template: Model)
+	if preloadTemplate == template and (preloadState ~= "Failed" or os.clock() - preloadEndedAt < 10) then
+		return
+	end
+	preloadTemplate = template
+	preloadState = "Loading"
+	task.spawn(function()
+		local assets: { string } = {}
+		local seen: { [string]: boolean } = {}
+		local function add(id: string)
+			if id ~= "" and not seen[id] then
+				seen[id] = true
+				table.insert(assets, id)
+			end
+		end
+		for _, inst in template:GetDescendants() do
+			if inst:IsA("MeshPart") then
+				add(inst.MeshId)
+				add(inst.TextureID)
+			end
+		end
+		-- SurfaceAppearance texture packs are streamed separately. Request the shared source map as well.
+		local sharedTexture = template:GetAttribute("HatchStageTexture")
+		if type(sharedTexture) == "string" then add(sharedTexture) end
+		local failed = false
+		local ok = pcall(function()
+			ContentProvider:PreloadAsync(assets, function(_, status)
+				if status ~= Enum.AssetFetchStatus.Success then failed = true end
+			end)
+		end)
+		if preloadTemplate ~= template then return end
+		preloadEndedAt = os.clock()
+		preloadState = if ok and not failed and #assets > 0 then "Ready" else "Failed"
+		if preloadState == "Ready" and not isPlaying and PetRevealArenaBuilder.FindImportedStage() == template then
+			HatchCinematicController.EnsureStage(true)
+		end
+	end)
+end
+
+task.defer(function()
+	local prefabs = ReplicatedStorage:WaitForChild("Prefabs", 12)
+	if prefabs then
+		prefabs:WaitForChild("BlenderHatchStage", 8)
+	end
+	local template = PetRevealArenaBuilder.FindImportedStage()
+	if template then startStagePreload(template) end
+end)
+
+local function importedStageReadyForReveal(): boolean
+	local template = PetRevealArenaBuilder.FindImportedStage()
+	if not template then return false end
+	startStagePreload(template)
+	local deadline = os.clock() + 2.25
+	while preloadTemplate == template and preloadState == "Loading" and os.clock() < deadline do
+		RunService.Heartbeat:Wait()
+	end
+	-- A slow or failed download uses the built-in stage for this reveal.
+	return preloadTemplate == template and preloadState == "Ready"
 end
 
 function HatchCinematicController.DestroyStage()
@@ -529,25 +599,7 @@ end
 -- ============================================================================
 -- AUDIO HELPER (Respects SoundGroup & Supports Skip Cancellation)
 -- ============================================================================
-local function playSFX(assetId: string, vol: number, pitch: number?, activeSounds: { Sound }?): Sound
-	local sfxGroup = SoundService:FindFirstChild(SoundConfig.GROUPS.SFX)
-	local s = Instance.new("Sound")
-	s.SoundId = assetId
-	if sfxGroup and sfxGroup:IsA("SoundGroup") then
-		s.SoundGroup = sfxGroup
-	end
-	s.Volume = vol
-	if pitch then
-		s.PlaybackSpeed = pitch
-	end
-	s.Parent = SoundService
-	s:Play()
-	if activeSounds then
-		table.insert(activeSounds, s)
-	end
-	Debris:AddItem(s, 6)
-	return s
-end
+local playSFX = require(script.Parent.GameplaySFX).Play
 
 -- ============================================================================
 -- TIER-SPECIFIC REVEAL EFFECTS (11 Distinct Visual Tiers)
@@ -900,15 +952,15 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	rouletteWrap.Parent = root
 
 	local rouletteSizeClamp = Instance.new("UISizeConstraint")
-	rouletteSizeClamp.MinSize = Vector2.new(380, 144)
-	rouletteSizeClamp.MaxSize = Vector2.new(600, 178)
+	rouletteSizeClamp.MinSize = Vector2.new(380, 184)
+	rouletteSizeClamp.MaxSize = Vector2.new(600, 208)
 	rouletteSizeClamp.Parent = rouletteWrap
 
 	local reelTitlePill = Instance.new("Frame")
 	reelTitlePill.Name = "TitleCrest"
 	reelTitlePill.AnchorPoint = Vector2.new(0.5, 0)
 	reelTitlePill.Position = UDim2.fromScale(0.5, 0)
-	reelTitlePill.Size = UDim2.fromOffset(244, 30)
+	reelTitlePill.Size = UDim2.fromOffset(244, 32)
 	reelTitlePill.BackgroundColor3 = Color3.fromRGB(24, 34, 68)
 	reelTitlePill.BorderSizePixel = 0
 	reelTitlePill.ZIndex = 18
@@ -946,8 +998,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	local reelBody = Instance.new("Frame")
 	reelBody.Name = "ReelBody"
 	reelBody.AnchorPoint = Vector2.new(0.5, 0)
-	reelBody.Position = UDim2.new(0.5, 0, 0, 26)
-	reelBody.Size = UDim2.new(1, -18, 0, 104)
+	reelBody.Position = UDim2.new(0.5, 0, 0, 40)
+	reelBody.Size = UDim2.new(1, -18, 0, 108)
 	reelBody.BackgroundColor3 = Color3.new(1, 1, 1)
 	reelBody.BorderSizePixel = 0
 	reelBody.ZIndex = 15
@@ -1051,8 +1103,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	local reelResultLbl = Instance.new("TextLabel")
 	reelResultLbl.Name = "ReelResultLabel"
 	reelResultLbl.AnchorPoint = Vector2.new(0.5, 0)
-	reelResultLbl.Position = UDim2.new(0.5, 0, 0, 134)
-	reelResultLbl.Size = UDim2.new(1, 0, 0, 22)
+	reelResultLbl.Position = UDim2.new(0.5, 0, 0, 158)
+	reelResultLbl.Size = UDim2.new(1, 0, 0, 24)
 	reelResultLbl.BackgroundTransparency = 1
 	reelResultLbl.Text = "NORMAL  •  x1"
 	reelResultLbl.TextColor3 = Color3.fromRGB(232, 240, 255)
@@ -1070,19 +1122,27 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	resultHeader.Name = "ResultHeader"
 	resultHeader.AnchorPoint = Vector2.new(0.5, 0)
 	resultHeader.Position = UDim2.fromScale(0.5, 0.045)
-	resultHeader.Size = UDim2.fromScale(0.58, 0.205)
+	resultHeader.Size = UDim2.new(0.64, 0, 0, 162)
 	resultHeader.BackgroundTransparency = 1
 	resultHeader.Visible = false
 	resultHeader.ZIndex = 15
 	resultHeader.Parent = root
+
+	local resLayout = Instance.new("UIListLayout")
+	resLayout.FillDirection = Enum.FillDirection.Vertical
+	resLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	resLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+	resLayout.Padding = UDim.new(0, 10)
+	resLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	resLayout.Parent = resultHeader
 
 	local resScale = Instance.new("UIScale")
 	resScale.Scale = 0.72
 	resScale.Parent = resultHeader
 
 	local hatTitle = Instance.new("TextLabel")
-	hatTitle.Size = UDim2.fromScale(1, 0.21)
-	hatTitle.Position = UDim2.fromScale(0, 0)
+	hatTitle.LayoutOrder = 1
+	hatTitle.Size = UDim2.new(1, 0, 0, 28)
 	hatTitle.BackgroundTransparency = 1
 	hatTitle.Text = "You hatched..."
 	hatTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1097,8 +1157,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 
 	local petNameLbl = Instance.new("TextLabel")
 	petNameLbl.Name = "PetNameLabel"
-	petNameLbl.Size = UDim2.fromScale(1, 0.44)
-	petNameLbl.Position = UDim2.fromScale(0, 0.21)
+	petNameLbl.LayoutOrder = 2
+	petNameLbl.Size = UDim2.new(1, 0, 0, 62)
 	petNameLbl.BackgroundTransparency = 1
 	petNameLbl.Text = "Husky"
 	petNameLbl.TextColor3 = primaryCol:Lerp(Color3.new(1, 1, 1), 0.35)
@@ -1113,9 +1173,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 
 	local rarityPill = Instance.new("Frame")
 	rarityPill.Name = "RarityBadge"
-	rarityPill.AnchorPoint = Vector2.new(0.5, 0)
-	rarityPill.Position = UDim2.fromScale(0.5, 0.69)
-	rarityPill.Size = UDim2.fromScale(0.40, 0.27)
+	rarityPill.LayoutOrder = 3
+	rarityPill.Size = UDim2.new(0.42, 0, 0, 44)
 	rarityPill.BackgroundColor3 = Color3.new(1, 1, 1)
 	rarityPill.BorderSizePixel = 0
 	rarityPill.ZIndex = 16
@@ -1189,7 +1248,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	petInfoCard.Name = "PetInfoCard"
 	petInfoCard.AnchorPoint = Vector2.new(0, 0.5)
 	petInfoCard.Position = UDim2.fromScale(0.04, 0.50)
-	petInfoCard.Size = UDim2.fromScale(0.24, 0.30)
+	petInfoCard.Size = UDim2.fromScale(0.24, 0.34)
 	petInfoCard.BackgroundColor3 = Color3.fromRGB(22, 28, 56)
 	petInfoCard.BackgroundTransparency = 0.18
 	petInfoCard.BorderSizePixel = 0
@@ -1199,8 +1258,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	Instance.new("UICorner", petInfoCard).CornerRadius = UDim.new(0, 14)
 
 	local petInfoClamp = Instance.new("UISizeConstraint")
-	petInfoClamp.MinSize = Vector2.new(172, 134)
-	petInfoClamp.MaxSize = Vector2.new(238, 178)
+	petInfoClamp.MinSize = Vector2.new(196, 188)
+	petInfoClamp.MaxSize = Vector2.new(260, 214)
 	petInfoClamp.Parent = petInfoCard
 
 	local petInfoScale = Instance.new("UIScale")
@@ -1215,7 +1274,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 
 	local piHeader = Instance.new("Frame")
 	piHeader.Name = "Header"
-	piHeader.Size = UDim2.new(1, 0, 0, 32)
+	piHeader.Size = UDim2.new(1, 0, 0, 36)
 	piHeader.BackgroundColor3 = Color3.fromRGB(14, 19, 40)
 	piHeader.BackgroundTransparency = 0.12
 	piHeader.BorderSizePixel = 0
@@ -1240,22 +1299,22 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 
 	local piBody = Instance.new("Frame")
 	piBody.Name = "Rows"
-	piBody.Position = UDim2.fromOffset(0, 34)
-	piBody.Size = UDim2.new(1, 0, 1, -36)
+	piBody.Position = UDim2.fromOffset(0, 40)
+	piBody.Size = UDim2.new(1, 0, 1, -44)
 	piBody.BackgroundTransparency = 1
 	piBody.ZIndex = 16
 	piBody.Parent = petInfoCard
 	do
 		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
-		pad.PaddingTop = UDim.new(0, 4)
-		pad.PaddingBottom = UDim.new(0, 6)
+		pad.PaddingLeft = UDim.new(0, 12)
+		pad.PaddingRight = UDim.new(0, 12)
+		pad.PaddingTop = UDim.new(0, 6)
+		pad.PaddingBottom = UDim.new(0, 8)
 		pad.Parent = piBody
 		local lay = Instance.new("UIListLayout")
 		lay.FillDirection = Enum.FillDirection.Vertical
 		lay.VerticalAlignment = Enum.VerticalAlignment.Center
-		lay.Padding = UDim.new(0, 5)
+		lay.Padding = UDim.new(0, 8)
 		lay.SortOrder = Enum.SortOrder.LayoutOrder
 		lay.Parent = piBody
 	end
@@ -1489,7 +1548,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	local rarCol = (GameConfig.RARITY_COLORS :: any)[rarity] or profile.primary
 	local secCol = (GameConfig.RARITY_SECONDARY_COLORS :: any)[rarity] or profile.secondary
 
-	local stage = HatchCinematicController.EnsureStage()
+	local stage = HatchCinematicController.EnsureStage(importedStageReadyForReveal())
 	local arenaTheme = PetRevealArenaBuilder.ApplyAtmosphere(stage, rarity, true, params.lowVFX)
 	local isPrimordial = (rarity == "Primordial")
 
@@ -1815,7 +1874,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		end
 
 		-- PHASE 1: Wide Sanctuary Establishing Shot pushing toward Pedestal Crate
-		playSFX(SoundConfig.SFX.LassoPullTick, 0.72, 1.0, activeSounds)
+		playSFX(SoundConfig.SFX.HatchCharge, 0.52, 0.92, activeSounds, "HatchChargeSFX")
 		local p1Dur = profile.crateDur
 		local p1Start = os.clock()
 		while not aborted and (os.clock() - p1Start) < p1Dur do
@@ -2037,7 +2096,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 
 		ui.impactFlash.BackgroundTransparency = 0.28
 		TweenService:Create(ui.impactFlash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-		playSFX(SoundConfig.SFX.CratePop, 0.88, 1.04, activeSounds)
+		playSFX(SoundConfig.SFX.HatchOpen, 0.84, 1.04, activeSounds, "HatchOpenSFX")
 		spawnRingWave(tempVfx, pedestalBasePos + Vector3.new(0, 1.6, 0), 1.6, 10.5, 0.28, rarCol, 0.45)
 
 		-- Sub-step B: 3D Pet Silhouette Teaser on Pedestal (No UI Box)
@@ -2146,7 +2205,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		-- Sub-step C: Unveil Base (Unmutated) Live 3D Hero Pet on Pedestal
 		ui.impactFlash.BackgroundTransparency = 0.22
 		TweenService:Create(ui.impactFlash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-		playSFX(SoundConfig.SFX.CratePop, 0.95, 1.0, activeSounds)
+		playSFX(SoundConfig.SFX.HatchSparkle, 0.62, 1.04, activeSounds, "HatchUnveilSFX")
 
 		local buildScale = math.clamp(tonumber(params.sizeRatio) or 1.0, 0.85, 1.65)
 		local heroPet = spawnLiveHeroPet(stage, params.speciesId, buildScale, "None", 0, pedestalBasePos, nil)
@@ -2243,8 +2302,8 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			ui.impactFlash.BackgroundColor3 = mutColFinal:Lerp(Color3.new(1, 1, 1), 0.35)
 			ui.impactFlash.BackgroundTransparency = 0.08
 			TweenService:Create(ui.impactFlash, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-			playSFX(SoundConfig.SFX.CratePop, 0.85, 1.24, activeSounds)
-			playSFX(SoundConfig.SFX.MergeSuccess, 1.0, 1.08, activeSounds)
+			playSFX(SoundConfig.SFX.HatchReveal, 0.79, 1.04, activeSounds, "HatchRevealSFX")
+			playSFX(SoundConfig.SFX.HatchSparkle, 0.92, 1.08, activeSounds)
 			spawnRingWave(tempVfx, pedestalBasePos + Vector3.new(0, 2.2, 0), 2.0, 14.0, 0.34, mutColFinal, 0.55)
 			spawnRadialBurst(tempVfx, pedestalBasePos + Vector3.new(0, 2.2, 0), mutColFinal, Color3.new(1, 1, 1), if params.lowVFX then 22 else 44, 10, 24, 0.80)
 
@@ -2257,7 +2316,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		else
 			ui.impactFlash.BackgroundTransparency = 0.24
 			TweenService:Create(ui.impactFlash, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-			playSFX(SoundConfig.SFX.MergeSuccess, 0.95, 1.05, activeSounds)
+			playSFX(SoundConfig.SFX.HatchReveal, 0.79, 1.02, activeSounds, "HatchRevealSFX")
 		end
 
 		local petHeight = heroPet.petHeight

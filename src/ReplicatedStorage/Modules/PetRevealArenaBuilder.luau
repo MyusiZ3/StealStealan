@@ -10,8 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PetRevealArenaBuilder = {}
 
 PetRevealArenaBuilder.PREFAB_NAME = "PetRevealArenaPrefab"
-PetRevealArenaBuilder.ARENA_VERSION = 2
+PetRevealArenaBuilder.ARENA_VERSION = 3
 PetRevealArenaBuilder.PEDESTAL_TOP_REL_Y = 2.65
+
+local BLENDER_STAGE_NAME = "BlenderHatchStage"
 
 export type ArenaTheme = {
 	primary: Color3,
@@ -887,6 +889,31 @@ function PetRevealArenaBuilder.BuildArenaModel(originCF: CFrame?): Model
 	return arena
 end
 
+function PetRevealArenaBuilder.FindImportedStage(): Model?
+	local prefabs = ReplicatedStorage:FindFirstChild("Prefabs")
+	local template = prefabs and prefabs:FindFirstChild(BLENDER_STAGE_NAME)
+	if template and template:IsA("Model") and template:GetAttribute("HatchStageAssetId") then
+		return template
+	end
+	return nil
+end
+
+function PetRevealArenaBuilder.AttachImportedStage(arena: Model)
+	if arena:FindFirstChild(BLENDER_STAGE_NAME) then return end
+	local template = PetRevealArenaBuilder.FindImportedStage()
+	if not template then return end
+
+	local stage = template:Clone()
+	stage:PivotTo(arena:GetPivot())
+	stage.Parent = arena
+
+	for _, name in { "SanctuaryCourtyard", "SanctuaryBackground", "ThreeTierPedestal",
+		"RuneRing", "FloatingEnergyRing", "FloatingEnergyRing2", "FloatingPaws", "FloatingRocks" } do
+		local old = arena:FindFirstChild(name)
+		if old then old:Destroy() end
+	end
+end
+
 function PetRevealArenaBuilder.ApplyAtmosphere(arena: Model, rarity: string, active: boolean, lowVFX: boolean): ArenaTheme
 	local theme = PetRevealArenaBuilder.GetTheme(rarity)
 	local isPrimordial = (rarity == "Primordial")
@@ -939,6 +966,13 @@ function PetRevealArenaBuilder.ApplyAtmosphere(arena: Model, rarity: string, act
 end
 
 function PetRevealArenaBuilder.StepArenaAnimation(arena: Model, origin: Vector3, elapsed: number, dramaticLevel: number, isPrimordial: boolean)
+	local imported = arena:FindFirstChild(BLENDER_STAGE_NAME)
+	if imported then
+		local sweep = imported:FindFirstChild("GoldenSweep")
+		if sweep and sweep:IsA("Model") then
+			sweep:PivotTo(CFrame.new(origin + Vector3.new(0, 3.2, 0)) * CFrame.Angles(0, -elapsed * 0.74, 0))
+		end
+	end
 	local runeRing = arena:FindFirstChild("RuneRing")
 	if runeRing and runeRing:IsA("Model") and runeRing.PrimaryPart then
 		runeRing:PivotTo(CFrame.new(origin + Vector3.new(0, 0.16, 0)) * CFrame.Angles(0, elapsed * 0.55, 0))
@@ -977,7 +1011,7 @@ function PetRevealArenaBuilder.StepArenaAnimation(arena: Model, origin: Vector3,
 		end
 	end
 
-	local pawsFolder = arena:FindFirstChild("FloatingPaws")
+	local pawsFolder = if imported then imported:FindFirstChild("FloatingPaws") else arena:FindFirstChild("FloatingPaws")
 	if pawsFolder then
 		for _, pm in ipairs(pawsFolder:GetChildren()) do
 			if pm:IsA("Model") and pm.PrimaryPart then

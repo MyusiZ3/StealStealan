@@ -62,5 +62,18 @@ Remotes.Get("PlayWorldVFX").OnClientEvent:Connect(function(payload)
 		if p and p.Character then
 			CinematicVFX.PlayRebirthAscension(p.Character, tonumber(payload.rebirths) or 1, lowVFX)
 		end
+	elseif kind == "TreadmillUpgrade" then
+		local uid = tonumber(payload.userId) or 0
+		local p = Players:GetPlayerByUserId(uid)
+		local pos: Vector3? = if typeof(payload.pos) == "Vector3" then payload.pos else nil
+		if not pos and p and p.Character then
+			local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+			if hrp and hrp:IsA("BasePart") then
+				pos = hrp.Position
+			end
+		end
+		if pos then
+			CinematicVFX.PlayTreadmillUpgrade(pos, tonumber(payload.level) or 2, uid == localPlayer.UserId, lowVFX)
+		end
 	end
 end)

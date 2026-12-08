@@ -14,6 +14,8 @@ local MissionService = require(script.Parent.Parent.Services.MissionService)
 local AdminService = require(script.Parent.Parent.Services.AdminService)
 
 local FuseMergeSystem = {}
+local Players = game:GetService("Players")
+local nextMerge: { [Player]: number } = {}
 
 local function removeAnimalFromPenAndInventory(profile: Types.PlayerProfileSchema, uid: string)
 	profile.inventoryAnimals[uid] = nil
@@ -44,19 +46,42 @@ local function rollForecastMutation(chances: { { mutation: string, chance: numbe
 	return "None"
 end
 
-local function handleUnifiedMerge(player: Player, uidList: any)
+local function handleUnifiedMerge(player: Player, uidList: any, requestId: any)
+	local token = if type(requestId) == "string" and #requestId <= 40 then requestId else nil
+	local function reply(success: boolean, rarity: string?, biomeId: string?)
+		if token then
+			Remotes.Get("PlayWorldVFX"):FireClient(player, {
+				kind = "FusionNexusResult", requestId = token, success = success, rarity = rarity, biomeId = biomeId,
+			})
+		end
+	end
+	local function reject(message: string)
+		reply(false)
+		Remotes.Get("NotifyClient"):FireClient(player, message, Color3.fromRGB(255, 196, 62))
+	end
 	if type(uidList) ~= "table" or #uidList ~= 3 then
-		Remotes.Get("NotifyClient"):FireClient(player, "Select 3 of the same pets to Merge!", Color3.fromRGB(255, 196, 62))
+		reject("Select 3 of the same pets to Merge!")
+		return
+	end
+	if os.clock() < (nextMerge[player] or 0) then
+		reject("The fusion reactor is cooling down.")
 		return
 	end
 	local profile = DataService.GetProfile(player)
-	if not profile then return end
+	if not profile then
+		reject("Your Backpack is still loading.")
+		return
+	end
 
 	local cleanUids: { string } = {}
-	for _, uid in ipairs(uidList) do
-		if typeof(uid) ~= "string" or uid == "" then
+	local seen: { [string]: boolean } = {}
+	for index = 1, 3 do
+		local uid = uidList[index]
+		if typeof(uid) ~= "string" or uid == "" or seen[uid] then
+			reject("Select three different pets from your Backpack.")
 			return
 		end
+		seen[uid] = true
 		table.insert(cleanUids, uid)
 	end
 
@@ -67,14 +92,14 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 	end
 	for _, uid in ipairs(cleanUids) do
 		if roamingSet[uid] then
-			Remotes.Get("NotifyClient"):FireClient(player, "Cannot merge pets inside your Pen! Unequip them first.", Color3.fromRGB(255, 96, 96))
+			reject("Cannot merge pets inside your Pen! Unequip them first.")
 			return
 		end
 	end
 
 	-- Acquire per-player + per-UID transaction lock (blocks race-condition / duplicate UID spam)
 	if not DataService.AcquireTransactionLock(player.UserId, cleanUids) then
-		Remotes.Get("NotifyClient"):FireClient(player, "Merge busy, try again", Color3.fromRGB(255, 196, 62))
+		reject("Merge busy, try again")
 		return
 	end
 
@@ -86,12 +111,12 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 		local a = profile.inventoryAnimals[uid]
 		if not a or DataService.IsUidConsumed(profile, uid) then
 			DataService.ReleaseTransactionLock(player.UserId, cleanUids)
-			Remotes.Get("NotifyClient"):FireClient(player, "One of the selected pets is no longer in your Backpack!", Color3.fromRGB(255, 86, 86))
+			reject("One of the selected pets is no longer in your Backpack!")
 			return
 		end
 		if a.locked then
 			DataService.ReleaseTransactionLock(player.UserId, cleanUids)
-			Remotes.Get("NotifyClient"):FireClient(player, "Cannot merge locked pets! Unlock them first.", Color3.fromRGB(255, 196, 62))
+			reject("Cannot merge locked pets! Unlock them first.")
 			return
 		end
 		table.insert(animals, a)
@@ -104,7 +129,7 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 	for i = 2, #animals do
 		if animals[i].speciesId ~= firstSpecies then
 			DataService.ReleaseTransactionLock(player.UserId, cleanUids)
-			Remotes.Get("NotifyClient"):FireClient(player, "Merge requires 3 of the same pet species!", Color3.fromRGB(255, 96, 96))
+			reject("Merge requires 3 of the same pet species!")
 			return
 		end
 	end
@@ -128,28 +153,39 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 	local boostedSize, crateScale, chances, fMeta = GameConfig.ComputeMergeForecast(forecastInputs, chosenSpec.baseWeightKg, chosenSpec.rarity, AdminService.GetMaxFuseSize())
 	local rolledMut = rollForecastMutation(chances)
 
-	-- Consume all input pets, dismount if ridden, record tombstones, & mint merged crate atomically under lock!
+	-- Reserve the output before consuming any pet. The crate cap can reject a grant.
 	local crateUid: string? = nil
 	local txOk, txErr = pcall(function()
-		for _, uid in ipairs(cleanUids) do
-			DataService.ForceDismountIfMatches(player, uid)
-			removeAnimalFromPenAndInventory(profile, uid)
-			DataService.MarkUidConsumed(profile, uid)
-		end
-
-		-- Merged result is delivered inside an oversized Merge Crate AND automatically held in player's hand!
 		crateUid = PlotService.AddCrateToInventory(player, chosenSpec.biomeId, chosenSpec.rarity, chosenSpec.id, crateScale, {
 			customSizeRatio = boostedSize,
 			customMutation = rolledMut,
 			originSource = "Merge",
 			parentUids = cleanUids,
+			deferSync = true,
 		})
+		if not crateUid then return end
+		for _, uid in ipairs(cleanUids) do
+			removeAnimalFromPenAndInventory(profile, uid)
+			DataService.MarkUidConsumed(profile, uid)
+		end
 	end)
+	if crateUid then
+		nextMerge[player] = os.clock() + 4
+	end
 	DataService.ReleaseTransactionLock(player.UserId, cleanUids)
 	if not txOk then
 		warn("[FuseMergeSystem] Transaction error:", txErr)
+		reject("Fusion could not complete.")
 		return
 	end
+	if not crateUid then
+		reject("Free a slot in your Crate Backpack first.")
+		return
+	end
+	for _, uid in ipairs(cleanUids) do
+		DataService.ForceDismountIfMatches(player, uid)
+	end
+	reply(true, chosenSpec.rarity, chosenSpec.biomeId)
 	PlotService.RefreshPlotBoardVisuals(player)
 	PlotService.BroadcastAllPlotsSync()
 	MissionService.RecordProgress(player, "fuse", 1, true)
@@ -167,12 +203,11 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 		player:SetAttribute("HeldItemScale", crateScale)
 		player:SetAttribute("HeldItemMerged", true)
 		Remotes.Get("CrateDelivered"):FireClient(player, 1, crateUid, true)
-		Remotes.Get("PlayWorldVFX"):FireAllClients({
-			kind = "MergeBurst",
-			userId = player.UserId,
-			rarity = chosenSpec.rarity,
-			scale = crateScale,
-		})
+		if not token then
+			Remotes.Get("PlayWorldVFX"):FireAllClients({
+				kind = "MergeBurst", userId = player.UserId, rarity = chosenSpec.rarity, scale = crateScale,
+			})
+		end
 
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
@@ -183,6 +218,7 @@ local function handleUnifiedMerge(player: Player, uidList: any)
 end
 
 function FuseMergeSystem.Init()
+	Players.PlayerRemoving:Connect(function(player) nextMerge[player] = nil end)
 	Remotes.Get("RequestMergeAnimals").OnServerEvent:Connect(handleUnifiedMerge)
 	Remotes.Get("RequestCrossFuse").OnServerEvent:Connect(handleUnifiedMerge)
 end

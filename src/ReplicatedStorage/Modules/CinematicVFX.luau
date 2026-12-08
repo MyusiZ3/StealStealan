@@ -18,6 +18,8 @@ local Config = ReplicatedStorage:WaitForChild("Config")
 local Modules = ReplicatedStorage:WaitForChild("Modules")
 
 local GameConfig = require(Config:WaitForChild("GameConfig"))
+local SoundConfig = require(Config.SoundConfig)
+local playSFX = require(Modules.GameplaySFX).Play
 local AnimalConfig = require(Config:WaitForChild("AnimalConfig"))
 local AnimalVisualBuilder = require(Modules:WaitForChild("AnimalVisualBuilder"))
 local VoxelPets = require(Modules:WaitForChild("VoxelPets"))
@@ -585,7 +587,7 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 	local card = Instance.new("Frame")
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.Size = UDim2.fromOffset(520, 400)
+	card.Size = UDim2.fromOffset(540, 440)
 	card.BackgroundColor3 = Color3.fromRGB(14, 18, 34)
 	card.BackgroundTransparency = 0.12
 	card.BorderSizePixel = 0
@@ -608,7 +610,7 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 	-- Rotating Sunburst Rays Backdrop
 	local rayHolder = Instance.new("Frame")
 	rayHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-	rayHolder.Position = UDim2.fromScale(0.5, 0.44)
+	rayHolder.Position = UDim2.fromScale(0.5, 0.47)
 	rayHolder.Size = UDim2.fromOffset(270, 270)
 	rayHolder.BackgroundTransparency = 1
 	rayHolder.ClipsDescendants = true
@@ -626,7 +628,7 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 	-- 3D ViewportFrame showcasing live hatched pet!
 	local vp = Instance.new("ViewportFrame")
 	vp.AnchorPoint = Vector2.new(0.5, 0.5)
-	vp.Position = UDim2.fromScale(0.5, 0.44)
+	vp.Position = UDim2.fromScale(0.5, 0.47)
 	vp.Size = UDim2.fromOffset(250, 250)
 	vp.BackgroundTransparency = 1
 	vp.ZIndex = 6
@@ -657,8 +659,8 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 
 	-- Rarity Header
 	local headerLbl = Instance.new("TextLabel")
-	headerLbl.Size = UDim2.new(1, -24, 0, 44)
-	headerLbl.Position = UDim2.fromOffset(12, 12)
+	headerLbl.Size = UDim2.new(1, -24, 0, 42)
+	headerLbl.Position = UDim2.fromOffset(12, 14)
 	headerLbl.BackgroundTransparency = 1
 	headerLbl.Font = Enum.Font.FredokaOne
 	headerLbl.TextScaled = true
@@ -674,8 +676,8 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 	-- Odds & Biome Badge
 	local oddsBadge = Instance.new("TextLabel")
 	oddsBadge.AnchorPoint = Vector2.new(0.5, 0)
-	oddsBadge.Position = UDim2.new(0.5, 0, 0, 56)
-	oddsBadge.Size = UDim2.fromOffset(420, 24)
+	oddsBadge.Position = UDim2.new(0.5, 0, 0, 66)
+	oddsBadge.Size = UDim2.fromOffset(420, 26)
 	oddsBadge.BackgroundColor3 = theme.primary:Lerp(Color3.fromRGB(18, 22, 36), 0.72)
 	oddsBadge.Font = Enum.Font.GothamBold
 	oddsBadge.TextSize = 13
@@ -694,8 +696,8 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 	-- Pet Name + Mutation + Income/KG
 	local mutPrefix = if mut ~= "None" then ("[" .. mut .. "] ") else ""
 	local nameLbl = Instance.new("TextLabel")
-	nameLbl.Size = UDim2.new(1, -24, 0, 34)
-	nameLbl.Position = UDim2.new(0, 12, 1, -86)
+	nameLbl.Size = UDim2.new(1, -24, 0, 36)
+	nameLbl.Position = UDim2.new(0, 12, 1, -108)
 	nameLbl.BackgroundTransparency = 1
 	nameLbl.Font = Enum.Font.FredokaOne
 	nameLbl.TextScaled = true
@@ -710,7 +712,7 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 
 	local statsLbl = Instance.new("TextLabel")
 	statsLbl.Size = UDim2.new(1, -24, 0, 24)
-	statsLbl.Position = UDim2.new(0, 12, 1, -50)
+	statsLbl.Position = UDim2.new(0, 12, 1, -64)
 	statsLbl.BackgroundTransparency = 1
 	statsLbl.Font = Enum.Font.GothamBold
 	statsLbl.TextSize = 15
@@ -721,7 +723,7 @@ function CinematicVFX.PlayRareRevealBanner(playerGui: PlayerGui, info: RareRevea
 
 	local hintLbl = Instance.new("TextLabel")
 	hintLbl.Size = UDim2.new(1, -24, 0, 18)
-	hintLbl.Position = UDim2.new(0, 12, 1, -24)
+	hintLbl.Position = UDim2.new(0, 12, 1, -30)
 	hintLbl.BackgroundTransparency = 1
 	hintLbl.Font = Enum.Font.Gotham
 	hintLbl.TextSize = 12
@@ -868,6 +870,9 @@ function CinematicVFX.PlayCrateHatchSequence(params: HatchSequenceParams)
 
 	task.spawn(function()
 		-- PHASE 1: Charge / Levitation / Implosion Buildup
+		if params.isLocalOpener then
+			playSFX(SoundConfig.SFX.HatchCharge, 0.44, 1.1166 / chargeDur, nil, "HatchChargeSFX")
+		end
 		local startT = os.clock()
 		local implosionSqueeze = if isApexTier then 0.12 else 0
 		while os.clock() - startT < chargeDur do
@@ -932,6 +937,9 @@ function CinematicVFX.PlayCrateHatchSequence(params: HatchSequenceParams)
 
 		-- PHASE 2: Tiered Detonation!
 		local detOrigin = baseCF.Position
+		if params.isLocalOpener then
+			playSFX(SoundConfig.SFX.HatchOpen, if tier >= 7 then 0.82 else 0.65, 1.10, nil, "HatchOpenSFX")
+		end
 		spawnShatterDebris(detOrigin, biomeId, rarityCol, sc)
 
 		if tier >= 11 then
@@ -973,6 +981,9 @@ function CinematicVFX.PlayCrateHatchSequence(params: HatchSequenceParams)
 		local originPos = (baseCF * CFrame.new(0, 1.8 * sc, 0)).Position
 		animPet:PivotTo(CFrame.new(originPos))
 		animPet.Parent = getVFXFolder()
+		if params.isLocalOpener then
+			playSFX(SoundConfig.SFX.HatchReveal, 0.68, if tier >= 7 then 1.08 else 1.21, nil, "HatchRevealSFX")
+		end
 		Debris:AddItem(animPet, 3.5)
 
 		local inc = AnimalConfig.ComputeIncomePerSec({
@@ -1209,6 +1220,121 @@ function CinematicVFX.PlayRebirthAscension(character: Model, _rebirths: number, 
 	if not lowVFX then
 		spawnSkyPillar(pos, 48, 1.85, cGold, cMagenta, 1.10, true)
 	end
+end
+
+-- ============================================================================
+-- 4B. TREADMILL UPGRADE ENERGY LEVEL-UP BURST (PetLab-sourced VFX emitters + shock rings)
+-- ============================================================================
+function CinematicVFX.PlayTreadmillUpgrade(pos: Vector3, newLevel: number, isLocalPlayer: boolean, lowVFX: boolean)
+	if isTooFarForBystander(pos, 180, isLocalPlayer) then
+		return
+	end
+
+	local lv = math.clamp(math.floor(tonumber(newLevel) or 2), 2, 12)
+	local colA, colB
+	if lv >= 11 then
+		colA, colB = Color3.fromRGB(255, 72, 198), Color3.fromRGB(255, 224, 92)
+	elseif lv >= 8 then
+		colA, colB = Color3.fromRGB(255, 204, 52), Color3.fromRGB(255, 118, 42)
+	elseif lv >= 5 then
+		colA, colB = Color3.fromRGB(186, 88, 255), Color3.fromRGB(72, 232, 255)
+	else
+		colA, colB = Color3.fromRGB(58, 206, 255), Color3.fromRGB(255, 214, 72)
+	end
+
+	local groundPos = pos - Vector3.new(0, 1.8, 0)
+	spawnShockRing(groundPos + Vector3.new(0, 0.35, 0), 2.2, 18.0, 0.30, colA, 0.48)
+	spawnShockRing(groundPos + Vector3.new(0, 1.0, 0), 1.6, 12.5, 0.24, colB, 0.38)
+	spawnParticleBurst(pos, colA, colB, if lowVFX then 16 else 42, 10, 24, 0.85, 0.85, -10)
+
+	local folder = getVFXFolder()
+	local holder = makeVfxPart("VFXTreadmillUpgrade", Vector3.new(0.6, 0.6, 0.6), CFrame.new(pos), colA, Enum.Material.SmoothPlastic, 1, folder)
+
+	local flash = Instance.new("PointLight")
+	flash.Color = colA
+	flash.Range = 20
+	flash.Brightness = 2.4
+	flash.Shadows = false
+	flash.Parent = holder
+	TweenService:Create(flash, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Brightness = 0,
+		Range = 4,
+	}):Play()
+
+	if not lowVFX then
+		local function emitLayer(tex: string, c1: Color3, c2: Color3, sizeSeq: NumberSequence, speed: NumberRange, life: NumberRange, orientation: Enum.ParticleOrientation, spread: Vector2, rot: NumberRange, count: number)
+			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = tex
+			pe.Color = ColorSequence.new(c1, c2)
+			pe.Size = sizeSeq
+			pe.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.08),
+				NumberSequenceKeypoint.new(0.75, 0.3),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			pe.Speed = speed
+			pe.Lifetime = life
+			pe.Orientation = orientation
+			pe.SpreadAngle = spread
+			pe.RotSpeed = rot
+			pe.LightEmission = 1
+			pe.Rate = 0
+			pe.Parent = holder
+			pe:Emit(count)
+		end
+
+		-- PetLab Leveling Up upward beams + Portal Lvlup wave + Electric Charge arcs
+		emitLayer(
+			"rbxassetid://6660412891",
+			colA,
+			colB,
+			NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.25, 2.2), NumberSequenceKeypoint.new(1, 0) }),
+			NumberRange.new(12, 22),
+			NumberRange.new(0.35, 0.65),
+			Enum.ParticleOrientation.VelocityParallel,
+			Vector2.new(25, 25),
+			NumberRange.new(0, 0),
+			14
+		)
+		emitLayer(
+			"rbxassetid://8047796070",
+			colA,
+			colB,
+			NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.0), NumberSequenceKeypoint.new(0.5, 5.5), NumberSequenceKeypoint.new(1, 8.2) }),
+			NumberRange.new(1, 3),
+			NumberRange.new(0.55, 0.8),
+			Enum.ParticleOrientation.VelocityPerpendicular,
+			Vector2.new(10, 10),
+			NumberRange.new(180, 320),
+			5
+		)
+		emitLayer(
+			"rbxassetid://8084911316",
+			colB,
+			Color3.new(1, 1, 1),
+			NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.4, 2.6), NumberSequenceKeypoint.new(1, 0) }),
+			NumberRange.new(0.05, 0.15),
+			NumberRange.new(0.35, 0.55),
+			Enum.ParticleOrientation.VelocityPerpendicular,
+			Vector2.new(180, 180),
+			NumberRange.new(360, 520),
+			8
+		)
+		emitLayer(
+			"rbxassetid://6865222957",
+			Color3.new(1, 1, 1),
+			colA,
+			NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.2), NumberSequenceKeypoint.new(1, 0) }),
+			NumberRange.new(0, 0.2),
+			NumberRange.new(0.25, 0.4),
+			Enum.ParticleOrientation.FacingCamera,
+			Vector2.new(0, 0),
+			NumberRange.new(-45, 45),
+			3
+		)
+	end
+
+	Debris:AddItem(holder, 1.35)
 end
 
 -- ============================================================================

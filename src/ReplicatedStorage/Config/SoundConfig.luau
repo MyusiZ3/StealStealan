@@ -15,14 +15,28 @@ local SoundConfig = {
 	},
 
 	SFX = {
-		LassoThrow = "rbxassetid://12222200",
+		LassoThrow = "rbxassetid://9126229255",       -- Whoosh By Fast Airy Swooshing Whipping Thuds (ProSoundEffects)
 		LassoPullTick = "rbxassetid://12221967",
-		CratePop = "rbxassetid://12222216",
-		CoinCollect = "rbxassetid://12221976",
-		PoacherAlarm = "rbxassetid://138081500",
+		LassoExtract = "rbxassetid://9118717475",     -- Rope Impacts 4 (ProSoundEffects crisp rope grab impact)
+		LassoCatchChime = "rbxassetid://9126076030",  -- Synth Sparkle Tone High Pitch Tone Burst Ping 4 (ProSoundEffects)
+		CrateDelivered = "rbxassetid://9126072453",   -- Synth Sparkle Tone High Pitch Bell Tone Burst 7 (ProSoundEffects)
+		CrateDeliveredChime = "rbxassetid://9114302479", -- Elevator Bell Synth Chimes 11 (ProSoundEffects safe zone fanfare)
+		RebirthAscend = "rbxassetid://9116426727",    -- Magic Transformation Oscillating Flutter 2 (ProSoundEffects)
+		RebirthShimmer = "rbxassetid://9126073011",   -- Synth Sparkle Tone High Pitch Bell Tone Ding 3 (ProSoundEffects)
+		CratePop = "rbxassetid://9113263649",         -- Balloon Pop 3 (ProSoundEffects Cartoon crisp hatch pop)
+		HatchCharge = "rbxassetid://9125407239",      -- Bow Stretches Wood Creaking (ProSoundEffects)
+		HatchOpen = "rbxassetid://9126242477",        -- Wood Crate Smash Crunching Cracking Splinter (ProSoundEffects)
+		HatchReveal = "rbxassetid://9116395085",      -- Magic Glows Soft Clusters Of Chiming Hits 5 (ProSoundEffects)
+		HatchSparkle = "rbxassetid://9126073001",     -- Synth Sparkle Tone High Pitch Bell Tone Ding (ProSoundEffects)
+		PurchaseSuccess = "rbxassetid://9113728049",  -- Cash Register 2 (ProSoundEffects crisp buy chime)
+		CoinCollect = "rbxassetid://9126076030",     -- Crisp ProSoundEffects arcade coin/bell chime
+		CoinCollectSparkle = "rbxassetid://9126073001", -- Bright high coin cascade chime
+		PoacherAlarm = "rbxassetid://9119162409",     -- Siren Blat 2 (ProSoundEffects urgent enemy alert)
+		PoacherChaseLoop = "rbxassetid://9045931290", -- Race to the End sting 1 (APMOfficial intense pursuit loop)
+		DangerPulse = "rbxassetid://9113535176",      -- Body Slam Low End Thump 1 (ProSoundEffects)
 		MergeSuccess = "rbxassetid://12222253",
 		ButtonClick = "rbxassetid://6895079853",
-		PoacherCatch = "rbxassetid://9114036494", -- Deep Impacts 6 (ProSoundEffects Cartoon hit impact)
+		PoacherCatch = "rbxassetid://9114036494",     -- Deep Impacts 6 (ProSoundEffects Cartoon hit impact)
 	},
 
 	-- Authorized Roblox ProSoundEffects audio suite for Primordial Void Dragon (Idle, Drive, Cosmic Hum, NOS Boost, Brake, Summon/Despawn)
