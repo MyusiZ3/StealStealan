@@ -113,9 +113,15 @@ local auditLogs: { AuditLogEntry } = {}
 local serverLocked = false
 local serverLockReason = "Server is locked by Owner for maintenance/recording."
 local softShutdownRunning = false
-local activeWeather: "Clear" | "BloodMoon" | "Aurora" | "VoidStorm" = "Clear"
+local activeWeather: "Clear" | "BloodMoon" | "Aurora" | "VoidStorm" | "BlackHole" = "Clear"
 local activeWeatherEndsAt = 0
 local activeWeatherDuration = 0
+local activeEventStartTime = 0
+local activeEventEndTime = 0
+local previousWeather = "None"
+local currentEventPhase: "Inactive" | "Anticipation" | "IntroCinematic" | "Active" | "Ending" | "EnvironmentRestoration" = "Inactive"
+local eventPhaseSeq = 0
+local weatherLifecycleGen = 0
 
 type WeatherBuffConfig = {
 	cashMult: number,
@@ -147,6 +153,13 @@ local DEFAULT_WEATHER_CONFIG: { [string]: WeatherBuffConfig } = {
 		mutationLuckMult = 1.5,
 		sizeMult = 1.0,
 	},
+	BlackHole = {
+		cashMult = 2.0,
+		speedMult = 1.0,
+		rarityLuckMult = 2.0,
+		mutationLuckMult = 3.0,
+		sizeMult = 1.0,
+	},
 }
 
 local function cloneWeatherBuffConfig(src: WeatherBuffConfig): WeatherBuffConfig
@@ -163,6 +176,7 @@ local weatherConfig: { [string]: WeatherBuffConfig } = {
 	BloodMoon = cloneWeatherBuffConfig(DEFAULT_WEATHER_CONFIG.BloodMoon),
 	Aurora = cloneWeatherBuffConfig(DEFAULT_WEATHER_CONFIG.Aurora),
 	VoidStorm = cloneWeatherBuffConfig(DEFAULT_WEATHER_CONFIG.VoidStorm),
+	BlackHole = cloneWeatherBuffConfig(DEFAULT_WEATHER_CONFIG.BlackHole),
 }
 
 local WEATHER_DEFS: { [string]: { title: string, shortLabel: string, icon: string, desc: string, color: Color3, hex: string } } = {
@@ -175,28 +189,36 @@ local WEATHER_DEFS: { [string]: { title: string, shortLabel: string, icon: strin
 		hex = "#94D2FF",
 	},
 	BloodMoon = {
-		title = "🩸 BLOOD MOON RISING!",
+		title = "BLOOD MOON RISING!",
 		shortLabel = "BloodMoon",
-		icon = "🩸",
+		icon = "rbxassetid://118382571186181",
 		desc = "Crimson twilight over all Biomes!",
 		color = Color3.fromRGB(255, 62, 76),
 		hex = "#FF3E4C",
 	},
 	Aurora = {
-		title = "🌌 AURORA BOREALIS!",
+		title = "AURORA BOREALIS!",
 		shortLabel = "Aurora",
-		icon = "🌌",
+		icon = "rbxassetid://106206601904448",
 		desc = "Northern lights shimmer across the sky!",
 		color = Color3.fromRGB(64, 245, 210),
 		hex = "#40F5D2",
 	},
 	VoidStorm = {
-		title = "⛈️⚡ VOID STORM!",
-		shortLabel = "VoidStorm",
-		icon = "⛈️",
+		title = "THUNDERSTORM!",
+		shortLabel = "Thunderstorm",
+		icon = "rbxassetid://71816228096738",
 		desc = "Heavy rain & lightning strikes across all Biomes!",
 		color = Color3.fromRGB(168, 92, 255),
 		hex = "#A85CFF",
+	},
+	BlackHole = {
+		title = "BLACK HOLE SINGULARITY!",
+		shortLabel = "Black Hole",
+		icon = "rbxassetid://113077612567998",
+		desc = "Gravity warps across all Biomes!",
+		color = Color3.fromRGB(190, 96, 255),
+		hex = "#BE60FF",
 	},
 }
 
@@ -211,17 +233,30 @@ local function getActiveWeatherBuffConfig(): WeatherBuffConfig?
 	return weatherConfig[activeWeather]
 end
 
+local function formatMultClean(v: number): string
+	if v >= 10000 then
+		return FormatUtil.Number(math.round(v))
+	end
+	if math.abs(v - math.round(v)) < 0.005 then
+		return tostring(math.round(v))
+	end
+	local s = string.format("%.2f", v)
+	s = string.gsub(s, "0+$", "")
+	s = string.gsub(s, "%.$", "")
+	return s
+end
+
 local function formatWeatherBuffSummary(wId: string): string
 	local cfg = weatherConfig[wId]
 	if not cfg then
 		return "Normal sanctuary skies restored."
 	end
 	local parts: { string } = {}
-	if cfg.cashMult > 1.001 then table.insert(parts, string.format("%.2gx Cash", cfg.cashMult)) end
-	if cfg.speedMult > 1.001 then table.insert(parts, string.format("%.2gx Speed", cfg.speedMult)) end
-	if cfg.rarityLuckMult > 1.001 then table.insert(parts, string.format("%.2gx Luck", cfg.rarityLuckMult)) end
-	if cfg.mutationLuckMult > 1.001 then table.insert(parts, string.format("%.2gx Mut", cfg.mutationLuckMult)) end
-	if cfg.sizeMult > 1.001 then table.insert(parts, string.format("%.2gx Size", cfg.sizeMult)) end
+	if cfg.cashMult > 1.001 then table.insert(parts, formatMultClean(cfg.cashMult) .. "x Cash") end
+	if cfg.speedMult > 1.001 then table.insert(parts, formatMultClean(cfg.speedMult) .. "x Speed") end
+	if cfg.rarityLuckMult > 1.001 then table.insert(parts, formatMultClean(cfg.rarityLuckMult) .. "x Luck") end
+	if cfg.mutationLuckMult > 1.001 then table.insert(parts, formatMultClean(cfg.mutationLuckMult) .. "x Mut") end
+	if cfg.sizeMult > 1.001 then table.insert(parts, formatMultClean(cfg.sizeMult) .. "x Size") end
 	if #parts == 0 then
 		return "Visual Atmosphere Only"
 	end
@@ -930,6 +965,121 @@ local function syncEventWorldAttributes()
 	Workspace:SetAttribute("WorldWeather", activeWeather)
 	Workspace:SetAttribute("WorldWeatherEndsAt", activeWeatherEndsAt)
 	Workspace:SetAttribute("WorldWeatherBuffSummary", if activeWeather ~= "Clear" then formatWeatherBuffSummary(activeWeather) else "")
+	Workspace:SetAttribute("ActiveEventId", if activeWeather ~= "Clear" then activeWeather else "None")
+	Workspace:SetAttribute("PreviousEventId", previousWeather)
+	Workspace:SetAttribute("EventStartTime", activeEventStartTime)
+	Workspace:SetAttribute("EventEndTime", activeEventEndTime)
+	Workspace:SetAttribute("CurrentEventPhase", currentEventPhase)
+	Workspace:SetAttribute("EventPhaseSeq", eventPhaseSeq)
+	local okJson, cfgJson = pcall(function()
+		return if activeWeather ~= "Clear" and weatherConfig[activeWeather] then HttpService:JSONEncode(weatherConfig[activeWeather]) else "{}"
+	end)
+	Workspace:SetAttribute("EventConfiguration", if okJson then cfgJson else "{}")
+end
+
+function AdminService.SyncWorldEventToClient(targetPlayer: Player?, isLateJoin: boolean?)
+	local payload = {
+		eventId = if activeWeather ~= "Clear" then activeWeather else "None",
+		prevEventId = previousWeather,
+		phase = currentEventPhase,
+		startTime = activeEventStartTime,
+		endsAt = activeEventEndTime,
+		buffSummary = if activeWeather ~= "Clear" then formatWeatherBuffSummary(activeWeather) else "",
+		config = if activeWeather ~= "Clear" then weatherConfig[activeWeather] else nil,
+		phaseSeq = eventPhaseSeq,
+		isLateJoin = (isLateJoin == true),
+	}
+	if targetPlayer then
+		Remotes.Get("WorldEventSync"):FireClient(targetPlayer, payload)
+	else
+		Remotes.Get("WorldEventSync"):FireAllClients(payload)
+	end
+end
+
+local function advanceWeatherLifecycle(nextWeatherId: string, dur: number)
+	weatherLifecycleGen += 1
+	local myGen = weatherLifecycleGen
+	local srvNow = Workspace:GetServerTimeNow()
+
+	if nextWeatherId ~= "Clear" then
+		if activeWeather ~= "Clear" and activeWeather ~= nextWeatherId then
+			previousWeather = activeWeather
+		end
+		activeWeather = nextWeatherId :: any
+		activeWeatherDuration = if dur <= 0 then 0 else dur
+		activeWeatherEndsAt = if dur <= 0 then 0 else (os.time() + dur)
+		activeEventStartTime = srvNow
+		activeEventEndTime = if dur <= 0 then 0 else (srvNow + dur)
+		currentEventPhase = "Anticipation"
+		eventPhaseSeq += 1
+		syncEventWorldAttributes()
+		AdminService.SyncWorldEventToClient(nil, false)
+
+		task.spawn(function()
+			task.wait(0.65)
+			if weatherLifecycleGen ~= myGen or activeWeather ~= nextWeatherId then
+				return
+			end
+			currentEventPhase = "IntroCinematic"
+			eventPhaseSeq += 1
+			syncEventWorldAttributes()
+			AdminService.SyncWorldEventToClient(nil, false)
+
+			task.wait(5.85)
+			if weatherLifecycleGen ~= myGen or activeWeather ~= nextWeatherId then
+				return
+			end
+			currentEventPhase = "Active"
+			eventPhaseSeq += 1
+			syncEventWorldAttributes()
+			AdminService.SyncWorldEventToClient(nil, false)
+		end)
+	else
+		if activeWeather ~= "Clear" then
+			previousWeather = activeWeather
+			activeWeather = "Clear"
+			activeWeatherDuration = 0
+			activeWeatherEndsAt = 0
+			activeEventStartTime = 0
+			activeEventEndTime = 0
+			currentEventPhase = "Ending"
+			eventPhaseSeq += 1
+			syncEventWorldAttributes()
+			AdminService.SyncWorldEventToClient(nil, false)
+
+			task.spawn(function()
+				task.wait(1.80)
+				if weatherLifecycleGen ~= myGen then
+					return
+				end
+				currentEventPhase = "EnvironmentRestoration"
+				eventPhaseSeq += 1
+				syncEventWorldAttributes()
+				AdminService.SyncWorldEventToClient(nil, false)
+
+				task.wait(1.55)
+				if weatherLifecycleGen ~= myGen then
+					return
+				end
+				currentEventPhase = "Inactive"
+				previousWeather = "None"
+				eventPhaseSeq += 1
+				syncEventWorldAttributes()
+				AdminService.SyncWorldEventToClient(nil, false)
+			end)
+		else
+			activeWeather = "Clear"
+			activeWeatherDuration = 0
+			activeWeatherEndsAt = 0
+			activeEventStartTime = 0
+			activeEventEndTime = 0
+			currentEventPhase = "Inactive"
+			previousWeather = "None"
+			eventPhaseSeq += 1
+			syncEventWorldAttributes()
+			AdminService.SyncWorldEventToClient(nil, false)
+		end
+	end
 end
 
 local function refreshAllPlayersEconomy()
@@ -1143,12 +1293,12 @@ function AdminService.BroadcastActiveBuffs(targetPlayer: Player?)
 		end
 	end
 
-	pushLiveTuner("cashMult", liveTuners.cashMult, "rbxassetid://107554748670077", FormatUtil.Number(liveTuners.cashMult) .. "x Cash", string.format("Live Admin Cash Multiplier (%.2gx)", liveTuners.cashMult), { 45, 212, 191 }, 201)
-	pushLiveTuner("speedMult", liveTuners.speedMult, "rbxassetid://128497466170204", FormatUtil.Number(liveTuners.speedMult) .. "x Speed", string.format("Live Admin Speed Multiplier (%.2gx)", liveTuners.speedMult), { 56, 189, 248 }, 202)
-	pushLiveTuner("rarityLuckMult", liveTuners.rarityLuckMult, "rbxassetid://79797501520977", FormatUtil.Number(liveTuners.rarityLuckMult) .. "x Crate Luck", string.format("Live Crate Rarity Luck (%.2gx)", liveTuners.rarityLuckMult), { 250, 204, 21 }, 203)
-	pushLiveTuner("mutationLuckMult", liveTuners.mutationLuckMult, "rbxassetid://105582749718875", FormatUtil.Number(liveTuners.mutationLuckMult) .. "x Mut Luck", string.format("Live Mutation Luck (%.2gx)", liveTuners.mutationLuckMult), { 192, 132, 252 }, 204)
-	pushLiveTuner("resistanceMult", liveTuners.resistanceMult, "rbxassetid://88653368604507", string.format("%.2gx Res", liveTuners.resistanceMult), string.format("Live Crate Resistance Multiplier (%.2gx)", liveTuners.resistanceMult), { 94, 234, 212 }, 205)
-	pushLiveTuner("poacherSpeedMult", liveTuners.poacherSpeedMult, "rbxassetid://128245499878256", string.format("%.2gx Poacher", liveTuners.poacherSpeedMult), string.format("Live Poacher Speed Multiplier (%.2gx)", liveTuners.poacherSpeedMult), { 248, 113, 113 }, 206)
+	pushLiveTuner("cashMult", liveTuners.cashMult, "rbxassetid://107554748670077", formatMultClean(liveTuners.cashMult) .. "x Cash", string.format("Live Admin Cash Multiplier (%sx)", formatMultClean(liveTuners.cashMult)), { 45, 212, 191 }, 201)
+	pushLiveTuner("speedMult", liveTuners.speedMult, "rbxassetid://128497466170204", formatMultClean(liveTuners.speedMult) .. "x Speed", string.format("Live Admin Speed Multiplier (%sx)", formatMultClean(liveTuners.speedMult)), { 56, 189, 248 }, 202)
+	pushLiveTuner("rarityLuckMult", liveTuners.rarityLuckMult, "rbxassetid://79797501520977", formatMultClean(liveTuners.rarityLuckMult) .. "x Crate Luck", string.format("Live Crate Rarity Luck (%sx)", formatMultClean(liveTuners.rarityLuckMult)), { 250, 204, 21 }, 203)
+	pushLiveTuner("mutationLuckMult", liveTuners.mutationLuckMult, "rbxassetid://105582749718875", formatMultClean(liveTuners.mutationLuckMult) .. "x Mut Luck", string.format("Live Mutation Luck (%sx)", formatMultClean(liveTuners.mutationLuckMult)), { 192, 132, 252 }, 204)
+	pushLiveTuner("resistanceMult", liveTuners.resistanceMult, "rbxassetid://88653368604507", formatMultClean(liveTuners.resistanceMult) .. "x Res", string.format("Live Crate Resistance Multiplier (%sx)", formatMultClean(liveTuners.resistanceMult)), { 94, 234, 212 }, 205)
+	pushLiveTuner("poacherSpeedMult", liveTuners.poacherSpeedMult, "rbxassetid://128245499878256", formatMultClean(liveTuners.poacherSpeedMult) .. "x Poacher", string.format("Live Poacher Speed Multiplier (%sx)", formatMultClean(liveTuners.poacherSpeedMult)), { 248, 113, 113 }, 206)
 
 	table.sort(buffs, function(a, b)
 		if a.order ~= b.order then
@@ -1413,6 +1563,11 @@ end
 
 function AdminService.OnPlayerJoined(player: Player)
 	local rec = refreshRoleCacheForPlayer(player)
+	task.defer(function()
+		if player.Parent then
+			AdminService.SyncWorldEventToClient(player, true)
+		end
+	end)
 	if rec.rank >= 2 then
 		provisionAdminUI(player)
 		task.delay(1.2, function()
@@ -1929,29 +2084,26 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			return false, false
 		end
 		local wId = tostring(payload.weatherId or "Clear")
+		if wId == "Thunder" then
+			wId = "VoidStorm"
+		end
 		local def = WEATHER_DEFS[wId]
 		if not def then
 			return false, false
 		end
 		local dur = math.floor(isFiniteNonNeg(tonumber(payload.durationSeconds) or 180, 3600) or 180)
-		activeWeather = wId :: any
-		activeWeatherDuration = if wId == "Clear" or dur <= 0 then 0 else dur
-		activeWeatherEndsAt = if wId == "Clear" or dur <= 0 then 0 else (os.time() + dur)
-		syncEventWorldAttributes()
+		advanceWeatherLifecycle(wId, dur)
 		refreshAllPlayersEconomy()
 		AdminService.BroadcastActiveBuffs(nil)
 		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
 		local summary = formatWeatherBuffSummary(wId)
 		AdminService.LogSecurityEvent("Admin", actor, string.format("Weather -> %s (%ds) [%s]", wId, dur, summary))
 		if wId ~= "Clear" then
-			Remotes.Get("GlobalEventBanner"):FireAllClients(string.format("%s: %s (%ds)", def.title, summary, dur), def.color, 8)
 			Remotes.Get("ServerChatAnnounce"):FireAllClients({
 				text = string.format("[WEATHER] %s started %s: %s", actor, def.title, summary),
 				colorHex = def.hex,
 				kind = "Weather",
 			})
-		else
-			Remotes.Get("GlobalEventBanner"):FireAllClients("Clear skies restored by Owner", def.color, 4)
 		end
 		return true, true
 	elseif action == "SetWeatherConfig" then
@@ -1983,7 +2135,7 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 		elseif type(payload.config) == "table" then
 			local inCfg = payload.config :: { [string]: any }
 			local function sanitizeMult(raw: any, fallback: number): number
-				local n = isFiniteNonNeg(tonumber(raw) or fallback, 100)
+				local n = isFiniteNonNeg(tonumber(raw) or fallback, 10000)
 				if not n or n < 1.0 then
 					return 1.0
 				end
@@ -2013,7 +2165,8 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			return false, false
 		end
 		local rType = tostring(payload.rewardType or "")
-		local rawAmt = isFiniteNonNeg(tonumber(payload.amount) or 1, 1e30) or 1
+		local parsedAmt = FormatUtil.ParseCompactNumber(tostring(payload.amount or "")) or tonumber(payload.amount) or 1
+		local rawAmt = isFiniteNonNeg(parsedAmt, if rType == "Cash" then 1e63 else 1e30) or 1
 		local note = string.sub(tostring(payload.note or ""), 1, 80)
 		local actor = if originAdmin then originAdmin.DisplayName else tostring(payload.adminName or "Owner")
 		local validTypes: { [string]: boolean } = {
@@ -2039,7 +2192,7 @@ local function applyGlobalAdminAction(action: string, payload: any, adminPlayer:
 			if prof then
 				if rType == "Cash" then
 					local amt = math.max(1, math.floor(rawAmt))
-					prof.coins += amt
+					prof.coins = math.min(1e63, prof.coins + amt)
 					rewardLabel = "$" .. FormatUtil.Number(amt) .. " Cash"
 				elseif rType == "Speed" then
 					local amt = math.max(1, math.floor(rawAmt))
@@ -3341,18 +3494,19 @@ function AdminService.Init()
 			local prof = DataService.GetProfile(target)
 			local rawStr = tostring(payload.amount or "")
 			local parsed = FormatUtil.ParsePureInteger(rawStr) or FormatUtil.ParseCompactNumber(rawStr)
-			local amt = isFiniteNonNeg(parsed, 1e35)
+			local amt = isFiniteNonNeg(parsed, 1e63)
 			if prof and amt then
-				prof.coins = if action == "SetCoins" then amt else math.min(1e35, prof.coins + amt)
+				prof.coins = if action == "SetCoins" then amt else math.min(1e63, prof.coins + amt)
 				DataService.SyncProfile(target)
 				PlotService.RefreshPlotBoardVisuals(target)
+				task.spawn(DataService.SaveProfile, target, false)
 				Remotes.Get("NotifyClient"):FireClient(
 					adminPlayer,
 					string.format("%s Coins ($%s) -> %s", if action == "SetCoins" then "Set" else "Gave", FormatUtil.Number(amt), target.Name),
 					Color3.fromRGB(84, 245, 148)
 				)
 			elseif not amt then
-				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Nominal Cash tidak valid! Masukkan angka murni.", Color3.fromRGB(255, 96, 96))
+				Remotes.Get("NotifyClient"):FireClient(adminPlayer, "Nominal Cash tidak valid! Contoh: 100.000 atau 50Dd.", Color3.fromRGB(255, 96, 96))
 			end
 
 		elseif action == "GiveSpeed" or action == "SetSpeed" then
@@ -3908,9 +4062,7 @@ function AdminService.Init()
 			end
 
 			if activeWeather ~= "Clear" and activeWeatherEndsAt > 0 and unixNow >= activeWeatherEndsAt then
-				activeWeather = "Clear"
-				activeWeatherEndsAt = 0
-				activeWeatherDuration = 0
+				advanceWeatherLifecycle("Clear", 0)
 				anyExpired = true
 			elseif activeWeather ~= "Clear" and activeWeatherEndsAt > unixNow then
 				hasActiveTimed = true

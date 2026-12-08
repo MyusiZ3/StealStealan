@@ -15,7 +15,8 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BiomeConfig = require(ReplicatedStorage.Config.BiomeConfig)
 local GameConfig = require(ReplicatedStorage.Config.GameConfig)
 local SoundConfig = require(ReplicatedStorage.Config.SoundConfig)
-local WeatherCinematicController = require(ReplicatedStorage.Modules.WeatherCinematicController)
+local EnvironmentController = require(ReplicatedStorage.Modules.WorldEvents.EnvironmentController)
+local WorldEventController = require(ReplicatedStorage.Modules.WorldEvents.WorldEventController)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local localPlayer = Players.LocalPlayer
@@ -23,6 +24,7 @@ local currentQuality: Types.GraphicsQuality = "Medium"
 local lowVFXEnabled = false
 local disableShadowsEnabled = (localPlayer:GetAttribute("Setting_disableShadows") == true)
 local dofUserEnabled = true
+local reducedMotionEnabled = (localPlayer:GetAttribute("Setting_reducedMotion") == true)
 
 local streamingEnabled = Workspace.StreamingEnabled
 
@@ -37,129 +39,10 @@ end
 local biomeCache: { [string]: { model: Folder, decor: Folder?, zStart: number, zEnd: number, centerZ: number, visible: boolean } } = {}
 local worldShadowOptimized = false
 
-local function ensureEffect<T>(className: string, name: string): T
-	local kept: Instance? = nil
-	for _, ch in ipairs(Lighting:GetChildren()) do
-		if ch.ClassName == className then
-			if ch.Name == name and not kept then
-				kept = ch
-			else
-				ch:Destroy()
-			end
-		end
-	end
-	if kept then
-		return kept :: any
-	end
-	local inst = Instance.new(className) :: any
-	inst.Name = name
-	inst.Parent = Lighting
-	return inst
-end
+local disableVFXEnabled = false
 
--- Bright, eye-friendly "Senja Cerah" (Golden Sunset) palette paired with a real Sunset Sky asset & crisp light haze (never muddy)
-pcall(function()
-	Lighting.Brightness = 1.62
-	Lighting.ExposureCompensation = -0.04
-	Lighting.Ambient = Color3.fromRGB(128, 116, 124)
-	Lighting.OutdoorAmbient = Color3.fromRGB(168, 146, 134)
-	Lighting.ColorShift_Top = Color3.fromRGB(255, 224, 178)
-	Lighting.ColorShift_Bottom = Color3.fromRGB(132, 118, 136)
-	Lighting.EnvironmentDiffuseScale = 0.56
-	Lighting.EnvironmentSpecularScale = 0.18
-	Lighting.ClockTime = 16.95
-	Lighting.GeographicLatitude = 18
-	Lighting.ShadowSoftness = 0.25
-end)
-
-local DAY_SKY_IDS = {
-	Bk = "rbxassetid://105645283097230",
-	Dn = "rbxassetid://85834820437289",
-	Ft = "rbxassetid://103453566216829",
-	Lf = "rbxassetid://119874321230192",
-	Rt = "rbxassetid://116158413768918",
-	Up = "rbxassetid://117701866330100",
-}
-local SUNSET_SKY_IDS = {
-	Bk = "rbxassetid://116125630991600",
-	Dn = "rbxassetid://129095827049856",
-	Ft = "rbxassetid://102861865671030",
-	Lf = "rbxassetid://101856865035667",
-	Rt = "rbxassetid://91813273790778",
-	Up = "rbxassetid://72828282060364",
-}
--- Dark Nebula Sky (asset 113516433845691)
-local NIGHT_SKY_IDS = {
-	Bk = "rbxassetid://117555169239179",
-	Dn = "rbxassetid://93346559880962",
-	Ft = "rbxassetid://90260720763759",
-	Lf = "rbxassetid://98466498862037",
-	Rt = "rbxassetid://98857512139769",
-	Up = "rbxassetid://109174212748367",
-}
-
-local gameSky: Sky = ensureEffect("Sky", "GameSky")
-local function applySkyTextures(ids: { Bk: string, Dn: string, Ft: string, Lf: string, Rt: string, Up: string }, starCount: number)
-	-- Ensure no duplicate Sky or Atmosphere instances exist in Lighting so the 360 skybox never conflicts
-	for _, ch in ipairs(Lighting:GetChildren()) do
-		if (ch:IsA("Sky") and ch ~= gameSky) or ch:IsA("Atmosphere") then
-			ch:Destroy()
-		end
-	end
-	gameSky.SkyboxBk = ids.Bk
-	gameSky.SkyboxDn = ids.Dn
-	gameSky.SkyboxFt = ids.Ft
-	gameSky.SkyboxLf = ids.Lf
-	gameSky.SkyboxRt = ids.Rt
-	gameSky.SkyboxUp = ids.Up
-	gameSky.CelestialBodiesShown = true
-	gameSky.StarCount = starCount
-	gameSky.SunAngularSize = 14
-	gameSky.MoonAngularSize = 10
-end
-applySkyTextures(SUNSET_SKY_IDS, 1200)
-
--- Destroy Atmosphere instances: on floating-island maps without terrain to the horizon,
--- Roblox Atmosphere paints a solid flat opaque lower-hemisphere wall right at Y = 0 that slices skybox clouds in half!
--- Use classic Lighting Fog instead (only softly fogs distant 3D geometry, never cuts the skybox).
-for _, ch in ipairs(Lighting:GetChildren()) do
-	if ch:IsA("Atmosphere") then
-		ch:Destroy()
-	end
-end
-pcall(function()
-	Lighting.FogColor = Color3.fromRGB(255, 206, 162)
-	Lighting.FogStart = 650
-	Lighting.FogEnd = 2400
-end)
-
-local terrainClouds = Workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
-terrainClouds.Enabled = false
-terrainClouds.Cover = 0
-terrainClouds.Density = 0
-terrainClouds.Color = Color3.fromRGB(255, 214, 178)
-terrainClouds.Parent = Workspace.Terrain
-
-local colorCorr: ColorCorrectionEffect = ensureEffect("ColorCorrectionEffect", "GameColorCorrection")
-colorCorr.Saturation = 0.14
-colorCorr.Contrast = 0.06
-colorCorr.Brightness = 0.0
-colorCorr.TintColor = Color3.fromRGB(255, 248, 240)
-
-local bloom: BloomEffect = ensureEffect("BloomEffect", "GameBloom")
-bloom.Intensity = 0.07
-bloom.Size = 12
-bloom.Threshold = 2.65
-
-local sunRays: SunRaysEffect = ensureEffect("SunRaysEffect", "GameSunRays")
-sunRays.Intensity = 0.02
-sunRays.Spread = 0.35
-
-local depthOfField: DepthOfFieldEffect = ensureEffect("DepthOfFieldEffect", "GameDepthOfField")
-depthOfField.FocusDistance = 58
-depthOfField.InFocusRadius = 96
-depthOfField.NearIntensity = 0
-depthOfField.FarIntensity = 0.16
+EnvironmentController.Init()
+WorldEventController.Start()
 
 local skyIslandCache: { { inst: Model, z: number, visible: boolean } } = {}
 local brushedDecorCache: { { inst: Instance, z: number, visible: boolean } } = {}
@@ -228,238 +111,27 @@ local function resolveInitialSkyMode(): Types.SkyMode
 end
 
 local currentSkyMode: Types.SkyMode = resolveInitialSkyMode()
-local nightModeEnabled = (currentSkyMode == "Night")
-local activeWorldWeather: string = tostring(Workspace:GetAttribute("WorldWeather") or "Clear")
-
-type SkyPreset = {
-	clockTime: number,
-	brightness: number,
-	exposure: number,
-	ambient: Color3,
-	outdoorAmbient: Color3,
-	shiftTop: Color3,
-	shiftBottom: Color3,
-	atmoColor: Color3,
-	atmoDecay: Color3,
-	cloudColor: Color3,
-	ccBrightness: number,
-	ccTint: Color3,
-	skyIds: { Bk: string, Dn: string, Ft: string, Lf: string, Rt: string, Up: string },
-	stars: number,
-}
-
-local SKY_PRESETS: { [Types.SkyMode]: SkyPreset } = {
-	Day = {
-		clockTime = 14.2,
-		brightness = 1.56,
-		exposure = -0.06,
-		ambient = Color3.fromRGB(116, 130, 150),
-		outdoorAmbient = Color3.fromRGB(142, 160, 184),
-		shiftTop = Color3.new(0, 0, 0),
-		shiftBottom = Color3.new(0, 0, 0),
-		atmoColor = Color3.fromRGB(196, 230, 255),
-		atmoDecay = Color3.fromRGB(164, 206, 246),
-		cloudColor = Color3.fromRGB(244, 249, 255),
-		ccBrightness = -0.01,
-		ccTint = Color3.new(1, 1, 1),
-		skyIds = DAY_SKY_IDS,
-		stars = 0,
-	},
-	Sunset = {
-		clockTime = 16.95,
-		brightness = 1.62,
-		exposure = -0.04,
-		ambient = Color3.fromRGB(128, 116, 124),
-		outdoorAmbient = Color3.fromRGB(168, 146, 134),
-		shiftTop = Color3.fromRGB(255, 224, 178),
-		shiftBottom = Color3.fromRGB(132, 118, 136),
-		atmoColor = Color3.fromRGB(255, 212, 168),
-		atmoDecay = Color3.fromRGB(255, 178, 128),
-		cloudColor = Color3.fromRGB(255, 214, 178),
-		ccBrightness = 0.0,
-		ccTint = Color3.fromRGB(255, 248, 240),
-		skyIds = SUNSET_SKY_IDS,
-		stars = 1200,
-	},
-	Night = {
-		clockTime = 22.8,
-		brightness = 0.88,
-		exposure = 0.04,
-		ambient = Color3.fromRGB(58, 72, 108),
-		outdoorAmbient = Color3.fromRGB(74, 94, 138),
-		shiftTop = Color3.new(0, 0, 0),
-		shiftBottom = Color3.new(0, 0, 0),
-		atmoColor = Color3.fromRGB(30, 32, 68),
-		atmoDecay = Color3.fromRGB(22, 24, 54),
-		cloudColor = Color3.fromRGB(78, 92, 128),
-		ccBrightness = -0.04,
-		ccTint = Color3.new(1, 1, 1),
-		skyIds = NIGHT_SKY_IDS,
-		stars = 3000,
-	},
-}
-
-local function applySkyLighting(mode: Types.SkyMode)
-	currentSkyMode = mode
-	nightModeEnabled = (mode == "Night")
-	local w = activeWorldWeather
-	local cloudsAllowed = (currentQuality ~= "Low") and (not disableVFXEnabled)
-	-- Always keep Terrain.Clouds disabled on floating-island maps: Roblox Terrain.Clouds only renders on the upper hemisphere
-	-- and creates a harsh non-360 horizon seam against the underlying Skybox during Storm/BloodMoon/Aurora events.
-	terrainClouds.Enabled = false
-	terrainClouds.Cover = 0
-	terrainClouds.Density = 0
-
-	if w == "BloodMoon" then
-		-- Weather 1 Sky: Full 360 SUNSET_SKY_IDS (Crimson dusk horizon + Blood Moon atmosphere)
-		applySkyTextures(SUNSET_SKY_IDS, 1800)
-		gameSky.MoonAngularSize = 22
-		pcall(function()
-			Lighting.GeographicLatitude = 18
-			Lighting.ShadowSoftness = 0.25
-			Lighting.ClockTime = 17.55
-			Lighting.Brightness = 1.02
-			Lighting.ExposureCompensation = -0.02
-			Lighting.Ambient = Color3.fromRGB(134, 44, 50)
-			Lighting.OutdoorAmbient = Color3.fromRGB(168, 56, 62)
-			Lighting.ColorShift_Top = Color3.fromRGB(255, 88, 92)
-			Lighting.ColorShift_Bottom = Color3.fromRGB(92, 22, 30)
-		end)
-		pcall(function()
-			Lighting.FogColor = Color3.fromRGB(132, 30, 42)
-			Lighting.FogStart = if cloudsAllowed then 420 else 380
-			Lighting.FogEnd = if cloudsAllowed then 1750 else 1450
-		end)
-		colorCorr.Saturation = 0.14
-		colorCorr.Contrast = 0.08
-		colorCorr.Brightness = -0.02
-		colorCorr.TintColor = Color3.fromRGB(255, 198, 198)
-		return
-	elseif w == "Aurora" then
-		-- Weather 2 Sky: Full 360 NIGHT_SKY_IDS (Cosmic starry nebula + Aurora Borealis shimmer)
-		applySkyTextures(NIGHT_SKY_IDS, 3000)
-		pcall(function()
-			Lighting.GeographicLatitude = 18
-			Lighting.ShadowSoftness = 0.25
-			Lighting.ClockTime = 22.4
-			Lighting.Brightness = 1.06
-			Lighting.ExposureCompensation = 0.08
-			Lighting.Ambient = Color3.fromRGB(48, 118, 132)
-			Lighting.OutdoorAmbient = Color3.fromRGB(68, 152, 168)
-			Lighting.ColorShift_Top = Color3.fromRGB(84, 245, 212)
-			Lighting.ColorShift_Bottom = Color3.fromRGB(42, 74, 128)
-		end)
-		pcall(function()
-			Lighting.FogColor = Color3.fromRGB(46, 178, 172)
-			Lighting.FogStart = if cloudsAllowed then 520 else 420
-			Lighting.FogEnd = if cloudsAllowed then 2100 else 1550
-		end)
-		colorCorr.Saturation = 0.18
-		colorCorr.Contrast = 0.06
-		colorCorr.Brightness = 0.0
-		colorCorr.TintColor = Color3.fromRGB(218, 255, 248)
-		return
-	elseif w == "VoidStorm" then
-		-- Weather 3 Sky: Full 360 Overcast Stormy Day (DAY_SKY_IDS desaturated & dimmed seamlessly 360 + Rain & Lightning)
-		applySkyTextures(DAY_SKY_IDS, 400)
-		pcall(function()
-			Lighting.GeographicLatitude = 18
-			Lighting.ShadowSoftness = 0.35
-			Lighting.ClockTime = 15.1
-			Lighting.Brightness = 0.72
-			Lighting.ExposureCompensation = -0.22
-			Lighting.Ambient = Color3.fromRGB(62, 70, 102)
-			Lighting.OutdoorAmbient = Color3.fromRGB(80, 90, 132)
-			Lighting.ColorShift_Top = Color3.fromRGB(110, 120, 168)
-			Lighting.ColorShift_Bottom = Color3.fromRGB(38, 42, 64)
-		end)
-		pcall(function()
-			Lighting.FogColor = Color3.fromRGB(64, 72, 102)
-			Lighting.FogStart = if cloudsAllowed then 210 else 260
-			Lighting.FogEnd = if cloudsAllowed then 1080 else 1250
-		end)
-		colorCorr.Saturation = -0.34
-		colorCorr.Contrast = 0.14
-		colorCorr.Brightness = -0.10
-		colorCorr.TintColor = Color3.fromRGB(172, 184, 224)
-		return
-	end
-
-	local preset = SKY_PRESETS[mode] or SKY_PRESETS.Sunset
-	pcall(function()
-		Lighting.GeographicLatitude = 18
-		Lighting.ShadowSoftness = 0.25
-		Lighting.ClockTime = preset.clockTime
-		Lighting.Brightness = preset.brightness
-		Lighting.ExposureCompensation = preset.exposure
-		Lighting.Ambient = preset.ambient
-		Lighting.OutdoorAmbient = preset.outdoorAmbient
-		Lighting.ColorShift_Top = preset.shiftTop
-		Lighting.ColorShift_Bottom = preset.shiftBottom
-	end)
-	colorCorr.Saturation = 0.14
-	colorCorr.Contrast = 0.06
-	colorCorr.Brightness = 0.0
-	colorCorr.TintColor = Color3.fromRGB(255, 248, 240)
-	applySkyTextures(preset.skyIds, preset.stars)
-	pcall(function()
-		Lighting.FogColor = preset.atmoColor
-	end)
-	terrainClouds.Color = preset.cloudColor
-	colorCorr.Brightness = preset.ccBrightness
-	colorCorr.TintColor = preset.ccTint
-end
-
-Workspace:GetAttributeChangedSignal("WorldWeather"):Connect(function()
-	local nextW = tostring(Workspace:GetAttribute("WorldWeather") or "Clear")
-	if nextW ~= activeWorldWeather then
-		activeWorldWeather = nextW
-		if nextW == "BloodMoon" or nextW == "Aurora" or nextW == "VoidStorm" then
-			WeatherCinematicController.Play(nextW, function()
-				applySkyLighting(currentSkyMode)
-			end)
-		else
-			applySkyLighting(currentSkyMode)
-		end
-	end
-end)
 
 local lowCullDecorSeeded = false
-local disableVFXEnabled = false
 local decorFoldersToWatch: { Instance } = {}
 local registerStreamProp: (bucket: { [Instance]: StreamPropEntry }, inst: Instance, stripBigParts: boolean) -> ()
+
+local function syncEnvironmentAndEvents()
+	WorldEventController.SetUserSettings({
+		skyMode = currentSkyMode,
+		graphicsQuality = currentQuality,
+		disableVFX = disableVFXEnabled,
+		lowVFX = lowVFXEnabled,
+		disableShadows = disableShadowsEnabled,
+		depthOfFieldEnabled = dofUserEnabled,
+		reducedMotion = reducedMotionEnabled,
+	})
+end
 
 local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 	currentQuality = quality
 	forceRefreshCull = true
 	if quality == "Low" then
-		pcall(function() Lighting.GlobalShadows = false end)
-		pcall(function()
-			Lighting.EnvironmentDiffuseScale = 0.35
-			Lighting.EnvironmentSpecularScale = 0
-		end)
-		pcall(function()
-			Lighting.FogStart = 450
-			Lighting.FogEnd = 1650
-		end)
-		terrainClouds.Enabled = false
-		terrainClouds.Cover = 0
-		terrainClouds.Density = 0
-		pcall(function()
-			Workspace.Terrain.WaterWaveSize = 0
-			Workspace.Terrain.WaterReflectance = 0
-		end)
-		colorCorr.Enabled = true
-		colorCorr.Brightness = if nightModeEnabled then -0.04 else 0.0
-		colorCorr.Contrast = 0.06
-		colorCorr.Saturation = 0.10
-		-- Keep BloomEffect enabled with Intensity=0 so Roblox doesn't fall back to strong default Neon bloom
-		bloom.Enabled = true
-		bloom.Intensity = 0
-		bloom.Size = 0
-		bloom.Threshold = 4
-		sunRays.Enabled = false
-		depthOfField.Enabled = false
 		ambientEmitter.Enabled = false
 		if streamingEnabled and not lowCullDecorSeeded then
 			lowCullDecorSeeded = true
@@ -485,89 +157,14 @@ local function applyGraphicsQuality(quality: Types.GraphicsQuality)
 			end)
 		end
 	elseif quality == "Medium" then
-		pcall(function() Lighting.GlobalShadows = not disableShadowsEnabled end)
-		pcall(function()
-			Lighting.EnvironmentDiffuseScale = 0.52
-			Lighting.EnvironmentSpecularScale = 0.16
-		end)
-		pcall(function()
-			Lighting.FogStart = 650
-			Lighting.FogEnd = 2400
-		end)
-		terrainClouds.Enabled = false
-		terrainClouds.Cover = 0
-		terrainClouds.Density = 0
-		pcall(function()
-			Workspace.Terrain.WaterWaveSize = 0.08
-			Workspace.Terrain.WaterReflectance = 0.30
-		end)
-		colorCorr.Enabled = true
-		colorCorr.Brightness = if nightModeEnabled then -0.04 else 0.0
-		colorCorr.Contrast = 0.06
-		colorCorr.Saturation = 0.14
-		bloom.Enabled = true
-		if disableVFXEnabled then
-			bloom.Intensity = 0
-			bloom.Size = 0
-			bloom.Threshold = 4
-		else
-			bloom.Intensity = 0.07
-			bloom.Size = 12
-			bloom.Threshold = 2.65
-		end
-		sunRays.Enabled = false
-		depthOfField.Enabled = false
 		ambientEmitter.Enabled = false
-	else -- High
-		pcall(function() Lighting.GlobalShadows = not disableShadowsEnabled end)
-		pcall(function()
-			Lighting.EnvironmentDiffuseScale = 0.56
-			Lighting.EnvironmentSpecularScale = 0.18
-		end)
-		pcall(function()
-			Lighting.FogStart = 850
-			Lighting.FogEnd = 3000
-		end)
-		terrainClouds.Enabled = false
-		terrainClouds.Cover = 0
-		terrainClouds.Density = 0
-		pcall(function()
-			Workspace.Terrain.WaterWaveSize = 0.15
-			Workspace.Terrain.WaterReflectance = 0.50
-		end)
-		colorCorr.Enabled = true
-		colorCorr.Brightness = if nightModeEnabled then -0.04 else 0.0
-		colorCorr.Contrast = 0.06
-		colorCorr.Saturation = 0.16
-		bloom.Enabled = true
-		if disableVFXEnabled then
-			bloom.Intensity = 0
-			bloom.Size = 0
-			bloom.Threshold = 4
-			sunRays.Enabled = false
-			ambientEmitter.Enabled = false
-		else
-			bloom.Intensity = 0.10
-			bloom.Size = 12
-			bloom.Threshold = 2.65
-			sunRays.Enabled = true
-			sunRays.Intensity = 0.02
-			sunRays.Spread = 0.35
-			ambientEmitter.Enabled = true
-		end
-		depthOfField.Enabled = dofUserEnabled
-		depthOfField.FocusDistance = 68
-		depthOfField.InFocusRadius = 115
-		depthOfField.NearIntensity = 0
-		depthOfField.FarIntensity = 0.24
+	else
+		ambientEmitter.Enabled = not disableVFXEnabled
 	end
-	if activeWorldWeather ~= "Clear" then
-		applySkyLighting(currentSkyMode)
-	end
+	syncEnvironmentAndEvents()
 end
 
 applyGraphicsQuality("Medium")
-applySkyLighting(currentSkyMode)
 
 local function reconcileOverride(attrName: string, serverVal: any)
 	local ov = localPlayer:GetAttribute(attrName)
@@ -582,24 +179,15 @@ local function reconcileOverride(attrName: string, serverVal: any)
 end
 
 local function applyPotatoVFXSweep(disabled: boolean)
-	-- Keep BloomEffect ALWAYS Enabled (with Intensity=0, Threshold=4 when VFX is OFF) so Roblox never falls back
-	-- to its blinding default Neon bloom (which made lava glow brighter when VFX was turned off!).
-	bloom.Enabled = true
 	if disabled then
-		bloom.Intensity = 0
-		bloom.Size = 0
-		bloom.Threshold = 4
-		sunRays.Enabled = false
 		ambientEmitter.Enabled = false
+	else
+		ambientEmitter.Enabled = (currentQuality == "High")
 	end
 
 	local gw = Workspace:FindFirstChild("GameWorld")
-	local targets: { Instance } = { Lighting }
 	if gw then
-		table.insert(targets, gw)
-	end
-	for _, rootInst in ipairs(targets) do
-		for _, d in ipairs(rootInst:GetDescendants()) do
+		for _, d in ipairs(gw:GetDescendants()) do
 			if
 				d:IsA("ParticleEmitter")
 				or d:IsA("Trail")
@@ -607,7 +195,6 @@ local function applyPotatoVFXSweep(disabled: boolean)
 				or d:IsA("Fire")
 				or d:IsA("Smoke")
 				or d:IsA("Sparkles")
-				or d:IsA("SunRaysEffect")
 			then
 				local vfxInst: any = d
 				if disabled then
@@ -626,10 +213,7 @@ local function applyPotatoVFXSweep(disabled: boolean)
 		end
 	end
 
-	if not disabled then
-		applyGraphicsQuality(currentQuality)
-		applySkyLighting(currentSkyMode)
-	end
+	syncEnvironmentAndEvents()
 end
 
 Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
@@ -642,6 +226,8 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 		local prevDisableShadows = disableShadowsEnabled
 		local serverDisableShadows = ((profile.settings :: any).disableShadows == true)
 		disableShadowsEnabled = reconcileOverride("LocalOverride_disableShadows", serverDisableShadows) == true
+		local serverReducedMotion = ((profile.settings :: any).reducedMotion == true)
+		reducedMotionEnabled = reconcileOverride("LocalOverride_reducedMotion", serverReducedMotion) == true
 		local serverQ = profile.settings.graphicsQuality
 		local serverDof = ((profile.settings :: any).depthOfFieldEnabled ~= false)
 		local nextQ = reconcileOverride("LocalOverride_graphicsQuality", serverQ)
@@ -664,16 +250,16 @@ Remotes.Get("ProfileSync").OnClientEvent:Connect(function(profile)
 			else "Sunset"
 		local nextSky = reconcileOverride("LocalOverride_skyMode", serverSky)
 		local resolvedSky: Types.SkyMode = if nextSky == "Day" or nextSky == "Sunset" or nextSky == "Night" then nextSky else serverSky
-		if resolvedSky ~= currentSkyMode then
-			applySkyLighting(resolvedSky)
-		end
+		currentSkyMode = resolvedSky
+		syncEnvironmentAndEvents()
 	end
 end)
 
 localPlayer:GetAttributeChangedSignal("LocalOverride_skyMode"):Connect(function()
 	local ov = localPlayer:GetAttribute("LocalOverride_skyMode")
 	if (ov == "Day" or ov == "Sunset" or ov == "Night") and ov ~= currentSkyMode then
-		applySkyLighting(ov)
+		currentSkyMode = ov
+		syncEnvironmentAndEvents()
 	end
 end)
 
@@ -683,7 +269,8 @@ localPlayer:GetAttributeChangedSignal("Setting_skyMode"):Connect(function()
 	end
 	local val = localPlayer:GetAttribute("Setting_skyMode")
 	if (val == "Day" or val == "Sunset" or val == "Night") and val ~= currentSkyMode then
-		applySkyLighting(val)
+		currentSkyMode = val
+		syncEnvironmentAndEvents()
 	end
 end)
 
@@ -694,6 +281,23 @@ localPlayer:GetAttributeChangedSignal("LocalOverride_disableVFX"):Connect(functi
 		lowVFXEnabled = ov
 		applyPotatoVFXSweep(disableVFXEnabled)
 		forceRefreshCull = true
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_lowVFX"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_lowVFX")
+	if type(ov) == "boolean" and ov ~= lowVFXEnabled then
+		lowVFXEnabled = ov
+		forceRefreshCull = true
+		syncEnvironmentAndEvents()
+	end
+end)
+
+localPlayer:GetAttributeChangedSignal("LocalOverride_reducedMotion"):Connect(function()
+	local ov = localPlayer:GetAttribute("LocalOverride_reducedMotion")
+	if type(ov) == "boolean" and ov ~= reducedMotionEnabled then
+		reducedMotionEnabled = ov
+		syncEnvironmentAndEvents()
 	end
 end)
 
@@ -715,9 +319,7 @@ end)
 local function syncDisableShadowsState(val: boolean)
 	if disableShadowsEnabled ~= val then
 		disableShadowsEnabled = val
-		pcall(function()
-			Lighting.GlobalShadows = (currentQuality ~= "Low") and (not disableShadowsEnabled)
-		end)
+		syncEnvironmentAndEvents()
 	end
 end
 
@@ -1625,283 +1227,4 @@ do
 	end)
 end
 
--- ============================================================================
--- LIVE WEATHER STORM VFX (Rain Streaks + Jagged Lightning Bolts & Sky Flash)
--- ============================================================================
-do
-	local stormRainAnchor = Instance.new("Part")
-	stormRainAnchor.Name = "ClientWeatherStormAnchor"
-	stormRainAnchor.Size = Vector3.new(105, 2, 105)
-	stormRainAnchor.Transparency = 1
-	stormRainAnchor.Anchored = true
-	stormRainAnchor.CanCollide = false
-	stormRainAnchor.CanQuery = false
-	stormRainAnchor.CanTouch = false
-	stormRainAnchor.Parent = Workspace
-
-	local stormRainStreaks = Instance.new("ParticleEmitter")
-	stormRainStreaks.Name = "StormRainStreaks"
-	stormRainStreaks.Orientation = Enum.ParticleOrientation.VelocityParallel
-	stormRainStreaks.EmissionDirection = Enum.NormalId.Bottom
-	stormRainStreaks.Speed = NumberRange.new(88, 114)
-	stormRainStreaks.Lifetime = NumberRange.new(0.62, 0.92)
-	stormRainStreaks.Size = NumberSequence.new(0.16)
-	stormRainStreaks.Squash = NumberSequence.new(2.2)
-	stormRainStreaks.Color = ColorSequence.new(Color3.fromRGB(192, 224, 255))
-	stormRainStreaks.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.38),
-		NumberSequenceKeypoint.new(0.85, 0.52),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	stormRainStreaks.SpreadAngle = Vector2.new(4, 4)
-	stormRainStreaks.LightEmission = 0.28
-	stormRainStreaks.Rate = 240
-	stormRainStreaks.Enabled = false
-	stormRainStreaks.Parent = stormRainAnchor
-
-	local stormRainMist = Instance.new("ParticleEmitter")
-	stormRainMist.Name = "StormRainMist"
-	stormRainMist.EmissionDirection = Enum.NormalId.Bottom
-	stormRainMist.Speed = NumberRange.new(38, 56)
-	stormRainMist.Lifetime = NumberRange.new(0.75, 1.2)
-	stormRainMist.Size = NumberSequence.new(0.45, 0.85)
-	stormRainMist.Color = ColorSequence.new(Color3.fromRGB(168, 200, 240))
-	stormRainMist.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.82),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	stormRainMist.SpreadAngle = Vector2.new(10, 10)
-	stormRainMist.Rate = 30
-	stormRainMist.Enabled = false
-	stormRainMist.Parent = stormRainAnchor
-
-	local lightningFolder = Instance.new("Folder")
-	lightningFolder.Name = "ClientWeatherLightning"
-	lightningFolder.Parent = Workspace
-
-	type ActiveBolt = {
-		parts: { BasePart },
-		light: PointLight?,
-		ring: Part?,
-		age: number,
-		dur: number,
-	}
-	local activeBolts: { ActiveBolt } = {}
-	local nextBoltAt = 0.0
-	local stormFlashAlpha = 0.0
-	local prevStormActive = false
-	local sfxGroup = SoundService:FindFirstChild(SoundConfig.GROUPS.SFX)
-
-	local function clearActiveBolts()
-		for _, b in ipairs(activeBolts) do
-			for _, p in ipairs(b.parts) do
-				p:Destroy()
-			end
-			if b.ring then
-				b.ring:Destroy()
-			end
-		end
-		table.clear(activeBolts)
-		if stormFlashAlpha > 0 then
-			stormFlashAlpha = 0
-			applySkyLighting(currentSkyMode)
-		end
-	end
-
-	local function spawnBoltSegment(pA: Vector3, pB: Vector3, width: number, col: Color3): Part
-		local diff = pB - pA
-		local len = math.max(0.2, diff.Magnitude)
-		local seg = Instance.new("Part")
-		seg.Name = "StormBoltSeg"
-		seg.Anchored = true
-		seg.CanCollide = false
-		seg.CanQuery = false
-		seg.CanTouch = false
-		seg.Material = Enum.Material.Neon
-		seg.Color = col
-		seg.Transparency = 0.05
-		seg.Size = Vector3.new(width, width, len + width * 0.35)
-		seg.CFrame = CFrame.lookAt((pA + pB) * 0.5, pB)
-		seg.Parent = lightningFolder
-		return seg
-	end
-
-	local function spawnLightningStrike(centerPos: Vector3)
-		local angle = math.random() * math.pi * 2
-		local dist = math.random(42, 132)
-		local sx = centerPos.X + math.cos(angle) * dist
-		local sz = centerPos.Z + math.sin(angle) * dist
-		local groundY = centerPos.Y - 6
-
-		local rayParams = RaycastParams.new()
-		rayParams.FilterType = Enum.RaycastFilterType.Exclude
-		local exList: { Instance } = { lightningFolder, stormRainAnchor }
-		if localPlayer.Character then
-			table.insert(exList, localPlayer.Character)
-		end
-		rayParams.FilterDescendantsInstances = exList
-		local rayRes = Workspace:Raycast(Vector3.new(sx, centerPos.Y + 60, sz), Vector3.new(0, -140, 0), rayParams)
-		if rayRes then
-			groundY = rayRes.Position.Y
-		end
-
-		local strikePos = Vector3.new(sx, groundY, sz)
-		local skyTop = Vector3.new(sx + (math.random() - 0.5) * 26, strikePos.Y + 138, sz + (math.random() - 0.5) * 26)
-		local parts: { BasePart } = {}
-
-		local segCount = 7
-		local prevPt = skyTop
-		for i = 1, segCount do
-			local t = i / segCount
-			local basePt = skyTop:Lerp(strikePos, t)
-			local curPt = if i == segCount
-				then strikePos
-				else Vector3.new(
-					basePt.X + (math.random() - 0.5) * 18,
-					basePt.Y,
-					basePt.Z + (math.random() - 0.5) * 18
-				)
-			local thickness = 1.05 - t * 0.55
-			table.insert(parts, spawnBoltSegment(prevPt, curPt, thickness, Color3.fromRGB(220, 236, 255)))
-			if i >= 2 and i <= 5 and math.random() < 0.55 then
-				local branchEnd = curPt + Vector3.new((math.random() - 0.5) * 28, -math.random(16, 28), (math.random() - 0.5) * 28)
-				table.insert(parts, spawnBoltSegment(curPt, branchEnd, thickness * 0.52, Color3.fromRGB(168, 132, 255)))
-			end
-			prevPt = curPt
-		end
-
-		local ring = Instance.new("Part")
-		ring.Name = "StormBoltImpact"
-		ring.Shape = Enum.PartType.Cylinder
-		ring.Anchored = true
-		ring.CanCollide = false
-		ring.CanQuery = false
-		ring.CanTouch = false
-		ring.Material = Enum.Material.Neon
-		ring.Color = Color3.fromRGB(184, 214, 255)
-		ring.Transparency = 0.18
-		ring.Size = Vector3.new(0.3, 4, 4)
-		ring.CFrame = CFrame.new(strikePos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
-		ring.Parent = lightningFolder
-
-		local light = Instance.new("PointLight")
-		light.Color = Color3.fromRGB(184, 216, 255)
-		light.Brightness = 7
-		light.Range = 64
-		light.Parent = ring
-
-		table.insert(activeBolts, {
-			parts = parts,
-			light = light,
-			ring = ring,
-			age = 0,
-			dur = 0.28,
-		})
-
-		stormFlashAlpha = 1.0
-
-		if localPlayer:GetAttribute("Setting_muteAudio") ~= true then
-			pcall(function()
-				local snd = Instance.new("Sound")
-				snd.SoundId = SoundConfig.VEHICLE_PRIMORDIAL.BoostBurn
-				snd.PlaybackSpeed = 0.50 + math.random() * 0.08
-				snd.Volume = 0.16
-				if sfxGroup and sfxGroup:IsA("SoundGroup") then
-					snd.SoundGroup = sfxGroup
-				end
-				snd.Parent = SoundService
-				snd:Play()
-				Debris:AddItem(snd, 2.2)
-			end)
-		end
-	end
-
-	RunService.RenderStepped:Connect(function(dt: number)
-		local isStorm = (activeWorldWeather == "VoidStorm")
-		local effectsAllowed = not disableVFXEnabled
-
-		if not isStorm or not effectsAllowed then
-			stormRainStreaks.Enabled = false
-			stormRainMist.Enabled = false
-			if prevStormActive then
-				prevStormActive = false
-				clearActiveBolts()
-			end
-			return
-		end
-
-		local refPos: Vector3? = nil
-		local cam = Workspace.CurrentCamera
-		local char = localPlayer.Character
-		local root = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-		if root then
-			refPos = root.Position
-		elseif cam then
-			refPos = cam.CFrame.Position
-		end
-		if not refPos then
-			return
-		end
-
-		if not prevStormActive then
-			prevStormActive = true
-			nextBoltAt = os.clock() + 0.45
-		end
-
-		stormRainAnchor.CFrame = CFrame.new(refPos + Vector3.new(0, 44, 0))
-		local isLow = (currentQuality == "Low") or lowVFXEnabled
-		stormRainStreaks.Rate = if isLow then 110 elseif currentQuality == "Medium" then 240 else 360
-		stormRainMist.Rate = if isLow then 0 elseif currentQuality == "Medium" then 28 else 46
-		stormRainStreaks.Enabled = true
-		stormRainMist.Enabled = (not isLow)
-
-		local nowClock = os.clock()
-		if nowClock >= nextBoltAt then
-			nextBoltAt = nowClock + (if isLow then math.random(45, 80) / 10 else math.random(28, 62) / 10)
-			spawnLightningStrike(refPos)
-		end
-
-		for i = #activeBolts, 1, -1 do
-			local b = activeBolts[i]
-			b.age += dt
-			local alpha = math.clamp(b.age / b.dur, 0, 1)
-			if alpha >= 1 then
-				for _, p in ipairs(b.parts) do
-					p:Destroy()
-				end
-				if b.ring then
-					b.ring:Destroy()
-				end
-				table.remove(activeBolts, i)
-			else
-				local flicker = if (alpha > 0.25 and alpha < 0.42) then 0.55 else (1 - alpha)
-				local tr = 1 - math.clamp(flicker, 0, 1)
-				for _, p in ipairs(b.parts) do
-					p.Transparency = tr
-				end
-				if b.ring then
-					local diam = 4 + alpha * 22
-					b.ring.Size = Vector3.new(0.28, diam, diam)
-					b.ring.Transparency = 0.18 + alpha * 0.82
-				end
-				if b.light then
-					b.light.Brightness = 7 * math.max(0, 1 - alpha)
-				end
-			end
-		end
-
-		if stormFlashAlpha > 0 then
-			stormFlashAlpha = math.max(0, stormFlashAlpha - dt * 4.4)
-			local f = stormFlashAlpha
-			pcall(function()
-				Lighting.Brightness = 0.78 + f * 1.45
-				Lighting.ExposureCompensation = -0.16 + f * 0.56
-				Lighting.FogColor = Color3.fromRGB(62, 68, 96):Lerp(Color3.fromRGB(186, 206, 255), f * 0.65)
-			end)
-			colorCorr.Brightness = -0.04 + f * 0.26
-			if stormFlashAlpha == 0 then
-				applySkyLighting(currentSkyMode)
-			end
-		end
-	end)
-end
+-- World Event storm/aurora/blood moon visuals are handled centrally by WorldEvents.WorldEventController & Effects/*.luau.

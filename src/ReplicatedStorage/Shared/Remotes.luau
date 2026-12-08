@@ -77,6 +77,7 @@ local EVENT_NAMES = {
 	"OwnerBalanceCommand",
 	"OwnerBalanceSync",
 	"ActiveEventsSync",
+	"WorldEventSync",
 	"GlobalEventBanner",
 	"BiomeWaveSync",
 	"CrateSpawnAnnounce",

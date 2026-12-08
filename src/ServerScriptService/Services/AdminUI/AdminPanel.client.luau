@@ -636,7 +636,14 @@ local function bindPureIntegerInput(tb: TextBox, onChange: (string) -> ())
 			return
 		end
 		formatting = true
-		local formatted = FormatUtil.WithThousandDots(tb.Text)
+		local raw = tb.Text
+		-- Preserve compact suffix inputs (e.g. "35Dd", "1.5Ud") while auto-formatting pure digits with thousand dots
+		local formatted: string
+		if string.match(raw, "[A-Za-z]") then
+			formatted = string.gsub(raw, "[^%w%.,]+", "")
+		else
+			formatted = FormatUtil.WithThousandDots(raw)
+		end
 		if tb.Text ~= formatted then
 			tb.Text = formatted
 			if tb:IsFocused() then
@@ -1879,6 +1886,7 @@ local function buildEventsTab()
 			BloodMoon = { cashMult = 2.0, speedMult = 1.0, rarityLuckMult = 1.0, mutationLuckMult = 3.0, sizeMult = 1.0 },
 			Aurora = { cashMult = 1.0, speedMult = 1.5, rarityLuckMult = 1.0, mutationLuckMult = 1.0, sizeMult = 1.5 },
 			VoidStorm = { cashMult = 1.0, speedMult = 1.0, rarityLuckMult = 2.0, mutationLuckMult = 1.5, sizeMult = 1.0 },
+			BlackHole = { cashMult = 2.0, speedMult = 1.0, rarityLuckMult = 2.0, mutationLuckMult = 3.0, sizeMult = 1.0 },
 		}
 
 	local function getWeatherCfg(wId: string): { [string]: number }
@@ -1889,14 +1897,24 @@ local function buildEventsTab()
 		return defaultWeatherCfg[wId] or { cashMult = 1, speedMult = 1, rarityLuckMult = 1, mutationLuckMult = 1, sizeMult = 1 }
 	end
 
+	local function formatMultClean(v: number): string
+		if math.abs(v - math.round(v)) < 0.005 then
+			return tostring(math.round(v))
+		end
+		local s = string.format("%.2f", v)
+		s = string.gsub(s, "0+$", "")
+		s = string.gsub(s, "%.$", "")
+		return s
+	end
+
 	local function formatWeatherShortTag(wId: string): string
 		local cfg = getWeatherCfg(wId)
 		local tags: { string } = {}
-		if (tonumber(cfg.cashMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gx$", cfg.cashMult)) end
-		if (tonumber(cfg.speedMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gxSpd", cfg.speedMult)) end
-		if (tonumber(cfg.rarityLuckMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gxLuck", cfg.rarityLuckMult)) end
-		if (tonumber(cfg.mutationLuckMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gxMut", cfg.mutationLuckMult)) end
-		if (tonumber(cfg.sizeMult) or 1) > 1.001 then table.insert(tags, string.format("%.2gxSize", cfg.sizeMult)) end
+		if (tonumber(cfg.cashMult) or 1) > 1.001 then table.insert(tags, formatMultClean(cfg.cashMult) .. "x$") end
+		if (tonumber(cfg.speedMult) or 1) > 1.001 then table.insert(tags, formatMultClean(cfg.speedMult) .. "xSpd") end
+		if (tonumber(cfg.rarityLuckMult) or 1) > 1.001 then table.insert(tags, formatMultClean(cfg.rarityLuckMult) .. "xLuck") end
+		if (tonumber(cfg.mutationLuckMult) or 1) > 1.001 then table.insert(tags, formatMultClean(cfg.mutationLuckMult) .. "xMut") end
+		if (tonumber(cfg.sizeMult) or 1) > 1.001 then table.insert(tags, formatMultClean(cfg.sizeMult) .. "xSize") end
 		if #tags == 0 then
 			return "Visual"
 		end
@@ -1926,18 +1944,19 @@ local function buildEventsTab()
 	end
 
 	local wGrid = Instance.new("Frame")
-	wGrid.Size = UDim2.new(1, 0, 0, 32)
+	wGrid.Size = UDim2.new(1, 0, 0, 66)
 	wGrid.BackgroundTransparency = 1
 	wGrid.Parent = wCard
 	local wgl = Instance.new("UIGridLayout")
-	wgl.CellSize = UDim2.new(0.242, 0, 0, 30)
-	wgl.CellPadding = UDim2.new(0.01, 0, 0, 4)
+	wgl.CellSize = UDim2.new(0.325, 0, 0, 30)
+	wgl.CellPadding = UDim2.new(0.012, 0, 0, 4)
 	wgl.Parent = wGrid
 	for _, wDef in ipairs({
 		{ id = "Clear", label = "☀️ Clear", col = C.TabIdle },
 		{ id = "BloodMoon", label = "🩸 BloodMoon (" .. formatWeatherShortTag("BloodMoon") .. ")", col = Color3.fromRGB(185, 34, 48) },
 		{ id = "Aurora", label = "🌌 Aurora (" .. formatWeatherShortTag("Aurora") .. ")", col = Color3.fromRGB(28, 156, 146) },
 		{ id = "VoidStorm", label = "⛈️ VoidStorm (" .. formatWeatherShortTag("VoidStorm") .. ")", col = Color3.fromRGB(118, 52, 212) },
+		{ id = "BlackHole", label = "⚫ BlackHole (" .. formatWeatherShortTag("BlackHole") .. ")", col = Color3.fromRGB(132, 34, 198) },
 	}) do
 		local isAct = (curWeather == wDef.id)
 		local wb = mkBtn(wGrid, (if isAct then "★ " else "") .. wDef.label, wDef.col, UDim2.fromOffset(0, 0), function()
@@ -1958,7 +1977,7 @@ local function buildEventsTab()
 	cfgHeader.Parent = wCard
 
 	local selCfgW = tostring(uiState.selectedWeatherConfigId or "BloodMoon")
-	if selCfgW ~= "BloodMoon" and selCfgW ~= "Aurora" and selCfgW ~= "VoidStorm" then
+	if selCfgW ~= "BloodMoon" and selCfgW ~= "Aurora" and selCfgW ~= "VoidStorm" and selCfgW ~= "BlackHole" then
 		selCfgW = "BloodMoon"
 	end
 
@@ -1967,15 +1986,16 @@ local function buildEventsTab()
 	wSelRow.BackgroundTransparency = 1
 	wSelRow.Parent = wCard
 	local wsl = Instance.new("UIGridLayout")
-	wsl.CellSize = UDim2.new(0.325, 0, 0, 24)
-	wsl.CellPadding = UDim2.new(0.012, 0, 0, 4)
+	wsl.CellSize = UDim2.new(0.242, 0, 0, 24)
+	wsl.CellPadding = UDim2.new(0.01, 0, 0, 4)
 	wsl.Parent = wSelRow
 	local WEATHER_META = {
 		BloodMoon = { label = "🩸 BloodMoon", skyNote = "Sky: Sunset Dusk (Crimson) • Fog & Moon", col = Color3.fromRGB(185, 34, 48) },
 		Aurora = { label = "🌌 Aurora", skyNote = "Sky: Night Nebula • Borealis Shimmer", col = Color3.fromRGB(28, 156, 146) },
 		VoidStorm = { label = "⛈️ VoidStorm", skyNote = "Sky: Stormy Day • Hujan & Petir (Lightning)", col = Color3.fromRGB(118, 52, 212) },
+		BlackHole = { label = "⚫ BlackHole", skyNote = "Sky: Cosmic Singularity • PetLab BlackHole VFX", col = Color3.fromRGB(132, 34, 198) },
 	}
-	for _, wId in ipairs({ "BloodMoon", "Aurora", "VoidStorm" }) do
+	for _, wId in ipairs({ "BloodMoon", "Aurora", "VoidStorm", "BlackHole" }) do
 		local meta = WEATHER_META[wId]
 		local isSel = (selCfgW == wId)
 		local sb = mkBtn(wSelRow, (if isSel then "▸ " else "") .. meta.label, if isSel then meta.col else C.TabIdle, UDim2.fromOffset(0, 0), function()
@@ -2014,8 +2034,8 @@ local function buildEventsTab()
 			local v = parsed or tonumber(curCfg[bf.key]) or 1.0
 			if v < 1.0 then
 				v = 1.0
-			elseif v > 100.0 then
-				v = 100.0
+			elseif v > 10000.0 then
+				v = 10000.0
 			end
 			out[bf.key] = math.round(v * 100) / 100
 		end
@@ -2054,7 +2074,7 @@ local function buildEventsTab()
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.Parent = bRow
 
-		local box = mkInput(bRow, string.format("%.2g", val), "1.0", UDim2.fromOffset(64, 22))
+		local box = mkInput(bRow, formatMultClean(val), "1.0", UDim2.fromOffset(64, 22))
 		box.Position = UDim2.new(1, -80, 0, 1)
 		box.TextSize = 11
 		cfgBoxes[bf.key] = box
@@ -2128,10 +2148,11 @@ local function buildEventsTab()
 		uiState.giveawayNote = gvNote.Text
 	end)
 	mkBtn(gvRow, "🎁 Gift All", C.AccentGreen, UDim2.new(0.28, 0, 1, 0), function()
-		local amt = tonumber(string.gsub(gvAmt.Text, "[^%d%.]", "")) or 1
+		local rawText = string.gsub(gvAmt.Text, "%s+", "")
+		local parsed = FormatUtil.ParseCompactNumber(rawText) or tonumber(string.gsub(rawText, "[^%d%.]", "")) or 1
 		fireAdmin("GlobalGiveaway", {
 			rewardType = uiState.giveawayRewardType,
-			amount = amt,
+			amount = parsed,
 			note = gvNote.Text,
 		})
 	end).Position = UDim2.fromScale(0.72, 0)
@@ -2274,7 +2295,7 @@ local function buildModTab()
 			end
 		end
 
-		addPairRow("ecoCashText", "Contoh: 1.000.000.000", "+ Give Cash", C.AccentGreen, function(v)
+		addPairRow("ecoCashText", "Contoh: 1.000.000 atau 50Dd", "+ Give Cash", C.AccentGreen, function(v)
 			fireAdmin("GiveCoins", { targetUserId = uiState.selectedTargetUserId, amount = v })
 		end, "Set Cash", C.AccentAmber, function(v)
 			fireAdmin("SetCoins", { targetUserId = uiState.selectedTargetUserId, amount = v })

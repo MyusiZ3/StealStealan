@@ -113,6 +113,7 @@ export type PlayerSettings = {
 	graphicsQuality: GraphicsQuality,
 	hatchCutsceneEnabled: boolean?,
 	depthOfFieldEnabled: boolean?,
+	reducedMotion: boolean?,
 	autoUnboxEnabled: boolean?,
 	autoCollectEnabled: boolean?,
 	autoSellRarities: { [string]: boolean }?,
