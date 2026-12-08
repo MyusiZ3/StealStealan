@@ -523,7 +523,8 @@ function LassoRescueSystem.StartPull(player: Player, crateId: string)
 	end
 
 	local _, maxRange = computePlayerPullPower(player)
-	local cratePos = (crate.model.PrimaryPart :: BasePart).Position
+	local crateRoot = crate.model.PrimaryPart :: BasePart
+	local cratePos = crateRoot.Position
 	if (root.Position - cratePos).Magnitude > maxRange + 8 then
 		Remotes.Get("NotifyClient"):FireClient(player, "Move closer to hook your Lasso!", Color3.fromRGB(255, 196, 62))
 		return
@@ -542,6 +543,8 @@ function LassoRescueSystem.StartPull(player: Player, crateId: string)
 		rarity = crate.rarity,
 		tooWeak = false,
 		cratePos = cratePos,
+		crateFrame = crateRoot.CFrame,
+		crateSize = crateRoot.Size,
 	})
 end
 
@@ -571,13 +574,16 @@ function LassoRescueSystem.CompletePull(crate: WorldCrate)
 	end
 	table.clear(crate.pullers)
 
-	-- Lift upright cleanly above ground and enable [E] Grab prompt
+	-- Lift upright cleanly above ground and enable [E] Grab prompt (hide duplicate Grab billboard)
 	local uprightPos = crate.spawnPos + Vector3.new(0, 1.8 * crate.sizeScale, 0)
 	crate.model:PivotTo(CFrame.new(uprightPos))
 	crate.lassoPrompt.Enabled = false
 	crate.grabPrompt.Enabled = true
-	crate.billboardLabel.Text = "✨ Grab! [E]"
-	crate.billboardLabel.TextColor3 = Color3.fromRGB(108, 255, 132)
+	crate.billboardLabel.Text = ""
+	local bbGui = crate.billboardLabel:FindFirstAncestorOfClass("BillboardGui")
+	if bbGui then
+		bbGui.Enabled = false
+	end
 	Remotes.Get("PlayWorldVFX"):FireAllClients({
 		kind = "LassoExtract",
 		pos = crate.spawnPos,

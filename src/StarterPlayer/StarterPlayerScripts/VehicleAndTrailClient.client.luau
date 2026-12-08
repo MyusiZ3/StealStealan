@@ -527,14 +527,7 @@ local function applyAllTrackedPlayerTrails()
 end
 
 local function isPrimordialVehicleDef(def: Types.VehicleDefinition): boolean
-	return def.id == "PrimordialVoidDragon"
-		or def.modelStyle == "PrimordialVoidDragon"
-		or def.modelStyle == "DivineSeraph"
-		or def.modelStyle == "CosmicNebula"
-		or def.modelStyle == "InfernoBeast"
-		or def.modelStyle == "ThunderRacer"
-		or def.modelStyle == "CyberSpeedster"
-		or def.modelStyle == "RallySport"
+	return def.modelStyle ~= nil and def.modelStyle ~= ""
 end
 
 local function clearRemoteVehicle(p: Player, playDespawn: boolean?)
@@ -1270,7 +1263,7 @@ local function rebuildHeldVisual()
 			local lbl = Instance.new("TextLabel")
 			lbl.Size = UDim2.fromScale(1, 1)
 			lbl.BackgroundTransparency = 1
-			lbl.Text = "⚡ MERGE CRATE"
+			lbl.Text = "MERGE CRATE"
 			lbl.TextColor3 = Color3.fromRGB(118, 240, 255)
 			lbl.Font = Enum.Font.FredokaOne
 			lbl.TextScaled = true
@@ -1301,6 +1294,13 @@ local function scheduleHeldRebuild()
 		pcall(rebuildHeldVisual)
 	end)
 end
+
+require(ReplicatedStorage.Modules.VoxelLassoBuilder).MeshReady:Connect(function(tier: number)
+	local heldId = localPlayer:GetAttribute("HeldItemId")
+	local def = findLassoDef(if localPlayer:GetAttribute("HeldItemType") == "Lasso" and type(heldId) == "string"
+		then heldId else equippedLassoId)
+	if def.tier == tier then scheduleHeldRebuild() end
+end)
 
 local function restoreStandingState()
 	setSitAnimation(false)
@@ -1908,10 +1908,13 @@ local cachedLSh: any = nil
 local cachedRElb: any = nil
 local cachedLElb: any = nil
 local cachedWaist: any = nil
+local cachedNeck: any = nil
 local cachedRHip: any = nil
 local cachedLHip: any = nil
 local cachedRKnee: any = nil
 local cachedLKnee: any = nil
+local lastSeenLassoTapAt = 0
+local lassoTapCount = 0
 
 local function findJoint(char: Model, r15Name: string, r6Name: string): any
 	for _, d in ipairs(char:GetDescendants()) do
@@ -1930,6 +1933,7 @@ local function refreshJointCache(char: Model)
 	cachedRElb = findJoint(char, "RightElbow", "RightElbow")
 	cachedLElb = findJoint(char, "LeftElbow", "LeftElbow")
 	cachedWaist = findJoint(char, "Waist", "Waist")
+	cachedNeck = findJoint(char, "Neck", "Neck")
 	cachedRHip = findJoint(char, "RightHip", "Right Hip")
 	cachedLHip = findJoint(char, "LeftHip", "Left Hip")
 	cachedRKnee = findJoint(char, "RightKnee", "RightKnee")
@@ -2432,6 +2436,7 @@ RunService.Stepped:Connect(function()
 	local rElb = cachedRElb
 	local lElb = cachedLElb
 	local waist = cachedWaist
+	local neck = cachedNeck
 	local rHip = cachedRHip
 	local lHip = cachedLHip
 	local rKnee = cachedRKnee
@@ -2485,22 +2490,117 @@ RunService.Stepped:Connect(function()
 
 	if isPulling then
 		local now = os.clock()
-		local tapPulse = math.max(0, 1 - (now - (tonumber(localPlayer:GetAttribute("LastLassoTapAt")) or 0)) / 0.18)
-		local rTug = math.sin(now * 13.5) * 0.36 + tapPulse * 0.52
-		local lTug = math.sin(now * 13.5 + math.pi) * 0.36 + tapPulse * 0.52
-		if isR6 then
-			-- R6 shoulder local Z swings arm forward/up (+Z right arm, -Z left arm)
-			if rSh then rSh.Transform = CFrame.Angles(0, math.rad(-16), math.rad(82) - rTug * 0.48) end
-			if lSh then lSh.Transform = CFrame.Angles(0, math.rad(16), -(math.rad(78) - lTug * 0.48)) end
+		local age = now - (tonumber(localPlayer:GetAttribute("ClientLassoCastAt")) or now)
+		local rawTapAt = tonumber(localPlayer:GetAttribute("LastLassoTapAt")) or 0
+		if rawTapAt > lastSeenLassoTapAt + 0.001 then
+			lastSeenLassoTapAt = rawTapAt
+			lassoTapCount += 1
+		end
+		local tapAge = now - rawTapAt
+		local reelAt = tonumber(localPlayer:GetAttribute("ClientLassoReelAt"))
+		local function ease(t: number): number
+			t = math.clamp(t, 0, 1)
+			return t * t * (3 - 2 * t)
+		end
+
+		local rAngle, lAngle, rYaw, lYaw, rRoll, lRoll
+		local elbow, leftElbow, torsoYaw, torsoRoll, lean, headPitch
+		local stanceDepth = 0
+		if reelAt then
+			-- Phase 4: Satisfying two-handed final haul as crate breaks free
+			local retract = ease((now - reelAt) / 0.32)
+			rAngle, lAngle = 92 - 62 * retract, 84 - 56 * retract
+			rYaw, lYaw = -10 * retract, 10 * retract
+			rRoll, lRoll = -16, 16
+			elbow, leftElbow = 34 + 62 * retract, 30 + 58 * retract
+			torsoYaw, torsoRoll = -12 * retract, 0
+			lean = -0.18 - 0.22 * math.sin(retract * math.pi)
+			headPitch = 0.14 * math.sin(retract * math.pi)
+			stanceDepth = 0.25 * (1 - retract)
+		elseif age < 0.24 then
+			-- Phase 1: Overhead lasso wind-up with slight circular whip
+			local wind = ease(age / 0.24)
+			local twirl = math.sin(wind * math.pi * 2) * 14
+			rAngle, lAngle = 72 + 88 * wind, 34 + 24 * wind
+			rYaw, lYaw = -22 * wind + twirl, 14 * wind
+			rRoll, lRoll = -18 - 10 * wind, 22
+			elbow, leftElbow = 20 + 58 * wind, 22 + 16 * wind
+			torsoYaw, torsoRoll = -28 * wind, -0.08 * wind
+			lean = -0.22 * wind
+			headPitch = 0.08 * wind
+			stanceDepth = 0.16 * wind
+		elseif age < 0.42 then
+			-- Phase 2: Snappy forward whip cast & left-hand rope catch
+			local snap = ease((age - 0.24) / 0.10)
+			local settle = ease((age - 0.34) / 0.08)
+			rAngle, lAngle = 160 - 92 * snap + 16 * settle, 58 + 34 * snap - 6 * settle
+			rYaw, lYaw = -22 + 34 * snap - 10 * settle, 14 - 20 * snap
+			rRoll, lRoll = -28 + 14 * snap, 22 - 4 * snap
+			elbow, leftElbow = 78 - 66 * snap + 18 * settle, 38 - 18 * snap + 14 * settle
+			torsoYaw, torsoRoll = -28 + 46 * snap - 18 * settle, -0.08 + 0.14 * snap - 0.06 * settle
+			lean = -0.22 + 0.44 * snap - 0.28 * settle
+			headPitch = -0.06 * snap
+			stanceDepth = 0.16 + 0.12 * snap
 		else
-			-- R15 shoulder local X swings arm forward/up; elbow bends toward chest on each tug/tap while legs stay seated in vehicles/mounts!
-			if rSh then rSh.Transform = CFrame.Angles(math.rad(82) - rTug * 0.45, 0, math.rad(-16)) end
-			if lSh then lSh.Transform = CFrame.Angles(math.rad(78) - lTug * 0.45, 0, math.rad(16)) end
-			if rElb then rElb.Transform = CFrame.Angles(math.rad(38) + rTug * 0.80, 0, 0) end
-			if lElb then lElb.Transform = CFrame.Angles(math.rad(38) + lTug * 0.80, 0, 0) end
-			if waist then
-				local lean = -0.16 - ((rTug + lTug) * 0.5) * 0.24
-				waist.Transform = CFrame.Angles(lean, 0, 0)
+			-- Phase 3: Active tug-of-war with continuous hand-over-hand rope hauling + alternating tap yanks!
+			local brace = ease((age - 0.42) / 0.22)
+			local tapSide = if (lassoTapCount % 2 == 1) then 1 else -1
+			local impulse = if rawTapAt > 0 and tapAge >= 0 and tapAge < 0.36
+				then ease(tapAge / 0.065) * (1 - ease((tapAge - 0.065) / 0.295))
+				else 0
+
+			-- Continuous alternating hand-over-hand hauling rhythm + micro rope tension tremor
+			local haulCycle = math.sin((age - 0.42) * 5.6) * brace
+			local tremor = math.sin(now * 30) * (1.8 + 2.4 * impulse) * brace
+
+			-- Combine continuous hand-over-hand swing with sharp alternating tap yank
+			local rPull = math.clamp(-haulCycle * 0.55 + (if tapSide == 1 then impulse else -impulse * 0.42), -1, 1.25)
+			local lPull = math.clamp(haulCycle * 0.55 + (if tapSide == -1 then impulse else -impulse * 0.42), -1, 1.25)
+
+			-- Pulling hand yanks back toward ribs (lower shoulder angle, deep elbow bend); off-hand reaches forward
+			rAngle = 86 - 38 * rPull + tremor
+			lAngle = 86 - 38 * lPull - tremor
+			rYaw = -12 - 18 * rPull
+			lYaw = 12 + 18 * lPull
+			rRoll = -16 - 10 * math.max(0, rPull)
+			lRoll = 16 + 10 * math.max(0, lPull)
+
+			elbow = 26 + 14 * brace + 62 * math.max(0, rPull) - 10 * math.max(0, -rPull)
+			leftElbow = 26 + 14 * brace + 62 * math.max(0, lPull) - 10 * math.max(0, -lPull)
+
+			torsoYaw = (-14 * haulCycle + tapSide * 22 * impulse) * brace
+			torsoRoll = (0.07 * haulCycle - tapSide * 0.11 * impulse) * brace
+			lean = (-0.22 - 0.06 * math.abs(haulCycle) - 0.26 * impulse) * brace
+			headPitch = (0.12 + 0.14 * impulse) * brace
+			stanceDepth = (0.28 + 0.16 * impulse) * brace
+		end
+
+		if isR6 then
+			if rSh then rSh.Transform = CFrame.Angles(0, math.rad(rYaw + torsoYaw * 0.45), math.rad(rAngle)) end
+			if lSh then lSh.Transform = CFrame.Angles(0, math.rad(lYaw + torsoYaw * 0.45), -math.rad(lAngle)) end
+			if rootJoint and not isMotorcycleRide then
+				rootJoint.Transform = CFrame.new(0, 0, -stanceDepth * 0.9) * CFrame.Angles(lean * 0.65, torsoRoll, math.rad(torsoYaw * 0.55))
+			end
+			if not isMotorcycleRide then
+				if rHip then rHip.Transform = CFrame.Angles(0, math.rad(-10), math.rad(-22 - stanceDepth * 28)) end
+				if lHip then lHip.Transform = CFrame.Angles(0, math.rad(10), math.rad(-14 - stanceDepth * 18)) end
+			end
+		else
+			if rSh then rSh.Transform = CFrame.Angles(math.rad(rAngle), math.rad(rYaw), math.rad(rRoll)) end
+			if lSh then lSh.Transform = CFrame.Angles(math.rad(lAngle), math.rad(lYaw), math.rad(lRoll)) end
+			if rElb then rElb.Transform = CFrame.Angles(math.rad(elbow), 0, 0) end
+			if lElb then lElb.Transform = CFrame.Angles(math.rad(leftElbow), 0, 0) end
+			if waist then waist.Transform = CFrame.Angles(lean, math.rad(torsoYaw), torsoRoll) end
+			if neck then neck.Transform = CFrame.Angles(headPitch, math.rad(-torsoYaw * 0.45), 0) end
+			-- Grounded staggered tug-of-war leg brace when pulling on foot
+			if not isMotorcycleRide and stanceDepth > 0.01 then
+				if rootJoint then
+					rootJoint.Transform = CFrame.new(0, -stanceDepth, 0) * CFrame.Angles(lean * 0.35, 0, 0)
+				end
+				if lHip then lHip.Transform = CFrame.Angles(math.rad(24 + stanceDepth * 26), math.rad(8), math.rad(-6)) end
+				if lKnee then lKnee.Transform = CFrame.Angles(math.rad(-32 - stanceDepth * 34), 0, 0) end
+				if rHip then rHip.Transform = CFrame.Angles(math.rad(-16 - stanceDepth * 16), math.rad(-10), math.rad(8)) end
+				if rKnee then rKnee.Transform = CFrame.Angles(math.rad(-24 - stanceDepth * 28), 0, 0) end
 			end
 		end
 	elseif carryingOverhead then

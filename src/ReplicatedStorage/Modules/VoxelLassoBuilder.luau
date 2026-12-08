@@ -6,6 +6,8 @@
 local LassoConfig = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("LassoConfig"))
 
 local VoxelLassoBuilder = {}
+local BlenderModels = require(script.Parent.BlenderLassoModels)
+VoxelLassoBuilder.MeshReady = BlenderModels.Ready
 
 type TierTheme = {
 	ropeMain: Color3,
@@ -298,6 +300,10 @@ function VoxelLassoBuilder.Build(lassoOrIdOrColor: any, scaleFactor: number?, lo
 	local tier, glowCol, secCol = resolveLassoSpec(lassoOrIdOrColor)
 	local theme = TIER_THEMES[tier] or TIER_THEMES[1]
 	local overrideT1 = (typeof(lassoOrIdOrColor) == "Color3")
+	if not overrideT1 then
+		local model = BlenderModels.Clone(tier, sc)
+		if model then return model end
+	end
 
 	local ropeMain = if overrideT1 then (lassoOrIdOrColor :: Color3) else theme.ropeMain
 	local ropeAlt = if overrideT1 then (lassoOrIdOrColor :: Color3):Lerp(Color3.new(0, 0, 0), 0.22) else theme.ropeAlt

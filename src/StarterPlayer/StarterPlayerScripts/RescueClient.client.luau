@@ -17,7 +17,6 @@ local localPlayer = Players.LocalPlayer
 
 local equippedLassoId = "RopeLasso"
 local isSlowMode = false
-local beamPart: Part? = nil
 local ropeBeam: Beam? = nil
 local ropeAttach0Part: Part? = nil
 local ropeAttach1Part: Part? = nil
@@ -27,6 +26,16 @@ local digDirtEmitter: ParticleEmitter? = nil
 local digSparkEmitter: ParticleEmitter? = nil
 local isPullActive = false
 local activeCratePos: Vector3? = nil
+local activeCrate: Model? = nil
+local activeCrateId: string? = nil
+local castAt = 0
+local reelAt: number? = nil
+local lastCrateFrame: CFrame? = nil
+local lastCrateSize: Vector3? = nil
+local hiddenLoop: Model? = nil
+local castStart: CFrame? = nil
+local throwVFX = require(ReplicatedStorage.Modules.LassoThrowVFX)
+local activeVFX: throwVFX.Effect? = nil
 local activePullGui: ScreenGui? = nil
 local pullFillBar: Frame? = nil
 local pullLabel: TextLabel? = nil
@@ -160,9 +169,15 @@ local function ensurePullUI()
 end
 
 local function destroyLassoRopeVisuals()
-	if beamPart then
-		beamPart:Destroy()
-		beamPart = nil
+	if activeVFX then
+		activeVFX:Destroy()
+		activeVFX = nil
+	end
+	if hiddenLoop then
+		for _, part in hiddenLoop:GetDescendants() do
+			if part:IsA("BasePart") then part.LocalTransparencyModifier = 0 end
+		end
+		hiddenLoop = nil
 	end
 	if ropeBeam then
 		ropeBeam:Destroy()
@@ -187,6 +202,45 @@ local function destroyLassoRopeVisuals()
 		digSparkEmitter = nil
 	end
 	localPlayer:SetAttribute("ClientPullingCrate", false)
+	localPlayer:SetAttribute("ClientLassoReelAt", nil)
+end
+
+local SEGMENTS = 20
+local WINDUP = 0.22
+local ARRIVE = 0.63
+local CINCH = 0.81
+local REEL = 0.31
+
+local function smooth(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+
+local function activeTier(): number
+	for _, def in LassoConfig do
+		if def.id == equippedLassoId then return def.tier end
+	end
+	return 1
+end
+
+local function toggleHeldLoop(held: Model?, hide: boolean)
+	local desired = if hide then held else nil
+	if hiddenLoop == desired then return end
+	local old = hiddenLoop
+	if old then
+		for _, part in old:GetDescendants() do
+			if part:IsA("BasePart") then part.LocalTransparencyModifier = 0 end
+		end
+	end
+	hiddenLoop = desired
+	if desired then
+		for _, part in desired:GetDescendants() do
+			if part:IsA("BasePart") and (part:GetAttribute("LassoFlyingLoop") == true
+				or part.Name:match("^LoopSeg_") or part.Name:match("^LoopBand_")) then
+				part.LocalTransparencyModifier = 1
+			end
+		end
+	end
 end
 
 local function updateBeam(cratePos: Vector3?)
@@ -211,22 +265,63 @@ local function updateBeam(cratePos: Vector3?)
 	else
 		startPos = (root.CFrame * CFrame.new(1.1, 0.3, -0.6)).Position
 	end
-	local targetLoopPos = cratePos + Vector3.new(0, 0.45, 0)
-	local lassoCol, lassoSec = getLassoColors()
-
-	if not beamPart then
-		local p = Instance.new("Part")
-		p.Name = "ClientLassoRope3D"
-		p.Shape = Enum.PartType.Cylinder
-		p.Anchored = true
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.CastShadow = false
-		p.Material = Enum.Material.Neon
-		p.Parent = Workspace
-		beamPart = p
+	local now = os.clock()
+	local age = now - castAt
+	local isReeling = reelAt ~= nil
+	local retract = if reelAt then smooth((now - reelAt) / REEL) else 0
+	local collar = if heldPrimary then heldPrimary:FindFirstChild("LassoLineOrigin") else nil
+	if collar and collar:IsA("Attachment") then startPos = collar.WorldPosition end
+	local crateRoot = if activeCrate and activeCrate.Parent then activeCrate.PrimaryPart else nil
+	if not isReeling then
+		lastCrateFrame = if crateRoot then crateRoot.CFrame
+			elseif lastCrateFrame then CFrame.new(cratePos) * lastCrateFrame.Rotation else CFrame.new(cratePos)
+		lastCrateSize = if crateRoot then crateRoot.Size else lastCrateSize or Vector3.one * 4
 	end
+	local cageFrame = lastCrateFrame or CFrame.new(cratePos)
+	local cageSize = lastCrateSize or Vector3.one * 4
+	local lassoCol, lassoSec = getLassoColors()
+	local flight = math.clamp((age - WINDUP) / (ARRIVE - WINDUP), 0, 1)
+	local close = smooth((age - ARRIVE) / (CINCH - ARRIVE))
+	local release = age >= WINDUP
+	local held = if heldModel and heldModel:IsA("Model") then heldModel else nil
+	toggleHeldLoop(held, release and retract < 1)
+	if not release then return end
+	local localHand = cageFrame:PointToObjectSpace(startPos)
+	local clearance = 0.14 + math.min(cageSize.X, cageSize.Z) * 0.025
+	local halfX, halfZ = cageSize.X / 2 + clearance, cageSize.Z / 2 + clearance
+	local pad = 0.30 + math.max(halfX, halfZ) * 0.10
+	local aim = cageFrame * CFrame.new(0, cageSize.Y * (0.64 * (1 - close) + 0.03), 0)
+	local launchFrame = castStart
+	if not launchFrame then
+		local direction = Vector3.new(aim.X - startPos.X, 0, aim.Z - startPos.Z)
+		if direction.Magnitude < 0.01 then direction = root.CFrame.LookVector end
+		launchFrame = if heldPrimary then heldPrimary.CFrame * CFrame.new(0, 0.90, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
+			else CFrame.lookAt(startPos, startPos + direction) * CFrame.Angles(math.rad(-57), 0, 0)
+		castStart = launchFrame
+	end
+	local bowl = launchFrame:Lerp(aim, smooth(flight)) + Vector3.yAxis * (math.sin(flight * math.pi) * math.clamp((aim.Position - launchFrame.Position).Magnitude * 0.22, 0.7, 4))
+	local gripFrame = launchFrame + (startPos - launchFrame.Position)
+	bowl = bowl:Lerp(gripFrame, retract)
+	local open = smooth(flight)
+	local rx = (0.71 + (halfX + pad - 0.71) * open - pad * close) * (1 - retract) + 0.43 * retract
+	local rz = (0.58 + (halfZ + pad - 0.58) * open - pad * close) * (1 - retract) + 0.38 * retract
+	local square = smooth(flight) * (0.76 + 0.24 * close) * (1 - retract)
+	local nearest = math.atan2(localHand.Z / halfZ, localHand.X / halfX)
+	local step = math.pi * 2 / SEGMENTS
+	local function ringPoint(angle: number): Vector3
+		local x, y = math.cos(angle), math.sin(angle)
+		-- Ray intersection with the cage's rounded rectangle, in its local axes.
+		local qx, qy = math.abs(x), math.abs(y)
+		local edge = math.min(rx / math.max(qx, 1e-6), rz / math.max(qy, 1e-6))
+		local corner = math.min(rx, rz) * 0.21
+		if edge * qx > rx - corner and edge * qy > rz - corner then
+			local ax, ay = rx - corner, rz - corner
+			local dot = qx * ax + qy * ay
+			edge = dot + math.sqrt(math.max(0, dot * dot - ax * ax - ay * ay + corner * corner))
+		end
+		return bowl:PointToWorldSpace(Vector3.new(x * (rx + (edge - rx) * square), 0, y * (rz + (edge - rz) * square)))
+	end
+	local targetLoopPos = ringPoint(nearest)
 
 	if not ropeAttach0Part then
 		local a0p = Instance.new("Part")
@@ -257,57 +352,73 @@ local function updateBeam(cratePos: Vector3?)
 		b.Name = "LassoEnergyBeam"
 		b.Attachment0 = att0
 		b.Attachment1 = att1
-		b.Width0 = 0.42
-		b.Width1 = 0.56
-		b.LightEmission = 0.9
+		b.Width0 = 0.13
+		b.Width1 = 0.16
+		b.LightEmission = 0.32
+		b.Segments = 18
 		b.FaceCamera = true
 		b.Parent = a0p
 		ropeBeam = b
 	end
 
 	if #loopRingParts == 0 then
-		for i = 1, 6 do
+		for i = 1, SEGMENTS do
 			local seg = Instance.new("Part")
 			seg.Name = "LassoLoopSeg_" .. i
-			seg.Size = Vector3.new(0.26, 0.26, 2.2)
+			seg.Shape = Enum.PartType.Cylinder
 			seg.Anchored = true
 			seg.CanCollide = false
 			seg.CanQuery = false
 			seg.CanTouch = false
 			seg.CastShadow = false
-			seg.Material = Enum.Material.Neon
+			seg.Material = Enum.Material.SmoothPlastic
+			seg.Color = if i % 4 == 0 then lassoSec else lassoCol
 			seg.Parent = Workspace
 			table.insert(loopRingParts, seg)
 		end
 	end
+	for i, seg in loopRingParts do
+		local p0 = ringPoint(nearest + (i - 1) * step)
+		local p1 = ringPoint(nearest + i * step)
+		local diameter = 0.145 + 0.035 * close
+		seg.Size = Vector3.new((p1 - p0).Magnitude + diameter * 0.56, diameter, diameter)
+		seg.CFrame = CFrame.lookAt((p0 + p1) * 0.5, p1) * CFrame.Angles(0, math.pi / 2, 0)
+		seg.Transparency = retract ^ 4
+	end
 
-	local delta = targetLoopPos - startPos
-	local dist = math.max(0.2, delta.Magnitude)
-	local mid = (startPos + targetLoopPos) * 0.5
-
-	local bp = beamPart :: Part
-	bp.Size = Vector3.new(dist, 0.26, 0.26)
-	bp.Color = lassoCol
-	bp.CFrame = CFrame.lookAt(mid, targetLoopPos) * CFrame.Angles(0, math.pi * 0.5, 0)
-
+	local tapAt = tonumber(localPlayer:GetAttribute("LastLassoTapAt")) or 0
+	local tug = if close >= 1 then math.max(0, 1 - (now - tapAt) / 0.33) else 0
+	local distance = (targetLoopPos - startPos).Magnitude
+	local sag = math.min(distance * 0.23, 3) * (1 - close) + (0.35 - 0.29 * tug) * close
+	local direction = if distance > 0.01 then (targetLoopPos - startPos).Unit else Vector3.xAxis
 	if ropeAttach0Part and ropeAttach1Part and ropeBeam then
-		ropeAttach0Part.Position = startPos
-		ropeAttach1Part.Position = targetLoopPos
+		-- Beam control tangents point down at the hand and up at the cage, straightening on taps.
+		local function tangent(p: Vector3, d: Vector3): CFrame
+			local x = d.Unit
+			local z = x:Cross(if math.abs(x.Y) > 0.96 then Vector3.zAxis else Vector3.yAxis).Unit
+			return CFrame.fromMatrix(p, x, z:Cross(x), z)
+		end
+		local slope = math.min(1.2, sag / math.max(distance * 0.28, 0.1))
+		ropeAttach0Part.CFrame = tangent(startPos, direction - Vector3.yAxis * slope)
+		ropeAttach1Part.CFrame = tangent(targetLoopPos, direction + Vector3.yAxis * slope)
 		ropeBeam.Color = ColorSequence.new(lassoCol, lassoSec)
-		local t = os.clock() * 14
-		ropeBeam.CurveSize0 = math.sin(t) * 1.4
-		ropeBeam.CurveSize1 = math.cos(t) * 1.2
+		ropeBeam.CurveSize0 = distance * 0.34
+		ropeBeam.CurveSize1 = distance * 0.34
+		ropeBeam.Transparency = NumberSequence.new(retract ^ 4)
 	end
 
-	local spin = os.clock() * 5.2
-	local radius = 2.65
-	local segCount = #loopRingParts
-	for i, seg in ipairs(loopRingParts) do
-		local a = spin + ((i - 1) / segCount) * math.pi * 2
-		local ringPos = targetLoopPos + Vector3.new(math.cos(a) * radius, math.sin(spin * 1.3 + i) * 0.2, math.sin(a) * radius)
-		seg.Color = lassoCol
-		seg.CFrame = CFrame.lookAt(ringPos, targetLoopPos) * CFrame.Angles(0, math.pi * 0.5, 0)
+	local effectsDisabled = localPlayer:GetAttribute("Setting_lowVFX") == true or localPlayer:GetAttribute("Setting_disableVFX") == true
+	if not activeVFX and not effectsDisabled then
+		local tier = activeTier()
+		if tier >= 6 then activeVFX = throwVFX.new(tier, lassoCol, lassoSec) end
+	elseif activeVFX and effectsDisabled then
+		activeVFX:Destroy()
+		activeVFX = nil
 	end
+	if activeVFX then
+		activeVFX:Update(age, flight, close, retract, startPos, targetLoopPos, bowl, cageFrame, cageSize, rx)
+	end
+	if age < CINCH or isReeling then return end
 
 	-- Active Digging Earth Dust + Lasso Spark VFX around the crate being pulled
 	if not digVfxPart then
@@ -402,6 +513,10 @@ end
 local lastTapBoostAnimAt = 0
 
 localPlayer.CharacterRemoving:Connect(function()
+	isPullActive = false
+	reelAt = nil
+	activeCratePos = nil
+	activeCrate = nil
 	destroyLassoRopeVisuals()
 end)
 
@@ -426,11 +541,13 @@ RunService.RenderStepped:Connect(function()
 	if isPullActive and activeCratePos then
 		updateBeam(activeCratePos)
 		updatePullingCharacterPose(activeCratePos)
-	else
-		if beamPart then
-			destroyLassoRopeVisuals()
-		end
-		updatePullingCharacterPose(nil)
+	elseif reelAt and activeCratePos and os.clock() - reelAt < REEL then
+		updateBeam(activeCratePos)
+	elseif reelAt then
+		reelAt = nil
+		activeCratePos = nil
+		activeCrate = nil
+		destroyLassoRopeVisuals()
 	end
 end)
 
@@ -444,6 +561,18 @@ Remotes.Get("PullProgressSync").OnClientEvent:Connect(function(data)
 	ensurePullUI()
 	if not activePullGui then return end
 	if data.active then
+		local id = tostring(data.crateId or "")
+		if not isPullActive or id ~= activeCrateId then
+			destroyLassoRopeVisuals()
+			castAt = os.clock()
+			reelAt = nil
+			castStart = nil
+			lastCrateFrame = if typeof(data.crateFrame) == "CFrame" then data.crateFrame else nil
+			lastCrateSize = if typeof(data.crateSize) == "Vector3" then data.crateSize else nil
+			activeCrate = nil
+			activeCrateId = id
+			localPlayer:SetAttribute("ClientLassoCastAt", castAt)
+		end
 		isPullActive = true
 		activeCratePos = data.cratePos
 		localPlayer:SetAttribute("ClientPullingCrate", true)
@@ -451,6 +580,7 @@ Remotes.Get("PullProgressSync").OnClientEvent:Connect(function(data)
 		local gw = Workspace:FindFirstChild("GameWorld")
 		local cratesFolder = if gw then gw:FindFirstChild("ActiveCrates") else nil
 		local crateInst = if cratesFolder and data.crateId then cratesFolder:FindFirstChild("Crate_" .. tostring(data.crateId)) else nil
+		if crateInst and crateInst:IsA("Model") then activeCrate = crateInst end
 		localPlayer:SetAttribute("ActivePullVFXTag", if crateInst then tostring(crateInst:GetAttribute("WildVFXTag") or "") else "")
 		updatePullLayout()
 		activePullGui.Enabled = true
@@ -462,7 +592,7 @@ Remotes.Get("PullProgressSync").OnClientEvent:Connect(function(data)
 		if pullLabel then
 			local pct = math.floor((data.progress or 0) * 100)
 			if weak then
-				pullLabel.Text = string.format("⚠️ LASSO TOO WEAK! [%s] %d%%", string.upper(tostring(data.rarity or "")), pct)
+				pullLabel.Text = string.format("LASSO TOO WEAK! [%s] %d%%", string.upper(tostring(data.rarity or "")), pct)
 				pullLabel.TextColor3 = Color3.fromRGB(255, 118, 108)
 			else
 				pullLabel.Text = string.format("TAP FAST! [%s] %d%%", string.upper(tostring(data.rarity or "")), pct)
@@ -471,11 +601,19 @@ Remotes.Get("PullProgressSync").OnClientEvent:Connect(function(data)
 		end
 		updateBeam(data.cratePos)
 	else
+		local hadPull = isPullActive
 		isPullActive = false
-		activeCratePos = nil
-		localPlayer:SetAttribute("ClientPullingCrate", false)
 		activePullGui.Enabled = false
-		updateBeam(nil)
+		if hadPull and ropeBeam then
+			reelAt = os.clock()
+			if digVfxPart then digVfxPart:Destroy(); digVfxPart = nil end
+			digDirtEmitter = nil
+			digSparkEmitter = nil
+			localPlayer:SetAttribute("ClientLassoReelAt", reelAt)
+		elseif not reelAt then
+			activeCratePos = nil
+			updateBeam(nil)
+		end
 	end
 end)
 
@@ -564,7 +702,9 @@ end
 
 Remotes.Get("PlayerKnockback").OnClientEvent:Connect(function(knockVel: Vector3, stunDuration: number)
 	isPullActive = false
+	reelAt = nil
 	activeCratePos = nil
+	activeCrate = nil
 	localPlayer:SetAttribute("ClientPullingCrate", false)
 	if activePullGui then
 		activePullGui.Enabled = false
