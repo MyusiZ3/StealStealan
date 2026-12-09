@@ -1402,6 +1402,59 @@ function PlotVisualBuilder.BuildTreadmillTier(plotModel: Model, plotCF: CFrame, 
 	plotModel:SetAttribute("AppliedTreadLevel", lv)
 end
 
+function PlotVisualBuilder.ApplyImportedUpgradeBoard(board: BasePart, boardType: "Cage" | "Treadmill", groundedCF: CFrame): boolean
+	local prefabs = ReplicatedStorage:FindFirstChild("Prefabs")
+	local kit = if prefabs then prefabs:FindFirstChild("UpgradeBoardVisuals") else nil
+	local template = if kit then kit:FindFirstChild(boardType) else nil
+	local plaque = if board.Parent then board.Parent:FindFirstChild(board.Name .. "_WoodBase") else nil
+	if not template or not template:IsA("Model") or not plaque or not plaque:IsA("BasePart") then
+		return false
+	end
+
+	local gui = plaque:FindFirstChild("SignGui")
+	local frame = if gui and gui:IsA("SurfaceGui") then gui:FindFirstChildOfClass("Frame") else nil
+	local subtitle = if frame then frame:FindFirstChild("Subtitle") else nil
+	local price = if frame then frame:FindFirstChild("PriceButton") else nil
+	local plaqueSize = template:GetAttribute("PlaqueSize")
+	local plaqueOffset = template:GetAttribute("PlaqueOffset")
+	local hitboxSize = template:GetAttribute("HitboxSize")
+	if not frame or not subtitle or not subtitle:IsA("TextLabel") or not price or not price:IsA("TextLabel")
+		or typeof(plaqueSize) ~= "Vector3" or typeof(plaqueOffset) ~= "Vector3" or typeof(hitboxSize) ~= "Vector3"
+	then
+		return false
+	end
+
+	local visual = template:Clone()
+	visual.Name = "VisualMesh"
+	visual:PivotTo(groundedCF)
+	local previous = board:FindFirstChild("VisualMesh")
+	if previous then
+		previous:Destroy()
+	end
+	visual.Parent = board
+	board:SetAttribute("UpgradeBoardAssetId", template:GetAttribute("UpgradeBoardAssetId"))
+	board.Size = hitboxSize
+	board.CFrame = groundedCF * CFrame.new(0, hitboxSize.Y / 2, -0.12)
+
+	plaque.Transparency = 1
+	plaque.CastShadow = false
+	plaque.CanCollide = false
+	plaque.CanQuery = false
+	plaque.CanTouch = false
+	plaque.Size = plaqueSize
+	plaque.CFrame = groundedCF * CFrame.new(plaqueOffset)
+	frame.BackgroundTransparency = 1
+	local border = frame:FindFirstChildOfClass("UIStroke")
+	if border then
+		border.Enabled = false
+	end
+	subtitle.Position = UDim2.fromScale(0.055, 0.125)
+	subtitle.Size = UDim2.fromScale(0.605, 0.75)
+	price.Position = UDim2.fromScale(0.73, 0.145)
+	price.Size = UDim2.fromScale(0.23, 0.71)
+	return true
+end
+
 function PlotVisualBuilder.BuildUpgradeSignboard(opts: {
 	name: string,
 	boardType: ("Cage" | "Treadmill")?,
@@ -1448,6 +1501,7 @@ function PlotVisualBuilder.BuildUpgradeSignboard(opts: {
 		plaqueParent = opts.parent,
 		plaqueName = opts.name .. "_WoodBase",
 	})
+	PlotVisualBuilder.ApplyImportedUpgradeBoard(board, resolvedType, groundedCF)
 
 	local cd = Instance.new("ClickDetector")
 	cd.Name = opts.promptName .. "_Click"

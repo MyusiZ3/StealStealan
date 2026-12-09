@@ -1273,7 +1273,8 @@ local function rebuildHeldVisual()
 			st.Color = Color3.fromRGB(12, 16, 24)
 			st.Parent = lbl
 		end
-		attachModelToRightHand(m, CFrame.new(0, 0.42, -0.55))
+		-- Counter-rotate -90° around X so crate sits upright on the outstretched hand (top up, bottom down)
+		attachModelToRightHand(m, CFrame.new(0, -0.50, -0.45) * CFrame.Angles(math.rad(-90), 0, 0))
 	elseif hType == "Vehicle" then
 		local vehId = tostring(localPlayer:GetAttribute("HeldItemId") or equippedVehicleId)
 		local m = AnimalVisualBuilder.BuildVehicleModel(findVehicleDef(vehId), 0.30, { forViewport = true })

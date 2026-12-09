@@ -153,7 +153,6 @@ function PlotPrefabSystem.BuildDefaultOpenPlotPrefab(forceRebuild: boolean?): Mo
 	})
 	paddockFloor:SetAttribute("IsOpenPaddock", true)
 	paddockFloor:SetAttribute("PlotIndex", 0)
-	PlotVisualBuilder.AddPrompt(paddockFloor, "Drop Crate", "", "PenDropPrompt")
 
 	-- Tier 1 evolving perimeter fence
 	PlotVisualBuilder.BuildPenFences(prefabModel, plotCF, 1)

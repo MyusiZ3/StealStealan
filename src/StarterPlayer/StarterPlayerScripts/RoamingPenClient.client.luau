@@ -1454,13 +1454,30 @@ local function evaluatePenPlacement(): (boolean, number, number, Vector3?, BaseP
 		return false, 0, 0, nil, nil
 	end
 
+	-- Must be inside or right beside your own Pen to place a Crate or Pet (prevents placing from the road)
+	local char = localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		return false, 0, 0, nil, myPaddock
+	end
+	local pRel = myPaddock.CFrame:PointToObjectSpace(hrp.Position)
+	if math.abs(pRel.X) > (myPaddock.Size.X * 0.5 + 6.0)
+		or math.abs(pRel.Z) > (myPaddock.Size.Z * 0.5 + 6.0)
+		or math.abs(pRel.Y) > 14.0
+	then
+		return false, 0, 0, nil, myPaddock
+	end
+
 	local cam = Workspace.CurrentCamera
 	if not cam then return false, 0, 0, nil, nil end
 	local mousePos = UserInputService:GetMouseLocation()
 	local unitRay = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
 	placementRayParams.FilterDescendantsInstances = { myPaddock }
-	local res = Workspace:Raycast(unitRay.Origin, unitRay.Direction * 220, placementRayParams)
+	local res = Workspace:Raycast(unitRay.Origin, unitRay.Direction * 120, placementRayParams)
 	if not res or res.Instance ~= myPaddock then
+		return false, 0, 0, nil, myPaddock
+	end
+	if (hrp.Position - res.Position).Magnitude > 30.0 then
 		return false, 0, 0, nil, myPaddock
 	end
 
