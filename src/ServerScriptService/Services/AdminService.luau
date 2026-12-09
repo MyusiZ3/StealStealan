@@ -27,6 +27,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local AdminConfig = require(script.Parent.AdminConfig)
 local DataService = require(script.Parent.DataService)
+local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PassManager = require(script.Parent.PassManager)
 local PlotService = require(script.Parent.PlotService)
 local PromoCodeService = require(script.Parent.PromoCodeService)
@@ -4062,7 +4063,9 @@ function AdminService.Init()
 			end
 
 			if activeWeather ~= "Clear" and activeWeatherEndsAt > 0 and unixNow >= activeWeatherEndsAt then
+				local finishedWeather = activeWeather
 				advanceWeatherLifecycle("Clear", 0)
+				BadgeAwardService.OnWeatherCompleted(finishedWeather)
 				anyExpired = true
 			elseif activeWeather ~= "Clear" and activeWeatherEndsAt > unixNow then
 				hasActiveTimed = true

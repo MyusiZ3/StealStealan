@@ -13,6 +13,7 @@ local FormatUtil = require(game.ReplicatedStorage.Modules.FormatUtil)
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
+local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PlotService = require(script.Parent.PlotService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local AnalyticsTracker = require(script.Parent.AnalyticsTracker)
@@ -445,6 +446,7 @@ function EconomyService.Init()
 			return
 		end
 		DataService.ApplyRebirthReset(player, profile)
+		BadgeAwardService.OnRebirth(player)
 		PlotService.RefreshPlotBoardVisuals(player)
 		DataService.SyncProfile(player)
 		task.spawn(DataService.SaveProfile, player)

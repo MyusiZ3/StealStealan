@@ -25,6 +25,7 @@ local PlotService = require(script.Parent.Parent.Services.PlotService)
 local PassManager = require(script.Parent.Parent.Services.PassManager)
 local AdminService = require(script.Parent.Parent.Services.AdminService)
 local MissionService = require(script.Parent.Parent.Services.MissionService)
+local BadgeAwardService = require(script.Parent.Parent.Services.BadgeAwardService)
 local PoacherAISystem = require(script.Parent.PoacherAISystem)
 
 local LassoRescueSystem = {}
@@ -869,8 +870,9 @@ function LassoRescueSystem.TryDeliverToPen(player: Player, bypassSafeZone: boole
 	end
 	deliveringUsers[uid] = nil
 	if deliveredCount > 0 then
-		PoacherAISystem.ClearBiomeAggro(player, nil)
+		local escapedPoacher = PoacherAISystem.ClearBiomeAggro(player, nil)
 		MissionService.RecordProgress(player, "rescue", deliveredCount)
+		BadgeAwardService.OnRescued(player, deliveredCount, escapedPoacher == true)
 		Remotes.Get("CrateDelivered"):FireClient(player, deliveredCount, lastDeliveredUid)
 		if profile and profile.analyticsMeta.onboardingStep == 0 then
 			profile.analyticsMeta.onboardingStep = 1

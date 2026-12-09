@@ -100,14 +100,15 @@ function PoacherAISystem.TriggerBiomeAggro(biomeId: string, player: Player)
 	Remotes.Get("PoacherAlertSync"):FireClient(player, true, biomeId)
 end
 
-function PoacherAISystem.ClearBiomeAggro(player: Player, biomeId: string?)
+function PoacherAISystem.ClearBiomeAggro(player: Player, biomeId: string?): boolean
 	local uid = player.UserId
 	local map = playerBiomeAggro[uid]
 	if not map then
 		player:SetAttribute("AggroBiomesCsv", "")
 		Remotes.Get("PoacherAlertSync"):FireClient(player, false, "")
-		return
+		return false
 	end
+	local hadAny = next(map) ~= nil
 	if biomeId then
 		map[biomeId] = nil
 	else
@@ -118,6 +119,7 @@ function PoacherAISystem.ClearBiomeAggro(player: Player, biomeId: string?)
 	if not hasAny then
 		Remotes.Get("PoacherAlertSync"):FireClient(player, false, "")
 	end
+	return hadAny
 end
 
 local function hasAggroInBiome(userId: number, biomeId: string): boolean

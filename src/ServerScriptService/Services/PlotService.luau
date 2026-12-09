@@ -20,6 +20,7 @@ local VoxelCashStorageBuilder = require(game.ReplicatedStorage.Modules.VoxelCash
 local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
+local BadgeAwardService = require(script.Parent.BadgeAwardService)
 local PassManager = require(script.Parent.PassManager)
 local AnalyticsTracker = require(script.Parent.AnalyticsTracker)
 
@@ -550,6 +551,7 @@ function PlotService.GrantAnimalToPlayer(
 		return nil
 	end
 	local spec = AnimalConfig.GetById(speciesId) or AnimalConfig.ALL[1]
+	BadgeAwardService.OnAnimalObtained(player, spec.rarity)
 	local luckMult = PassManager.GetServerLuckMultiplier()
 		* PassManager.GetPersonalMutationLuckMultiplier(player)
 		* liveGetters.getMutationLuckMultiplier()
@@ -1143,6 +1145,7 @@ function PlotService.UpgradeTreadmill(player: Player)
 	end
 	prof.coins = math.max(0, curCoins - cost)
 	prof.treadmillLevel = curLv + 1
+	BadgeAwardService.OnTreadmillUpgraded(player)
 	PlotService.RefreshPlotBoardVisuals(player)
 	DataService.SyncProfile(player, true)
 
@@ -1205,15 +1208,8 @@ local function bindPlotPrompts()
 
 			local paddock = plotModel:FindFirstChild("OpenPaddockFloor")
 			local dropPrompt = if paddock then paddock:FindFirstChild("PenDropPrompt") else nil
-			if dropPrompt and dropPrompt:IsA("ProximityPrompt") then
-				dropPrompt.Triggered:Connect(function(player)
-					if playerPlots[player.UserId] ~= pIdx then
-						return
-					end
-					if penDropHandler then
-						penDropHandler(player)
-					end
-				end)
+			if dropPrompt then
+				dropPrompt:Destroy()
 			end
 
 			bindBoardTrigger(plotModel:FindFirstChild("PenUpgradeBoard"), "UpgradePenPrompt", pIdx, PlotService.UpgradePen)
@@ -1287,6 +1283,7 @@ function PlotService.UpgradePen(player: Player)
 	profile.coins = math.max(0, curCoins - cost)
 	profile.penCapacity += 1
 	profile.penUpgradeLevel += 1
+	BadgeAwardService.OnPenUpgraded(player)
 	AnalyticsTracker.LogEconomy(player, false, "Coins", cost, profile.coins, "Upgrade", "PenCapacity_" .. tostring(profile.penCapacity))
 	if profile.analyticsMeta.onboardingStep < 4 then
 		profile.analyticsMeta.onboardingStep = 4
@@ -1335,9 +1332,28 @@ function PlotService.Init()
 			PlotService.OpenCrate(player, crateUid)
 		end
 	end)
+	local function isPlayerNearOwnPen(player: Player): boolean
+		local plotIdx = playerPlots[player.UserId]
+		local plotModel = if plotIdx then PlotService.GetPlotModel(plotIdx) else nil
+		local paddock = if plotModel then plotModel:FindFirstChild("OpenPaddockFloor") else nil
+		local char = player.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		if not paddock or not paddock:IsA("BasePart") or not hrp or not hrp:IsA("BasePart") then
+			return false
+		end
+		local rel = paddock.CFrame:PointToObjectSpace(hrp.Position)
+		return math.abs(rel.X) <= (paddock.Size.X * 0.5 + 10.0)
+			and math.abs(rel.Z) <= (paddock.Size.Z * 0.5 + 10.0)
+			and math.abs(rel.Y) <= 16.0
+	end
+
 	Remotes.Get("PlaceCrateInPen").OnServerEvent:Connect(function(player, crateUid, localX, localZ)
 		if not checkPlotRateLimit(player, 0.15) then return end
 		if typeof(crateUid) == "string" and typeof(localX) == "number" and typeof(localZ) == "number" then
+			if not isPlayerNearOwnPen(player) then
+				Remotes.Get("NotifyClient"):FireClient(player, "Move closer to your Pen to place crates!", Color3.fromRGB(255, 196, 62))
+				return
+			end
 			PlotService.PlaceCrateInPen(player, crateUid, localX, localZ)
 		end
 	end)
@@ -1352,6 +1368,10 @@ function PlotService.Init()
 	Remotes.Get("PlacePetInPen").OnServerEvent:Connect(function(player, animalUid, _localX, _localZ)
 		if not checkPlotRateLimit(player, 0.18) then return end
 		if typeof(animalUid) ~= "string" then return end
+		if not isPlayerNearOwnPen(player) then
+			Remotes.Get("NotifyClient"):FireClient(player, "Move closer to your Pen to place pets!", Color3.fromRGB(255, 196, 62))
+			return
+		end
 		local profile = DataService.GetProfile(player)
 		if not profile or not profile.inventoryAnimals[animalUid] then return end
 		for _, uid in ipairs(profile.roamingAnimalUids) do
@@ -1505,6 +1525,7 @@ function PlotService.Init()
 		end
 		local mountMult, speedBonus = AnimalConfig.ComputeMountSpeedStats(spec.id, animal.sizeRatio, animal.mutation)
 		player:SetAttribute("MountedAnimalUid", animalUid)
+		BadgeAwardService.OnPetMounted(player)
 		player:SetAttribute("MountedAnimalId", spec.id)
 		player:SetAttribute("MountedAnimalMutation", animal.mutation)
 		player:SetAttribute("MountedAnimalSize", animal.sizeRatio)
