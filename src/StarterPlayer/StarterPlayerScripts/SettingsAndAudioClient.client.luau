@@ -127,7 +127,7 @@ local heartbeatSounds: { [number]: Sound } = {}
 local function applyBgmVolume()
 	local baseVol = if chaseActive then 0.18 else 0.50
 	local eventMult = tonumber(SoundService:GetAttribute("WorldEventBgmMult")) or 1.0
-	bgmPlayer.Volume = baseVol * math.clamp(eventMult, 0.05, 1.0)
+	bgmPlayer.Volume = baseVol * math.clamp(eventMult, 0.0, 1.0)
 end
 
 SoundService:GetAttributeChangedSignal("WorldEventBgmMult"):Connect(applyBgmVolume)

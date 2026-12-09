@@ -74,7 +74,7 @@ function AudioController.PreloadAssets()
 end
 
 function AudioController.SetBgmDuck(mult: number, durationSec: number?)
-	targetBgmMult = math.clamp(mult, 0.05, 1.0)
+	targetBgmMult = math.clamp(mult, 0.0, 1.0)
 	local dur = math.max(0.05, durationSec or 0.8)
 	bgmFadeSpeed = math.abs(targetBgmMult - currentBgmMult) / dur
 	if bgmFadeSpeed < 0.15 then

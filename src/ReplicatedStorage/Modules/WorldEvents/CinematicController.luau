@@ -171,7 +171,8 @@ function CinematicController.BeginAnticipation(opts: {
 
 	-- Transition Environment & Audio smoothly into Anticipation
 	EnvironmentController.ApplyEventState(cfg.lightingAnticipation, cfg.sky, cfg.timings.anticipationDuration)
-	AudioController.SetBgmDuck(cfg.audio.bgmDuckIntro, 0.9)
+	-- Mute BGM completely during event start & reveal cinematic so event reveal SFX are crystal clear
+	AudioController.SetBgmDuck(0.0, 0.35)
 
 	if normId == "BloodMoon" then
 		AudioController.StartLoop("EventWind", cfg.audio.windSoundId, cfg.audio.windIntroVolume, cfg.audio.windSpeed, 1.1)
