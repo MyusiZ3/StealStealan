@@ -2476,6 +2476,24 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		updateSlotVisualSelection()
 	end
 
+	local function equipCrateByUid(crateUid: string): boolean
+		if type(crateUid) ~= "string" or crateUid == "" then
+			return false
+		end
+		local profile = deps.getProfile()
+		if not profile or type(profile.crateInventory) ~= "table" or not profile.crateInventory[crateUid] then
+			return false
+		end
+		manuallyUnpinned["Crate:" .. crateUid] = nil
+		local existingSlot = findPinnedSlotByUid("Crate", crateUid)
+		local sNum = existingSlot or findFirstEmptyCustomSlot() or CUSTOM_SLOT_MAX
+		customPins[sNum] = { kind = "Crate", uid = crateUid }
+		selectedSlot = sNum
+		renderHotbarFn()
+		syncHeldToServer()
+		return true
+	end
+
 	local function destroyAll()
 		destroyed = true
 		tilePrewarmSeq += 1
@@ -2507,6 +2525,7 @@ function BackpackHotbarController.Create(deps: ControllerDeps)
 		updateSlotVisuals = updateSlotVisualSelection,
 		syncHeldToServer = syncHeldToServer,
 		clearSelection = clearSelection,
+		equipCrateByUid = equipCrateByUid,
 		updateScale = updateScale,
 		hideTooltip = hideTooltip,
 		destroy = destroyAll,
