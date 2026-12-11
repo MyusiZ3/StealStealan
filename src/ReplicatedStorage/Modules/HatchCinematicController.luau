@@ -872,12 +872,12 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	impactFlash.Name = "ImpactFlash"
 	impactFlash.Size = UDim2.new(1.06, 0, 1.06, 0)
 	impactFlash.Position = UDim2.fromScale(-0.03, -0.03)
-	impactFlash.BackgroundColor3 = secondaryCol:Lerp(Color3.new(1, 1, 1), 0.55)
+	impactFlash.BackgroundColor3 = secondaryCol:Lerp(Color3.new(1, 1, 1), 0.35)
 	impactFlash.BackgroundTransparency = 1
 	impactFlash.BorderSizePixel = 0
 	impactFlash.Active = false
 	impactFlash.Interactable = false
-	impactFlash.ZIndex = 28
+	impactFlash.ZIndex = 15
 	impactFlash.Parent = root
 
 	-- Thicker Animated Cinema Letterbox Bars (oversized bleed for 100% full-width coverage on notched phones)
@@ -1601,6 +1601,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 	local savedLighting = {
 		ClockTime = Lighting.ClockTime,
 		Brightness = Lighting.Brightness,
+		ExposureCompensation = Lighting.ExposureCompensation,
 		Ambient = Lighting.Ambient,
 		OutdoorAmbient = Lighting.OutdoorAmbient,
 		ColorShift_Top = Lighting.ColorShift_Top,
@@ -1726,6 +1727,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		-- Restore Lighting effects unconditionally
 		Lighting.ClockTime = savedLighting.ClockTime
 		Lighting.Brightness = savedLighting.Brightness
+		Lighting.ExposureCompensation = savedLighting.ExposureCompensation
 		Lighting.Ambient = savedLighting.Ambient
 		Lighting.OutdoorAmbient = savedLighting.OutdoorAmbient
 		Lighting.ColorShift_Top = savedLighting.ColorShift_Top
@@ -1839,9 +1841,10 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		end
 
 		Lighting.ClockTime = arenaTheme.clockTime
-		Lighting.Brightness = arenaTheme.brightness
-		Lighting.Ambient = arenaTheme.ambient
-		Lighting.OutdoorAmbient = arenaTheme.outdoorAmbient
+		Lighting.Brightness = math.min(arenaTheme.brightness, 1.45)
+		Lighting.ExposureCompensation = -0.10
+		Lighting.Ambient = arenaTheme.ambient:Lerp(Color3.fromRGB(72, 78, 96), 0.35)
+		Lighting.OutdoorAmbient = arenaTheme.outdoorAmbient:Lerp(Color3.fromRGB(84, 92, 112), 0.35)
 		Lighting.ColorShift_Top = arenaTheme.colorShiftTop
 		if atmo then
 			atmo.Color = arenaTheme.atmoColor
@@ -1850,11 +1853,12 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			atmo.Haze = arenaTheme.atmoHaze
 		end
 		if sunRays then
-			sunRays.Intensity = arenaTheme.sunRaysIntensity
+			sunRays.Intensity = math.min(arenaTheme.sunRaysIntensity, 0.04)
 		end
 		if bloom and savedBloom and not params.lowVFX then
-			bloom.Intensity = math.max(savedBloom.Intensity, arenaTheme.bloomIntensity)
-			bloom.Threshold = arenaTheme.bloomThreshold
+			bloom.Intensity = math.clamp(arenaTheme.bloomIntensity * 0.32, 0.06, 0.16)
+			bloom.Size = 10
+			bloom.Threshold = math.max(savedBloom.Threshold, 2.25)
 		end
 		if dof then
 			dof.Enabled = true
@@ -2094,7 +2098,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			return
 		end
 
-		ui.impactFlash.BackgroundTransparency = 0.28
+		ui.impactFlash.BackgroundTransparency = 0.58
 		TweenService:Create(ui.impactFlash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 		playSFX(SoundConfig.SFX.HatchOpen, 0.84, 1.04, activeSounds, "HatchOpenSFX")
 		spawnRingWave(tempVfx, pedestalBasePos + Vector3.new(0, 1.6, 0), 1.6, 10.5, 0.28, rarCol, 0.45)
@@ -2203,7 +2207,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		end
 
 		-- Sub-step C: Unveil Base (Unmutated) Live 3D Hero Pet on Pedestal
-		ui.impactFlash.BackgroundTransparency = 0.22
+		ui.impactFlash.BackgroundTransparency = 0.55
 		TweenService:Create(ui.impactFlash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 		playSFX(SoundConfig.SFX.HatchSparkle, 0.62, 1.04, activeSounds, "HatchUnveilSFX")
 
@@ -2299,9 +2303,9 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		local mutDefFinal = (GameConfig.MUTATIONS :: any)[actualMut] or GameConfig.MUTATIONS.None
 		local mutColFinal: Color3 = mutDefFinal.color or secCol
 		if actualMut ~= "None" then
-			ui.impactFlash.BackgroundColor3 = mutColFinal:Lerp(Color3.new(1, 1, 1), 0.35)
-			ui.impactFlash.BackgroundTransparency = 0.08
-			TweenService:Create(ui.impactFlash, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+			ui.impactFlash.BackgroundColor3 = mutColFinal:Lerp(Color3.new(1, 1, 1), 0.18)
+			ui.impactFlash.BackgroundTransparency = 0.44
+			TweenService:Create(ui.impactFlash, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 			playSFX(SoundConfig.SFX.HatchReveal, 0.79, 1.04, activeSounds, "HatchRevealSFX")
 			playSFX(SoundConfig.SFX.HatchSparkle, 0.92, 1.08, activeSounds)
 			spawnRingWave(tempVfx, pedestalBasePos + Vector3.new(0, 2.2, 0), 2.0, 14.0, 0.34, mutColFinal, 0.55)
@@ -2314,8 +2318,8 @@ local function runSingleCinematic(params: HatchRevealRequest)
 			heroPet = spawnLiveHeroPet(stage, params.speciesId, buildScale, actualMut, curAnimElapsed, pedestalBasePos, lockedPetScale)
 			tempPet = heroPet.model
 		else
-			ui.impactFlash.BackgroundTransparency = 0.24
-			TweenService:Create(ui.impactFlash, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+			ui.impactFlash.BackgroundTransparency = 0.58
+			TweenService:Create(ui.impactFlash, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
 			playSFX(SoundConfig.SFX.HatchReveal, 0.79, 1.02, activeSounds, "HatchRevealSFX")
 		end
 

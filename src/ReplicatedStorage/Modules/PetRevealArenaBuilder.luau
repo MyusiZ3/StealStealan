@@ -905,6 +905,18 @@ function PetRevealArenaBuilder.AttachImportedStage(arena: Model)
 
 	local stage = template:Clone()
 	stage:PivotTo(arena:GetPivot())
+	-- Tone down large bright Neon slabs in the imported Blender stage so HDR bloom never washes out the hero pet
+	for _, d in ipairs(stage:GetDescendants()) do
+		if d:IsA("BasePart") and d.Material == Enum.Material.Neon then
+			if d.Name == "HR_Accent_core" or d.Name == "HR_Lantern_core" or d.Name == "HR_Accent_rim" or d.Name == "HR_Sweep_rim" then
+				d.Color = d.Color:Lerp(Color3.fromRGB(48, 36, 22), 0.45)
+			else
+				d.Color = d.Color:Lerp(Color3.fromRGB(36, 28, 18), 0.28)
+			end
+		elseif d:IsA("PointLight") then
+			d.Brightness = math.min(d.Brightness, 0.55)
+		end
+	end
 	stage.Parent = arena
 
 	for _, name in { "SanctuaryCourtyard", "SanctuaryBackground", "ThreeTierPedestal",
@@ -935,22 +947,27 @@ function PetRevealArenaBuilder.ApplyAtmosphere(arena: Model, rarity: string, act
 				desc.Color = theme.cloudTint
 			elseif role == "Beam" then
 				desc.Color = theme.primary:Lerp(theme.secondary, 0.4)
-				desc.Transparency = if active then math.clamp(0.86 - theme.dramaticLevel * 0.025, 0.72, 0.86) else 1
+				desc.Transparency = if active then math.clamp(0.93 - theme.dramaticLevel * 0.01, 0.86, 0.94) else 1
 			elseif role == "BeamCore" then
-				desc.Color = theme.secondary:Lerp(Color3.new(1, 1, 1), 0.55)
-				desc.Transparency = if active then math.clamp(0.89 - theme.dramaticLevel * 0.02, 0.78, 0.90) else 1
+				desc.Color = theme.secondary:Lerp(Color3.new(1, 1, 1), 0.25)
+				desc.Transparency = if active then math.clamp(0.95 - theme.dramaticLevel * 0.01, 0.90, 0.96) else 1
 			elseif desc:GetAttribute("PrimordialVisible") == true then
 				local targetTr = tonumber(desc:GetAttribute("PrimordialTargetTrans")) or 0
 				desc.Transparency = if active and isPrimordial then targetTr else 1
 			end
 		elseif desc:IsA("PointLight") then
 			desc.Enabled = active
-			if desc.Name == "PedestalUnderLight" or desc.Name == "HeroRimLight" then
+			if desc.Name == "PedestalUnderLight" then
 				desc.Color = theme.primary
-				desc.Brightness = 1.35 + theme.dramaticLevel * 0.22
+				desc.Brightness = math.min(0.45 + theme.dramaticLevel * 0.05, 0.72)
+			elseif desc.Name == "HeroRimLight" then
+				desc.Color = theme.primary
+				desc.Brightness = math.min(0.55 + theme.dramaticLevel * 0.05, 0.85)
 			elseif desc.Name == "HeroKeyLight" then
 				desc.Color = theme.secondary:Lerp(Color3.new(1, 1, 1), 0.65)
-				desc.Brightness = 1.45 + theme.dramaticLevel * 0.14
+				desc.Brightness = math.min(0.75 + theme.dramaticLevel * 0.05, 1.05)
+			elseif desc.Name == "StageLantern" then
+				desc.Brightness = 0.55
 			end
 		elseif desc:IsA("ParticleEmitter") then
 			desc.Enabled = active

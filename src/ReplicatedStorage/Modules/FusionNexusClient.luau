@@ -359,6 +359,9 @@ local function startCamera()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "NexusCinematicControl"
 	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.ClipToDeviceSafeArea = false
 	gui.DisplayOrder = 120
 	gui.Parent = pg
 	local hidden = {}
@@ -371,25 +374,33 @@ local function startCamera()
 	end
 	for _, bottom in { false, true } do
 		local bar = Instance.new("Frame")
-		bar.AnchorPoint = Vector2.new(0, if bottom then 1 else 0)
-		bar.Position = UDim2.fromScale(0, if bottom then 1 else 0)
-		bar.Size = UDim2.fromScale(1, 0.058)
+		bar.Name = if bottom then "LetterboxBottom" else "LetterboxTop"
+		bar.AnchorPoint = Vector2.new(0.5, if bottom then 1 else 0)
+		bar.Position = UDim2.new(0.5, 0, if bottom then 1 else 0, if bottom then 2 else -2)
+		bar.Size = UDim2.new(1, 8, 0.082, 4)
 		bar.BackgroundColor3 = Color3.fromRGB(6, 8, 15)
 		bar.BorderSizePixel = 0
+		bar.ZIndex = 2
 		bar.Parent = gui
 	end
 	local skip = Instance.new("TextButton")
 	skip.Name = "Skip"
-	skip.AnchorPoint = Vector2.new(1, 0)
-	skip.Position = UDim2.new(1, -18, 0, 15)
-	skip.Size = UDim2.fromOffset(104, 40)
-	skip.Text = "Skip ▶"
-	skip.Font = Enum.Font.GothamBold
-	skip.TextSize = 17
+	skip.AnchorPoint = Vector2.new(1, 1)
+	skip.Position = UDim2.new(1, -28, 1, -54)
+	skip.Size = UDim2.fromOffset(108, 44)
+	skip.Text = "Skip >>"
+	skip.Font = Enum.Font.FredokaOne
+	skip.TextSize = 18
 	skip.TextColor3 = Color3.new(1, 1, 1)
 	skip.BackgroundColor3 = Color3.fromRGB(20, 41, 82)
+	skip.ZIndex = 5
 	skip.Parent = gui
-	Instance.new("UICorner", skip).CornerRadius = UDim.new(0, 9)
+	Instance.new("UICorner", skip).CornerRadius = UDim.new(0, 10)
+	local skipStroke = Instance.new("UIStroke")
+	skipStroke.Thickness = 2.2
+	skipStroke.Color = Color3.fromRGB(12, 14, 22)
+	skipStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	skipStroke.Parent = skip
 	local controls
 	local scripts = player:FindFirstChild("PlayerScripts")
 	local module = scripts and scripts:FindFirstChild("PlayerModule")
