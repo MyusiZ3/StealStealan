@@ -193,15 +193,20 @@ local function handleUnifiedMerge(player: Player, uidList: any, requestId: any)
 	task.spawn(DataService.SaveProfile, player)
 
 	if crateUid then
-		player:SetAttribute("HeldItemType", "Crate")
-		player:SetAttribute("HeldItemId", crateUid)
-		-- Never leak unhatched merge speciesId or rolledMutation before the crate is placed & unboxed!
-		player:SetAttribute("HeldItemSpecies", "")
-		player:SetAttribute("HeldItemMutation", "")
-		player:SetAttribute("HeldItemBiome", chosenSpec.biomeId)
-		player:SetAttribute("HeldItemRarity", chosenSpec.rarity)
-		player:SetAttribute("HeldItemScale", crateScale)
-		player:SetAttribute("HeldItemMerged", true)
+		-- Do not auto-hold the merged crate (large crates obstruct the merge animation; player equips manually from Backpack)
+		local curHeldType = tostring(player:GetAttribute("HeldItemType") or "")
+		local curHeldId = tostring(player:GetAttribute("HeldItemId") or "")
+		if curHeldType == "Pet" and curHeldId ~= "" then
+			for _, uid in ipairs(cleanUids) do
+				if uid == curHeldId then
+					player:SetAttribute("HeldItemType", "")
+					player:SetAttribute("HeldItemId", "")
+					player:SetAttribute("HeldItemSpecies", "")
+					player:SetAttribute("HeldItemMutation", "")
+					break
+				end
+			end
+		end
 		Remotes.Get("CrateDelivered"):FireClient(player, 1, crateUid, true)
 		if not token then
 			Remotes.Get("PlayWorldVFX"):FireAllClients({
@@ -211,7 +216,7 @@ local function handleUnifiedMerge(player: Player, uidList: any, requestId: any)
 
 		Remotes.Get("NotifyClient"):FireClient(
 			player,
-			string.format("⚡ MERGE CRATE IN HAND! [%s] (+%d%% Size) — place in Pen to hatch & reveal!", chosenSpec.rarity, fMeta.sizeGainPct),
+			string.format("MERGE CRATE SAVED TO BACKPACK! [%s] (+%d%% Size) Equip from Backpack to place in Pen.", chosenSpec.rarity, fMeta.sizeGainPct),
 			GameConfig.RARITY_COLORS[chosenSpec.rarity] or Color3.fromRGB(255, 214, 72)
 		)
 	end

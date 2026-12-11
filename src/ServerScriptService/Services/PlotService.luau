@@ -21,6 +21,7 @@ local Remotes = require(game.ReplicatedStorage.Shared.Remotes)
 
 local DataService = require(script.Parent.DataService)
 local BadgeAwardService = require(script.Parent.BadgeAwardService)
+local TutorialService = require(script.Parent.TutorialService)
 local PassManager = require(script.Parent.PassManager)
 local AnalyticsTracker = require(script.Parent.AnalyticsTracker)
 
@@ -1246,6 +1247,7 @@ function PlotService.ClaimPenCoins(player: Player)
 	local amount = math.floor(profile.unclaimedPenCoins)
 	profile.unclaimedPenCoins = 0
 	profile.coins += amount
+	TutorialService.OnPenCashClaimed(player)
 	AnalyticsTracker.LogEconomy(player, true, "Coins", amount, profile.coins, "Gameplay", "PenIncome")
 	PlotService.RefreshPlotBoardVisuals(player)
 	DataService.SyncProfile(player, true)
@@ -1327,10 +1329,53 @@ function PlotService.Init()
 		PlotService.UpgradePen(player)
 	end)
 	Remotes.Get("OpenPendingCrate").OnServerEvent:Connect(function(player, crateUid)
-		if not checkPlotRateLimit(player, 0.12) then return end
-		if typeof(crateUid) == "string" then
-			PlotService.OpenCrate(player, crateUid)
+		if typeof(crateUid) ~= "string" then return end
+		if crateUid == "__OPEN_ALL_READY__" then
+			if not checkPlotRateLimit(player, 0.25) then return end
+			local profile = DataService.GetProfile(player)
+			if not profile or type(profile.pendingCrates) ~= "table" then return end
+			local nowUnix = os.time()
+			local instantNow = liveGetters.isInstantUnbox(player)
+			local readyList: { { uid: string, tier: number } } = {}
+			for uid, cr in pairs(profile.pendingCrates) do
+				if instantNow or nowUnix >= (cr.unlockAt or 0) then
+					table.insert(readyList, {
+						uid = uid,
+						tier = GameConfig.GetRarityTier(cr.rarity),
+					})
+				end
+			end
+			if #readyList == 0 then
+				Remotes.Get("NotifyClient"):FireClient(player, "No ready crates to open yet!", Color3.fromRGB(255, 196, 62))
+				return
+			end
+			-- Open highest rarity first so the hatch cinematic showcases the best crate
+			table.sort(readyList, function(a, b)
+				return a.tier > b.tier
+			end)
+			local opened = 0
+			for _, item in ipairs(readyList) do
+				if profile.pendingCrates[item.uid] then
+					PlotService.OpenCrate(player, item.uid)
+					if not profile.pendingCrates[item.uid] then
+						opened += 1
+					end
+				end
+			end
+			if opened > 0 then
+				PlotService.RefreshPlotBoardVisuals(player)
+				PlotService.BroadcastAllPlotsSync()
+				DataService.SyncProfile(player, true)
+				Remotes.Get("NotifyClient"):FireClient(
+					player,
+					string.format("Opened %d ready %s!", opened, if opened == 1 then "crate" else "crates"),
+					Color3.fromRGB(84, 245, 148)
+				)
+			end
+			return
 		end
+		if not checkPlotRateLimit(player, 0.12) then return end
+		PlotService.OpenCrate(player, crateUid)
 	end)
 	local function isPlayerNearOwnPen(player: Player): boolean
 		local plotIdx = playerPlots[player.UserId]

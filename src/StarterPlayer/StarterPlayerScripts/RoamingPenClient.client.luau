@@ -809,7 +809,7 @@ local function rebuildEntities(forceReset: boolean?)
 							local rem = math.max(0, (crate.unlockAt or 0) - srvNow)
 							local hDur = math.max(1, tonumber(crate.hatchDuration) or GameConfig.ComputeHatchSeconds(crate.rarity, crate.biomeId))
 							local initProg = math.clamp(1 - (rem / hDur), 0, 1)
-							local initRelScale = 0.72 + initProg * 0.34
+							local initRelScale = 1.0
 							pcall(function()
 								crateModel:ScaleTo(initRelScale)
 							end)
@@ -1837,7 +1837,7 @@ RunService.Stepped:Connect(function(_, dt: number)
 				local rem = math.max(0, cr.unlockAt - nowUnix)
 				if refreshTimers then
 					local prog = if cr.hatchDuration > 0 then math.clamp(1 - (rem / cr.hatchDuration), 0, 1) else 1
-					local targetRelScale = 0.72 + prog * 0.34
+					local targetRelScale = 1.0
 					if math.abs(targetRelScale - cr.lastRelScale) >= 0.015 then
 						cr.lastRelScale = targetRelScale
 						pcall(function()

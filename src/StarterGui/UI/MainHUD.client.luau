@@ -2974,9 +2974,7 @@ drawerTopActionBtn.MouseButton1Click:Connect(function()
 		elseif #readyUids == 0 then
 			toastUI.show("Crates still hatching! Ready in " .. FormatUtil.Time(minRem or 1), Color3.fromRGB(255, 196, 62))
 		else
-			for _, uid in ipairs(readyUids) do
-				Remotes.Get("OpenPendingCrate"):FireServer(uid)
-			end
+			Remotes.Get("OpenPendingCrate"):FireServer("__OPEN_ALL_READY__")
 		end
 	end
 end)
@@ -9446,7 +9444,7 @@ end)
 Remotes.Get("CrateDelivered").OnClientEvent:Connect(function(deliveredCount, firstCrateUid, isMergeCrate)
 	local cnt = tonumber(deliveredCount) or 1
 	local msg = if isMergeCrate == true
-		then "MERGED CRATE IN HAND! Click Pen to place!"
+		then "MERGED CRATE SAVED TO BACKPACK! Equip to place in Pen!"
 		elseif cnt > 1 then string.format("You saved %d Animals!", cnt)
 		else "You saved the Animal!"
 	rescueSuccessLbl.Text = msg
@@ -9457,26 +9455,17 @@ Remotes.Get("CrateDelivered").OnClientEvent:Connect(function(deliveredCount, fir
 		end
 	end)
 
-	-- Auto-equip the rescued / merged crate Tool natively in player hands
+	-- Keep the rescued / merged crate held immediately in player hands via custom hotbar (so it doesn't vanish into backpack)
 	if type(firstCrateUid) == "string" and firstCrateUid ~= "" then
 		task.spawn(function()
-			local wantKey = "Crate:" .. firstCrateUid
-			local deadline = os.clock() + 2.0
+			local deadline = os.clock() + 2.5
 			while os.clock() < deadline do
-				local bp = localPlayer:FindFirstChildOfClass("Backpack")
-				local char = localPlayer.Character
-				local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-				if bp and hum then
-					for _, ch in ipairs(bp:GetChildren()) do
-						if ch:IsA("Tool") and ch:GetAttribute("ToolKey") == wantKey then
-							hum:EquipTool(ch)
-							refreshMountButton()
-							if isMergeCrate == true and currentModal == "Fuse" then
-								openModal(nil)
-							end
-							return
-						end
+				if leftUI.bpCtrl and leftUI.bpCtrl.equipCrateByUid and leftUI.bpCtrl.equipCrateByUid(firstCrateUid) then
+					refreshMountButton()
+					if isMergeCrate == true and currentModal == "Fuse" then
+						openModal(nil)
 					end
+					return
 				end
 				task.wait(0.08)
 			end

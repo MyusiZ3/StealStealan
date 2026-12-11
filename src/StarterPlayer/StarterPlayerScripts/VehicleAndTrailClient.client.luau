@@ -36,7 +36,7 @@ local petOutlineEnabled = localPlayer:GetAttribute("Setting_petOutline") ~= fals
 local defaultHipHeight = 2.0
 
 local function syncHeldPetOutline(model: Model?)
-	if not model or not model.Parent then
+	if not model or not model.Parent or model:GetAttribute("_IsHeldCrate") == true then
 		return
 	end
 	local existing = model:FindFirstChild("HeldPetCartoonOutline")
@@ -747,7 +747,7 @@ local function computeHeldPetVisualScale(speciesId: string, rawSizeRatio: number
 	return math.clamp(rawSizeRatio, 0.4, 30.0) * speciesBaseScale
 end
 
-local function attachPetOverheadToCharacter(char: Model, model: Model, modelName: string, motorName: string): Motor6D?
+local function attachPetOverheadToCharacter(char: Model, model: Model, modelName: string, motorName: string, isCrate: boolean?): Motor6D?
 	local attachRoot = char:FindFirstChild("HumanoidRootPart")
 	local primary = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 	if not attachRoot or not attachRoot:IsA("BasePart") or not primary then
@@ -768,10 +768,16 @@ local function attachPetOverheadToCharacter(char: Model, model: Model, modelName
 		end
 	end
 
-	-- Measure exact visible bottom bounds so feet/belly sit right on top of raised 2-hand carry height (3.05 studs)
-	local visCenter, visSize = AnimalVisualBuilder.ComputeVisibleBounds(model, true)
+	-- Measure exact visible bottom bounds so feet/belly or crate base sit right on top of raised 2-hand carry height (3.05 studs)
 	local pivY = model:GetPivot().Position.Y
-	local botRel = (visCenter.Y - visSize.Y * 0.5) - pivY
+	local botRel: number
+	if isCrate then
+		local bbCF, bbSize = model:GetBoundingBox()
+		botRel = (bbCF.Position.Y - bbSize.Y * 0.5) - pivY
+	else
+		local visCenter, visSize = AnimalVisualBuilder.ComputeVisibleBounds(model, true)
+		botRel = (visCenter.Y - visSize.Y * 0.5) - pivY
+	end
 	local targetPivotY = 3.05 - botRel
 
 	local baseOffset = CFrame.new(0, targetPivotY, -0.20)
@@ -780,7 +786,7 @@ local function attachPetOverheadToCharacter(char: Model, model: Model, modelName
 
 	-- Keep articulated Motor6Ds alive for VoxelRig/LegacyRig pets so they can animate while held overhead;
 	-- only static non-rig models need every BasePart welded directly to primary.
-	local keepRig = (model:GetAttribute("VoxelRig") == true) or (model:GetAttribute("LegacyRig") == true)
+	local keepRig = (not isCrate) and ((model:GetAttribute("VoxelRig") == true) or (model:GetAttribute("LegacyRig") == true))
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("Motor6D") then
 			if not keepRig then
@@ -797,9 +803,14 @@ local function attachPetOverheadToCharacter(char: Model, model: Model, modelName
 		end
 	end
 	model:SetAttribute("_HeldOverhead", true)
+	if isCrate then
+		model:SetAttribute("_IsHeldCrate", true)
+	end
 	model.Name = modelName
 	model.Parent = char
-	syncHeldPetOutline(model)
+	if not isCrate then
+		syncHeldPetOutline(model)
+	end
 
 	local motor = Instance.new("Motor6D")
 	motor.Name = motorName
@@ -1236,14 +1247,18 @@ local function rebuildHeldVisual()
 			end
 		end
 	elseif hType == "Crate" then
+		local char = localPlayer.Character
+		if not char then return end
 		local biomeId = tostring(localPlayer:GetAttribute("HeldItemBiome") or "PineWoods")
 		local rarity = tostring(localPlayer:GetAttribute("HeldItemRarity") or "Common") :: any
 		local scale = tonumber(localPlayer:GetAttribute("HeldItemScale")) or 1.0
 		local isMerged = localPlayer:GetAttribute("HeldItemMerged") == true
-		local m = AnimalVisualBuilder.BuildCrateModel(rarity, biomeId, math.clamp(scale * 0.34, 0.24, 0.62), {
+		-- Match true 1:1 world/carried crate scale (same as rebuildTowedCrateVisuals) and hold overhead with 2 hands
+		local m = AnimalVisualBuilder.BuildCrateModel(rarity, biomeId, math.clamp(scale, 0.55, 3.25), {
 			isBuried = false,
 			canCollide = false,
 			showBeacon = false,
+			lowDetail = true,
 		})
 		if isMerged and m.PrimaryPart then
 			local hl = Instance.new("Highlight")
@@ -1257,7 +1272,7 @@ local function rebuildHeldVisual()
 
 			local bb = Instance.new("BillboardGui")
 			bb.Size = UDim2.fromOffset(148, 30)
-			bb.StudsOffset = Vector3.new(0, 1.9, 0)
+			bb.StudsOffset = Vector3.new(0, 2.6, 0)
 			bb.AlwaysOnTop = false
 			bb.Parent = m.PrimaryPart
 			local lbl = Instance.new("TextLabel")
@@ -1273,8 +1288,16 @@ local function rebuildHeldVisual()
 			st.Color = Color3.fromRGB(12, 16, 24)
 			st.Parent = lbl
 		end
-		-- Counter-rotate -90° around X so crate sits upright on the outstretched hand (top up, bottom down)
-		attachModelToRightHand(m, CFrame.new(0, -0.50, -0.45) * CFrame.Angles(math.rad(-90), 0, 0))
+		local motor = attachPetOverheadToCharacter(char, m, "ClientHeldItemModel", "ClientHeldCrateMotor", true)
+		if motor then
+			activeHeldModel = m
+			activeHeldMotor = motor
+			activeHeldOverhead = true
+			local mountedNow = tostring(localPlayer:GetAttribute("MountedAnimalUid") or "")
+			if not isRidingVehicle and mountedNow == "" then
+				setHoldAnimation(true)
+			end
+		end
 	elseif hType == "Vehicle" then
 		local vehId = tostring(localPlayer:GetAttribute("HeldItemId") or equippedVehicleId)
 		local m = AnimalVisualBuilder.BuildVehicleModel(findVehicleDef(vehId), 0.30, { forViewport = true })
