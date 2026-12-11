@@ -150,6 +150,7 @@ local remoteMountGen: { [Player]: number } = {}
 type RemoteHeldPetState = {
 	player: Player,
 	char: Model,
+	sig: string,
 	speciesId: string,
 	mutation: string,
 	sizeRatio: number,
@@ -851,30 +852,154 @@ local function clearRemoteHeldPet(p: Player)
 	end
 end
 
+local function computeRemoteHeldSig(p: Player): (string, string)
+	local onTread = (p:GetAttribute("OnTreadmill") == true)
+	if onTread then
+		return "", ""
+	end
+	local towedCount = tonumber(p:GetAttribute("TowedCrateCount")) or 0
+	if towedCount > 0 then
+		local rawJson = tostring(p:GetAttribute("TowedCratesJson") or "[]")
+		return "TowedCrates", "Towed:" .. rawJson .. "|" .. tostring(towedCount)
+	end
+	local hType = tostring(p:GetAttribute("HeldItemType") or "")
+	if hType == "Crate" then
+		local biomeId = tostring(p:GetAttribute("HeldItemBiome") or "PineWoods")
+		local rarity = tostring(p:GetAttribute("HeldItemRarity") or "Common")
+		local scale = tonumber(p:GetAttribute("HeldItemScale")) or 1.0
+		local isMerged = (p:GetAttribute("HeldItemMerged") == true)
+		return "Crate", string.format("Crate:%s|%s|%.2f|%s", biomeId, rarity, scale, tostring(isMerged))
+	end
+	local mountedNow = tostring(p:GetAttribute("MountedAnimalUid") or "")
+	if hType == "Pet" and mountedNow == "" then
+		local speciesId = tostring(p:GetAttribute("HeldItemSpecies") or "")
+		if speciesId ~= "" then
+			local mutation = tostring(p:GetAttribute("HeldItemMutation") or "None")
+			local sizeRatio = tonumber(p:GetAttribute("HeldItemScale")) or 1.0
+			return "Pet", string.format("Pet:%s|%s|%.2f", speciesId, mutation, sizeRatio)
+		end
+	end
+	return "", ""
+end
+
+local function buildRemoteTowedCratesOverhead(char: Model, p: Player): (Model?, Motor6D?)
+	local attachRoot = char:FindFirstChild("HumanoidRootPart")
+	if not attachRoot or not attachRoot:IsA("BasePart") then
+		return nil, nil
+	end
+	local rawJson = tostring(p:GetAttribute("TowedCratesJson") or "[]")
+	local count = tonumber(p:GetAttribute("TowedCrateCount")) or 0
+	local parsed: { { b: string?, r: string?, s: number?, v: number? } } = {}
+	local okDec, decoded = pcall(function()
+		return HttpService:JSONDecode(rawJson)
+	end)
+	if okDec and type(decoded) == "table" then
+		parsed = decoded
+	end
+	local targetCount = if count <= 0 then 0 else math.max(#parsed, count)
+	if targetCount <= 0 then
+		return nil, nil
+	end
+
+	local container = Instance.new("Model")
+	container.Name = "RemoteCarriedCrates_" .. p.Name
+	container:SetAttribute("_HeldOverhead", true)
+	container:SetAttribute("_IsHeldCrate", true)
+
+	local anchor = Instance.new("Part")
+	anchor.Name = "StackAnchor"
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.Transparency = 1
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Massless = true
+	anchor.CastShadow = false
+	anchor.Anchored = false
+	anchor.CFrame = attachRoot.CFrame
+	anchor.Parent = container
+	container.PrimaryPart = anchor
+
+	local stackBottomY = 3.05
+	for i = 1, targetCount do
+		local entry = parsed[i]
+		local biomeId = if entry and entry.b then tostring(entry.b) else "PineWoods"
+		local rarity = (if entry and entry.r then tostring(entry.r) else "Common") :: any
+		local scale = if entry and type(entry.s) == "number" then entry.s else 1.0
+		local variantIdx = if entry and type(entry.v) == "number" then entry.v else nil
+
+		local okBuild, built = pcall(function()
+			return AnimalVisualBuilder.BuildCrateModel(rarity, biomeId, math.clamp(scale, 0.55, 3.25), {
+				isBuried = false,
+				canCollide = false,
+				showBeacon = false,
+				variant = variantIdx,
+				lowDetail = true,
+			})
+		end)
+		if okBuild and built then
+			local cm = built :: Model
+			if disableVFXEnabled then
+				stripModelVFX(cm)
+			end
+			for _, d in ipairs(cm:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+					d.Massless = true
+					d.CastShadow = false
+				elseif d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
+					d:Destroy()
+				end
+			end
+			local bbCF, bbSize = cm:GetBoundingBox()
+			local pivY = cm:GetPivot().Position.Y
+			local botRel = (bbCF.Position.Y - bbSize.Y * 0.5) - pivY
+			local targetPivotY = stackBottomY - botRel
+			stackBottomY += bbSize.Y + 0.16
+
+			cm:PivotTo(attachRoot.CFrame * CFrame.new(0, targetPivotY, -0.20))
+			for _, d in ipairs(cm:GetDescendants()) do
+				if d:IsA("BasePart") then
+					local wc = Instance.new("WeldConstraint")
+					wc.Part0 = anchor
+					wc.Part1 = d
+					wc.Parent = anchor
+					d.Anchored = false
+				end
+			end
+			cm.Parent = container
+		end
+	end
+
+	container.Parent = char
+	local motor = Instance.new("Motor6D")
+	motor.Name = "RemoteCarriedCratesMotor_" .. p.UserId
+	motor.Part0 = attachRoot
+	motor.Part1 = anchor
+	motor.C0 = CFrame.identity
+	motor.C1 = CFrame.identity
+	motor.Parent = attachRoot
+	return container, motor
+end
+
 local function syncRemoteHeldPet(p: Player)
 	if p == localPlayer then
 		return
 	end
 	local char = p.Character
-	local hType = tostring(p:GetAttribute("HeldItemType") or "")
-	local onTread = (p:GetAttribute("OnTreadmill") == true)
-	local towedCount = tonumber(p:GetAttribute("TowedCrateCount")) or 0
-	local mountedNow = tostring(p:GetAttribute("MountedAnimalUid") or "")
-	if not char or hType ~= "Pet" or onTread or towedCount > 0 or mountedNow ~= "" then
+	if not char then
 		clearRemoteHeldPet(p)
 		return
 	end
-	local speciesId = tostring(p:GetAttribute("HeldItemSpecies") or "")
-	if speciesId == "" then
+	local mode, sig = computeRemoteHeldSig(p)
+	if mode == "" then
 		clearRemoteHeldPet(p)
 		return
 	end
-	local mutation = tostring(p:GetAttribute("HeldItemMutation") or "None")
-	local sizeRatio = tonumber(p:GetAttribute("HeldItemScale")) or 1.0
 	local existing = remoteHeldPetStates[p]
-	if existing and existing.model.Parent and existing.char == char
-		and existing.speciesId == speciesId and existing.mutation == mutation
-		and math.abs(existing.sizeRatio - sizeRatio) < 0.01 then
+	if existing and existing.model.Parent and existing.char == char and existing.sig == sig then
 		return
 	end
 
@@ -882,28 +1007,66 @@ local function syncRemoteHeldPet(p: Player)
 	local myGen = (remoteHeldPetGen[p] or 0) + 1
 	remoteHeldPetGen[p] = myGen
 
-	local visualScale = computeHeldPetVisualScale(speciesId, sizeRatio)
-	local ok, built = pcall(function()
-		return AnimalVisualBuilder.BuildAnimalModel(speciesId, visualScale, mutation :: any, false)
-	end)
-	if not ok or not built then
+	local builtModel: Model? = nil
+	local motor: Motor6D? = nil
+	local speciesId = ""
+	local mutation = "None"
+	local sizeRatio = 1.0
+
+	if mode == "TowedCrates" then
+		builtModel, motor = buildRemoteTowedCratesOverhead(char, p)
+	elseif mode == "Crate" then
+		local biomeId = tostring(p:GetAttribute("HeldItemBiome") or "PineWoods")
+		local rarity = tostring(p:GetAttribute("HeldItemRarity") or "Common") :: any
+		sizeRatio = tonumber(p:GetAttribute("HeldItemScale")) or 1.0
+		local ok, built = pcall(function()
+			return AnimalVisualBuilder.BuildCrateModel(rarity, biomeId, math.clamp(sizeRatio, 0.55, 3.25), {
+				isBuried = false,
+				canCollide = false,
+				showBeacon = false,
+				lowDetail = true,
+			})
+		end)
+		if ok and built then
+			local m = built :: Model
+			if disableVFXEnabled then
+				stripModelVFX(m)
+			end
+			motor = attachPetOverheadToCharacter(char, m, "RemoteHeldCrate_" .. p.Name, "RemoteHeldCrateMotor_" .. p.UserId, true)
+			if motor then
+				builtModel = m
+			end
+		end
+	elseif mode == "Pet" then
+		speciesId = tostring(p:GetAttribute("HeldItemSpecies") or "")
+		mutation = tostring(p:GetAttribute("HeldItemMutation") or "None")
+		sizeRatio = tonumber(p:GetAttribute("HeldItemScale")) or 1.0
+		local visualScale = computeHeldPetVisualScale(speciesId, sizeRatio)
+		local ok, built = pcall(function()
+			return AnimalVisualBuilder.BuildAnimalModel(speciesId, visualScale, mutation :: any, false)
+		end)
+		if ok and built then
+			local m = built :: Model
+			if disableVFXEnabled then
+				stripModelVFX(m)
+			end
+			motor = attachPetOverheadToCharacter(char, m, "RemoteHeldPet_" .. p.Name, "RemoteHeldPetMotor_" .. p.UserId, false)
+			if motor then
+				builtModel = m
+			end
+		end
+	end
+
+	if not builtModel or not motor then
 		return
 	end
-	local m = built :: Model
-	if not p.Parent or remoteHeldPetGen[p] ~= myGen or p.Character ~= char
-		or tostring(p:GetAttribute("HeldItemType") or "") ~= "Pet"
-		or p:GetAttribute("OnTreadmill") == true
-		or (tonumber(p:GetAttribute("TowedCrateCount")) or 0) > 0 then
-		m:Destroy()
+	local curMode, curSig = computeRemoteHeldSig(p)
+	if not p.Parent or remoteHeldPetGen[p] ~= myGen or p.Character ~= char or curMode ~= mode or curSig ~= sig then
+		motor:Destroy()
+		builtModel:Destroy()
 		return
 	end
-	if disableVFXEnabled then
-		stripModelVFX(m)
-	end
-	local motor = attachPetOverheadToCharacter(char, m, "RemoteHeldPet_" .. p.Name, "RemoteHeldPetMotor_" .. p.UserId)
-	if not motor then
-		return
-	end
+
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local isR6 = (hum ~= nil and hum.RigType == Enum.HumanoidRigType.R6)
 	local function findMotor(partName: string, jointName: string): Motor6D?
@@ -914,10 +1077,11 @@ local function syncRemoteHeldPet(p: Player)
 	remoteHeldPetStates[p] = {
 		player = p,
 		char = char,
+		sig = sig,
 		speciesId = speciesId,
 		mutation = mutation,
 		sizeRatio = sizeRatio,
-		model = m,
+		model = builtModel,
 		motor = motor,
 		rSh = findMotor(if isR6 then "Torso" else "RightUpperArm", if isR6 then "Right Shoulder" else "RightShoulder"),
 		lSh = findMotor(if isR6 then "Torso" else "LeftUpperArm", if isR6 then "Left Shoulder" else "LeftShoulder"),
@@ -990,7 +1154,7 @@ local function setupPlayerTracking(p: Player)
 				end
 			end))
 		end
-		for _, attrName in ipairs({ "HeldItemType", "HeldItemId", "HeldItemSpecies", "HeldItemMutation", "HeldItemScale", "TowedCrateCount", "OnTreadmill" }) do
+		for _, attrName in ipairs({ "HeldItemType", "HeldItemId", "HeldItemSpecies", "HeldItemMutation", "HeldItemBiome", "HeldItemRarity", "HeldItemScale", "HeldItemMerged", "TowedCrateCount", "TowedCratesJson", "OnTreadmill" }) do
 			table.insert(conns, p:GetAttributeChangedSignal(attrName):Connect(function()
 				task.spawn(syncRemoteHeldPet, p)
 			end))
@@ -2293,13 +2457,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 						clearRemoteMount(rp)
 					end
 
-					local hType = tostring(rp:GetAttribute("HeldItemType") or "")
-					local onTread = (rp:GetAttribute("OnTreadmill") == true)
-					local towed = tonumber(rp:GetAttribute("TowedCrateCount")) or 0
-					if hType == "Pet" and not onTread and towed == 0 and mUid == "" then
+					local mode, sig = computeRemoteHeldSig(rp)
+					if mode ~= "" then
 						local rh = remoteHeldPetStates[rp]
-						local spId = tostring(rp:GetAttribute("HeldItemSpecies") or "")
-						if spId ~= "" and (not rh or not rh.model.Parent or rh.speciesId ~= spId or rh.char ~= rChar) then
+						if not rh or not rh.model.Parent or rh.sig ~= sig or rh.char ~= rChar then
 							task.spawn(syncRemoteHeldPet, rp)
 						end
 					elseif remoteHeldPetStates[rp] then
