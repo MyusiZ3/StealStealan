@@ -944,36 +944,36 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	local rouletteWrap = Instance.new("Frame")
 	rouletteWrap.Name = "MutationReelOverlay"
 	rouletteWrap.AnchorPoint = Vector2.new(0.5, 0.5)
-	rouletteWrap.Position = UDim2.fromScale(0.5, 0.48)
-	rouletteWrap.Size = UDim2.fromScale(0.62, 0.28)
+	rouletteWrap.Position = UDim2.fromScale(0.5, 0.78)
+	rouletteWrap.Size = UDim2.fromScale(0.50, 0.22)
 	rouletteWrap.BackgroundTransparency = 1
 	rouletteWrap.Visible = false
 	rouletteWrap.ZIndex = 14
 	rouletteWrap.Parent = root
 
 	local rouletteSizeClamp = Instance.new("UISizeConstraint")
-	rouletteSizeClamp.MinSize = Vector2.new(380, 184)
-	rouletteSizeClamp.MaxSize = Vector2.new(600, 208)
+	rouletteSizeClamp.MinSize = Vector2.new(300, 144)
+	rouletteSizeClamp.MaxSize = Vector2.new(470, 162)
 	rouletteSizeClamp.Parent = rouletteWrap
 
 	local reelTitlePill = Instance.new("Frame")
 	reelTitlePill.Name = "TitleCrest"
 	reelTitlePill.AnchorPoint = Vector2.new(0.5, 0)
 	reelTitlePill.Position = UDim2.fromScale(0.5, 0)
-	reelTitlePill.Size = UDim2.fromOffset(244, 32)
+	reelTitlePill.Size = UDim2.fromOffset(196, 26)
 	reelTitlePill.BackgroundColor3 = Color3.fromRGB(24, 34, 68)
 	reelTitlePill.BorderSizePixel = 0
 	reelTitlePill.ZIndex = 18
 	reelTitlePill.Parent = rouletteWrap
 	Instance.new("UICorner", reelTitlePill).CornerRadius = UDim.new(0.5, 0)
 	local rtStroke = Instance.new("UIStroke")
-	rtStroke.Thickness = 2.2
+	rtStroke.Thickness = 2.0
 	rtStroke.Color = Color3.fromRGB(98, 212, 255)
 	rtStroke.Parent = reelTitlePill
 
 	local rtPaw = Instance.new("ImageLabel")
-	rtPaw.Size = UDim2.fromOffset(20, 20)
-	rtPaw.Position = UDim2.fromOffset(10, 5)
+	rtPaw.Size = UDim2.fromOffset(16, 16)
+	rtPaw.Position = UDim2.fromOffset(8, 5)
 	rtPaw.BackgroundTransparency = 1
 	rtPaw.Image = RewardConfig.ICONS.Pets
 	rtPaw.ScaleType = Enum.ScaleType.Fit
@@ -981,25 +981,25 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	rtPaw.Parent = reelTitlePill
 
 	local rHeader = Instance.new("TextLabel")
-	rHeader.Size = UDim2.new(1, -36, 1, 0)
-	rHeader.Position = UDim2.fromOffset(32, 0)
+	rHeader.Size = UDim2.new(1, -30, 1, 0)
+	rHeader.Position = UDim2.fromOffset(26, 0)
 	rHeader.BackgroundTransparency = 1
 	rHeader.Text = "Rolling Mutation..."
 	rHeader.TextColor3 = Color3.new(1, 1, 1)
 	rHeader.Font = Enum.Font.FredokaOne
-	rHeader.TextSize = 18
+	rHeader.TextSize = 14
 	rHeader.ZIndex = 19
 	rHeader.Parent = reelTitlePill
 	local rhSt = Instance.new("UIStroke")
-	rhSt.Thickness = 2.2
+	rhSt.Thickness = 2.0
 	rhSt.Color = Color3.fromRGB(10, 14, 28)
 	rhSt.Parent = rHeader
 
 	local reelBody = Instance.new("Frame")
 	reelBody.Name = "ReelBody"
 	reelBody.AnchorPoint = Vector2.new(0.5, 0)
-	reelBody.Position = UDim2.new(0.5, 0, 0, 40)
-	reelBody.Size = UDim2.new(1, -18, 0, 108)
+	reelBody.Position = UDim2.new(0.5, 0, 0, 32)
+	reelBody.Size = UDim2.new(1, -14, 0, 88)
 	reelBody.BackgroundColor3 = Color3.new(1, 1, 1)
 	reelBody.BorderSizePixel = 0
 	reelBody.ZIndex = 15
@@ -1117,12 +1117,12 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	rrSt.Color = Color3.fromRGB(10, 14, 26)
 	rrSt.Parent = reelResultLbl
 
-	-- Top Result Header ("You hatched..." + Huge Pet Name + Glossy Paw Rarity Pill)
+	-- Top Result Header ("You hatched..." + Compact Pet Name + Glossy Paw Rarity Pill)
 	local resultHeader = Instance.new("Frame")
 	resultHeader.Name = "ResultHeader"
 	resultHeader.AnchorPoint = Vector2.new(0.5, 0)
-	resultHeader.Position = UDim2.fromScale(0.5, 0.045)
-	resultHeader.Size = UDim2.new(0.64, 0, 0, 162)
+	resultHeader.Position = UDim2.fromScale(0.5, 0.025)
+	resultHeader.Size = UDim2.new(0.50, 0, 0, 96)
 	resultHeader.BackgroundTransparency = 1
 	resultHeader.Visible = false
 	resultHeader.ZIndex = 15
@@ -1132,7 +1132,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	resLayout.FillDirection = Enum.FillDirection.Vertical
 	resLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	resLayout.VerticalAlignment = Enum.VerticalAlignment.Top
-	resLayout.Padding = UDim.new(0, 10)
+	resLayout.Padding = UDim.new(0, 4)
 	resLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	resLayout.Parent = resultHeader
 
@@ -1142,7 +1142,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 
 	local hatTitle = Instance.new("TextLabel")
 	hatTitle.LayoutOrder = 1
-	hatTitle.Size = UDim2.new(1, 0, 0, 28)
+	hatTitle.Size = UDim2.new(1, 0, 0, 18)
 	hatTitle.BackgroundTransparency = 1
 	hatTitle.Text = "You hatched..."
 	hatTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1151,14 +1151,14 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	hatTitle.ZIndex = 16
 	hatTitle.Parent = resultHeader
 	local htSt = Instance.new("UIStroke")
-	htSt.Thickness = 3.0
+	htSt.Thickness = 2.4
 	htSt.Color = Color3.fromRGB(12, 16, 28)
 	htSt.Parent = hatTitle
 
 	local petNameLbl = Instance.new("TextLabel")
 	petNameLbl.Name = "PetNameLabel"
 	petNameLbl.LayoutOrder = 2
-	petNameLbl.Size = UDim2.new(1, 0, 0, 62)
+	petNameLbl.Size = UDim2.new(1, 0, 0, 38)
 	petNameLbl.BackgroundTransparency = 1
 	petNameLbl.Text = "Husky"
 	petNameLbl.TextColor3 = primaryCol:Lerp(Color3.new(1, 1, 1), 0.35)
@@ -1167,22 +1167,22 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	petNameLbl.ZIndex = 16
 	petNameLbl.Parent = resultHeader
 	local pnSt = Instance.new("UIStroke")
-	pnSt.Thickness = 4.4
+	pnSt.Thickness = 3.2
 	pnSt.Color = Color3.fromRGB(14, 18, 34)
 	pnSt.Parent = petNameLbl
 
 	local rarityPill = Instance.new("Frame")
 	rarityPill.Name = "RarityBadge"
 	rarityPill.LayoutOrder = 3
-	rarityPill.Size = UDim2.new(0.42, 0, 0, 44)
+	rarityPill.Size = UDim2.new(0.36, 0, 0, 28)
 	rarityPill.BackgroundColor3 = Color3.new(1, 1, 1)
 	rarityPill.BorderSizePixel = 0
 	rarityPill.ZIndex = 16
 	rarityPill.Parent = resultHeader
 	Instance.new("UICorner", rarityPill).CornerRadius = UDim.new(0.5, 0)
 	local rpClamp = Instance.new("UISizeConstraint")
-	rpClamp.MinSize = Vector2.new(168, 32)
-	rpClamp.MaxSize = Vector2.new(330, 48)
+	rpClamp.MinSize = Vector2.new(124, 24)
+	rpClamp.MaxSize = Vector2.new(220, 32)
 	rpClamp.Parent = rarityPill
 	local rpStroke = Instance.new("UIStroke")
 	rpStroke.Thickness = 3.0
@@ -1243,23 +1243,23 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	rlSt.Color = Color3.fromRGB(12, 16, 26)
 	rlSt.Parent = rarityLbl
 
-	-- Mid-Left Translucent "Pet Info:" Glass Card
+	-- Bottom-Left Compact "Pet Info:" Glass Card (never overlaps center 3D hero pet)
 	local petInfoCard = Instance.new("Frame")
 	petInfoCard.Name = "PetInfoCard"
-	petInfoCard.AnchorPoint = Vector2.new(0, 0.5)
-	petInfoCard.Position = UDim2.fromScale(0.04, 0.50)
-	petInfoCard.Size = UDim2.fromScale(0.24, 0.34)
+	petInfoCard.AnchorPoint = Vector2.new(0, 1)
+	petInfoCard.Position = UDim2.fromScale(0.025, 0.945)
+	petInfoCard.Size = UDim2.fromScale(0.20, 0.24)
 	petInfoCard.BackgroundColor3 = Color3.fromRGB(22, 28, 56)
 	petInfoCard.BackgroundTransparency = 0.18
 	petInfoCard.BorderSizePixel = 0
 	petInfoCard.Visible = false
 	petInfoCard.ZIndex = 15
 	petInfoCard.Parent = root
-	Instance.new("UICorner", petInfoCard).CornerRadius = UDim.new(0, 14)
+	Instance.new("UICorner", petInfoCard).CornerRadius = UDim.new(0, 12)
 
 	local petInfoClamp = Instance.new("UISizeConstraint")
-	petInfoClamp.MinSize = Vector2.new(196, 188)
-	petInfoClamp.MaxSize = Vector2.new(260, 214)
+	petInfoClamp.MinSize = Vector2.new(152, 120)
+	petInfoClamp.MaxSize = Vector2.new(198, 142)
 	petInfoClamp.Parent = petInfoCard
 
 	local petInfoScale = Instance.new("UIScale")
@@ -1267,20 +1267,20 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	petInfoScale.Parent = petInfoCard
 
 	local piStroke = Instance.new("UIStroke")
-	piStroke.Thickness = 2.4
+	piStroke.Thickness = 2.0
 	piStroke.Color = Color3.fromRGB(116, 178, 255)
 	piStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	piStroke.Parent = petInfoCard
 
 	local piHeader = Instance.new("Frame")
 	piHeader.Name = "Header"
-	piHeader.Size = UDim2.new(1, 0, 0, 36)
+	piHeader.Size = UDim2.new(1, 0, 0, 26)
 	piHeader.BackgroundColor3 = Color3.fromRGB(14, 19, 40)
 	piHeader.BackgroundTransparency = 0.12
 	piHeader.BorderSizePixel = 0
 	piHeader.ZIndex = 16
 	piHeader.Parent = petInfoCard
-	Instance.new("UICorner", piHeader).CornerRadius = UDim.new(0, 12)
+	Instance.new("UICorner", piHeader).CornerRadius = UDim.new(0, 10)
 
 	local piTitle = Instance.new("TextLabel")
 	piTitle.Size = UDim2.new(1, -12, 1, 0)
@@ -1289,18 +1289,18 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	piTitle.Text = "Pet Info:"
 	piTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 	piTitle.Font = Enum.Font.FredokaOne
-	piTitle.TextSize = 17
+	piTitle.TextSize = 13
 	piTitle.ZIndex = 17
 	piTitle.Parent = piHeader
 	local piTSt = Instance.new("UIStroke")
-	piTSt.Thickness = 2.0
+	piTSt.Thickness = 1.8
 	piTSt.Color = Color3.fromRGB(8, 10, 18)
 	piTSt.Parent = piTitle
 
 	local piBody = Instance.new("Frame")
 	piBody.Name = "Rows"
-	piBody.Position = UDim2.fromOffset(0, 40)
-	piBody.Size = UDim2.new(1, 0, 1, -44)
+	piBody.Position = UDim2.fromOffset(0, 28)
+	piBody.Size = UDim2.new(1, 0, 1, -30)
 	piBody.BackgroundTransparency = 1
 	piBody.ZIndex = 16
 	piBody.Parent = petInfoCard
@@ -1398,8 +1398,8 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	local resultFooter = Instance.new("Frame")
 	resultFooter.Name = "ResultFooter"
 	resultFooter.AnchorPoint = Vector2.new(0.5, 1)
-	resultFooter.Position = UDim2.fromScale(0.5, 0.935)
-	resultFooter.Size = UDim2.fromOffset(260, 62)
+	resultFooter.Position = UDim2.fromScale(0.5, 0.955)
+	resultFooter.Size = UDim2.fromOffset(200, 46)
 	resultFooter.BackgroundTransparency = 1
 	resultFooter.Visible = false
 	resultFooter.ZIndex = 15
@@ -1409,7 +1409,7 @@ local function buildCinematicGui(playerGui: PlayerGui, rarity: string, primaryCo
 	continueBtn.Name = "ContinueButton"
 	continueBtn.AnchorPoint = Vector2.new(0.5, 1)
 	continueBtn.Position = UDim2.fromScale(0.5, 1)
-	continueBtn.Size = UDim2.fromOffset(224, 50)
+	continueBtn.Size = UDim2.fromOffset(172, 38)
 	continueBtn.BackgroundColor3 = Color3.new(1, 1, 1)
 	continueBtn.Text = ""
 	continueBtn.AutoButtonColor = true
@@ -2283,7 +2283,7 @@ local function runSingleCinematic(params: HatchRevealRequest)
 		end
 
 		local mutRollDur = math.max(1.65, profile.rouletteDur)
-		populateAndSpinReel(mutCards, "Rolling Mutation...", UDim2.fromScale(0.5, 0.46), winIdx, mutRollDur, function(_el: number, _a: number)
+		populateAndSpinReel(mutCards, "Rolling Mutation...", UDim2.fromScale(0.5, 0.78), winIdx, mutRollDur, function(_el: number, _a: number)
 			local lookPos = Vector3.new(STAGE_ORIGIN.X, pedestalBasePos.Y + heroPet.petHeight * 0.56 + 0.55, STAGE_ORIGIN.Z)
 			local camPos = Vector3.new(STAGE_ORIGIN.X + math.sin(petYawNow) * baseCamDist, baseCamHeight, STAGE_ORIGIN.Z + math.cos(petYawNow) * baseCamDist)
 			if cam then

@@ -905,13 +905,28 @@ function PetRevealArenaBuilder.AttachImportedStage(arena: Model)
 
 	local stage = template:Clone()
 	stage:PivotTo(arena:GetPivot())
-	-- Tone down large bright Neon slabs in the imported Blender stage so HDR bloom never washes out the hero pet
+	-- Tone down large bright Neon slabs AND separate coplanar pedestal meshes so zero Z-fighting occurs at Y=720
+	local Z_FIGHT_Y_OFFSETS: { [string]: number } = {
+		HR_Accent_rim = -0.045,
+		HR_Accent_gold = 0.035,
+		HR_Static_gold = 0.045,
+		HR_Static_pathLight = 0.025,
+		HR_Static_stone2 = 0.02,
+		HR_Static_stone3 = -0.02,
+	}
 	for _, d in ipairs(stage:GetDescendants()) do
-		if d:IsA("BasePart") and d.Material == Enum.Material.Neon then
-			if d.Name == "HR_Accent_core" or d.Name == "HR_Lantern_core" or d.Name == "HR_Accent_rim" or d.Name == "HR_Sweep_rim" then
-				d.Color = d.Color:Lerp(Color3.fromRGB(48, 36, 22), 0.45)
-			else
-				d.Color = d.Color:Lerp(Color3.fromRGB(36, 28, 18), 0.28)
+		if d:IsA("BasePart") then
+			local dy = Z_FIGHT_Y_OFFSETS[d.Name]
+			if dy and d:GetAttribute("_ZFightFixed") ~= true then
+				d.CFrame = d.CFrame + Vector3.new(0, dy, 0)
+				d:SetAttribute("_ZFightFixed", true)
+			end
+			if d.Material == Enum.Material.Neon then
+				if d.Name == "HR_Accent_core" or d.Name == "HR_Lantern_core" or d.Name == "HR_Accent_rim" or d.Name == "HR_Sweep_rim" then
+					d.Color = d.Color:Lerp(Color3.fromRGB(48, 36, 22), 0.45)
+				else
+					d.Color = d.Color:Lerp(Color3.fromRGB(36, 28, 18), 0.28)
+				end
 			end
 		elseif d:IsA("PointLight") then
 			d.Brightness = math.min(d.Brightness, 0.55)
