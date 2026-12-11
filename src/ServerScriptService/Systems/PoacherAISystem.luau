@@ -48,51 +48,64 @@ type PoacherAgent = {
 }
 
 local agents: { PoacherAgent } = {}
+local vehicleShields: { [number]: number } = {}
+local armorHydrated: { [number]: boolean } = {}
 local playerShields: { [number]: number } = {}
-local playerShieldMax: { [number]: number } = {}
 local shieldRechargeAt: { [number]: number } = {}
 local playerBiomeAggro: { [number]: { [string]: boolean } } = {}
 local onCatchCallbacks: { (Player, Vector3) -> () } = {}
 
-local SHIELD_RECHARGE_SEC = 300 -- 5 minutes per 1 armor shield charge
-
-local function computeMaxShields(player: Player): (number, boolean)
-	local ownsCloak = PassManager.OwnsPass(player, "StealthCloak")
-	local vehHits = 0
-	local profile = DataService.GetProfile(player)
-	if profile then
-		for _, v in ipairs(VehicleConfig) do
-			if v.id == profile.equippedVehicle then
-				vehHits = v.shieldHits
-				break
-			end
-		end
-	end
-	local maxHits = vehHits + (if ownsCloak then 1 else 0)
-	return maxHits, ownsCloak
-end
+local STEALTH_CLOAK_MAX_SHIELDS = 3
+local SHIELD_RECHARGE_SEC = 300 -- 5 minutes per 1 armor shield charge (15m full 0->3)
 
 local function syncPoacherArmorAttrs(player: Player)
 	local uid = player.UserId
-	local maxHits, ownsCloak = computeMaxShields(player)
-	local prevMax = playerShieldMax[uid]
+	local profile = DataService.GetProfile(player)
+	local ownsCloak = PassManager.OwnsPass(player, "StealthCloak")
+
+	if not ownsCloak then
+		if player:GetAttribute("OwnsStealthCloak") ~= false then
+			player:SetAttribute("OwnsStealthCloak", false)
+		end
+		if (tonumber(player:GetAttribute("ArmorShields")) or -1) ~= 0 then
+			player:SetAttribute("ArmorShields", 0)
+		end
+		if (tonumber(player:GetAttribute("ArmorShieldMax")) or -1) ~= 0 then
+			player:SetAttribute("ArmorShieldMax", 0)
+		end
+		if player:GetAttribute("PoacherArmorActive") ~= false then
+			player:SetAttribute("PoacherArmorActive", false)
+		end
+		if (tonumber(player:GetAttribute("PoacherArmorCdUntil")) or 0) ~= 0 then
+			player:SetAttribute("PoacherArmorCdUntil", 0)
+		end
+		return
+	end
+
+	-- Hydrate persisted charges & cooldown from DataStore profile once per session
+	if not armorHydrated[uid] and profile then
+		armorHydrated[uid] = true
+		local savedCur = tonumber((profile :: any).poacherArmorCharges)
+		local savedAt = tonumber((profile :: any).poacherArmorRechargeAt) or 0
+		playerShields[uid] = if savedCur ~= nil then math.clamp(math.floor(savedCur), 0, STEALTH_CLOAK_MAX_SHIELDS) else STEALTH_CLOAK_MAX_SHIELDS
+		shieldRechargeAt[uid] = math.max(0, savedAt)
+	end
+
 	local cur = playerShields[uid]
 	if cur == nil then
-		cur = maxHits
-	elseif prevMax ~= nil and maxHits > prevMax then
-		cur = math.min(maxHits, cur + (maxHits - prevMax))
+		cur = STEALTH_CLOAK_MAX_SHIELDS
 	end
-	cur = math.clamp(cur, 0, maxHits)
+	cur = math.clamp(cur, 0, STEALTH_CLOAK_MAX_SHIELDS)
 
 	local nowSrv = Workspace:GetServerTimeNow()
 	local nextAt = shieldRechargeAt[uid] or 0
-	if cur < maxHits then
+	if cur < STEALTH_CLOAK_MAX_SHIELDS then
 		if nextAt <= 0 then
 			nextAt = nowSrv + SHIELD_RECHARGE_SEC
 		end
-		while cur < maxHits and nowSrv >= nextAt do
+		while cur < STEALTH_CLOAK_MAX_SHIELDS and nowSrv >= nextAt do
 			cur += 1
-			if cur < maxHits then
+			if cur < STEALTH_CLOAK_MAX_SHIELDS then
 				nextAt += SHIELD_RECHARGE_SEC
 			else
 				nextAt = 0
@@ -102,19 +115,27 @@ local function syncPoacherArmorAttrs(player: Player)
 		nextAt = 0
 	end
 
-	playerShieldMax[uid] = maxHits
 	playerShields[uid] = cur
 	shieldRechargeAt[uid] = nextAt
 
+	-- Persist back to DataStore profile whenever charges or recharge timestamp changes
+	if profile then
+		local pAny = profile :: any
+		if pAny.poacherArmorCharges ~= cur or pAny.poacherArmorRechargeAt ~= math.floor(nextAt) then
+			pAny.poacherArmorCharges = cur
+			pAny.poacherArmorRechargeAt = math.floor(nextAt)
+		end
+	end
+
 	local active = (cur > 0)
-	if player:GetAttribute("OwnsStealthCloak") ~= ownsCloak then
-		player:SetAttribute("OwnsStealthCloak", ownsCloak)
+	if player:GetAttribute("OwnsStealthCloak") ~= true then
+		player:SetAttribute("OwnsStealthCloak", true)
 	end
 	if (tonumber(player:GetAttribute("ArmorShields")) or -1) ~= cur then
 		player:SetAttribute("ArmorShields", cur)
 	end
-	if (tonumber(player:GetAttribute("ArmorShieldMax")) or -1) ~= maxHits then
-		player:SetAttribute("ArmorShieldMax", maxHits)
+	if (tonumber(player:GetAttribute("ArmorShieldMax")) or -1) ~= STEALTH_CLOAK_MAX_SHIELDS then
+		player:SetAttribute("ArmorShieldMax", STEALTH_CLOAK_MAX_SHIELDS)
 	end
 	if player:GetAttribute("PoacherArmorActive") ~= active then
 		player:SetAttribute("PoacherArmorActive", active)
@@ -133,10 +154,17 @@ end
 
 function PoacherAISystem.ResetShieldsForPlayer(player: Player)
 	local uid = player.UserId
-	local maxHits = computeMaxShields(player)
-	playerShieldMax[uid] = maxHits
-	playerShields[uid] = maxHits
-	shieldRechargeAt[uid] = 0
+	local profile = DataService.GetProfile(player)
+	local vehHits = 0
+	if profile then
+		for _, v in ipairs(VehicleConfig) do
+			if v.id == profile.equippedVehicle then
+				vehHits = v.shieldHits
+				break
+			end
+		end
+	end
+	vehicleShields[uid] = vehHits
 	syncPoacherArmorAttrs(player)
 end
 
@@ -353,10 +381,10 @@ function PoacherAISystem.Init()
 
 		syncPoacherArmorAttrs(player)
 		local uid = player.UserId
-		local shields = playerShields[uid] or 0
-		local maxHits = playerShieldMax[uid] or shields
-		if shields > 0 then
-			local rem = shields - 1
+		local passShields = if hasStealth then (playerShields[uid] or 0) else 0
+		local vehShields = vehicleShields[uid] or 0
+		if passShields > 0 then
+			local rem = passShields - 1
 			playerShields[uid] = rem
 			if (shieldRechargeAt[uid] or 0) <= 0 then
 				shieldRechargeAt[uid] = Workspace:GetServerTimeNow() + SHIELD_RECHARGE_SEC
@@ -365,9 +393,13 @@ function PoacherAISystem.Init()
 			syncPoacherArmorAttrs(player)
 			Remotes.Get("NotifyClient"):FireClient(
 				player,
-				string.format("Armor Shield blocked Poacher tackle! (%d/%d left, +1 in 5:00)", rem, maxHits),
+				string.format("Armor Shield blocked Poacher tackle! (%d/%d left, +1 in 5:00)", rem, STEALTH_CLOAK_MAX_SHIELDS),
 				Color3.fromRGB(72, 214, 255)
 			)
+		elseif vehShields > 0 then
+			vehicleShields[uid] = vehShields - 1
+			player:SetAttribute("PoacherArmorHitSeq", (tonumber(player:GetAttribute("PoacherArmorHitSeq")) or 0) + 1)
+			Remotes.Get("NotifyClient"):FireClient(player, "Vehicle Armor absorbed Poacher tackle!", Color3.fromRGB(255, 206, 62))
 		else
 			local away = Vector3.new(pRoot.Position.X - ag.root.Position.X, 0, pRoot.Position.Z - ag.root.Position.Z)
 			if away.Magnitude < 0.1 then
@@ -713,8 +745,9 @@ function PoacherAISystem.Init()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
+		vehicleShields[player.UserId] = nil
+		armorHydrated[player.UserId] = nil
 		playerShields[player.UserId] = nil
-		playerShieldMax[player.UserId] = nil
 		shieldRechargeAt[player.UserId] = nil
 		playerBiomeAggro[player.UserId] = nil
 		lastCatchTick[player.UserId] = nil

@@ -424,6 +424,8 @@ function DataService.CreateDefaultProfile(): Types.PlayerProfileSchema
 		},
 		lastLogoutAt = os.time(),
 		pendingOfflineCash = nil,
+		poacherArmorCharges = 3,
+		poacherArmorRechargeAt = 0,
 	}
 end
 
@@ -459,6 +461,8 @@ local function migrateProfile(raw: any): Types.PlayerProfileSchema
 	raw.penUpgradeLevel = math.max(1, raw.penUpgradeLevel or 1)
 	raw.treadmillLevel = math.clamp(math.floor(tonumber(raw.treadmillLevel) or 1), 1, GameConfig.TREADMILL.MAX_LEVEL)
 	raw.speedLadderTier = math.clamp(math.floor(tonumber(raw.speedLadderTier) or 0), 0, 6)
+	raw.poacherArmorCharges = math.clamp(math.floor(tonumber(raw.poacherArmorCharges) or 3), 0, 3)
+	raw.poacherArmorRechargeAt = math.max(0, math.floor(tonumber(raw.poacherArmorRechargeAt) or 0))
 	raw.saveVersion = math.max(1, tonumber(raw.saveVersion) or 1)
 	raw.itemSerialCounter = math.max(0, tonumber(raw.itemSerialCounter) or 0)
 	if type(raw.consumedUids) ~= "table" then

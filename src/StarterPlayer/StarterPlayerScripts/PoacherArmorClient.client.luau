@@ -1,12 +1,12 @@
 --!strict
 -- PoacherArmorClient.client.luau
--- 1) Renders lightweight 3D energy shield VFX around any player whose PoacherArmorActive == true
--- 2) Plays shield-absorb burst when PoacherArmorHitSeq increments
--- 3) Mounts a compact Armor Shield icon + charge count (e.g. 3/3) + 5:00 recharge countdown
---    directly to the LEFT of the Lucky Cages progress bars so it takes zero extra HUD space.
+-- 1) Plays a crisp multi-layered Impact Shield Block VFX ONLY when a Poacher hits the player (PoacherArmorHitSeq)
+-- 2) Mounts a compact Armor Shield icon + charge count (e.g. 3/3) + 5:00 recharge countdown
+--    directly to the LEFT of the Lucky Cages progress bars inside MainGameHUD.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -14,17 +14,8 @@ local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 
 local ARMOR_ICON_ASSET = "rbxassetid://126689916406034"
+local SHIELD_PARRY_SFX = "rbxassetid://9126072453"
 
-type ShieldRig = {
-	player: Player,
-	char: Model,
-	root: BasePart,
-	bubble: Part,
-	ring: Part,
-	ringMotor: Motor6D,
-}
-
-local shieldRigs: { [Player]: ShieldRig } = {}
 local playerConns: { [Player]: { RBXScriptConnection } } = {}
 
 local function isVFXDisabled(): boolean
@@ -35,23 +26,7 @@ local function isVFXDisabled(): boolean
 	return localPlayer:GetAttribute("Setting_disableVFX") == true
 end
 
-local function clearShieldVFX(p: Player)
-	local rig = shieldRigs[p]
-	if rig then
-		if rig.bubble.Parent then
-			rig.bubble:Destroy()
-		end
-		if rig.ring.Parent then
-			rig.ring:Destroy()
-		end
-		if rig.ringMotor.Parent then
-			rig.ringMotor:Destroy()
-		end
-		shieldRigs[p] = nil
-	end
-end
-
-local function playShieldHitBurst(p: Player)
+local function playShieldHitVFX(p: Player)
 	if isVFXDisabled() then
 		return
 	end
@@ -60,102 +35,113 @@ local function playShieldHitBurst(p: Player)
 	if not root or not root:IsA("BasePart") then
 		return
 	end
-	local burst = Instance.new("Part")
-	burst.Name = "PoacherShieldBurst"
-	burst.Shape = Enum.PartType.Ball
-	burst.Size = Vector3.new(6.2, 6.2, 6.2)
-	burst.CFrame = root.CFrame
-	burst.Material = Enum.Material.ForceField
-	burst.Color = Color3.fromRGB(96, 232, 255)
-	burst.Transparency = 0.15
-	burst.Anchored = true
-	burst.CanCollide = false
-	burst.CanQuery = false
-	burst.CanTouch = false
-	burst.CastShadow = false
-	burst.Parent = Workspace
 
-	local tw = TweenService:Create(
-		burst,
-		TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(10.0, 10.0, 10.0), Transparency = 1 }
-	)
-	tw.Completed:Connect(function()
-		if burst.Parent then
-			burst:Destroy()
-		end
-	end)
-	tw:Play()
-end
-
-local function syncShieldVFX(p: Player)
-	local active = (p:GetAttribute("PoacherArmorActive") == true)
-	local char = p.Character
-	local root = if char then char:FindFirstChild("HumanoidRootPart") else nil
-	if not active or isVFXDisabled() or not char or not root or not root:IsA("BasePart") then
-		clearShieldVFX(p)
-		return
+	-- Crisp parry sound for local player
+	if p == localPlayer then
+		local s = Instance.new("Sound")
+		s.SoundId = SHIELD_PARRY_SFX
+		s.Volume = 0.65
+		s.PlaybackSpeed = 1.25
+		s.Parent = SoundService
+		s:Play()
+		task.delay(1.5, function()
+			if s.Parent then
+				s:Destroy()
+			end
+		end)
 	end
 
-	local existing = shieldRigs[p]
-	if existing and existing.char == char and existing.root == root and existing.bubble.Parent and existing.ring.Parent then
-		return
-	end
-	clearShieldVFX(p)
-
-	local bubble = Instance.new("Part")
-	bubble.Name = "PoacherArmorShieldBubble"
-	bubble.Shape = Enum.PartType.Ball
-	bubble.Size = Vector3.new(6.2, 6.2, 6.2)
-	bubble.Material = Enum.Material.ForceField
-	bubble.Color = Color3.fromRGB(64, 218, 255)
-	bubble.Transparency = 0.50
-	bubble.Anchored = false
-	bubble.CanCollide = false
-	bubble.CanQuery = false
-	bubble.CanTouch = false
-	bubble.Massless = true
-	bubble.CastShadow = false
-	bubble.CFrame = root.CFrame
-	bubble.Parent = char
+	-- 1. Brief Impact Energy Dome welded to player (appears ONLY on Poacher hit, fades in 0.55s)
+	local dome = Instance.new("Part")
+	dome.Name = "PoacherShieldImpactDome"
+	dome.Shape = Enum.PartType.Ball
+	dome.Size = Vector3.new(5.8, 5.8, 5.8)
+	dome.CFrame = root.CFrame
+	dome.Material = Enum.Material.ForceField
+	dome.Color = Color3.fromRGB(72, 224, 255)
+	dome.Transparency = 0.12
+	dome.Anchored = false
+	dome.CanCollide = false
+	dome.CanQuery = false
+	dome.CanTouch = false
+	dome.Massless = true
+	dome.CastShadow = false
+	dome.Parent = char
 
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = root
-	weld.Part1 = bubble
-	weld.Parent = bubble
+	weld.Part1 = dome
+	weld.Parent = dome
 
-	local ring = Instance.new("Part")
-	ring.Name = "PoacherArmorShieldRing"
-	ring.Shape = Enum.PartType.Cylinder
-	ring.Size = Vector3.new(0.16, 6.5, 6.5)
-	ring.Material = Enum.Material.Neon
-	ring.Color = Color3.fromRGB(88, 230, 255)
-	ring.Transparency = 0.58
-	ring.Anchored = false
-	ring.CanCollide = false
-	ring.CanQuery = false
-	ring.CanTouch = false
-	ring.Massless = true
-	ring.CastShadow = false
-	ring.CFrame = root.CFrame * CFrame.Angles(0, 0, math.rad(90))
-	ring.Parent = char
+	-- Spark burst on the dome
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 148)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(72, 224, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(36, 128, 255)),
+	})
+	sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.36),
+		NumberSequenceKeypoint.new(0.5, 0.22),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparks.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sparks.Lifetime = NumberRange.new(0.32, 0.58)
+	sparks.Speed = NumberRange.new(12, 24)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.LightEmission = 1
+	sparks.Drag = 4
+	sparks.Rate = 0
+	sparks.Parent = dome
+	sparks:Emit(24)
 
-	local motor = Instance.new("Motor6D")
-	motor.Name = "PoacherArmorRingMotor"
-	motor.Part0 = root
-	motor.Part1 = ring
-	motor.C0 = CFrame.new(0, -0.15, 0) * CFrame.Angles(0, 0, math.rad(90))
-	motor.C1 = CFrame.identity
-	motor.Parent = root
+	local domeTw = TweenService:Create(
+		dome,
+		TweenInfo.new(0.52, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(7.6, 7.6, 7.6), Transparency = 1, Color = Color3.fromRGB(255, 214, 96) }
+	)
+	domeTw.Completed:Connect(function()
+		task.delay(0.35, function()
+			if dome.Parent then
+				dome:Destroy()
+			end
+		end)
+	end)
+	domeTw:Play()
 
-	shieldRigs[p] = {
-		player = p,
-		char = char,
-		root = root,
-		bubble = bubble,
-		ring = ring,
-		ringMotor = motor,
-	}
+	-- 2. Two crossed expanding Neon shockwave rings
+	local baseCF = root.CFrame
+	for i, tiltDeg in ipairs({ 26, -26 }) do
+		local ring = Instance.new("Part")
+		ring.Name = "PoacherShieldRing_" .. tostring(i)
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Size = Vector3.new(0.18, 3.6, 3.6)
+		ring.CFrame = baseCF * CFrame.Angles(math.rad(tiltDeg), 0, math.rad(90))
+		ring.Material = Enum.Material.Neon
+		ring.Color = if i == 1 then Color3.fromRGB(88, 232, 255) else Color3.fromRGB(255, 218, 92)
+		ring.Transparency = 0.15
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.CastShadow = false
+		ring.Parent = Workspace
+
+		local ringTw = TweenService:Create(
+			ring,
+			TweenInfo.new(0.40, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(0.06, 11.8, 11.8), Transparency = 1 }
+		)
+		ringTw.Completed:Connect(function()
+			if ring.Parent then
+				ring:Destroy()
+			end
+		end)
+		ringTw:Play()
+	end
 end
 
 local function trackPlayer(p: Player)
@@ -165,29 +151,12 @@ local function trackPlayer(p: Player)
 	local conns: { RBXScriptConnection } = {}
 	playerConns[p] = conns
 
-	table.insert(conns, p.CharacterAdded:Connect(function()
-		task.defer(function()
-			task.wait(0.15)
-			if p.Parent then
-				syncShieldVFX(p)
-			end
-		end)
-	end))
-	table.insert(conns, p.CharacterRemoving:Connect(function()
-		clearShieldVFX(p)
-	end))
-	table.insert(conns, p:GetAttributeChangedSignal("PoacherArmorActive"):Connect(function()
-		syncShieldVFX(p)
-	end))
 	table.insert(conns, p:GetAttributeChangedSignal("PoacherArmorHitSeq"):Connect(function()
-		playShieldHitBurst(p)
+		playShieldHitVFX(p)
 	end))
-
-	syncShieldVFX(p)
 end
 
 local function untrackPlayer(p: Player)
-	clearShieldVFX(p)
 	local conns = playerConns[p]
 	if conns then
 		for _, c in ipairs(conns) do
@@ -203,17 +172,6 @@ end
 Players.PlayerAdded:Connect(trackPlayer)
 Players.PlayerRemoving:Connect(untrackPlayer)
 
-localPlayer:GetAttributeChangedSignal("Setting_disableVFX"):Connect(function()
-	for _, p in ipairs(Players:GetPlayers()) do
-		syncShieldVFX(p)
-	end
-end)
-localPlayer:GetAttributeChangedSignal("LocalOverride_disableVFX"):Connect(function()
-	for _, p in ipairs(Players:GetPlayers()) do
-		syncShieldVFX(p)
-	end
-end)
-
 -- =========================================================================
 -- COMPACT ARMOR SHIELD ICON BADGE (LEFT OF LUCKY CAGES PROGRESS BARS)
 -- =========================================================================
@@ -226,26 +184,16 @@ local card = Instance.new("Frame")
 card.Name = "ArmorShieldLuckBadge"
 card.AnchorPoint = Vector2.new(1, 1)
 card.Position = UDim2.new(0, -8, 1, 0)
-card.Size = UDim2.fromOffset(54, 52)
-card.BackgroundColor3 = Color3.fromRGB(18, 22, 32)
-card.BackgroundTransparency = 0.08
+card.Size = UDim2.fromOffset(54, 54)
+card.BackgroundTransparency = 1
+card.BorderSizePixel = 0
 card.Visible = false
-
-local cardCorner = Instance.new("UICorner")
-cardCorner.CornerRadius = UDim.new(0, 9)
-cardCorner.Parent = card
-
-local cardStroke = Instance.new("UIStroke")
-cardStroke.Thickness = 2
-cardStroke.Color = Color3.fromRGB(56, 189, 248)
-cardStroke.Transparency = 0.05
-cardStroke.Parent = card
 
 local iconImg = Instance.new("ImageLabel")
 iconImg.Name = "ArmorIcon"
 iconImg.AnchorPoint = Vector2.new(0.5, 0)
-iconImg.Position = UDim2.new(0.5, 0, 0, 2)
-iconImg.Size = UDim2.fromOffset(34, 34)
+iconImg.Position = UDim2.new(0.5, 0, 0, -2)
+iconImg.Size = UDim2.fromOffset(40, 40)
 iconImg.BackgroundTransparency = 1
 iconImg.Image = ARMOR_ICON_ASSET
 iconImg.ScaleType = Enum.ScaleType.Fit
@@ -311,8 +259,10 @@ fillCorner.CornerRadius = UDim.new(1, 0)
 fillCorner.Parent = barFill
 
 local function tryMountNextToLuckBar(): boolean
-	local mainHud = playerGui:FindFirstChild("MainHUD")
-	local luckyWidget = if mainHud then mainHud:FindFirstChild("LuckyCagesWidget", true) else nil
+	local mainHud = playerGui:FindFirstChild("MainGameHUD") or playerGui:FindFirstChild("MainHUD")
+	local luckyWidget = if mainHud
+		then mainHud:FindFirstChild("LuckyCagesWidget", true)
+		else playerGui:FindFirstChild("LuckyCagesWidget", true)
 	if luckyWidget and luckyWidget:IsA("GuiObject") then
 		local existing = luckyWidget:FindFirstChild("ArmorShieldLuckBadge")
 		if existing and existing ~= card then
@@ -337,35 +287,25 @@ tryMountNextToLuckBar()
 
 local hudAccum = 0
 RunService.Heartbeat:Connect(function(dt: number)
-	local now = os.clock()
-	for p, rig in pairs(shieldRigs) do
-		if not p.Parent or not rig.bubble.Parent or not rig.ring.Parent or not rig.ringMotor.Parent then
-			clearShieldVFX(p)
-		else
-			local bob = math.sin(now * 2.6) * 0.25
-			rig.ringMotor.Transform = CFrame.Angles(now * 1.4, 0, 0) * CFrame.new(bob, 0, 0)
-			rig.bubble.Transparency = 0.48 + math.sin(now * 3.0) * 0.06
-		end
-	end
-
 	hudAccum += dt
 	if hudAccum < 0.15 then
 		return
 	end
 	hudAccum = 0
 
-	if not card.Parent then
+	if not card.Parent or not card:IsDescendantOf(playerGui) then
 		if not tryMountNextToLuckBar() then
 			return
 		end
 	end
 
+	local ownsPass = (localPlayer:GetAttribute("OwnsStealthCloak") == true)
 	local maxHits = tonumber(localPlayer:GetAttribute("ArmorShieldMax")) or 0
 	local curHits = tonumber(localPlayer:GetAttribute("ArmorShields")) or 0
 	local cdUntil = tonumber(localPlayer:GetAttribute("PoacherArmorCdUntil")) or 0
 	local cdDur = math.max(1, tonumber(localPlayer:GetAttribute("PoacherArmorCdDuration")) or 300)
 
-	if maxHits <= 0 then
+	if not ownsPass or maxHits <= 0 then
 		card.Visible = false
 		return
 	end
@@ -384,13 +324,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 			iconImg.ImageTransparency = 0.42
 			countBadge.TextColor3 = Color3.fromRGB(253, 224, 71)
 			timerLbl.TextColor3 = Color3.fromRGB(253, 224, 71)
-			cardStroke.Color = Color3.fromRGB(245, 158, 11)
 			barFill.BackgroundColor3 = Color3.fromRGB(245, 158, 11)
 		else
 			iconImg.ImageTransparency = 0
 			countBadge.TextColor3 = Color3.fromRGB(224, 248, 255)
 			timerLbl.TextColor3 = Color3.fromRGB(253, 224, 71)
-			cardStroke.Color = Color3.fromRGB(56, 189, 248)
 			barFill.BackgroundColor3 = Color3.fromRGB(245, 158, 11)
 		end
 	else
@@ -398,7 +336,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 		countBadge.TextColor3 = Color3.fromRGB(224, 248, 255)
 		timerLbl.Text = "READY"
 		timerLbl.TextColor3 = Color3.fromRGB(134, 239, 172)
-		cardStroke.Color = Color3.fromRGB(56, 189, 248)
 		barFill.BackgroundColor3 = Color3.fromRGB(56, 189, 248)
 		barFill.Size = UDim2.fromScale(1, 1)
 	end
