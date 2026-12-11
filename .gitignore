@@ -24,6 +24,7 @@ Thumbs.db
 treadmill skill + asset pack/
 LihFolk-Stud-Voxel-Pack-Full/
 assets/
+exports/
 *.glb
 *.gltf
 *.fbx
@@ -31,7 +32,23 @@ assets/
 *.mtl
 *.blend
 *.blend1
+*.rbxm
+*.rbxmx
 *.zip
+
+# Images & media exports
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.psd
+*.svg
+*.mp4
+*.mov
+*.mp3
+*.wav
+*.ogg
 
 # Temp / logs / caches
 *.log
