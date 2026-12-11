@@ -28,6 +28,7 @@ type CategoryDef = {
 	id: string,
 	label: string,
 	isBundle: boolean?,
+	bundleTypes: { Enum.BundleType }?,
 	isWearing: boolean?,
 	assetTypes: { Enum.AvatarAssetType }?,
 }
@@ -99,6 +100,13 @@ local CATEGORIES: { CategoryDef } = {
 		id = "Bundles",
 		label = "Bundles",
 		isBundle = true,
+		bundleTypes = { Enum.BundleType.BodyParts, Enum.BundleType.DynamicHead },
+	},
+	{
+		id = "Animations",
+		label = "Animations",
+		isBundle = true,
+		bundleTypes = { Enum.BundleType.Animations },
 	},
 	{
 		id = "Wearing",
@@ -704,6 +712,8 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 		return itemType .. ":" .. tostring(id)
 	end
 
+	local isCompactMobile = false
+
 	local function renderWearingTray()
 		for _, ch in ipairs(wornTrayScroll:GetChildren()) do
 			if ch:IsA("Frame") or ch:IsA("TextLabel") then
@@ -712,31 +722,33 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 		end
 		if #currentOutfitList == 0 then
 			local empty = Instance.new("TextLabel")
-			empty.Size = UDim2.fromOffset(220, 36)
+			empty.Size = UDim2.fromOffset(220, if isCompactMobile then 24 else 36)
 			empty.BackgroundTransparency = 1
 			empty.Text = "No worn accessories or clothes detected."
 			empty.Font = Enum.Font.GothamMedium
-			empty.TextSize = 11
+			empty.TextSize = if isCompactMobile then 10 else 11
 			empty.TextColor3 = C.TextMuted
 			empty.TextXAlignment = Enum.TextXAlignment.Left
 			empty.ZIndex = 49
 			empty.Parent = wornTrayScroll
 			return
 		end
+		local chipPx = if isCompactMobile then 28 else 46
+		local rmPx = if isCompactMobile then 14 else 18
 		for idx, item in ipairs(currentOutfitList) do
 			local chip = Instance.new("Frame")
 			chip.Name = "WornChip_" .. tostring(item.id)
 			chip.LayoutOrder = idx
-			chip.Size = UDim2.fromOffset(46, 46)
+			chip.Size = UDim2.fromOffset(chipPx, chipPx)
 			chip.BackgroundColor3 = C.Card
 			chip.ZIndex = 49
 			chip.Parent = wornTrayScroll
-			addCorner(chip, 8)
+			addCorner(chip, if isCompactMobile then 6 else 8)
 			addStroke(chip, 1, if wornMap[itemKey(item.itemType, item.id)] then C.Green else C.Stroke, 0.2)
 
 			local img = Instance.new("ImageLabel")
-			img.Position = UDim2.fromOffset(3, 3)
-			img.Size = UDim2.new(1, -6, 1, -6)
+			img.Position = UDim2.fromOffset(2, 2)
+			img.Size = UDim2.new(1, -4, 1, -4)
 			img.BackgroundTransparency = 1
 			img.Image = makeThumbUrl(item)
 			img.ScaleType = Enum.ScaleType.Fit
@@ -746,11 +758,11 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 			local rmBtn = Instance.new("TextButton")
 			rmBtn.AnchorPoint = Vector2.new(1, 0)
 			rmBtn.Position = UDim2.new(1, 2, 0, -2)
-			rmBtn.Size = UDim2.fromOffset(18, 18)
+			rmBtn.Size = UDim2.fromOffset(rmPx, rmPx)
 			rmBtn.BackgroundColor3 = C.Red
 			rmBtn.Text = "X"
 			rmBtn.Font = Enum.Font.FredokaOne
-			rmBtn.TextSize = 10
+			rmBtn.TextSize = if isCompactMobile then 8 else 10
 			rmBtn.TextColor3 = Color3.new(1, 1, 1)
 			rmBtn.ZIndex = 52
 			rmBtn.Parent = chip
@@ -802,6 +814,18 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 			return
 		end
 
+		local compact = isCompactMobile
+		local padX = if compact then 4 else 7
+		local thumbH = if compact then 44 else 92
+		local nameY = if compact then 50 else 103
+		local nameH = if compact then 14 else 26
+		local priceY = if compact then 64 else 130
+		local priceH = if compact then 12 else 15
+		local btnH = if compact then 20 else 28
+		local btnBottom = if compact then -24 else -36
+		local btnGap = if compact then 6 else 9
+		local textSz = if compact then 9 else 10
+
 		for idx, item in ipairs(items) do
 			local isWorn = wornMap[itemKey(item.itemType, item.id)] == true
 			local card = Instance.new("Frame")
@@ -810,16 +834,16 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 			card.BackgroundColor3 = C.Card
 			card.ZIndex = 48
 			card.Parent = gridScroll
-			addCorner(card, 10)
+			addCorner(card, if compact then 8 else 10)
 			addStroke(card, if isWorn then 2 else 1, if isWorn then C.Green else C.Stroke, if isWorn then 0.05 else 0.35)
 
 			local thumbBg = Instance.new("Frame")
-			thumbBg.Position = UDim2.fromOffset(7, 7)
-			thumbBg.Size = UDim2.new(1, -14, 0, 92)
+			thumbBg.Position = UDim2.fromOffset(padX, padX)
+			thumbBg.Size = UDim2.new(1, -padX * 2, 0, thumbH)
 			thumbBg.BackgroundColor3 = Color3.fromRGB(18, 23, 38)
 			thumbBg.ZIndex = 49
 			thumbBg.Parent = card
-			addCorner(thumbBg, 8)
+			addCorner(thumbBg, if compact then 6 else 8)
 
 			local thumb = Instance.new("ImageLabel")
 			thumb.Size = UDim2.fromScale(1, 1)
@@ -832,12 +856,12 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 			if isWorn then
 				local badge = Instance.new("TextLabel")
 				badge.AnchorPoint = Vector2.new(1, 0)
-				badge.Position = UDim2.new(1, -4, 0, 4)
-				badge.Size = UDim2.fromOffset(54, 15)
+				badge.Position = UDim2.new(1, -3, 0, 3)
+				badge.Size = UDim2.fromOffset(if compact then 40 else 54, if compact then 12 else 15)
 				badge.BackgroundColor3 = C.Green
-				badge.Text = "WEARING"
+				badge.Text = if compact then "WORN" else "WEARING"
 				badge.Font = Enum.Font.GothamBlack
-				badge.TextSize = 8
+				badge.TextSize = if compact then 7 else 8
 				badge.TextColor3 = Color3.fromRGB(8, 20, 12)
 				badge.ZIndex = 51
 				badge.Parent = thumbBg
@@ -845,14 +869,14 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 			end
 
 			local nameLbl = Instance.new("TextLabel")
-			nameLbl.Position = UDim2.fromOffset(7, 103)
-			nameLbl.Size = UDim2.new(1, -14, 0, 26)
+			nameLbl.Position = UDim2.fromOffset(padX, nameY)
+			nameLbl.Size = UDim2.new(1, -padX * 2, 0, nameH)
 			nameLbl.BackgroundTransparency = 1
 			nameLbl.Text = item.name
 			nameLbl.Font = Enum.Font.GothamBold
-			nameLbl.TextSize = 10
+			nameLbl.TextSize = textSz
 			nameLbl.TextColor3 = C.TextMain
-			nameLbl.TextWrapped = true
+			nameLbl.TextWrapped = not compact
 			nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 			nameLbl.TextYAlignment = Enum.TextYAlignment.Top
@@ -860,28 +884,28 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 			nameLbl.Parent = card
 
 			local priceLbl = Instance.new("TextLabel")
-			priceLbl.Position = UDim2.fromOffset(7, 130)
-			priceLbl.Size = UDim2.new(1, -14, 0, 15)
+			priceLbl.Position = UDim2.fromOffset(padX, priceY)
+			priceLbl.Size = UDim2.new(1, -padX * 2, 0, priceH)
 			priceLbl.BackgroundTransparency = 1
-			priceLbl.Text = if item.price > 0 then ("R$ " .. tostring(item.price)) else "Free / Off-Sale"
+			priceLbl.Text = if item.price > 0 then ("R$ " .. tostring(item.price)) else (if compact then "Free" else "Free / Off-Sale")
 			priceLbl.Font = Enum.Font.GothamBold
-			priceLbl.TextSize = 10
+			priceLbl.TextSize = textSz
 			priceLbl.TextColor3 = if item.price > 0 then C.Gold else C.TextMuted
 			priceLbl.TextXAlignment = Enum.TextXAlignment.Left
 			priceLbl.ZIndex = 49
 			priceLbl.Parent = card
 
 			local tryBtn = Instance.new("TextButton")
-			tryBtn.Position = UDim2.new(0, 7, 1, -36)
-			tryBtn.Size = UDim2.new(0.5, -9, 0, 28)
+			tryBtn.Position = UDim2.new(0, padX, 1, btnBottom)
+			tryBtn.Size = UDim2.new(0.5, -btnGap, 0, btnH)
 			tryBtn.BackgroundColor3 = if isWorn then Color3.fromRGB(245, 158, 11) else Color3.fromRGB(46, 60, 94)
-			tryBtn.Text = if isWorn then "Remove" else "Try On"
+			tryBtn.Text = if isWorn then (if compact then "Off" else "Remove") else (if compact then "Try" else "Try On")
 			tryBtn.Font = Enum.Font.GothamBold
-			tryBtn.TextSize = 10
+			tryBtn.TextSize = textSz
 			tryBtn.TextColor3 = Color3.new(1, 1, 1)
 			tryBtn.ZIndex = 49
 			tryBtn.Parent = card
-			addCorner(tryBtn, 7)
+			addCorner(tryBtn, if compact then 5 else 7)
 
 			tryBtn.MouseButton1Click:Connect(function()
 				Remotes.Get("AvatarCatalogAction"):FireServer({
@@ -896,16 +920,16 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 
 			local buyBtn = Instance.new("TextButton")
 			buyBtn.AnchorPoint = Vector2.new(1, 0)
-			buyBtn.Position = UDim2.new(1, -7, 1, -36)
-			buyBtn.Size = UDim2.new(0.5, -9, 0, 28)
+			buyBtn.Position = UDim2.new(1, -padX, 1, btnBottom)
+			buyBtn.Size = UDim2.new(0.5, -btnGap, 0, btnH)
 			buyBtn.BackgroundColor3 = C.Green
 			buyBtn.Text = "Buy"
 			buyBtn.Font = Enum.Font.GothamBold
-			buyBtn.TextSize = 10
+			buyBtn.TextSize = textSz
 			buyBtn.TextColor3 = Color3.fromRGB(8, 22, 12)
 			buyBtn.ZIndex = 49
 			buyBtn.Parent = card
-			addCorner(buyBtn, 7)
+			addCorner(buyBtn, if compact then 5 else 7)
 
 			buyBtn.MouseButton1Click:Connect(function()
 				Remotes.Get("AvatarCatalogAction"):FireServer({
@@ -957,7 +981,7 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 					params.SortType = SORT_MODES[activeSortIdx].enumVal
 					params.Limit = 30
 					if cat.isBundle then
-						params.BundleTypes = { Enum.BundleType.BodyParts, Enum.BundleType.DynamicHead }
+						params.BundleTypes = cat.bundleTypes or { Enum.BundleType.BodyParts, Enum.BundleType.DynamicHead }
 					elseif cat.assetTypes then
 						params.AssetTypes = cat.assetTypes
 					end
@@ -1117,29 +1141,161 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 		end
 	end)
 
+	local function updateGridAreaBounds()
+		local topY = if isCompactMobile then 56 else 74
+		local bottomReserve = if loadMoreBtn.Visible then (if isCompactMobile then 26 else 36) else 0
+		gridScroll.Position = UDim2.fromOffset(0, topY)
+		gridScroll.Size = UDim2.new(1, 0, 1, -(topY + bottomReserve))
+		statusLbl.Position = gridScroll.Position
+		statusLbl.Size = gridScroll.Size
+	end
+
 	local function syncPanelLayout()
 		local cam = Workspace.CurrentCamera
 		local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
 		local isPortrait = vp.X < 620
-		local isCompact = UserInputService.TouchEnabled or vp.Y < 540
+		local isCompact = UserInputService.TouchEnabled or vp.Y < 540 or vp.X < 860
+		local wasCompact = isCompactMobile
+		isCompactMobile = isCompact
+
+		if isCompact then
+			panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+			header.Size = UDim2.new(1, 0, 0, 34)
+			titleLbl.Position = UDim2.fromOffset(12, 5)
+			titleLbl.Size = UDim2.new(1, -60, 0, 24)
+			titleLbl.TextSize = 15
+			subLbl.Visible = false
+			closeBtn.Position = UDim2.new(1, -6, 0.5, 0)
+			closeBtn.Size = UDim2.fromOffset(26, 26)
+			closeBtn.TextSize = 13
+
+			wornTrayBar.Position = UDim2.new(0, 8, 1, -4)
+			wornTrayBar.Size = UDim2.new(1, -16, 0, 36)
+			wornTrayLbl.Position = UDim2.fromOffset(8, 0)
+			wornTrayLbl.Size = UDim2.new(0, 62, 1, 0)
+			wornTrayLbl.Text = "WEARING"
+			wornTrayLbl.TextSize = 9
+			wornTrayScroll.Position = UDim2.fromOffset(72, 2)
+			wornTrayScroll.Size = UDim2.new(1, -78, 1, -4)
+
+			body.Position = UDim2.fromOffset(8, 38)
+			body.Size = UDim2.new(1, -16, 1, -82)
+
+			previewNameLbl.Position = UDim2.fromOffset(6, 4)
+			previewNameLbl.Size = UDim2.new(1, -12, 0, 16)
+			previewNameLbl.TextSize = 12
+			viewport.Position = UDim2.fromOffset(2, 20)
+			viewport.Size = UDim2.new(1, -4, 1, -60)
+			dragHint.Visible = false
+			wearingCountLbl.Position = UDim2.new(0.5, 0, 1, -28)
+			wearingCountLbl.Size = UDim2.new(1, -10, 0, 13)
+			wearingCountLbl.TextSize = 9
+			resetBtn.Position = UDim2.new(0.5, 0, 1, -4)
+			resetBtn.Size = UDim2.new(1, -12, 0, 22)
+			resetBtn.TextSize = 10
+
+			searchRow.Size = UDim2.new(1, 0, 0, 26)
+			searchBox.Size = UDim2.new(1, -154, 1, 0)
+			searchBox.TextSize = 11
+			searchBtn.Position = UDim2.new(1, -92, 0, 0)
+			searchBtn.Size = UDim2.fromOffset(58, 26)
+			searchBtn.TextSize = 11
+			sortBtn.Size = UDim2.fromOffset(88, 26)
+			sortBtn.TextSize = 9
+
+			catScroll.Position = UDim2.fromOffset(0, 30)
+			catScroll.Size = UDim2.new(1, 0, 0, 22)
+			for _, btn in ipairs(catButtons) do
+				btn.Size = UDim2.fromOffset(62, 21)
+				btn.TextSize = 10
+			end
+
+			gridPad.PaddingTop = UDim.new(0, 5)
+			gridPad.PaddingBottom = UDim.new(0, 6)
+			gridPad.PaddingLeft = UDim.new(0, 5)
+			gridPad.PaddingRight = UDim.new(0, 5)
+
+			loadMoreBtn.Size = UDim2.fromOffset(118, 22)
+			loadMoreBtn.TextSize = 10
+		else
+			panel.Position = UDim2.new(0.5, 0, 0.5, 18)
+			header.Size = UDim2.new(1, 0, 0, 48)
+			titleLbl.Position = UDim2.fromOffset(16, 4)
+			titleLbl.Size = UDim2.new(1, -180, 0, 24)
+			titleLbl.TextSize = 20
+			subLbl.Visible = true
+			closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
+			closeBtn.Size = UDim2.fromOffset(32, 32)
+			closeBtn.TextSize = 15
+
+			wornTrayBar.Position = UDim2.new(0, 12, 1, -8)
+			wornTrayBar.Size = UDim2.new(1, -24, 0, 56)
+			wornTrayLbl.Position = UDim2.fromOffset(10, 0)
+			wornTrayLbl.Size = UDim2.new(0, 118, 1, 0)
+			wornTrayLbl.Text = "WEARING\n(Click X to remove)"
+			wornTrayLbl.TextSize = 10
+			wornTrayScroll.Position = UDim2.fromOffset(130, 4)
+			wornTrayScroll.Size = UDim2.new(1, -138, 1, -8)
+
+			body.Position = UDim2.fromOffset(12, 54)
+			body.Size = UDim2.new(1, -24, 1, -124)
+
+			previewNameLbl.Position = UDim2.fromOffset(10, 8)
+			previewNameLbl.Size = UDim2.new(1, -20, 0, 20)
+			previewNameLbl.TextSize = 15
+			viewport.Position = UDim2.fromOffset(4, 28)
+			viewport.Size = UDim2.new(1, -8, 1, -104)
+			dragHint.Visible = true
+			wearingCountLbl.Position = UDim2.new(0.5, 0, 1, -40)
+			wearingCountLbl.Size = UDim2.new(1, -16, 0, 16)
+			wearingCountLbl.TextSize = 11
+			resetBtn.Position = UDim2.new(0.5, 0, 1, -8)
+			resetBtn.Size = UDim2.new(1, -20, 0, 28)
+			resetBtn.TextSize = 12
+
+			searchRow.Size = UDim2.new(1, 0, 0, 32)
+			searchBox.Size = UDim2.new(1, -204, 1, 0)
+			searchBox.TextSize = 12
+			searchBtn.Position = UDim2.new(1, -120, 0, 0)
+			searchBtn.Size = UDim2.fromOffset(78, 32)
+			searchBtn.TextSize = 12
+			sortBtn.Size = UDim2.fromOffset(114, 32)
+			sortBtn.TextSize = 10
+
+			catScroll.Position = UDim2.fromOffset(0, 38)
+			catScroll.Size = UDim2.new(1, 0, 0, 30)
+			for _, btn in ipairs(catButtons) do
+				btn.Size = UDim2.fromOffset(82, 28)
+				btn.TextSize = 11
+			end
+
+			gridPad.PaddingTop = UDim.new(0, 8)
+			gridPad.PaddingBottom = UDim.new(0, 10)
+			gridPad.PaddingLeft = UDim.new(0, 8)
+			gridPad.PaddingRight = UDim.new(0, 8)
+
+			loadMoreBtn.Size = UDim2.fromOffset(146, 30)
+			loadMoreBtn.TextSize = 11
+		end
+
 		if isPortrait then
-			panel.Size = UDim2.new(0.95, 0, 0.90, 0)
+			panel.Size = UDim2.new(0.96, 0, 0.92, 0)
 			previewCol.Position = UDim2.fromOffset(0, 0)
-			previewCol.Size = UDim2.new(1, 0, 0.34, -4)
+			previewCol.Size = UDim2.new(1, 0, 0.27, -4)
 			browserCol.AnchorPoint = Vector2.new(0, 1)
 			browserCol.Position = UDim2.new(0, 0, 1, 0)
-			browserCol.Size = UDim2.new(1, 0, 0.66, -4)
-			gridLayout.CellSize = UDim2.fromOffset(118, 174)
-			gridLayout.CellPadding = UDim2.fromOffset(6, 6)
+			browserCol.Size = UDim2.new(1, 0, 0.73, -4)
+			gridLayout.CellSize = UDim2.fromOffset(100, 106)
+			gridLayout.CellPadding = UDim2.fromOffset(5, 5)
 		elseif isCompact then
-			panel.Size = UDim2.new(0.92, 0, 0.90, 0)
+			panel.Size = UDim2.new(0.96, 0, 0.94, 0)
 			previewCol.Position = UDim2.fromOffset(0, 0)
-			previewCol.Size = UDim2.new(0.30, -5, 1, 0)
+			previewCol.Size = UDim2.new(0.25, -4, 1, 0)
 			browserCol.AnchorPoint = Vector2.new(1, 0)
 			browserCol.Position = UDim2.new(1, 0, 0, 0)
-			browserCol.Size = UDim2.new(0.70, -5, 1, 0)
-			gridLayout.CellSize = UDim2.fromOffset(118, 176)
-			gridLayout.CellPadding = UDim2.fromOffset(6, 6)
+			browserCol.Size = UDim2.new(0.75, -4, 1, 0)
+			gridLayout.CellSize = UDim2.fromOffset(94, 102)
+			gridLayout.CellPadding = UDim2.fromOffset(5, 5)
 		else
 			panel.Size = UDim2.new(0.86, 0, 0.84, 0)
 			previewCol.Position = UDim2.fromOffset(0, 0)
@@ -1150,7 +1306,14 @@ function AvatarCatalogModal.Mount(playerGui: PlayerGui, onOpenChanged: ((boolean
 			gridLayout.CellSize = UDim2.fromOffset(132, 192)
 			gridLayout.CellPadding = UDim2.fromOffset(8, 8)
 		end
+
+		updateGridAreaBounds()
+		if wasCompact ~= isCompactMobile and catalogGui.Enabled then
+			renderWearingTray()
+			renderItems(currentItems)
+		end
 	end
+	loadMoreBtn:GetPropertyChangedSignal("Visible"):Connect(updateGridAreaBounds)
 	syncPanelLayout()
 	if Workspace.CurrentCamera then
 		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(syncPanelLayout)

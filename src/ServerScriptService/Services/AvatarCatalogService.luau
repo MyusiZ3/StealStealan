@@ -245,6 +245,17 @@ local function syncWornState(player: Player, activeDesc: HumanoidDescription?)
 	})
 end
 
+local ANIM_ASSET_PROP_MAP: { [number]: string } = {
+	[48] = "ClimbAnimation",
+	[50] = "FallAnimation",
+	[51] = "IdleAnimation",
+	[52] = "JumpAnimation",
+	[53] = "RunAnimation",
+	[54] = "SwimAnimation",
+	[55] = "WalkAnimation",
+	[78] = "MoodAnimation",
+}
+
 local function applyBundleToDescription(desc: HumanoidDescription, bundleId: number): boolean
 	local ok, details = pcall(function()
 		return AssetService:GetBundleDetailsAsync(bundleId)
@@ -252,6 +263,7 @@ local function applyBundleToDescription(desc: HumanoidDescription, bundleId: num
 	if not ok or type(details) ~= "table" or type(details.Items) ~= "table" then
 		return false
 	end
+	local appliedAny = false
 	local outfitId: number? = nil
 	for _, item in ipairs(details.Items) do
 		if item.Type == "UserOutfit" and tonumber(item.Id) then
@@ -259,34 +271,55 @@ local function applyBundleToDescription(desc: HumanoidDescription, bundleId: num
 			break
 		end
 	end
-	if not outfitId then
-		return false
-	end
-	local ok2, bDesc = pcall(function()
-		return Players:GetHumanoidDescriptionFromOutfitId(outfitId :: number)
-	end)
-	if not ok2 or not bDesc then
-		return false
-	end
-	if bDesc.Head ~= 0 then desc.Head = bDesc.Head end
-	if bDesc.Torso ~= 0 then desc.Torso = bDesc.Torso end
-	if bDesc.LeftArm ~= 0 then desc.LeftArm = bDesc.LeftArm end
-	if bDesc.RightArm ~= 0 then desc.RightArm = bDesc.RightArm end
-	if bDesc.LeftLeg ~= 0 then desc.LeftLeg = bDesc.LeftLeg end
-	if bDesc.RightLeg ~= 0 then desc.RightLeg = bDesc.RightLeg end
-	if bDesc.Shirt ~= 0 then desc.Shirt = bDesc.Shirt end
-	if bDesc.Pants ~= 0 then desc.Pants = bDesc.Pants end
-	if bDesc.GraphicTShirt ~= 0 then desc.GraphicTShirt = bDesc.GraphicTShirt end
-	if bDesc.Face ~= 0 then desc.Face = bDesc.Face end
-	local bAccs = bDesc:GetAccessories(true)
-	if #bAccs > 0 then
-		local curAccs = desc:GetAccessories(true)
-		for _, a in ipairs(bAccs) do
-			table.insert(curAccs, a)
+	if outfitId then
+		local ok2, bDesc = pcall(function()
+			return Players:GetHumanoidDescriptionFromOutfitId(outfitId :: number)
+		end)
+		if ok2 and bDesc then
+			if bDesc.Head ~= 0 then desc.Head = bDesc.Head end
+			if bDesc.Torso ~= 0 then desc.Torso = bDesc.Torso end
+			if bDesc.LeftArm ~= 0 then desc.LeftArm = bDesc.LeftArm end
+			if bDesc.RightArm ~= 0 then desc.RightArm = bDesc.RightArm end
+			if bDesc.LeftLeg ~= 0 then desc.LeftLeg = bDesc.LeftLeg end
+			if bDesc.RightLeg ~= 0 then desc.RightLeg = bDesc.RightLeg end
+			if bDesc.Shirt ~= 0 then desc.Shirt = bDesc.Shirt end
+			if bDesc.Pants ~= 0 then desc.Pants = bDesc.Pants end
+			if bDesc.GraphicTShirt ~= 0 then desc.GraphicTShirt = bDesc.GraphicTShirt end
+			if bDesc.Face ~= 0 then desc.Face = bDesc.Face end
+			if bDesc.ClimbAnimation ~= 0 then desc.ClimbAnimation = bDesc.ClimbAnimation end
+			if bDesc.FallAnimation ~= 0 then desc.FallAnimation = bDesc.FallAnimation end
+			if bDesc.IdleAnimation ~= 0 then desc.IdleAnimation = bDesc.IdleAnimation end
+			if bDesc.JumpAnimation ~= 0 then desc.JumpAnimation = bDesc.JumpAnimation end
+			if bDesc.RunAnimation ~= 0 then desc.RunAnimation = bDesc.RunAnimation end
+			if bDesc.SwimAnimation ~= 0 then desc.SwimAnimation = bDesc.SwimAnimation end
+			if bDesc.WalkAnimation ~= 0 then desc.WalkAnimation = bDesc.WalkAnimation end
+			if bDesc.MoodAnimation ~= 0 then desc.MoodAnimation = bDesc.MoodAnimation end
+			local bAccs = bDesc:GetAccessories(true)
+			if #bAccs > 0 then
+				local curAccs = desc:GetAccessories(true)
+				for _, a in ipairs(bAccs) do
+					table.insert(curAccs, a)
+				end
+				desc:SetAccessories(curAccs, true)
+			end
+			appliedAny = true
 		end
-		desc:SetAccessories(curAccs, true)
 	end
-	return true
+
+	-- Animation Packs (BundleType == "AvatarAnimations") store individual animation Assets without a UserOutfit!
+	for _, item in ipairs(details.Items) do
+		if item.Type == "Asset" and tonumber(item.Id) then
+			local aid = math.floor(tonumber(item.Id) :: number)
+			local aTypeId = resolveServerAssetInfo(aid, 0)
+			local animProp = ANIM_ASSET_PROP_MAP[aTypeId]
+			if animProp then
+				(desc :: any)[animProp] = aid
+				appliedAny = true
+			end
+		end
+	end
+
+	return appliedAny
 end
 
 local function rebuildAndApplyWorn(player: Player): (boolean, HumanoidDescription?)
@@ -336,6 +369,10 @@ local function rebuildAndApplyWorn(player: Player): (boolean, HumanoidDescriptio
 				desc.Face = entry.id
 			elseif tId == 17 then
 				desc.Head = entry.id
+			elseif ANIM_ASSET_PROP_MAP[tId] then
+				if not isR6 then
+					(desc :: any)[ANIM_ASSET_PROP_MAP[tId]] = entry.id
+				end
 			else
 				local mapped = ACCESSORY_TYPE_MAP[tId]
 				if mapped and (not isR6 or not mapped.isLayered) then
@@ -428,7 +465,7 @@ function AvatarCatalogService.Init()
 			removedOrigIdsByUser[player.UserId] = {}
 			local _, appliedDesc = rebuildAndApplyWorn(player)
 			syncWornState(player, appliedDesc)
-			Remotes.Get("NotifyClient"):FireClient(player, "♻️ Avatar reset to your original outfit!", Color3.fromRGB(56, 189, 248))
+			Remotes.Get("NotifyClient"):FireClient(player, "Avatar reset to your original outfit.", Color3.fromRGB(56, 189, 248))
 			return
 		elseif action == "RemoveCurrent" then
 			local id = math.floor(tonumber(payload.id) or 0)
@@ -546,7 +583,7 @@ function AvatarCatalogService.Init()
 			if ok then
 				Remotes.Get("NotifyClient"):FireClient(
 					player,
-					if removed then ("Removed " .. resolvedName) else ("👕 Trying on: " .. resolvedName),
+					if removed then ("Removed " .. resolvedName) else ("Trying on: " .. resolvedName),
 					if removed then Color3.fromRGB(255, 196, 62) else Color3.fromRGB(84, 245, 148)
 				)
 			end
