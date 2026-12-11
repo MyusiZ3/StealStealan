@@ -1347,16 +1347,8 @@ local function maybePromptFavoriteGame(rarity: string)
 		local okFav, alreadyFav = pcall(function()
 			return AvatarEditorService:GetFavorite(game.PlaceId, Enum.AvatarItemType.Asset)
 		end)
-		if okFav and alreadyFav == true then
-			-- Already favorited: gently offer Roblox Experience Notifications if eligible
-			local okCan, canOptIn = pcall(function()
-				return ExperienceNotificationService:CanPromptOptInAsync()
-			end)
-			if okCan and canOptIn == true then
-				pcall(function()
-					ExperienceNotificationService:PromptOptIn()
-				end)
-			end
+		-- Only show the Favorite overlay if we confirmed the player has NOT favorited yet
+		if not okFav or alreadyFav == true then
 			return
 		end
 		pcall(function()
